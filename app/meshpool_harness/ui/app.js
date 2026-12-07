@@ -3126,7 +3126,7 @@ async function panelFiles(body) {
    and its own commands keep their permission and approval rules. The page asks for new output in a loop: the server
    waits up to half a second for some, so an idle shell costs two requests a second, and one every 2 s while the tab
    is not on screen. The panel's size decides the shell's columns and rows, also while the panel is dragged wider.
-   Without ptyprocess (Mac, Linux) or pywinpty (Windows), panelTerm keeps the one-command mode. */
+   Without a pseudo-terminal (os.openpty on Mac and Linux, pywinpty on Windows), panelTerm keeps the one-command mode. */
 const PTY = {};                 // chat and folder -> {id, term, fit, since, alive, ...}
 let ptyAssetsP = null;
 function ptyAssets() {
@@ -3676,8 +3676,9 @@ async function renderSection(sec) {
     const keys = ["BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL"];
     b.innerHTML = `${close}<h3>Web search</h3><p class="lead">Every agent can search the web, read pages and PDFs, and research a question across many sources at once, without opening a browser. It works with no setup through free search engines. For heavy research, add a key below: searches get faster and are never limited.</p>
       ${keys.map(k => { const f = get(k); return `<label class="field"><span>${esc(f.label)}</span>${f.key === "SEARXNG_URL" ? `<input data-wk="${k}" spellcheck="false" value="${esc(f.value || "")}" placeholder="http://localhost:8888">` : `<input data-wk="${k}" type="password" autocomplete="off" spellcheck="false" placeholder="${f.set ? "Saved, " + esc(f.hint) : "Not set"}">`}<small>${esc(f.help)}</small></label>`; }).join("")}
+      ${(() => { const f = get("MH_SHARP_FETCH"); if (!f) return ""; const v = f.value || "fallback"; return `<label class="field"><span>${esc(f.label)}</span><select data-wk="MH_SHARP_FETCH">${["fallback", "first", "off"].map(o => `<option value="${o}"${o === v ? " selected" : ""}>${o}</option>`).join("")}</select><small>${esc(f.help)}</small></label>`; })()}
       <div style="display:flex;gap:8px"><button class="btn primary" id="wSave">Save</button><button class="btn" id="wTest">Test search</button></div><div class="res" id="wRes"></div>`;
-    $("#wSave").onclick = async () => { const values = {}; $$("[data-wk]", b).forEach(x => { if (x.value.trim() || x.dataset.wk === "SEARXNG_URL") values[x.dataset.wk] = x.value.trim(); }); try { await post("/api/settings", {values}); RES("wRes").className = "res ok"; RES("wRes").textContent = "Saved."; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
+    $("#wSave").onclick = async () => { const values = {}; $$("[data-wk]", b).forEach(x => { if (x.value.trim() || x.dataset.wk === "SEARXNG_URL" || x.dataset.wk === "MH_SHARP_FETCH") values[x.dataset.wk] = x.value.trim(); }); try { await post("/api/settings", {values}); RES("wRes").className = "res ok"; RES("wRes").textContent = "Saved."; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
     $("#wTest").onclick = async () => { RES("wRes").className = "res"; RES("wRes").textContent = "Searching..."; try { const r = await post("/api/web-test"); RES("wRes").className = "res " + (r.ok ? "ok" : "bad"); RES("wRes").textContent = r.ok ? `Search works: ${r.count} results in ${r.seconds} s, first: ${r.first}` : r.error; } catch (e) { RES("wRes").className = "res bad"; RES("wRes").textContent = e.message; } };
   } else if (sec === "connectors") {
     if (!S.brandIcons) fetch("/brand/connectors.json").then(r => r.ok ? r.json() : {icons: {}}).then(j => {

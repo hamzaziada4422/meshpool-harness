@@ -99,6 +99,8 @@ def test_save_tool_tests_run_in_the_sandbox_even_with_the_sandbox_setting_off(tm
         ran.append(list(argv))
         return subprocess.CompletedProcess(argv, 0, "1 passed", "")
     monkeypatch.setattr(TS.subprocess, "run", fake_run)
+    from meshpool_harness import proctree
+    monkeypatch.setattr(proctree, "run", fake_run)     # the tests run through the tree-killing runner
     tool = tmp_path / "t"
     (tool / "tests").mkdir(parents=True)
     (tool / "tests" / "test_t.py").write_text("def test_t():\n    assert True\n")

@@ -195,7 +195,7 @@ def test_the_library_step_draws_from_the_built_in_library_and_keeps_its_checks(m
                          {"label": "Won", "value": "$6B", "text": "Firms we can reach by 2028"}]}
     LP.LAST.clear()
     out = LP.prefer([steps(4), steps(5), funnel])
-    assert out[1]["archetype"] == "library" and out[2]["archetype"] == "funnel"
+    assert out[1]["archetype"] == "library" and out[2]["archetype"] == "funnel", LP.LAST
     assert any(why for _, _, why in LP.LAST)                   # what lost, and why, is recorded
 
 
@@ -242,3 +242,30 @@ def test_a_library_preset_never_narrows_a_sparse_charts_gap(monkeypatch):
         sl, gf = chart(engine)
         assert L.style_chart(sl, gf, "column", 1)
         assert gf.chart.plots[0].gap_width == want, (preset, engine)
+
+
+def test_a_deck_drawn_earlier_does_not_leave_its_template_to_the_next_pick(monkeypatch, tmp_path):
+    """The library step measures a layout on the deck's own template. That template was kept process-wide after its
+    deck: a later deck (or another chat's, on another thread) was measured on it, and once it was gone every layout
+    'could not be drawn' and the native slide stayed."""
+    import shutil
+    import threading
+
+    from engines.forge import render as R
+    monkeypatch.setenv("MH_TILES", "1")
+    tpl = tmp_path / "own.pptx"
+    shutil.copy(R.default_template(), tpl)
+    R._render([_process(3)], str(tmp_path / "earlier.pptx"), str(tpl), carry=False)
+    tpl.unlink()
+    assert LP.TRIAL.get("template") is None
+    steps = _process(5, title="Launch runs in five steps from pilot to scale")
+    assert LP.prefer([steps])[0]["archetype"] == "library", LP.LAST
+    seen = []
+    LP.TRIAL["depth"] = 1                              # this thread is inside a trial drawing: another thread is not
+    try:
+        t = threading.Thread(target=lambda: seen.append(LP.on()))
+        t.start()
+        t.join()
+    finally:
+        LP.TRIAL["depth"] = 0
+    assert seen == [True]

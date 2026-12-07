@@ -68,13 +68,17 @@ def _is_text(p: Path) -> bool:
 
 
 def _git(root: Path) -> str:
-    if not (root / ".git").exists() or not shutil.which("git"):
+    from meshpool_harness import bundled
+    git = bundled.git_exe()                                 # the app's own Git (never the macOS developer-tools prompt)
+    if not (root / ".git").exists() or not git:
         return "not a git repository"
     try:
         from meshpool_harness.core.tools import safe_git    # the repo's own config runs no program here
-        r = subprocess.run(safe_git("log", "--oneline", "--no-textconv", "-5"), cwd=root, capture_output=True, text=True, timeout=5)
+        r = subprocess.run([git, *safe_git("log", "--oneline", "--no-textconv", "-5")[1:]], cwd=root,
+                           capture_output=True, text=True, timeout=5)
         log = r.stdout.strip() if r.returncode == 0 else ""
-        s = subprocess.run(safe_git("status", "--short"), cwd=root, capture_output=True, text=True, timeout=5)
+        s = subprocess.run([git, *safe_git("status", "--short")[1:]], cwd=root, capture_output=True, text=True,
+                           timeout=5)
         st = s.stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return ""

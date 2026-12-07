@@ -37,11 +37,20 @@ def _home(tmp_path, monkeypatch):
     M.stop_all()
 
 
+def _is_server(c) -> bool:
+    """An MCP server's process. Other children of this test process are not counted: under xdist a worker runs other
+    tests first, and what they keep running (the kept LibreOffice, a shell) started or ended during this test."""
+    try:
+        return any("_mcp_server" in a for a in c.cmdline())
+    except psutil.Error:
+        return False
+
+
 def _kids():
     """The servers' own processes. On Windows a hidden-console process also owns a conhost.exe (a small console
     host, not a second server) and a venv python.exe starts the real python.exe as its child: count each server once."""
     live = [c for c in psutil.Process().children(recursive=True) if c.is_running()
-            and c.status() != psutil.STATUS_ZOMBIE]
+            and c.status() != psutil.STATUS_ZOMBIE and _is_server(c)]
     if os.name != "nt":
         return live
     out = []

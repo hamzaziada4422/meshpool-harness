@@ -23,6 +23,7 @@ project folder, under its own name.
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import re
@@ -334,7 +335,7 @@ def analyze_data(request: str, files: list | None = None):
 
 def office_job_status(job_id: str):
     if job_id not in JOBS:
-        return f"No job with id {job_id} (jobs are kept while this server runs).", True
+        return f"No job with id {job_id} (a finished job is kept for an hour while this server runs).", True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
         if j.get("event") is not None:
@@ -425,14 +426,31 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     return _free(_project() / name)
 
 
+_PDF_FONTS: dict = {}                  # script ("cjk", "arabic", "other") -> (regular, bold), registered once per run
+_PDF_FONTS_LOCK = threading.Lock()
+_ARABIC = re.compile(r"[\u0600-\u06ff\u0750-\u077f\u08a0-\u08ff\ufb50-\ufdff\ufe70-\ufeff]")
+
+
 def _pdf_font(text: str) -> tuple[str, str]:
     """(regular, bold) font names for a PDF: Helvetica covers Latin only, so other scripts got black boxes. The first
-    Unicode font on this computer that covers the text is embedded; CJK falls back to a built-in CID font."""
+    Unicode font on this computer that covers the text is embedded, else the fonts the app ships (Noto Sans Arabic,
+    Selawik); CJK falls back to a built-in CID font. Each script's font is read and registered once per run, not on
+    every PDF (Arial Unicode is 23 MB)."""
     if not re.search(r"[^\x00-\xff\u2013\u2014\u2018-\u201d\u2022\u2026\u20ac]", text):
         return "Helvetica", "Helvetica-Bold"
+    cjk = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]", text))
+    key = "cjk" if cjk else ("arabic" if _ARABIC.search(text) else "other")
+    with _PDF_FONTS_LOCK:
+        hit = _PDF_FONTS.get(key)
+        if hit is None:
+            hit = _PDF_FONTS[key] = _register_pdf_font(key)
+    return hit
+
+
+def _register_pdf_font(key: str) -> tuple[str, str]:
     from reportlab.pdfbase import pdfmetrics
     from reportlab.pdfbase.ttfonts import TTFont
-    cjk = bool(re.search(r"[\u3000-\u9fff\uac00-\ud7af\uf900-\ufaff]", text))
+    cjk = key == "cjk"
     win = Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts"
     cands = ([("/System/Library/Fonts/Supplemental/Arial Unicode.ttf", None), ("/Library/Fonts/Arial Unicode.ttf", None),
               (str(win / "msyh.ttc"), str(win / "msyhbd.ttc")),
@@ -442,16 +460,22 @@ def _pdf_font(text: str) -> tuple[str, str]:
               (str(win / "arial.ttf"), str(win / "arialbd.ttf")), (str(win / "segoeui.ttf"), str(win / "segoeuib.ttf")),
               ("/System/Library/Fonts/Supplemental/Arial.ttf", "/System/Library/Fonts/Supplemental/Arial Bold.ttf"),
               ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf")]
+    own = Path(__file__).resolve().parents[2] / "engines" / "forge" / "fonts"     # shipped with the app
+    if key == "arabic":
+        cands.append((str(own / "NotoSansArabic-Regular.ttf"), str(own / "NotoSansArabic-Bold.ttf")))
+    if not cjk:
+        cands.append((str(own / "Selawik-Regular.ttf"), str(own / "Selawik-Bold.ttf")))
+    name = "MPText" if key == "other" else f"MPText-{key}"
     for reg, bold in cands:
         if not Path(reg).is_file():
             continue
         try:
-            pdfmetrics.registerFont(TTFont("MPText", reg, subfontIndex=0))
-            b = "MPText"
+            pdfmetrics.registerFont(TTFont(name, reg, subfontIndex=0))
+            b = name
             if bold and Path(bold).is_file():
-                pdfmetrics.registerFont(TTFont("MPTextBold", bold, subfontIndex=0))
-                b = "MPTextBold"
-            return "MPText", b
+                pdfmetrics.registerFont(TTFont(name + "-Bold", bold, subfontIndex=0))
+                b = name + "-Bold"
+            return name, b
         except Exception:  # noqa: BLE001  try the next font
             continue
     if cjk:
@@ -1802,7 +1826,7 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
         with _convert_lock(key):
             dst = _own_conversion(key, output) or _dest(output, made.name, "." + to, bool(output))
             shutil.move(str(made), str(dst))
-            CONVERTED[key] = (str(dst), _sha_of(dst))
+            _remember_conversion(key, dst)
     return f"Saved: {dst}", False
 
 
@@ -1810,13 +1834,37 @@ def convert_document(path: str, to: str = "pdf", output: str | None = None):
 # its own earlier output instead of adding "name (2).pdf" (Sara: two identical calls made Board_Update_Q3.pdf and
 # Board_Update_Q3 (2).pdf). Only while that file still holds what the conversion wrote: one the user changed stays.
 CONVERTED: dict = {}
-_CONVERT_LOCKS: dict = {}
+CONVERTED_MAX = 1000                  # conversions remembered (the server runs for days); the oldest go first
+_CONVERT_LOCKS: dict = {}             # key -> [lock, users]: only while a conversion of that key holds or waits for it
 _CONVERT_GUARD = threading.Lock()
 
 
-def _convert_lock(key) -> threading.Lock:
+@contextlib.contextmanager
+def _convert_lock(key):
+    """One conversion of a (chat, source, format) at a time. The lock is dropped once nobody holds or waits for it,
+    so the table does not grow with every file ever converted."""
     with _CONVERT_GUARD:
-        return _CONVERT_LOCKS.setdefault(key, threading.Lock())
+        gate = _CONVERT_LOCKS.get(key)
+        if gate is None:
+            gate = _CONVERT_LOCKS[key] = [threading.Lock(), 0]
+        gate[1] += 1
+    try:
+        with gate[0]:
+            yield
+    finally:
+        with _CONVERT_GUARD:
+            gate[1] -= 1
+            if gate[1] == 0 and _CONVERT_LOCKS.get(key) is gate:
+                del _CONVERT_LOCKS[key]
+
+
+def _remember_conversion(key, dst: Path) -> None:
+    sha = _sha_of(dst)
+    with _CONVERT_GUARD:
+        CONVERTED.pop(key, None)                      # the newest last: the oldest go first past CONVERTED_MAX
+        CONVERTED[key] = (str(dst), sha)
+        while len(CONVERTED) > CONVERTED_MAX:
+            CONVERTED.pop(next(iter(CONVERTED)))
 
 
 def _sha_of(p: Path) -> str:

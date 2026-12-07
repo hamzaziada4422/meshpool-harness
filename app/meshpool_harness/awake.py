@@ -56,7 +56,8 @@ def _start() -> None:
     if cmd:
         try:
             _proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                     stderr=subprocess.DEVNULL)
+                                     stderr=subprocess.DEVNULL, start_new_session=True)   # its own group: the
+            #                         `sleep infinity` systemd-inhibit starts is ended with it, never left behind
         except OSError:
             _proc = None
             return
@@ -84,15 +85,20 @@ def _stop() -> None:
         _win = None
     p, _proc = _proc, None
     if p is not None:
-        try:
-            p.terminate()
-            p.wait(timeout=5)
-        except Exception:  # noqa: BLE001
-            try:
-                p.kill()
-                p.wait(timeout=5)
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "awake._stop")
+        from meshpool_harness import proctree
+        proctree.kill_tree(p, grace=2)          # the holder and what it started (systemd-inhibit's sleep)
+
+
+def _at_exit() -> None:
+    """The app is quitting with a turn still holding the computer awake: end the holder too (systemd-inhibit and its
+    `sleep infinity` would otherwise keep the computer from sleeping long after meshpool is gone)."""
+    global _count
+    with _lock:
+        _count = 0
+        _stop()
+
+
+__import__("atexit").register(_at_exit)
 
 
 def hold() -> None:

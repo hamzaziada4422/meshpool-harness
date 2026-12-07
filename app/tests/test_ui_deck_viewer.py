@@ -174,7 +174,10 @@ def test_a_revised_deck_redraws_only_the_slides_that_changed(page, app, viewer):
     home = _home(app)
     DF.plant_job(home, viewer, deck)
     _open(page, app, viewer)
-    page.wait_for_function("() => document.querySelectorAll('.dv-fr.ok').length === 9", timeout=90000)
+    # every slide has its picture's address (and version); the pictures load lazily, so the ones far below the
+    # screen are not drawn until scrolled to: waiting for all 9 drawn depended on the window an earlier test left
+    page.wait_for_function("() => document.querySelectorAll('img.dv-img[src]').length === 9 && "
+                           "[...document.querySelectorAll('img.dv-img')].every(i => i.dataset.v)", timeout=90000)
     page.evaluate("dvGo(5)")
     page.wait_for_function("() => DV.cur === 5")
     page.wait_for_timeout(900)

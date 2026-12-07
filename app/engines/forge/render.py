@@ -5979,6 +5979,11 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             except Exception as e:                         # noqa: BLE001
                 errors.append(f"slide {len(queue) + 1}: could not plan its form ({type(e).__name__}: {e}); drawn as given")
                 queue.append(s0)
+    try:                                                  # planned: the next deck (or a direct prefer) does not
+        if not _LPT.get("depth"):                         # measure on this deck's template
+            _LPT.pop("template", None)
+    except Exception as _swx:                                      # noqa: BLE001
+        swallowed(_swx, "forge.render._render")
     ctx.sections = agenda_sections([s0 for s0 in slides if isinstance(s0, dict)])   # the cover lists them
     n = 0
     from collections import Counter

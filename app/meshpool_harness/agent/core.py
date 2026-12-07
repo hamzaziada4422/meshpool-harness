@@ -1391,7 +1391,7 @@ def _env_snapshot(root: Path) -> str:
     except OSError:
         pass
     try:
-        sh = C.find_bash() if os.name == "nt" else shutil.which("bash")
+        sh = C.find_bash()                      # Git Bash on Windows, MH_BASH when set, else PATH's bash
     except Exception:  # noqa: BLE001
         sh = None
     import platform
@@ -2685,6 +2685,16 @@ def _recent_files(root, since: float, suffixes: tuple, cap: int = 20000) -> list
 _SLIDES = re.compile(r"\b(\d{1,2})\s*(?:to|-|–|or)\s*(\d{1,2})[\s-]+slides?\b|\b(\d{1,2})[\s-]+slides?\b", re.I)
 
 
+def _pptx_slide_count(z) -> int:
+    """The slides a deck shows: the slide list in ppt/presentation.xml (sldId), not the slideN.xml parts in the zip
+    (a removed slide's part is often left behind; a part need not be named slideN.xml)."""
+    try:
+        xml = z.read("ppt/presentation.xml").decode("utf-8", "replace")
+    except KeyError:
+        return sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
+    return len(re.findall(r"<(?:[\w.-]+:)?sldId\b", xml))
+
+
 def _slide_count_miss(asked: str, root, since: float) -> str:
     """A deck written this turn whose slide count is outside the count the request states ("4 to 6 slides", "a
     10-slide deck"), as a note for the agent; "" when there is no stated count or it is met. Office-7 on 59e49c8b:
@@ -2703,7 +2713,7 @@ def _slide_count_miss(asked: str, root, since: float) -> str:
     try:
         for f in _recent_office(root, since, ".pptx"):
             with zipfile.ZipFile(f) as z:
-                n = sum(1 for x in z.namelist() if re.fullmatch(r"ppt/slides/slide\d+\.xml", x))
+                n = _pptx_slide_count(z)
             if not lo <= n <= hi:
                 out.append(f"{f.name} has {n} slides")
     except (OSError, zipfile.BadZipFile):
@@ -3105,6 +3115,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
         if made is None:
             prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
+            from meshpool_harness.xl_values import _recalc_profile
+            _recalc_profile(prof)                         # recalculate on load, else the cached values come back
             lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
                                 "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
             made = out / (Path(path).stem + ".xlsx")

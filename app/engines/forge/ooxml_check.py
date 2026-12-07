@@ -66,8 +66,8 @@ def _schema_dir(explicit: str | None = None) -> Path | None:
 def _patched(folder: str) -> str:
     """Copy the schemas so every import of the W3C xml namespace points at a local xml.xsd (the published files
     import it without a location, which leaves xml:space undeclared)."""
-    import tempfile
-    out = Path(tempfile.mkdtemp(prefix="ooxml_xsd_"))
+    from meshpool_harness import tempdirs                # made once per process, removed when it exits
+    out = Path(tempdirs.until_exit("ooxml_xsd_"))
     (out / "xml.xsd").write_text(XML_XSD)
     for f in Path(folder).glob("*.xsd"):
         t = f.read_text(encoding="utf-8")

@@ -276,19 +276,53 @@ def _state(d: Path) -> dict:
         return {}
 
 
-def _alive(pid) -> bool:
+def _ctime(pid) -> float | None:
+    """When a process started (psutil), or None. Kept with each pid in state.json: a pid is a number the system hands
+    out again, so a stale state.json (a crash, a restart of the computer) must never make us stop a process that
+    merely got the same number."""
     try:
         import psutil
-        return bool(pid) and psutil.pid_exists(int(pid)) and psutil.Process(int(pid)).status() != "zombie"
+        return round(psutil.Process(int(pid)).create_time(), 2)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+def _same(pid, st: dict | None) -> bool:
+    """pid still names the process state.json recorded: same start time. A state without start times (written by an
+    older meshpool) is trusted only for a process that is LibreOffice or one of our own owner processes."""
+    if not pid or int(pid) <= 1:
+        return False
+    try:
+        import psutil
+        p = psutil.Process(int(pid))
+        want = ((st or {}).get("ct") or {}).get(str(int(pid)))
+        if want is not None:
+            return abs(p.create_time() - float(want)) < 1.0
+        name = (p.name() or "").lower()
+        return name.startswith(("soffice", "oosplash")) or "lo_shared" in " ".join(p.cmdline() or [])
     except Exception:  # noqa: BLE001
         return False
 
 
-def _kill_pids(pids) -> None:
+def _alive(pid, st: dict | None = None) -> bool:
+    try:
+        import psutil
+        if not (bool(pid) and psutil.pid_exists(int(pid)) and psutil.Process(int(pid)).status() != "zombie"):
+            return False
+        return st is None or _same(pid, st)
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def _kill_pids(pids, st: dict | None = None) -> None:
+    """Stop these processes and what they started. With st (a state.json), only those that are still the processes it
+    recorded: never one that reused a number."""
     import psutil
     procs = []
     for pid in pids or []:
         try:
+            if not pid or int(pid) <= 1 or (st is not None and not _same(pid, st)):
+                continue
             p = psutil.Process(int(pid))
             procs += [p] + p.children(recursive=True)
         except Exception:  # noqa: BLE001
@@ -318,7 +352,8 @@ def _own(exe: str, d: str) -> None:
         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=lo_run.soffice_env(),
         cwd=str(d), **_group_kw())
     pids = {office.pid}
-    st = {"owner": os.getpid(), "office": office.pid, "pids": sorted(pids), "started": time.time(), "exe": exe}
+    st = {"owner": os.getpid(), "office": office.pid, "pids": sorted(pids), "started": time.time(), "exe": exe,
+          "ct": {str(pid): ct for pid in (os.getpid(), office.pid) if (ct := _ctime(pid)) is not None}}
     (d / "state.json").write_text(json.dumps(st), encoding="utf-8")
     try:
         while True:
@@ -327,6 +362,10 @@ def _own(exe: str, d: str) -> None:
                 import psutil
                 kids = {c.pid for c in psutil.Process(office.pid).children(recursive=True)}
                 if not kids <= pids:
+                    for k in kids - pids:
+                        ct = _ctime(k)
+                        if ct is not None:
+                            st["ct"][str(k)] = ct
                     pids |= kids
                     st["pids"] = sorted(pids)
                     (d / "state.json").write_text(json.dumps(st), encoding="utf-8")
@@ -344,11 +383,11 @@ def _own(exe: str, d: str) -> None:
             if time.time() - used >= idle_s():
                 with _lock(d / "lock", 0) as held:     # never in the middle of someone's conversion, and stopped
                     if held:                           # before the lock is let go, so no one hands it a job meanwhile
-                        _kill_pids(pids)
+                        _kill_pids(pids, st)
                         lo_run.kill_tree(office)
                         return
     finally:
-        _kill_pids(pids)
+        _kill_pids(pids, st)
         lo_run.kill_tree(office)
         if _state(d).get("owner") == os.getpid():
             (d / "state.json").unlink(missing_ok=True)
@@ -388,13 +427,13 @@ def stop(exe: str | None = None) -> None:
             st = _state(d)
             if st:
                 (d / "state.json").unlink(missing_ok=True)
-                _kill_pids([st.get("owner")] + list(st.get("pids") or []))
+                _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
 
 
 def _kill(d: Path) -> None:
     st = _state(d)
     (d / "state.json").unlink(missing_ok=True)
-    _kill_pids([st.get("owner")] + list(st.get("pids") or []))
+    _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
 
 
 def _broken(d: Path) -> bool:
@@ -419,7 +458,7 @@ def _wait_connect(d: Path, wait: float):
             ready_at = ready_at or time.time()
             if time.time() - ready_at > 15:
                 return None                            # started, but its pipe is not where it was looked for
-        if time.time() - t0 > 10 and not _alive(_state(d).get("owner")):
+        if time.time() - t0 > 10 and not _alive((st := _state(d)).get("owner"), st):
             return None                                # the owner is gone (LibreOffice quit at once)
         time.sleep(0.1)
     return None
@@ -431,7 +470,8 @@ def _send(exe: str, d: Path, cwd: str, args: list[str], timeout: float) -> bool:
     from meshpool_harness import incidents as IN
     conn = _connect(d)
     if conn is None:
-        if _alive(_state(d).get("owner")):
+        st = _state(d)
+        if _alive(st.get("owner"), st):
             _kill(d)                                   # its owner runs but its pipe is gone: start afresh
         _start(exe, d)
         from meshpool_harness import lo_run
@@ -539,4 +579,72 @@ def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, inf
 def status(exe: str) -> dict:
     d = _dir(exe)
     st = _state(d)
-    return {"running": bool(st) and _alive(st.get("owner")), "office": st.get("office"), "dir": str(d)}
+    return {"running": bool(st) and _alive(st.get("owner"), st), "office": st.get("office"), "dir": str(d)}
+
+
+# ---------------------------------------------------------------- left over from a meshpool that was killed
+def _ours(p, root: str, exe_dirs: tuple) -> bool:
+    """A LibreOffice meshpool started: its profile is under our folder, or it is the copy that ships inside the app
+    (only meshpool runs that one; on a Mac its command line is not readable, so the program's folder decides)."""
+    try:
+        cmd = " ".join(p.cmdline() or [])
+    except Exception:  # noqa: BLE001
+        cmd = ""
+    if root and root in cmd or "meshpool-lo" in cmd:
+        return True
+    try:
+        exe = os.path.realpath(p.exe() or "")
+    except Exception:  # noqa: BLE001
+        return False
+    return any(exe.startswith(d) for d in exe_dirs if d)
+
+
+ORPHAN_AGE_S = 120.0
+
+
+def orphans(procs, kept: set, now: float, root: str, exe_dirs: tuple, pid_exists) -> list:
+    """Of psutil processes (with info pid, ppid, name, create_time): our LibreOffice processes nobody owns any more."""
+    out = []
+    for p in procs:
+        name = (p.info.get("name") or "").lower()
+        if not name.startswith(("soffice", "oosplash")) or p.info["pid"] in kept:
+            continue
+        if now - (p.info.get("create_time") or now) < ORPHAN_AGE_S:
+            continue                                   # just started: may be a conversion finding its feet
+        ppid = p.info.get("ppid") or 0
+        if ppid > 1 and pid_exists(ppid):
+            continue                                   # someone (a live meshpool, the user's own app) is its parent
+        if _ours(p, root, exe_dirs):
+            out.append(p)
+    return out
+
+
+def reap() -> int:
+    """At app start: stop LibreOffice processes an earlier meshpool left behind. A meshpool that crashed or was killed
+    in the middle of a conversion left its LibreOffice running with no parent (owner's Mac, Dec 2026: one ran for 17
+    hours). A process counts when its parent is gone (adopted by init or launchd), it is soffice or oosplash, and it is
+    ours (_ours), and no live owner listed it in a state.json. Returns how many were stopped. Never raises."""
+    try:
+        import psutil
+        root = str(_root())
+        kept: set = set()
+        if _root().is_dir():
+            for d in _root().iterdir():
+                st = _state(d) if d.is_dir() else {}
+                if st and _alive(st.get("owner"), st):
+                    kept |= {int(x) for x in st.get("pids") or []}
+                elif st:
+                    (d / "state.json").unlink(missing_ok=True)
+                    _kill_pids([st.get("owner")] + list(st.get("pids") or []), st)
+        from meshpool_harness import office_runtime as OR
+        exe_dirs = (os.path.realpath(str(OR.bundled_dir())) + os.sep,)
+        procs = list(psutil.process_iter(["pid", "ppid", "name", "create_time"]))
+        gone = orphans(procs, kept, time.time(), root, exe_dirs, psutil.pid_exists)
+        _kill_pids([p.pid for p in gone])
+        if gone:
+            from meshpool_harness import incidents as IN
+            IN.record("libreoffice", "orphans", "start", msg=f"{len(gone)} left running by an earlier meshpool",
+                      recovered=True, action="stopped them")
+        return len(gone)
+    except Exception:  # noqa: BLE001
+        return 0

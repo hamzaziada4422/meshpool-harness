@@ -984,7 +984,7 @@ def _prepare(img, local_conf):
     return img, done
 
 
-def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None) -> PageData:
+def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, crop=None, doc=None) -> PageData:
     """The full pipeline for one page (cached by file hash, page and settings)."""
     cf = _cache_file(fhash, index, _sig(opts)) if fhash else None
     if cf and os.environ.get("MH_DOC_CACHE", "1") != "0":
@@ -993,7 +993,7 @@ def read_one(path: str, index: int, info, opts: dict, fhash: str, image=None, cr
             return _page_from_dict(d)
         except (OSError, ValueError, KeyError, TypeError):
             pass
-    img = image if image is not None else PP.render(path, index, crop=crop)
+    img = image if image is not None else PP.render(path, index, crop=crop, doc=doc)
     pg = PageData(index=index, reasons=getattr(info, "reason", "") if info else "")
     img, done = _prepare(img, None)
     loc = _local(img) if opts.get("local") else None
@@ -1226,7 +1226,7 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
     out: dict = {}
 
     def one(info):
-        img = PP.render(path, info.index, dpi=150, long_side=1600)
+        img = PP.render(path, info.index, dpi=150, long_side=1600, doc=pdf)
         top = img.crop((0, 0, img.width, int(img.height * 0.42)))
         if opts.get("vision"):
             try:
@@ -1241,7 +1241,8 @@ def find_statement_pages(path: str, todo: list, opts: dict) -> dict:
             return info.index, kind_of_title(t) or "other", True
         except Exception:  # noqa: BLE001
             return info.index, "other", True
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    workers = 4 if opts.get("vision") else 1         # the local reader is CPU-bound: one page at a time
+    with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
         for n, (i, k, _t) in enumerate(ex.map(one, todo), 1):
             out[i] = k
             if n % 5 == 0 or n == len(todo):
@@ -1292,8 +1293,8 @@ def read_pdf(path: str | Path, pages: list[int] | None = None, infos: list | Non
             o["second"] = False
         if crop:
             o["crop"] = list(crop)
-        return info, crop, read_one(path, info.index, info, o, fh, crop=crop)
-    with ThreadPoolExecutor(max_workers=workers) as ex:
+        return info, crop, read_one(path, info.index, info, o, fh, crop=crop, doc=pdf)
+    with PP.opened(path) as pdf, ThreadPoolExecutor(max_workers=workers) as ex:     # the file opened once
         for n, (info, crop, p) in enumerate(ex.map(run, jobs), 1):
             say(f"Read {n} of {len(jobs)} statement pages.")
             if crop:

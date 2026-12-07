@@ -105,7 +105,9 @@ def page(app):
 
 def _fake_chat(page, cid: str = "t-ui018"):
     """An open chat with no server behind it: applyEv draws into it as a live chat would."""
-    page.evaluate("""cid => { openThread(cid, true); if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); }
+    page.evaluate("cid => { openThread(cid, true); }", cid)
+    page.wait_for_function("cid => S.cur && S.cur.id === cid && !S.cur.stage", arg=cid, timeout=30000)   # the first poll (404) lands first: see test_ux018._fake_chat
+    page.evaluate("""cid => { if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); }
         S.cur.pollT = null; stopStream(S.cur); S.cur.stage = null; $('#col').replaceChildren(); $('#col').classList.remove('loading'); }""", cid)
 
 
@@ -381,6 +383,7 @@ def test_copy_and_edit_of_a_message_with_a_picture_leave_out_its_file_name(page)
 def test_models_settings_says_why_make_default_was_refused(page):
     """UI-12: Settings > Models > Make default (and the star) had no error handling: a refusal from the server was an
     unhandled promise rejection and nothing on screen changed or explained it."""
+    page.wait_for_function("() => !!(S.models && Array.isArray(S.models.models))", timeout=30000)   # the app's own first model load has landed, so it cannot replace the list below
     page.evaluate("""() => { S.models = {models: [{id: "m-one", provider: "Mock"}, {id: "m-two", provider: "Mock"}],
         favorites: [], default: "m-one", base_url: "http://127.0.0.1:9/v1", groups: []}; }""")
     page.route(re.compile(r"^https?://[^/]+/api/models/(default|favorite)$"),

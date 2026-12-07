@@ -152,3 +152,17 @@ def test_a_dead_collector_never_delays_or_breaks_a_turn(monkeypatch, proj):
         telemetry.on_event(st, {"type": "usage", "in": 1, "out": 1, "cached": 0, "calls": 1})
     assert time.time() - t1 < 0.5
     assert [e for e in s.view(0)["events"] if e["type"] == "assistant"]
+
+
+def test_queued_items_go_to_the_collector_set_when_they_were_recorded(monkeypatch, col):
+    """A setting changed while items wait in the queue (in tests: the next test's collector) gets none of them."""
+    other = Collector()
+    try:
+        monkeypatch.setenv("MH_OTEL", "1")
+        monkeypatch.setenv("MH_OTEL_ENDPOINT", other.url)
+        telemetry.counter("meshpool.test.backlog", 1)
+        monkeypatch.setenv("MH_OTEL_ENDPOINT", col.url)     # before the worker's batch moment (0.2 s) has passed
+        telemetry.flush()
+        assert col.posts == [] and [n for n, _ in other.metrics()] == ["meshpool.test.backlog"]
+    finally:
+        other.close()

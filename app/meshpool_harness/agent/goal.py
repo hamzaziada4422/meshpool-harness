@@ -549,8 +549,9 @@ def run_code_gates(root, seconds: int | None = None, stop=None) -> list[dict]:
             continue
         t0 = time.time()
         try:
-            p = subprocess.run([exe, *g["cmd"][1:]], cwd=str(root), env=env, capture_output=True, text=True,
-                               timeout=lim, stdin=subprocess.DEVNULL, errors="replace")
+            from meshpool_harness import proctree     # a timeout ends the gate's whole tree, not just its first process
+            p = proctree.run([exe, *g["cmd"][1:]], cwd=str(root), env=env, capture_output=True, text=True,
+                             timeout=lim, stdin=subprocess.DEVNULL, errors="replace")
             row["code"], row["ok"] = p.returncode, p.returncode == 0
             row["tail"] = "\n".join(((p.stdout or "") + (p.stderr or "")).strip().splitlines()[-6:])[-800:]
         except subprocess.TimeoutExpired:

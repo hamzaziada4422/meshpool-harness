@@ -1952,8 +1952,15 @@ def _shutdown():
 
 
 def _watchdog(idle_s: float):
+    """The desktop server quits after idle_s without a /api/ping from the page, when the page is a browser tab (the
+    app's window could not open): closing a tab tells the server nothing. Never while the app's own window shows it:
+    closing that window already quits, and WKWebView (and WebView2) slow a hidden or minimised window's timers so
+    much that its pings stop, which made the app quit by itself."""
     while True:
         time.sleep(30)
+        if NATIVE[0]:
+            LAST_PING[0] = time.time()          # the idle time starts once a browser tab took over
+            continue
         if time.time() - LAST_PING[0] > idle_s and not _busy():
             _shutdown()
             return
@@ -2020,6 +2027,9 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         LAST_PING[0] = time.time()
         threading.Thread(target=_watchdog, args=(float(os.environ.get("MH_IDLE_EXIT_S", "1200")),), daemon=True).start()
     threading.Thread(target=A.purge_due, daemon=True).start()          # chats deleted before the last close
+    if desktop or os.environ.get("MH_LO_REAP") == "1":   # LibreOffice a crashed or killed meshpool left running
+        from meshpool_harness import lo_shared as _LS
+        threading.Thread(target=_LS.reap, daemon=True, name="meshpool-lo-reap").start()
     threading.Thread(target=A.scheduler_loop, daemon=True).start()
     try:
         from meshpool_harness.agent import mcp as _M

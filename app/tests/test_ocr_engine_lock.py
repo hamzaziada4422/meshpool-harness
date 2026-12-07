@@ -1,0 +1,71 @@
+"""The shared RapidOCR engines are run by one thread at a time each (A2): pages are read by up to six threads, and an
+engine run from several threads at once can crash in native code. Different engines still run side by side."""
+from __future__ import annotations
+
+import threading
+import time
+import types
+
+from meshpool_harness import ocr, ocrtable
+
+
+class _Engine:
+    def __init__(self, seen):
+        self.now, self.most, self.seen = 0, 0, seen
+        self.guard = threading.Lock()
+
+    def __call__(self, img):
+        with self.guard:
+            self.now += 1
+            self.most = max(self.most, self.now)
+        with self.seen["guard"]:
+            self.seen["now"] += 1
+            self.seen["most"] = max(self.seen["most"], self.seen["now"])
+        time.sleep(0.05)
+        with self.seen["guard"]:
+            self.seen["now"] -= 1
+        with self.guard:
+            self.now -= 1
+        return types.SimpleNamespace(txts=["x"], scores=[0.9], boxes=[[(0, 0), (10, 0), (10, 10), (0, 10)]])
+
+
+def _fake_engines(monkeypatch):
+    seen = {"guard": threading.Lock(), "now": 0, "most": 0}
+    engines = {}
+
+    def engine(script, cls=True):
+        return engines.setdefault((script, cls), _Engine(seen))
+    monkeypatch.setattr(ocr, "_engine", engine)
+    monkeypatch.setattr(ocr, "_RUN_LOCKS", {})
+    return engines, seen
+
+
+def _many(fn, n=6):
+    ths = [threading.Thread(target=fn) for _ in range(n)]
+    for t in ths:
+        t.start()
+    for t in ths:
+        t.join(20)
+
+
+def test_one_engine_is_never_run_by_two_threads_at_once(monkeypatch):
+    engines, _ = _fake_engines(monkeypatch)
+    _many(lambda: ocr._run("multi", "page"))
+    _many(lambda: ocrtable._run("multi", "page"))                   # the table reader shares the same engines
+    _many(lambda: ocrtable._run("multi", "page", cls=False))
+    assert engines[("multi", True)].most == 1
+    assert engines[("multi", False)].most == 1
+
+
+def test_different_engines_still_run_side_by_side(monkeypatch):
+    engines, seen = _fake_engines(monkeypatch)
+    _many(lambda: ocrtable.items("page"), n=4)                     # the multi and arabic readers of four pages
+    assert engines[("multi", True)].most == 1 and engines[("arabic", True)].most == 1
+    assert seen["most"] == 2
+
+
+def test_a_missing_model_is_still_skipped_by_the_table_reader(monkeypatch):
+    def engine(script, cls=True):
+        raise FileNotFoundError("the arabic OCR model is not in this install")
+    monkeypatch.setattr(ocr, "_engine", engine)
+    assert ocrtable._run("arabic", "page") == []

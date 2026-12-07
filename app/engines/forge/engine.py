@@ -100,8 +100,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
         if decks and LIKE_THESE.search(task):                    # learned for this deck only, not saved
-            import tempfile
-            prof = B.clean(B.learn(decks, folder=tempfile.mkdtemp(prefix="forge_look_")))
+            from meshpool_harness import tempdirs          # its logo and master are used by the build that
+            prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
         else:
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck

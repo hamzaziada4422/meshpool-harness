@@ -63,24 +63,28 @@ texts: dict = {}          # picture file -> the text the file itself holds, for 
 
 
 def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tuple[list, list]:
-    import pypdfium2 as pdfium
-    doc = pdfium.PdfDocument(str(pdf))
-    try:
+    from meshpool_harness import pdfium_lock as PL
+    with PL.document(pdf) as doc:                   # PDFium under the app-wide lock; pages closed before the doc
         n = len(doc)
         shots = []
         for i in _pick(pages, n):
             page = doc[i]
-            f = out / f"{stem}-p{i + 1:02d}.png"
-            page.render(scale=width / page.get_width()).to_pil().convert("RGB").save(f, optimize=True)
-            shots.append((f"page {i + 1} of {n}", f))
             try:
-                texts[f] = page.get_textpage().get_text_range().strip()
-            except Exception as _e:  # noqa: BLE001
-                swallowed(_e, "view._pdf_pages")
+                f = out / f"{stem}-p{i + 1:02d}.png"
+                PL.page_image(page, scale=width / page.get_width()).save(f, optimize=True)
+                shots.append((f"page {i + 1} of {n}", f))
+                try:
+                    tp = page.get_textpage()
+                    try:
+                        texts[f] = tp.get_text_range().strip()
+                    finally:
+                        tp.close()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "view._pdf_pages")
+            finally:
+                page.close()
         notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if n > MAX_PAGES and not pages else [])
         return shots, notes
-    finally:
-        doc.close()
 
 
 def _table_html(path: Path) -> str:
@@ -129,7 +133,8 @@ def render(path: str, pages=None, out_dir: Path | None = None, launch=None, widt
         raise ValueError(f"I can't draw a {p.suffix or 'file like this'}. It works for web pages, SVG, images, PDF, "
                          "slides, documents, workbooks and CSV.")
     texts.clear()
-    out = Path(out_dir) if out_dir else Path(tempfile.mkdtemp(prefix="view_"))
+    from meshpool_harness import tempdirs                # no folder given: one that is removed again
+    out = Path(out_dir) if out_dir else Path(tempdirs.short_lived("view_"))
     out.mkdir(parents=True, exist_ok=True)
     import hashlib
     # the folder's own hash in the name: a/report.pdf and b/report.pdf in one shared views folder kept overwriting
