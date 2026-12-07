@@ -1183,8 +1183,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             A.setdefault("_overrides", []).append(("debt_m", read, A["_debt_m"]))
         elif read is None:
             est_d, _how_d = _debt_workaround(fin, R)
-            if est_d and A["_debt_m"] < 0.95 * est_d:
-                # less debt than the finance costs imply: measured against that estimate like any other lever
+            if est_d and abs(A["_debt_m"] - est_d) > 0.05 * max(est_d, 1.0):
+                # debt away from what the finance costs imply, either way: measured against that estimate
                 A.setdefault("_overrides", []).append(("debt_m", est_d, A["_debt_m"]))
         book.add("Debt (millions)", A["_debt_m"], "usd", "total_debt", _ans_label("debt_m", answers),
                  "Total borrowing the user gave (bank loans, bonds and overdrafts, not leases)"
@@ -1224,6 +1224,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             A["_" + key] = float(answers[key])
             if key in ("cash_m", "investments_m") and A["_" + key] > 0:
                 A.setdefault("_bridge_answered", []).append((key, A["_" + key]))   # measured with the levers
+            elif key == "leases_m" and A["_" + key] > 0:
+                # a claim for a line the statements lack: an override of zero, measured either way like the others
+                A.setdefault("_overrides", []).append((key, 0.0, A["_" + key]))
             book.add(label, A["_" + key], "usd", name, _ans_label(key, answers), why)
         else:
             A["_" + key] = 0.0
@@ -1255,7 +1258,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         nb = abs(nci_v) * (fin.scale / 1e6 if not nci_absent else 1.0)
         A["_nci_share"] = round(min(0.9, nb / (abs(te) * fin.scale / 1e6)), 12)
         book.add("Minorities' share of the equity value (their book share of total equity)", A["_nci_share"], "pct",
-                 "nci_share", "Statements", f"Non-controlling interests {nb:,.0f} m over total equity "
+                 "nci_share", _ans_label("nci_m", answers) if nci_absent else "Statements", f"Non-controlling interests {nb:,.0f} m over total equity "
                  f"{abs(te) * fin.scale / 1e6:,.0f} m at the end of FY{last}. The minorities are valued at this share "
                  "of the DCF's equity, not at book, so the claim moves with the value; book value stays above for the "
                  "distress test.")
@@ -1411,7 +1414,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         ta_m = (fin.value("total_assets", last) or 0) * m
         fv = cash_m + dd["distress_sale_fraction"] * (ta_m - cash_m)
         # the same claims the sheet subtracts: debt as linked, given or estimated; minorities; leases
-        nci_m = abs(fin.value("nci", last) or 0) * m if fin.value("nci", last) is not None else float(A.get("_nci_m") or 0)
+        nci_m = float(A.get("_nci_m") or 0) if A.get("_nci_answered") or fin.value("nci", last) is None \
+            else abs(fin.value("nci", last) or 0) * m
         nci_m += abs(fin.value("lease_liab", last) or 0) * m if fin.value("lease_liab", last) is not None \
             else float(A.get("_leases_m") or 0)
         debt_m = float(A["_debt_m"]) if A.get("_debt_m") is not None else \

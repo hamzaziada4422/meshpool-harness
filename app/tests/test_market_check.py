@@ -1756,3 +1756,24 @@ def test_a_minority_answer_against_a_read_line_is_asked(tmp_path):
                                                            "valuation_date": "2026-03-31", "market_price": 16.0,
                                                            "answers": {"nci_m": 2500.0}})
     assert any(q["key"] == "nci_m" and "was not used" in q["ask"] for q in res["questions"])
+
+
+# round 36: a claim for a line the statements lack is an override of the estimate (debt) or of zero (leases)
+
+@pytest.mark.parametrize("pop,kw", [(("long_debt", "short_debt"), {"debt_m": 4000.0}),
+                                    (("long_debt", "short_debt"), {"debt_m": 3500.0, "nci_m": 800.0}),
+                                    (("lease_liab",), {"leases_m": 2500.0})])
+def test_a_claim_for_a_missing_line_is_measured(tmp_path, pop, kw):
+    fin = _synth()
+    for k in pop:
+        fin.cells.pop(k)
+    r = _synth_run(_sub(tmp_path, "s"), fin=fin, price=9.5, **kw)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_the_honest_debt_for_a_missing_line_stays_ready(tmp_path):
+    fin = _synth()
+    fin.cells.pop("long_debt")
+    fin.cells.pop("short_debt")
+    r = _synth_run(tmp_path, fin=fin, price=9.5, debt_m=1500.0)
+    assert r["gate"]["status"] == "ready", r["gate"]["review"]
