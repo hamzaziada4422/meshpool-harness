@@ -1786,9 +1786,10 @@ def _lever_value(p, A, ans, applied: set):
     if pre and "analyst" not in applied and pre.get("capex_end") is not None and not at_floor:
         cur = pre["capex_end"]                  # the last-year capex before the analyst, not its top-up
     new = _floor_at(q.da, f, g)
-    if at_floor and f_user is not None and f0 is None and "fixed_long_run" not in applied and \
-            A.get("_ss_was") is not None:
-        new = max(new, A["_ss_was"])            # unread PP&E without the answer: the capex the build had before it
+    was_ = pre["capex_end"] if (pre and "analyst" not in applied and pre.get("capex_end") is not None) \
+        else A.get("_ss_was")
+    if at_floor and was_ is not None:
+        new = max(new, was_)                    # the build's own rule: capex is raised to the floor, never cut to it
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
         q.nwc_end = None
@@ -1935,9 +1936,11 @@ def _fixed_unread(A, ans_, p):
     (D&A grown by terminal growth, as fixed assets per unit of revenue). An answer under it changes nothing."""
     if A.get("_fixed0") is not None:
         return False
-    least = p.da * (1 + max(p.gt, 0.0))
+    g = max(p.gt, 1e-6)
+    cap0 = max(p.da * (1 + g), A.get("_ss_was") or 0.0)   # the last-year capex without the answer
+    least = (cap0 - p.da) * (1 + g) / g                   # the fixed assets whose floor rises above it
     fl = ans_.get("fixed_long_run")
-    if isinstance(fl, float) and fl > least + 1e-9:
+    if isinstance(fl, float) and fl > least + 1e-6:
         return False
     return round(least, 4) or True
 
@@ -2531,7 +2534,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             for k_ in keys:
                 if k_ not in flagged:
                     flagged.add(k_)
-                    unverified.append((k_, v0 if v0 is not None else 0.0, why))
+                    vr_ = why[2] if len(why) > 2 else (v0 if v0 is not None else 0.0)
+                    unverified.append((k_, vr_, why[:2]))
         lim_up = {"industry": INDUSTRY_LIMIT}
         for k_ in unv:                          # each on its own; the industry, with no ground at all, more tightly
             vk = fin_(_lever_value(p, A, ans_, {k_} | base_set | ver))
@@ -2544,13 +2548,16 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         def cutting(keys):
             return [k_ for k_ in keys if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref]
 
+        ref_low = ref / (1 + MISSING_STACK) ** n_est    # the lowest the truth can sit under the estimates in the base
+
         def below(v_, lim):
-            return v_ is not None and ref > 0 and (v_ / ref - 1 < -lim or (bool(v0r) and v0r > 0 and v_ / v0r - 1 < -lim))
+            return v_ is not None and ref > 0 and (v_ / ref - 1 < -lim or (bool(v0r) and v0r > 0 and v_ / v0r - 1 < -lim)
+                                                   or (n_est > 0 and v_ / ref_low - 1 < -DOWN_LIMIT))
         if unv:
             vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
                 if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
-                    flag(unv, ("up", ref_stack / ref * (1 + LEVER_LIMIT) - 1 if ref > 0 else LEVER_LIMIT))
+                    flag(unv, ("up", LEVER_LIMIT, ref_stack))
             # cuts measured together too, in two pools: answers that replace a missing line's estimate, and the rest;
             # and all of them at once against a floor. The ones that lower the value on their own are flagged
             oth = [k_ for k_ in unv if k_ not in miss_pool]

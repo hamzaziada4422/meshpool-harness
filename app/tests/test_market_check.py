@@ -1898,3 +1898,37 @@ def test_fixed_assets_of_one_and_a_half_times_revenue_read_as_a_ratio():
     from engines.valuation import answers as AN
     got = AN.clean_answers({"fixed_long_run": 1.5, "nwc_long_run": "12%"})[0]
     assert got["fixed_long_run"] == pytest.approx(1.5) and got["nwc_long_run"] == pytest.approx(0.12)
+
+
+# round 40: cut floors are also measured from the lowest the truth can sit under the estimates; the counterfactual
+# capex follows the build's own rule (raised to the floor, never cut to it)
+
+@pytest.mark.parametrize("pop,drift,kw", [
+    (("long_debt", "short_debt"), 0.0, {"debt_m": 3000.0, "shares_outstanding_m": 560.0}),
+    (("long_debt", "short_debt"), 0.0, {"debt_m": 3000.0, "cash_m": 400.0}),
+    (("long_debt", "short_debt"), 0.1, {"debt_m": 3000.0, "shares_outstanding_m": 560.0}),
+    (("inventory",), 0.1, {"nwc_long_run": 0.15, "debt_m": 3000.0}),
+])
+@pytest.mark.parametrize("price", [9.5, 16.0])
+def test_a_false_cut_on_a_missing_line_estimate_is_not_ready_far_below(tmp_path, pop, drift, kw, price):
+    honest = _synth_run(_sub(tmp_path, "h"), price=price, fin=_synth(drift=drift))
+    fin = _synth(drift=drift)
+    for k in pop:
+        fin.cells.pop(k)
+    r = _synth_run(_sub(tmp_path, "s"), fin=fin, price=price, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] >= 0.67 * honest["market"]["dcf_per_share"], (pop, kw)
+
+
+def test_a_growth_answer_does_not_inflate_the_base_with_ppe_unread(tmp_path):
+    honest = _synth_run(_sub(tmp_path, "h"), price=25.0)
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped("ppe"), price=25.0, fixed_long_run=0.4, ebitda_margin_end=0.2,
+                   terminal_growth=0.06, shares_outstanding_m=400.0, cash_m=1600.0)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"]
+
+
+def test_a_fixed_asset_ratio_of_exactly_one_is_asked_again():
+    from engines.valuation import answers as AN
+    got, issues = AN.clean_answers({"fixed_long_run": 1})[:2]
+    assert "fixed_long_run" not in got and any(i["key"] == "fixed_long_run" for i in issues)

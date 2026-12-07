@@ -154,7 +154,7 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             continue
         if k in RATES:
             x_ = _num(v)
-            if k == "fixed_long_run" and x_ is not None and 1 <= x_ <= 5 and not (isinstance(v, str) and "%" in v):
+            if k == "fixed_long_run" and x_ is not None and 1 < x_ <= 5 and not (isinstance(v, str) and "%" in v):
                 r = x_                                  # fixed assets of 1 to 5 times revenue: a ratio, not a percent
             else:
                 r = _rate(v)
