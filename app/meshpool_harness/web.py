@@ -502,6 +502,9 @@ def _relevant(rows: list[dict], q: str) -> list[dict]:
         if phrases and not all(re.sub(r"[^\w%$.]+", " ", p).strip() in blob for p in phrases):
             return False                                      # a quoted name must appear as written
         need = 1 if len(terms) <= 2 else max(2, (len(terms) + 2) // 3)
+        host = urllib.parse.urlparse(r["url"]).netloc.lower()
+        if any(len(t) >= 5 and not t.isdigit() and t in host for t in terms):
+            return True                                       # a site named in the query (autodesk.com) is on topic
         return sum(t in blob for t in set(terms)) >= need     # one shared word is not a match ("Cleopatra")
     ok = [r for r in rows if hit(r)]
     return ok if len(ok) >= max(1, len(rows) // 3) else []

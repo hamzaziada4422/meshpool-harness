@@ -290,3 +290,12 @@ def test_research_asks_again_with_names_when_engines_give_little(monkeypatch):
     out = web.research("Who are Databricks' main investors and what was its last funding round?")
     assert asked[0].startswith("Databricks main") and asked[1] == "Databricks investors funding round"
     assert "example.org/a" in out
+
+
+def test_relevance_keeps_results_from_the_site_named_in_the_query():
+    from meshpool_harness import web
+    rows = [{"title": "Autodesk | 3D Design Software", "snippet": "Software for makers", "url": "https://www.autodesk.com/"},
+            {"title": "Sign in", "snippet": "Account", "url": "https://manage.autodesk.com/"}]
+    assert web._relevant(rows, "autodesk fiscal 2026 revenue growth") == rows
+    junk = [{"title": "HP Inc", "snippet": "printers", "url": "https://en.wikipedia.org/wiki/HP_Inc."}]
+    assert web._relevant(junk, "autodesk fiscal 2026 revenue growth") == []
