@@ -1337,7 +1337,7 @@ class Checkpoints:
         return {"files": files, "patch": "".join(chunks), "note": ""}
 
     # ---------- undo ---------------------------------------------------------------------------------------------------
-    def revert_to_before(self, turn: int) -> dict:
+    def revert_to_before(self, turn: int, dry: bool = False) -> dict:
         """Undo the file changes the agent made in `turn` and every later turn. Only files those turns changed are
         touched, and only while they still hold what the agent left: files the user (or another tool) created or
         edited since stay as they are and are listed in "kept". Whatever Undo deletes or overwrites is first copied to
@@ -1415,6 +1415,11 @@ class Checkpoints:
                         writes.remove(path)
                         keep(path, f"{other} now takes its name on this disk (names ignore case here), so it was left as is")
 
+            if dry:
+                # QA report: the dialog before Undo listed every file as one that would change, then Undo kept the
+                # ones edited since. The same decisions, made without touching anything, for the dialog to show.
+                return {"restore": sorted(writes), "delete": sorted(unlinks), "kept": list(kept), "notes": list(notes),
+                        "outside": list(outside)}
             # 2. apply: removals first (so a case-only rename or a file<->folder swap can be put back), then writes
             stamp = time.strftime("%Y%m%d-%H%M%S")
             bdir = self.store / "undone" / stamp

@@ -45,7 +45,7 @@ def draft_skill(body: dict) -> dict:
     if os.environ.get("MH_LEARN", "1") != "0":
         try:
             from meshpool_harness.core.client import LiveClient
-            r = LiveClient("skill").chat(model=os.environ.get("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash",
+            r = LiveClient("skill").chat(model=__import__("meshpool_harness.providers", fromlist=["x"]).helper_model(str(chats[0].get("id") or "")),
                 messages=[{"role": "system", "content": "Write a short SKILL.md body that teaches an assistant a procedure "
                            "the user keeps asking for. Numbered steps, plain sentences, no em dashes, only what the requests "
                            "below show. Return only the body text."},

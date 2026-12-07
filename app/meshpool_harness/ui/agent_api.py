@@ -653,17 +653,31 @@ def reply_title(first: str, reply: str) -> str:
 
 def dedupe_titles(rows: list) -> list:
     """Chats with the same title read "Ok", "Ok (2)", "Ok (3)" in the list, oldest first, so Recents never shows two
-    rows that look the same (CXO U-H4). A name the user gave is left as it is."""
+    rows that look the same (CXO U-H4). A name the user gave is left as it is, and counts as taken: no other chat is
+    shown with it. QA report: titles collided with unstable suffixes (the number of a chat changed between lists, and
+    a made-up "Ok (2)" could match a chat really called that). The number follows creation time and id only, and a
+    shown title is never one another row already has."""
+    taken = {str(r.get("title") or "").strip().lower() for r in rows if r.get("title")}
     seen: dict[str, list] = {}
     for r in rows:
-        if not r.get("renamed") and r.get("title"):
+        if r.get("title"):
             seen.setdefault(str(r["title"]).strip().lower(), []).append(r)
     for group in seen.values():
         if len(group) < 2:
             continue
-        group.sort(key=lambda r: (float(r.get("created") or 0), str(r.get("id"))))
-        for n, r in enumerate(group[1:], start=2):
-            r["title"] = f"{r['title']} ({n})"
+        group.sort(key=lambda r: (not r.get("renamed"), float(r.get("created") or 0), str(r.get("id"))))
+        n = 1
+        for r in group[1:]:
+            if r.get("renamed"):
+                continue                                 # the user's own name stays, even if another has it
+            base = str(r["title"])
+            while True:
+                n += 1
+                cand = f"{base} ({n})"
+                if cand.lower() not in taken:
+                    break
+            taken.add(cand.lower())
+            r["title"] = cand
     return rows
 
 
@@ -2110,6 +2124,7 @@ class Session:
     # fail a turn: the slow parts run on a thread, every call is guarded.
     def _turn_begin(self):
         self._ck_run, self._ck_n = f"{self.id}:{int(self.t_turn)}", 0
+        self._ck_shown = None                          # the footer this turn sent, for _recheck_footer
         if not getattr(self, "_awake", False):         # no idle sleep while this turn runs (awake.py)
             from meshpool_harness import awake as AW
             AW.hold()
@@ -2184,14 +2199,25 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
+                if short and self._stopped_turn() and short.startswith("Checked"):
+                    # QA report: a stopped check showed "stopped" beside "Checked". Stop ended the turn before the work
+                    # and its checks were finished, so the footer says only that much.
+                    short = "Stopped · checked only part of the work"
+                    full = ("You stopped this turn, so the work and its checks did not finish. " + full).strip()
                 if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked", short, re.I))
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
                                "details": sm.get("details", []), **({"look": look} if look else {}),
                                **({"warn": True} if warn else {})})
+                    self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
+                                      said, warn)
+                    secs = float(os.environ.get("MH_FOOTER_RECHECK_S", "8") or 0)
+                    if secs > 0:                         # a check that reports late still reaches the open chat
+                        threading.Thread(target=self._recheck_footer, args=(secs,), daemon=True,
+                                         name="meshpool-footer-recheck").start()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "ui.agent_api.Session._turn_finish")
             self._ck_run = ""
@@ -2236,9 +2262,15 @@ class Session:
                        "failed": int(sm.get("failed") or 0), "details": list(sm.get("details") or [])[:6],
                        "alternatives": OJ.slide_alternatives(self.id, g.get("job", ""))})
 
+    def _stopped_turn(self) -> bool:
+        """The turn that just ended was ended by Stop. After Stop nothing more goes to a model for it: no learning
+        call, no summary (QA report, Stop: one extra provider call after Stop in 20 of 20 timed stops)."""
+        return bool(getattr(self, "_stop_req", False) or getattr(getattr(self, "agent", None), "_stop", False))
+
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]
-        if not self.incognito:
+        stopped = self._stopped_turn()
+        if not self.incognito and not stopped:
             try:                                    # facts an agent saved this turn: this chat is their source
                 from meshpool_harness import memstore as MS
                 MS.attribute_since(t0, self.id, text0)
@@ -2258,9 +2290,36 @@ class Session:
                 self.emit({"type": "task_receipt", **r})
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._after_turn")
-        threading.Thread(target=self._post_turn, args=(ev0,), daemon=True, name="meshpool-after-turn").start()
+        threading.Thread(target=self._post_turn, args=(ev0, stopped), daemon=True,
+                         name="meshpool-after-turn").start()
 
-    def _post_turn(self, ev0: int):
+    def _recheck_footer(self, wait: float = 8.0) -> bool:
+        """MP-04: a check that reports after the footer went out (a workbook's values filled in, a document's figures
+        compared, a slow office job's last rule) used to show only after a reload. For a few seconds after the turn the
+        record is read again; when it holds a new problem or a new "not checked", the footer is sent again with the
+        warning, replacing the first. True when it was."""
+        shown = getattr(self, "_ck_shown", None)
+        if not shown:
+            return False
+        run, failed0, skipped0, look, said, warn0 = shown
+        from meshpool_harness import checks as CK
+        end = time.time() + wait
+        while True:
+            sm = CK.summary(run)
+            if int(sm.get("failed") or 0) > failed0 or len(sm.get("not_checked") or []) > skipped0:
+                short, full = CK.footer(look, sm, reply=[said])
+                if not short:
+                    return False
+                self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look, said, True)
+                self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
+                           "details": sm.get("details", []), "update": True,
+                           **({"look": look} if look else {}), "warn": True})
+                return True
+            if time.time() >= end:
+                return False
+            time.sleep(0.5)
+
+    def _post_turn(self, ev0: int, stopped: bool = False):
         """Off the turn's path: register files made, summarise an idle chat, look for an insight to show."""
         try:
             if not self.incognito:
@@ -2282,7 +2341,7 @@ class Session:
             swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
             from meshpool_harness import summaries as SU
-            if not self.incognito:
+            if not self.incognito and not stopped:            # a summary is a model call: none after Stop
                 SU.on_idle_async(self.id)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._post_turn")
@@ -2524,6 +2583,8 @@ class Session:
                     except Exception as _e:  # noqa: BLE001
                         swallowed(_e, "ui.agent_api.Session._start_turn.go")
                 self._turn_begin()
+                if self.harness.get("type") not in ("acp", "pi"):
+                    self._model_follows_endpoint()
                 if self.harness.get("type") not in ("acp", "pi") and hasattr(self.agent, "_repair"):
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
                 elif self.harness.get("type") in ("acp", "pi"):
@@ -2878,7 +2939,36 @@ class Session:
             self.agent.set_model(model)
         else:
             self.agent.model = model or None
-        write_meta(self.id, model=model)
+        old = read_meta(self.id)
+        if model and model == old.get("model") and old.get("model_base"):
+            write_meta(self.id, model=model)            # reopened: the address it was picked on stays
+        else:
+            write_meta(self.id, model=model, model_base=PV.key_base() if model and PV.split(model)[0] == "key" else "")
+
+    def _model_follows_endpoint(self):
+        """QA report: after the provider changed in Settings, a chat kept sending the model it had picked on the old
+        provider, a name the new one does not serve. A chat's own key-endpoint model belongs to the address it was
+        picked on: on another address it gives way to the new default, and the chat says so."""
+        try:
+            from meshpool_harness import provider_setup as PS
+            from meshpool_harness import providers as PV
+            meta = read_meta(self.id)
+            model, was = str(meta.get("model") or ""), str(meta.get("model_base") or "")
+            cur = getattr(self.agent, "model", None) or ""
+            if not model or not was or cur != model or PV.split(model)[0] != "key":
+                return
+            if PS._same_endpoint(was, PV.key_base()):
+                return
+            if hasattr(self.agent, "set_model"):
+                self.agent.set_model(None)
+            else:
+                self.agent.model = None
+            write_meta(self.id, model="", model_base="")
+            new = os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
+            self.emit({"type": "status", "text": f"This chat's model {PV.split(model)[1]} belonged to your previous "
+                       f"provider ({PV.host(was)}). It now uses {PV.split(new)[1]} on {PV.host(PV.key_base())}."})
+        except Exception:  # noqa: BLE001 - a check that fails keeps the chat as it was
+            pass
 
     # ---- goal mode (agent/goal.py): a goal and a bar, a rubric frozen before turn 1, an independent check that scores
     # the work, and budgets and stop rules enforced here, in code. The user always wins: a message, Stop or clearing
@@ -4362,6 +4452,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_style(b.get("style", ""))
     elif act == "effort":
         s.set_effort(b.get("effort", ""))
+    elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
+        if not s.cp:
+            raise ValueError("No checkpoints for this chat.")
+        return s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
     elif act == "revert":
         turn, undone = int(b.get("turn", 0)), None
         if str(b.get("what") or "both") == "chat":   # the conversation only: the files stay as they are
@@ -4550,7 +4644,7 @@ def listing() -> list:
         r = {"id": sid, "title": nice_title(s.agent.title or "New chat"), "workdir": s.workdir,
              "updated": time.time() if s.state != "idle" else rows.get(sid, {}).get("updated", time.time()),
              "state": s.state, "kind": s.kind, "harness": s.harness["id"],
-             "created": getattr(s.agent, "created", 0) or 0}
+             "created": rows.get(sid, {}).get("created") or getattr(s.agent, "created", 0) or 0}   # one creation time, live or not
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
     # P-07: no cap; the page asks for a window (limit, offset)

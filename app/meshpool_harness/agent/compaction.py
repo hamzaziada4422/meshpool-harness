@@ -277,7 +277,8 @@ def _summarize_once(steps: list, task: str, client, model, b: dict, focus: str, 
         if client is None:
             from meshpool_harness.core.client import LiveClient
             client = LiveClient("compact")
-        model = model or os.environ.get("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+        from meshpool_harness import providers as PV
+        model = model or PV.helper_model()
         words = "Under 700 words." if b["reply"] >= 1500 else f"Under {max(60, int(b['reply'] * 0.6))} words."
         own = os.environ.get("MH_COMPACT_PROMPT", "").strip()      # the user's own summary instructions
         if "\n" not in own and own.endswith((".md", ".txt")):    # a file: read it (missing: meshpool's own)

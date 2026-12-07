@@ -277,6 +277,7 @@ def models(refresh: bool = False) -> dict:
     if dprov == "key" and dbare not in ids and (key or PV.keyless_ok(base)):
         rows = [{"id": dbare, "name": _MC.display_name(dbare) or dbare, "display": _MC.display_name(dbare), "provider": _provider_of(dbare, ""), "caps": [],
                  "context": None, "configured": True}] + rows
+    rows = _unique_names(rows)
     # One section per provider (the key endpoint and ChatGPT), ready or with what to set up.
     groups = PV.groups(rows, err, refresh=refresh)
     from meshpool_harness import policy as POL
@@ -287,6 +288,18 @@ def models(refresh: bool = False) -> dict:
     flat = [m for g in groups for m in g["models"]]
     return {"models": flat, "groups": groups, "favorites": fav, "default": default,
             "error": "" if any(g["ready"] for g in groups) else err, "base_url": base}
+
+
+def _unique_names(rows: list) -> list:
+    """One row per model id (QA report: a model listed twice showed twice). Names two ids share are told apart where
+    they are shown (app.js modelLabel, settings2.js pvLabel), never by printing raw ids in the picker (U-S4)."""
+    seen, out = set(), []
+    for r in rows:
+        if r.get("id") in seen:
+            continue
+        seen.add(r.get("id"))
+        out.append(r)
+    return out
 
 
 def known_models() -> set | None:

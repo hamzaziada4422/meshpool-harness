@@ -1092,7 +1092,8 @@ def _fast_client():
 
 
 def _model() -> str:
-    return os.environ.get("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness import providers as PV
+    return PV.helper_model()
 
 
 def _portrait_cache() -> Path:

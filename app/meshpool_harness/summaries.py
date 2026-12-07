@@ -77,13 +77,14 @@ def _fast_client():
         return None
 
 
-def _model() -> str:
-    return os.environ.get("MH_MODEL_FAST") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+def _model(sid: str = "") -> str:
+    from meshpool_harness import providers as PV
+    return PV.helper_model(sid)
 
 
-def _json_call(client, system: str, user: str, tag: str, max_tokens: int = 500) -> dict | None:
+def _json_call(client, system: str, user: str, tag: str, max_tokens: int = 500, sid: str = "") -> dict | None:
     try:
-        r = client.chat(model=_model(), messages=[{"role": "system", "content": system},
+        r = client.chat(model=_model(sid), messages=[{"role": "system", "content": system},
                                                   {"role": "user", "content": user[:9000]}],
                         max_tokens=max_tokens, temperature=0.2, task_id=tag, role="worker",
                         extra={"response_format": {"type": "json_object"}})
@@ -182,7 +183,7 @@ def summarise_chat(sid: str, client=None, force: bool = False) -> str:
                              "user got or wanted. No em dashes, nothing in all caps. Return ONLY JSON "
                              "{\"summary\": str}.",
                              f"Title: {dg['title']}\nUser messages:\n" + "\n".join("- " + u[:300] for u in dg["users"][:6])
-                             + f"\nLast reply:\n{(dg['replies'] or [''])[-1][:600]}", "chat-summary", 160)
+                             + f"\nLast reply:\n{(dg['replies'] or [''])[-1][:600]}", "chat-summary", 160, sid=sid)
             s = (got or {}).get("summary")
             if isinstance(s, str) and 6 <= len(s.strip()) <= 300:
                 line, source = _sentence(_dashless(s)), "model"

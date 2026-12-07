@@ -99,3 +99,5 @@ test_ws23_cli_commands.py
 test_fast_list.py
 test_ui_audit_dec26.py
 test_tester_findings_dec7.py
+test_tester_findings_dec7b.py
+test_tester_findings_dec7c.py

@@ -645,13 +645,29 @@ def _probe_once(base: str, key: str, model: str, sink=None, timeout: float | Non
         if timeout:
             t = min(t, float(timeout))                  # a caller with a shorter first-byte wait (core/wire.py)
         with (_urlopen(req, t, sink) if sink else _EP.urlopen(req, t)) as r:
-            ST.read_body(r, min(t, body_s))             # a total deadline (not stretched for local loading): a body that trickles keep-alives ends too
+            raw = ST.read_body(r, min(t, body_s))       # a total deadline (not stretched for local loading): a body that trickles keep-alives ends too
+        _probe_usage(model, base, raw)
         return "ok"
     except urllib.error.HTTPError as e:
+        usage.record_failed(model, base=base, source="probe", why=f"health check: HTTP {e.code}")
         return "auth" if e.code in (401, 403) else "ok" if e.code < 502 else f"HTTP {e.code}"
     except Exception as e:  # noqa: BLE001
         from meshpool_harness.core import refusals as _RF
+        if re.search(r"timed out|timeout", str(e), re.I):   # it reached the endpoint and may be billed
+            usage.record_failed(model, base=base, source="probe", why="health check timed out")
         return ("tls: " if _RF.is_tls_error(str(e)) else "") + f"HTTP 0: {_mhttp.explain(e, url)}"
+
+
+def _probe_usage(model: str, base: str, raw: bytes) -> None:
+    """A health check is a real one-token request: it goes into the usage ledger like any call (QA report: a
+    successful health check was missing from the totals although its reply carried usage). Never raises."""
+    try:
+        d = json.loads((raw or b"{}").decode("utf-8", "replace") or "{}")
+        u = d.get("usage") if isinstance(d, dict) else None
+        usage.record(model, u if isinstance(u, dict) else None, base=base, source="probe",
+                     request_chars=40, reply_chars=8)
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._probe_usage")
 
 
 def _image_in_newest_ask(messages: list) -> bool:
@@ -743,6 +759,26 @@ def _rate_limit_budget() -> float:
 def _dur(s: float) -> str:
     s = int(round(s))
     return f"{s} s" if s < 90 else f"{round(s / 60)} min" if s < 5400 else f"{s / 3600:.1f} h"
+
+
+def _silence_budget(base: str, model: str) -> float:
+    """Seconds of silence (no byte back) one model call may spend over all its tries before it ends: MH_AGENT_SILENT_S
+    (default 300; 0 turns the limit off). A local server, which may be loading the model, has no limit, and a model
+    seen to be slow to start gets four times its slowest first byte."""
+    try:
+        t = float(os.environ.get("MH_AGENT_SILENT_S", "300"))
+    except ValueError:
+        t = 300.0
+    if t <= 0:
+        return 0.0
+    try:
+        from meshpool_harness import providers as _PVs
+        from meshpool_harness.core import modelcaps as _MC
+        if _MC.is_local(base):
+            return 0.0
+        return max(t, 4 * (_MC.first_byte_timeout(base, _PVs.split(model)[1], 0.0) / 3))
+    except Exception:  # noqa: BLE001
+        return t
 
 
 def _retry_text(msg: str, attempt: int) -> str:
@@ -3080,6 +3116,44 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         return None
 
 
+def _record_unread(paths: list) -> None:
+    """A turn that could not read some of its sources: a failed check, so the line under the reply never says all
+    good (QA report: an unreadable source was not flagged)."""
+    try:
+        from meshpool_harness import checks as CK
+        names = ", ".join(Path(p).name for p in paths[:6])
+        CK.failed("sources_read", "that every source could be read", subject=names)
+        CK._detail("sources_read", names, [f"R1: could not read {Path(p).name}" for p in paths[:6]])
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._record_unread")
+
+
+def _check_figures(root, since: float, cp=None) -> list:
+    """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
+    the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
+    never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
+    compare. Never stops a turn."""
+    try:
+        from meshpool_harness import figures_match as FM
+        rootp = Path(root)
+        wrote = cp.turn_written() if cp is not None else None
+        if wrote is not None:
+            files = [(rootp / r) for r in wrote]
+        else:
+            files = [Path(f) for f in _recent_office(root, since, ".xlsx")]
+            files += [Path(f) for f in _recent_office(root, since, ".docx")] + \
+                [Path(f) for f in _recent_office(root, since, ".pptx")]
+        files = [f for f in dict.fromkeys(files) if f.is_file() and not f.name.startswith("~$")]
+        books = [f for f in files if f.suffix.lower() in (".xlsx", ".xlsm")][:4]
+        docs = [f for f in files if f.suffix.lower() in FM.DOC_EXT][:8]
+        if not books or not docs:
+            return []
+        return FM.record(books, docs)
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._check_figures")
+        return []
+
+
 def _cache_formula_values(root, since: float, cp=None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
@@ -4934,6 +5008,7 @@ class Agent(GuardsMixin):
         self._last_g, self._last_final = g, ""
         self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
         self._turn_office_fails = {}                  # office / LibreOffice steps that failed and did not work after
+        self._turn_unread = []                        # sources read_file could not read this turn (QA report)
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
@@ -5159,6 +5234,31 @@ class Agent(GuardsMixin):
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                    if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
+                        g["figures_checked"] = True       # once per turn, after the workbook's values are stored
+                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                               if r["off"]]
+                        if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
+                            g["figures_nudged"] = True    # the model hears it once and may fix it or say so
+                            self._nudged(g, "figures")
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] The figures in these documents do not match any value in the workbook "
+                                "this turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off)
+                                + ". Check which is right and fix the document or the workbook. If they are meant "
+                                "to differ, say so in one plain sentence. Do not say the figures were checked or "
+                                "verified while they disagree.")})
+                            continue
+                    unread = list(getattr(self, "_turn_unread", None) or [])
+                    if unread and not g.get("unread_checked"):
+                        g["unread_checked"] = True        # the line under the reply says it, and the model hears it once
+                        _record_unread(unread)
+                        if self._nudge_ok(g, "unread"):
+                            self._nudged(g, "unread")
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
+                                "plainly in your answer, name each one, and do not present the work as complete or "
+                                "checked where it depends on them.")})
+                            continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # SpreadsheetBench (38f57ffb), sb-374-31: the agent's own assert failed, it printed the rows
@@ -5814,7 +5914,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "repro"})
+                             "mutation", "scope", "repro", "figures", "unread"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -6156,7 +6256,8 @@ class Agent(GuardsMixin):
         """What this turn changed and how it was checked, from what the tools recorded (no model tokens), so the user
         can review it at a glance. Says so plainly when nothing ran after the last change."""
         files = sorted(getattr(self.ws, "turn_files", set()))
-        made = Agent._office_made_by_script(self, files)   # a deck or workbook a script wrote is still this turn's work
+        made = Agent._office_made_by_script(self, files, Agent._GATE_EXT + (".pdf",))   # a deck, workbook or PDF a
+        # script wrote is still this turn's work (QA report: a PDF the turn made was missing from Changed, 6/6)
         if not files and not made:
             return ""
         files = sorted(set(files) | set(made))
@@ -6210,13 +6311,23 @@ class Agent(GuardsMixin):
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 
-    def _office_made_by_script(self, known: list) -> list:
+    def _office_made_by_script(self, known: list, exts: tuple = ()) -> list:
         """Decks, workbooks and documents in the folder written since this turn began that the edit tools never saw
-        (a script saved them): the final check covers them too."""
+        (a script saved them): the final check covers them too. Where the chat's checkpoints know what the turn
+        changed, a file a script saved again with the bytes it already had is left out (QA report: byte-identical
+        rewrites were listed as changed)."""
         t0 = getattr(self, "_turn_started", None)
         root = getattr(self, "root", None)
         if not t0 or not root:
             return []
+        exts = exts or Agent._GATE_EXT
+        changed = None
+        try:
+            cp = getattr(self, "checkpoint", None)
+            changed = cp.turn_written() if cp is not None else None
+        except Exception:  # noqa: BLE001 - without it, the time alone decides as before
+            changed = None
+        changed = {str(Path(root) / r) for r in changed} if changed is not None else None
         out = []
         try:
             for dp, dn, fn in os.walk(str(root)):
@@ -6225,8 +6336,8 @@ class Agent(GuardsMixin):
                     dn[:] = []
                 for f in fn:
                     q = os.path.join(dp, f)
-                    if f.lower().endswith(Agent._GATE_EXT) and not f.startswith("~$") and q not in known \
-                            and os.path.getmtime(q) >= t0 - 1:
+                    if f.lower().endswith(exts) and not f.startswith("~$") and q not in known \
+                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed):
                         out.append(q)
                 if len(out) >= 6:
                     break
@@ -6524,7 +6635,9 @@ class Agent(GuardsMixin):
                 att = ST.attempts_summary(self._attempts, getattr(self, "_turn_no", 0), recent=0)
         except Exception:  # noqa: BLE001 - extra context: never fail a compaction over it
             att = ""
-        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep, attempts=att)
+        from meshpool_harness import providers as PV
+        r = compaction.compact_history(self.messages, model=PV.helper_model(chat_model=self.current_model()), win=win,
+                                       focus=str(focus or "").strip(), keep=keep, attempts=att)
         if r:
             try:
                 EX.run_hooks(self.root, "PostCompact", {"removed": r.get("removed"), "messages": len(self.messages)})
@@ -6831,6 +6944,7 @@ class Agent(GuardsMixin):
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
         rl_waited, rl_budget, rl_told = 0.0, _rate_limit_budget(), -1e9
         self._first_scale = 1.0
+        silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
         cut_resent = False                                 # a silently cut prompt is resent once per call (H-02)
         task = self._ensure_task()
@@ -6844,6 +6958,8 @@ class Agent(GuardsMixin):
                 attempt, ctx_shrinks, rl_waited, fixed, cut_resent = 0, 0, 0.0, set(), False   # fresh limits
                 self._ctx_tighten, self._n429 = 1.0, 0
             res = None
+            t_try = time.time()
+            sent = False                                   # a request went out and has no usage recorded yet
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
                 res = usage.reserve(body["model"], request_chars=_context_size(body["messages"]),
@@ -6873,8 +6989,10 @@ class Agent(GuardsMixin):
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
                     slot = h.acquire(self._check_stop, self.emit)
                     tok: dict = {}                         # the worker gives the slot back when the request ends
+                    sent = True
                     resp, streamed = self._wait(self._post_slotted, h, slot, base, key, body, stream, tok,
                                                 on_abandon=lambda: tok.__setitem__("abort", True))
+                sent = False
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
                              request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp),
@@ -6893,9 +7011,15 @@ class Agent(GuardsMixin):
                     continue
                 break
             except (Interrupted, KeyboardInterrupt):
+                if sent:                                   # Stop after the request went out: it may still be billed
+                    usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
+                                        why="stopped while the model was answering")
                 raise
             except RuntimeError as e:
                 last, msg = e, str(e)
+                if sent:                                   # QA report: a failed request still counts as a call
+                    usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
+                                        why=msg[:120])
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":
@@ -6914,6 +7038,17 @@ class Agent(GuardsMixin):
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
+                if re.search(r"timed out", msg, re.I) and not self._model_switched():
+                    # QA report: a connection that sends nothing (no first byte, or text then silence) stayed open
+                    # 555 to 600+ s over a dozen retries. Silence has one budget per call: past it the turn ends
+                    # with what happened, instead of waiting on a provider that does not answer.
+                    silent += max(0.0, time.time() - t_try)
+                    if silent_budget is None:
+                        silent_budget = _silence_budget(base, body.get("model", ""))
+                    if silent_budget and silent >= silent_budget:
+                        raise RuntimeError(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
+                                           f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
+                                           "the message again, or pick another model. (" + msg[:120] + ")") from e
                 if self._model_switched() and kind not in ("tls", "auth", "quota"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
@@ -7051,8 +7186,8 @@ class Agent(GuardsMixin):
                         continue
                     raise                                  # nothing to fix: a resend would fail the same way (W-04)
                 if kind == "rate_limit":
-                    if wire == "chat":                     # the provider says too many: fewer calls at once (P-12)
-                        GW.health(base, key, body["model"]).gate.throttled()
+                    if wire == "chat" and not GW.model_scoped_429(msg, body["model"]):   # fewer calls at once (P-12),
+                        GW.health(base, key, body["model"]).gate.throttled()                # unless only this model is limited
                     left = rl_budget - rl_waited
                     if left <= 0:                          # waited the whole budget: end the turn, resumable
                         raise RuntimeError(msg + f" [rate limited for {_dur(rl_waited)}]")
@@ -9301,6 +9436,13 @@ class Agent(GuardsMixin):
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
+        if name == "read_file" and isinstance(args, dict) and isinstance(getattr(self, "_turn_unread", None), list):
+            src = str(args.get("path") or "")            # QA report: a source that could not be read went unflagged
+            if src and isinstance(out, str) and out.lstrip().startswith(("Could not read ", "meshpool cannot read")):
+                if src not in self._turn_unread:
+                    self._turn_unread.append(src)
+            elif src in self._turn_unread and ok:
+                self._turn_unread.remove(src)            # read after all (a later try or another page range)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
         try:

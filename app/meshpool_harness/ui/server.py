@@ -1319,7 +1319,7 @@ class Handler(BaseHTTPRequestHandler):
                         default_model=j.get("default_model", ""), allow_custom=bool(j.get("allow_custom")),
                         env=j.get("env", ""), confirm_env=bool(j.get("confirm_env")),
                         api_version=j.get("api_version", ""), kind=j.get("kind", ""),
-                        auth_header=j.get("auth_header"), auth_scheme=j.get("auth_scheme")), ok=True))
+                        auth_header=j.get("auth_header"), auth_scheme=j.get("auth_scheme"), check=True), ok=True))
                 return self._send(200, PS.use(j.get("kind", "")))
             if u.path == "/api/provider":            # the provider picked at sign-up or in Settings
                 HR.use_provider((self._json() or {}).get("provider", ""))
