@@ -645,13 +645,29 @@ def _probe_once(base: str, key: str, model: str, sink=None, timeout: float | Non
         if timeout:
             t = min(t, float(timeout))                  # a caller with a shorter first-byte wait (core/wire.py)
         with (_urlopen(req, t, sink) if sink else _EP.urlopen(req, t)) as r:
-            ST.read_body(r, min(t, body_s))             # a total deadline (not stretched for local loading): a body that trickles keep-alives ends too
+            raw = ST.read_body(r, min(t, body_s))       # a total deadline (not stretched for local loading): a body that trickles keep-alives ends too
+        _probe_usage(model, base, raw)
         return "ok"
     except urllib.error.HTTPError as e:
+        usage.record_failed(model, base=base, source="probe", why=f"health check: HTTP {e.code}")
         return "auth" if e.code in (401, 403) else "ok" if e.code < 502 else f"HTTP {e.code}"
     except Exception as e:  # noqa: BLE001
         from meshpool_harness.core import refusals as _RF
+        if re.search(r"timed out|timeout", str(e), re.I):   # it reached the endpoint and may be billed
+            usage.record_failed(model, base=base, source="probe", why="health check timed out")
         return ("tls: " if _RF.is_tls_error(str(e)) else "") + f"HTTP 0: {_mhttp.explain(e, url)}"
+
+
+def _probe_usage(model: str, base: str, raw: bytes) -> None:
+    """A health check is a real one-token request: it goes into the usage ledger like any call (QA report: a
+    successful health check was missing from the totals although its reply carried usage). Never raises."""
+    try:
+        d = json.loads((raw or b"{}").decode("utf-8", "replace") or "{}")
+        u = d.get("usage") if isinstance(d, dict) else None
+        usage.record(model, u if isinstance(u, dict) else None, base=base, source="probe",
+                     request_chars=40, reply_chars=8)
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._probe_usage")
 
 
 def _image_in_newest_ask(messages: list) -> bool:
@@ -3080,6 +3096,32 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         return None
 
 
+def _check_figures(root, since: float, cp=None) -> list:
+    """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
+    the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
+    never says the work was checked while a memo total no longer matches the workbook. [] when there is nothing to
+    compare. Never stops a turn."""
+    try:
+        from meshpool_harness import figures_match as FM
+        rootp = Path(root)
+        wrote = cp.turn_written() if cp is not None else None
+        if wrote is not None:
+            files = [(rootp / r) for r in wrote]
+        else:
+            files = [Path(f) for f in _recent_office(root, since, ".xlsx")]
+            files += [Path(f) for f in _recent_office(root, since, ".docx")] + \
+                [Path(f) for f in _recent_office(root, since, ".pptx")]
+        files = [f for f in dict.fromkeys(files) if f.is_file() and not f.name.startswith("~$")]
+        books = [f for f in files if f.suffix.lower() in (".xlsx", ".xlsm")][:4]
+        docs = [f for f in files if f.suffix.lower() in FM.DOC_EXT][:8]
+        if not books or not docs:
+            return []
+        return FM.record(books, docs)
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._check_figures")
+        return []
+
+
 def _cache_formula_values(root, since: float, cp=None) -> int:
     """Workbooks written or changed this turn whose formulas have no stored result (openpyxl writes none) get the
     results written in, calculated once by the kept LibreOffice: Quick Look, phones and mail show numbers, not blanks.
@@ -5151,6 +5193,20 @@ class Agent(GuardsMixin):
                             continue
                     if os.environ.get("MH_CACHE_FORMULAS", "1") != "0":     # any route that wrote a workbook; a no-op when none needs it
                         _cache_formula_values(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                    if os.environ.get("MH_FIGURES_CHECK", "1") != "0" and not g.get("figures_checked"):
+                        g["figures_checked"] = True       # once per turn, after the workbook's values are stored
+                        off = [r for r in _check_figures(self.root, g.get("t0", 0), getattr(self, "checkpoint", None))
+                               if r["off"]]
+                        if off and not g.get("figures_nudged") and self._nudge_ok(g, "figures"):
+                            g["figures_nudged"] = True    # the model hears it once and may fix it or say so
+                            self._nudged(g, "figures")
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] The figures in these documents do not match any value in the workbook "
+                                "this turn wrote: " + "; ".join(f"{r['doc']}: {', '.join(r['off'][:8])}" for r in off)
+                                + ". Check which is right and fix the document or the workbook. If they are meant "
+                                "to differ, say so in one plain sentence. Do not say the figures were checked or "
+                                "verified while they disagree.")})
+                            continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
                         # SpreadsheetBench (38f57ffb), sb-374-31: the agent's own assert failed, it printed the rows
@@ -5784,7 +5840,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope"})
+                             "mutation", "scope", "figures"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -6806,6 +6862,7 @@ class Agent(GuardsMixin):
                 attempt, ctx_shrinks, rl_waited, fixed, cut_resent = 0, 0, 0.0, set(), False   # fresh limits
                 self._ctx_tighten, self._n429 = 1.0, 0
             res = None
+            sent = False                                   # a request went out and has no usage recorded yet
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
                 res = usage.reserve(body["model"], request_chars=_context_size(body["messages"]),
@@ -6835,8 +6892,10 @@ class Agent(GuardsMixin):
                         raise _EndpointDown("HTTP 0: the model endpoint did not come back" + (f" ({why})" if why else ""))
                     slot = h.acquire(self._check_stop, self.emit)
                     tok: dict = {}                         # the worker gives the slot back when the request ends
+                    sent = True
                     resp, streamed = self._wait(self._post_slotted, h, slot, base, key, body, stream, tok,
                                                 on_abandon=lambda: tok.__setitem__("abort", True))
+                sent = False
                 usage.record(body["model"], (resp or {}).get("usage"), base="" if wire == "chatgpt" else base,
                              source=self._src(), task=task, reservation=res,
                              request_chars=_context_size(body["messages"]), reply_chars=_reply_chars(resp),
@@ -6855,9 +6914,15 @@ class Agent(GuardsMixin):
                     continue
                 break
             except (Interrupted, KeyboardInterrupt):
+                if sent:                                   # Stop after the request went out: it may still be billed
+                    usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
+                                        why="stopped while the model was answering")
                 raise
             except RuntimeError as e:
                 last, msg = e, str(e)
+                if sent:                                   # QA report: a failed request still counts as a call
+                    usage.record_failed(body["model"], base=base, source=self._src(), task=task, reservation=res,
+                                        why=msg[:120])
                 if isinstance(e, _EndpointDown):           # it already waited the whole recovery time
                     raise
                 if type(e).__name__ == "UsageLimit":

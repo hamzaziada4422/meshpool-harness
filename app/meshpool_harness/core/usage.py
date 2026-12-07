@@ -1048,9 +1048,10 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
             task = cur_task
         norm = normalize(raw_usage)
         est = False
-        if not norm["reported"]:
+        failed = bool((extra or {}).get("failed"))
+        if not norm["reported"] and not failed:
             norm, est = estimate(request_chars, reply_chars), True
-        cost, src = cost_of(model, norm, base)
+        cost, src = (None, "unknown") if failed else cost_of(model, norm, base)
         ts = time.time()
         host = ""
         if base:
@@ -1083,6 +1084,17 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
         if reservation is not None:
             with contextlib.suppress(Exception):
                 reservation.close()
+    return rec
+
+
+def record_failed(model: str, *, base: str = "", source: str | None = None, task=None,
+                  reservation: Reservation | None = None, why: str = "") -> dict:
+    """Account a request that went out and got no usable reply (a timeout, a 429, a 5xx, a dropped stream). Whether the
+    provider billed it is not known: it is counted as a call with no tokens, no reported usage and no price, so the
+    totals say "cost not known" for it instead of leaving it out or calling it free (QA report: the app's own count
+    was one or two calls below the gateway's)."""
+    rec = record(model, None, base=base, source=source, task=task, reservation=reservation,
+                 extra={"failed": True, "why": " ".join(str(why or "").split())[:120]})
     return rec
 
 

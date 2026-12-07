@@ -2065,6 +2065,7 @@ class Session:
     # fail a turn: the slow parts run on a thread, every call is guarded.
     def _turn_begin(self):
         self._ck_run, self._ck_n = f"{self.id}:{int(self.t_turn)}", 0
+        self._ck_shown = None                          # the footer this turn sent, for _recheck_footer
         if not getattr(self, "_awake", False):         # no idle sleep while this turn runs (awake.py)
             from meshpool_harness import awake as AW
             AW.hold()
@@ -2139,14 +2140,25 @@ class Session:
                                  if e.get("type") == "assistant" and not e.get("look")
                                  and str(e.get("text") or "").strip()), "")
                 short, full = CK.footer(look, sm, reply=[said, str(ll["line"]) if look else ""])
+                if short and self._stopped_turn() and short.startswith("Checked"):
+                    # QA report: a stopped check showed "stopped" beside "Checked". Stop ended the turn before the work
+                    # and its checks were finished, so the footer says only that much.
+                    short = "Stopped · checked only part of the work"
+                    full = ("You stopped this turn, so the work and its checks did not finish. " + full).strip()
                 if short and not all_failed:
                     # Lina, Priya (round 3): "Checked as ...: found nothing to fix." read as noise in the answer. One
                     # short muted line in the turn's footer ("Checked · all good"), the sentence and items in its fold.
                     # Something still to look at, or a check that could not run, gets the warning mark (0.0.23).
-                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked", short, re.I))
+                    warn = bool(re.search(r"\bto look at\b|\bnot checked\b|^Not checked|^Stopped", short, re.I))
                     self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
                                "details": sm.get("details", []), **({"look": look} if look else {}),
                                **({"warn": True} if warn else {})})
+                    self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look,
+                                      said, warn)
+                    secs = float(os.environ.get("MH_FOOTER_RECHECK_S", "8") or 0)
+                    if secs > 0:                         # a check that reports late still reaches the open chat
+                        threading.Thread(target=self._recheck_footer, args=(secs,), daemon=True,
+                                         name="meshpool-footer-recheck").start()
             except Exception:  # noqa: BLE001
                 pass
             self._ck_run = ""
@@ -2191,9 +2203,15 @@ class Session:
                        "failed": int(sm.get("failed") or 0), "details": list(sm.get("details") or [])[:6],
                        "alternatives": OJ.slide_alternatives(self.id, g.get("job", ""))})
 
+    def _stopped_turn(self) -> bool:
+        """The turn that just ended was ended by Stop. After Stop nothing more goes to a model for it: no learning
+        call, no summary (QA report, Stop: one extra provider call after Stop in 20 of 20 timed stops)."""
+        return bool(getattr(self, "_stop_req", False) or getattr(getattr(self, "agent", None), "_stop", False))
+
     def _after_turn(self, text: str, ev0: int, t0: float):
         text0 = text.split("\u200b")[0]
-        if not self.incognito:
+        stopped = self._stopped_turn()
+        if not self.incognito and not stopped:
             try:                                    # facts an agent saved this turn: this chat is their source
                 from meshpool_harness import memstore as MS
                 MS.attribute_since(t0, self.id, text0)
@@ -2213,9 +2231,36 @@ class Session:
                 self.emit({"type": "task_receipt", **r})
         except Exception:  # noqa: BLE001
             pass
-        threading.Thread(target=self._post_turn, args=(ev0,), daemon=True, name="meshpool-after-turn").start()
+        threading.Thread(target=self._post_turn, args=(ev0, stopped), daemon=True,
+                         name="meshpool-after-turn").start()
 
-    def _post_turn(self, ev0: int):
+    def _recheck_footer(self, wait: float = 8.0) -> bool:
+        """MP-04: a check that reports after the footer went out (a workbook's values filled in, a document's figures
+        compared, a slow office job's last rule) used to show only after a reload. For a few seconds after the turn the
+        record is read again; when it holds a new problem or a new "not checked", the footer is sent again with the
+        warning, replacing the first. True when it was."""
+        shown = getattr(self, "_ck_shown", None)
+        if not shown:
+            return False
+        run, failed0, skipped0, look, said, warn0 = shown
+        from meshpool_harness import checks as CK
+        end = time.time() + wait
+        while True:
+            sm = CK.summary(run)
+            if int(sm.get("failed") or 0) > failed0 or len(sm.get("not_checked") or []) > skipped0:
+                short, full = CK.footer(look, sm, reply=[said])
+                if not short:
+                    return False
+                self._ck_shown = (run, int(sm.get("failed") or 0), len(sm.get("not_checked") or []), look, said, True)
+                self.emit({"type": "checks_line", "text": short, "summary": full, "items": sm.get("items", []),
+                           "details": sm.get("details", []), "update": True,
+                           **({"look": look} if look else {}), "warn": True})
+                return True
+            if time.time() >= end:
+                return False
+            time.sleep(0.5)
+
+    def _post_turn(self, ev0: int, stopped: bool = False):
         """Off the turn's path: register files made, summarise an idle chat, look for an insight to show."""
         try:
             if not self.incognito:
@@ -2237,7 +2282,7 @@ class Session:
             pass
         try:
             from meshpool_harness import summaries as SU
-            if not self.incognito:
+            if not self.incognito and not stopped:            # a summary is a model call: none after Stop
                 SU.on_idle_async(self.id)
         except Exception:  # noqa: BLE001
             pass

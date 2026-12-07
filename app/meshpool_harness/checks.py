@@ -377,6 +377,7 @@ def _details(run_id: str) -> list[str]:
 
 # What a kind of check looks at, in plain words for the line under the reply.
 _WHAT = {"workbook_rules": "the formulas", "deck_rules": "the slide layout and text",
+         "figures_match": "that the figures in the documents match the workbook",
          "office_structure": "that the file opens cleanly", "office_schema": "that the file opens cleanly"}
 # The failures that are a real problem in the user's file, by rule, in plain words. Every other failing rule (number
 # formats, colours, a frozen header, a checks tab, a slide's word count) stays in the details fold only: "27 of 36
@@ -430,6 +431,8 @@ def _problems(run_id: str, kinds: dict) -> list[str]:
                 add(_REAL_DECK[rule] + where)
             elif rule in _REAL:
                 add(_REAL[rule])
+            elif rule == "F1":                           # figures_match.py: a memo or deck figure the workbook lacks
+                add("a figure does not match the workbook: " + msg.strip().rstrip(".")[:140])
             elif rule == "X12" and _REAL_X12.search(msg):
                 add("some of the workbook's own checks fail")
     for kind in ("office_structure", "office_schema"):
