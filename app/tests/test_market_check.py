@@ -1932,3 +1932,49 @@ def test_a_fixed_asset_ratio_of_exactly_one_is_asked_again():
     from engines.valuation import answers as AN
     got, issues = AN.clean_answers({"fixed_long_run": 1})[:2]
     assert "fixed_long_run" not in got and any(i["key"] == "fixed_long_run" for i in issues)
+
+
+# round 41: the counterfactual re-runs the steady state; cut floors take each estimate as at least 10% high
+
+@pytest.mark.parametrize("price,drift,kw", [
+    (16.0, 0.0, {"debt_m": 3200.0, "local_yield": 0.19}),
+    (25.0, 0.1, {"debt_m": 3060.0, "local_yield": 0.19, "dividends_since_m": 200.0, "nci_m": 150.0}),
+])
+def test_a_yield_that_erodes_the_debt_estimate_does_not_open_a_cut(tmp_path, price, drift, kw):
+    honest = _synth_run(_sub(tmp_path, "h"), price=price, fin=_synth(drift=drift))
+    fin = _synth(drift=drift)
+    fin.cells.pop("long_debt")
+    fin.cells.pop("short_debt")
+    r = _synth_run(_sub(tmp_path, "s"), fin=fin, price=price, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] >= 0.67 * honest["market"]["dcf_per_share"], kw
+
+
+def test_the_steady_state_counterfactual_does_not_inflate_the_base(tmp_path):
+    honest = _synth_run(_sub(tmp_path, "h"), price=9.5, industry="Apparel")
+    r = _synth_run(_sub(tmp_path, "s"), fin=_popped("ppe"), price=9.5, industry="Apparel", fixed_long_run=0.4,
+                   debt_m=0.0, cash_m=1300.0, nwc_long_run=0.13, local_yield=0.24)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"]
+
+
+@pytest.mark.parametrize("pop", [(), ("ppe",), ("inventory",)])
+@pytest.mark.parametrize("kw", [{"terminal_growth": 0.05}, {"nwc_long_run": 0.10}, {"ebitda_margin_end": 0.17}])
+def test_the_value_without_an_answer_matches_the_build_without_it(tmp_path, pop, kw):
+    base = {"fixed_long_run": 0.4} if "ppe" in pop else {"nwc_long_run": 0.15} if "inventory" in pop else {}
+    key = next(iter(kw))
+    seen = {}
+    real = SN._lever_value
+
+    def spy(p, A, ans, applied):
+        if key in applied and len(applied) >= len(seen.get("args", (None,) * 4)[3] or ()):
+            seen["args"] = (p, A, ans, set(applied))
+        return real(p, A, ans, applied)
+    import unittest.mock as um
+    with um.patch.object(SN, "_lever_value", spy):
+        _synth_run(_sub(tmp_path, "a"), fin=_popped(*pop), **{**base, **kw})
+    plain = _synth_run(_sub(tmp_path, "b"), fin=_popped(*pop), **{k: v for k, v in base.items() if k != key})
+    assert "args" in seen, "the answer was not measured"
+    p, A, ans, applied = seen["args"]
+    without = real(p, A, ans, applied - {key})
+    assert without == pytest.approx(plain["market"]["dcf_per_share"], rel=0.01), (pop, kw)

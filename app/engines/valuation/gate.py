@@ -292,7 +292,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         dr, lim = (it[2] if len(it) > 2 else ("up", 0.5))
         what = (f"lifts the value from {v_:,.2f} a share (the researched value, held under any missing-line "
                 f"estimates) by more than {lim:.0%}" if dr == "up" else
-                f"cuts the value from the researched {v_:,.2f} a share by more than {lim:.0%}" if dr == "down" else
+                f"cuts the value from {v_:,.2f} a share (the researched value, or its floor under any missing-line "
+                f"estimates) by more than {lim:.0%}" if dr == "down" else
                 "lifts the value above zero from a researched value at or below it")
         R("lever_unverified", f"{k_.replace('_', ' ')} {what} (on its own or with the other answers) on a ground the "
                               "statements cannot show: a draft until a ground the model can check holds (a margin held "

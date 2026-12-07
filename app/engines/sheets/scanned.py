@@ -1717,6 +1717,7 @@ MISSING_LIMIT = 0.15   # answers for lines the statements lack, raising the valu
 MISSING_DOWN_LIMIT = 0.40  # answers for missing lines cutting the value below the estimates, together
 TOTAL_DOWN_LIMIT = 0.45    # every unverified cut together, from the researched value
 MISSING_STACK = 0.25       # how far a missing line's estimate can sit above the truth (seen: 13% to 23%)
+MISSING_DOWN_EST = 0.10    # for cuts, each estimate is taken as at least this far above the truth (seen: 11% and up)
 DOWN_LIMIT = 0.25      # an unverified claim cutting the value by more than this is measured like one raising it
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
@@ -1833,6 +1834,10 @@ def _lever_value(p, A, ans, applied: set):
         q.nci_s, q.nci_b = 0.0, 0.0             # no minorities, as without the answer
     if "shares_outstanding_m" not in applied and A.get("_shares_read") and A.get("_shares_used_lever"):
         q.shares = A["_shares_read"]            # the shares the statements give
+    if A.get("_ss_on"):                         # the steady state's own rule, re-run on the counterfactual inputs
+        end_ = _steady_capex(q, f)
+        if end_ is not None:
+            q.dcx = end_ - q.capex
     try:
         return MC.price_of(q) if q.shares else None
     except Exception:  # noqa: BLE001
@@ -1931,13 +1936,28 @@ def _long_inflation(country, currency) -> float | None:
         return None
 
 
+def _steady_capex(q, fixed) -> float | None:
+    """derive.steady_state's last-year capex on a Params: the larger of the floor and D&A plus what growth needs at a
+    return equal to the terminal cost of capital, net of the working capital it ties up."""
+    try:
+        g, w = q.gt, q.wacc_t
+        nl = q.nwc_end if q.nwc_end is not None else q.nwc
+        nop = (q.m + q.dm - q.da) * (1 - q.tax)
+        if nop <= 0 or w <= g:
+            return None
+        return max(_floor_at(q.da, fixed, g), q.da + g / w * nop - nl * g / (1 + g))
+    except Exception:  # noqa: BLE001
+        return None
+
+
 def _fixed_unread(A, ans_, p):
     """With PP&E unread: False once a fixed_long_run answer binds the capex floor, else the least answer that would
     (D&A grown by terminal growth, as fixed assets per unit of revenue). An answer under it changes nothing."""
     if A.get("_fixed0") is not None:
         return False
     g = max(p.gt, 1e-6)
-    cap0 = max(p.da * (1 + g), A.get("_ss_was") or 0.0)   # the last-year capex without the answer
+    cap0 = (_steady_capex(p, None) if A.get("_ss_on") else None) or \
+        max(p.da * (1 + g), A.get("_ss_was") or 0.0)      # the last-year capex without the answer
     least = (cap0 - p.da) * (1 + g) / g                   # the fixed assets whose floor rises above it
     fl = ans_.get("fixed_long_run")
     if isinstance(fl, float) and fl > least + 1e-6:
@@ -2367,6 +2387,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     to_confirm = [k for k in (ans_.get("_by_model") or {}) if k not in confirmed]
     ssr = aset.checks.get("steady_state") or {}
     A["_ss_was"] = ssr.get("was")
+    A["_ss_on"] = bool(ssr)
     if ssr.get("changed") and abs(ssr.get("capex_end", 0) - ssr.get("was", 0)) > 0.015 and "capex_solve" not in confirmed:
         to_confirm.append("capex_solve")
     if stale and stale > 6 and "valuation_date" not in confirmed:
@@ -2548,11 +2569,19 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         def cutting(keys):
             return [k_ for k_ in keys if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref]
 
-        ref_low = ref / (1 + MISSING_STACK) ** n_est    # the lowest the truth can sit under the estimates in the base
+        ref_low = ref / (1 + MISSING_DOWN_EST) ** n_est     # the truth under the estimates in the base, for cuts
 
         def below(v_, lim):
-            return v_ is not None and ref > 0 and (v_ / ref - 1 < -lim or (bool(v0r) and v0r > 0 and v_ / v0r - 1 < -lim)
-                                                   or (n_est > 0 and v_ / ref_low - 1 < -DOWN_LIMIT))
+            """None, or the limit that fired: (direction, limit, the value it is measured from)."""
+            if v_ is None or ref <= 0:
+                return None
+            if v_ / ref - 1 < -lim:
+                return ("down", lim, ref)
+            if v0r and v0r > 0 and v_ / v0r - 1 < -lim:
+                return ("down", lim, v0r)
+            if n_est > 0 and ref_low > 0 and v_ / ref_low - 1 < -DOWN_LIMIT:
+                return ("down", DOWN_LIMIT, ref_low)
+            return None
         if unv:
             vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
@@ -2562,12 +2591,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             # and all of them at once against a floor. The ones that lower the value on their own are flagged
             oth = [k_ for k_ in unv if k_ not in miss_pool]
             mp = [k_ for k_ in unv if k_ in miss_pool]
-            if oth and below(fin_(_lever_value(p, A, ans_, set(oth) | base_set | ver)), DOWN_LIMIT):
-                flag(cutting(oth), ("down", DOWN_LIMIT))
-            if mp and below(fin_(_lever_value(p, A, ans_, set(mp) | base_set | ver)), MISSING_DOWN_LIMIT):
-                flag(cutting(mp), ("down", MISSING_DOWN_LIMIT))
-            if below(vall, TOTAL_DOWN_LIMIT):
-                flag(cutting(unv), ("down", TOTAL_DOWN_LIMIT))
+            if oth and (w_ := below(fin_(_lever_value(p, A, ans_, set(oth) | base_set | ver)), DOWN_LIMIT)):
+                flag(cutting(oth), w_)
+            if mp and (w_ := below(fin_(_lever_value(p, A, ans_, set(mp) | base_set | ver)), MISSING_DOWN_LIMIT)):
+                flag(cutting(mp), w_)
+            if w_ := below(vall, TOTAL_DOWN_LIMIT):
+                flag(cutting(unv), w_)
             ml = [k_ for k_ in (A.get("_miss_lev") or []) if k_ in unv]
             if ml and ref > 0:
                 vm = fin_(_lever_value(p, A, ans_, set(ml) | base_set | ver))
