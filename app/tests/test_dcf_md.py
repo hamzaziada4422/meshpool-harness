@@ -371,3 +371,60 @@ def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, m
     assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
     monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
     assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
+
+
+def test_the_md_one_on_one_holds_a_weak_plan_once_and_then_builds(monkeypatch):
+    import json
+    from engines.sheets import scanned as SN
+    from engines.valuation import consult as CS
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = []
+
+    class Fake:
+        def chat(self, model, messages, max_tokens, task_id, **kw):
+            seen.append(messages)
+            return {"choices": [{"message": {"content": json.dumps({
+                "verdict": "rethink", "objections": [{"point": "Growth never fades to the terminal rate",
+                                                      "why": "10% in year 10 against 2.5% terminal", "change": "fade it"}],
+                "to_research": ["peer EV/EBITDA"]})}}]}
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake())
+    O._CONSULTED.clear()
+    out = O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {})
+    assert "Not built yet" in out and "Growth never fades" in out and "peer EV/EBITDA" in out
+    assert "RUBRIC" in seen[0][1]["content"] and "M1" in seen[0][1]["content"]
+    assert O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {}) == ""   # the next call builds
+    monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
+    O._CONSULTED.clear()
+    assert O._dcf_consult("Acme", {}, {}, {}) == ""
+    assert CS.consult(None, "m", {}) == {"status": "not_run"}
+
+
+def test_the_builder_is_told_the_rubric_and_the_lessons_up_front(monkeypatch):
+    from engines.valuation import dcf_md
+    from engines.review import memory as MEM
+    monkeypatch.setattr(MEM, "lessons_block", lambda kind: "- Fade growth to the terminal rate by year 10")
+    b = dcf_md.brief()
+    assert "built from drivers" in b and "Fade growth to the terminal rate" in b
+
+
+def test_the_md_answers_a_mid_build_question_with_the_whole_engagement_in_view(monkeypatch, tmp_path):
+    from engines.review import engagement as EG
+    from engines.valuation import consult as CS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    proj = tmp_path / "job"
+    proj.mkdir()
+    EG.note(proj, "plan", "Acme DCF: WACC 9.1%, exit multiple 12x", "Acme")
+    seen = []
+
+    class Fake:
+        def chat(self, model, messages, max_tokens, task_id, **kw):
+            seen.append(messages[1]["content"])
+            return {"choices": [{"message": {"content": "Use 11x: peers trade at 10-12x."}}]}
+    assert CS.ask(Fake(), "m", "Is a 12x exit fair?", "terminal", project=proj) == "Use 11x: peers trade at 10-12x."
+    assert "WACC 9.1%" in seen[0] and "Is a 12x exit fair?" in seen[0]
+    again = EG.view(proj)
+    assert "Is a 12x exit fair?" in again and "Use 11x" in again          # the next question sees this one
+    monkeypatch.setenv("MH_MD_ENGAGEMENT", "0")
+    assert EG.view(proj) == "" and CS.ask(None, "m", "q") == ""
