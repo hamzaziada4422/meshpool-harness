@@ -197,4 +197,15 @@ def test_research_with_enough_engine_results_does_not_add_the_extras(monkeypatch
     monkeypatch.setattr(W, "search", lambda q, *a, **k: rows("Bing", 8, q))
     monkeypatch.setattr(W, "_extra_sources", lambda *a: pytest.fail("not needed"))
     monkeypatch.setattr(W, "fetch", _page)
-    assert "Read 6 sources" in W.research("autodesk revenue")
+    assert "Read 6 sources" in W.research("how do hummingbirds hover in autodesk")
+
+
+def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, *a, **k: rows("Bing", 8, q))
+    monkeypatch.setattr(W, "_wikipedia", lambda *a: pytest.fail("engines answered: no Wikipedia"))
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: [{"title": "AUTODESK 10-K", "snippet": "", "url":
+                                                     "https://www.sec.gov/Archives/edgar/data/769397/1/a.htm"}])
+    monkeypatch.setattr(W, "fetch", _page)
+    monkeypatch.setattr(W, "_COOL", {})
+    out = W.research("What did Autodesk report for fiscal 2026 revenue?")
+    assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")

@@ -1089,16 +1089,18 @@ def _edgar(q: str, n: int = 4) -> list[dict]:
     return out[:n]
 
 
-def _extra_sources(question: str, qs: list[str]) -> tuple[list[dict], list[str]]:
+def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list[dict], list[str]]:
     """research()'s second path, beside the search engines: Wikipedia's API for background and, for a question about
     a company's numbers, SEC EDGAR full-text search. Both are free and answer scripts that name themselves."""
     rows, errors = [], []
     words = _terms(qs[0] if qs and qs[0] != question else question)
-    jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))]
+    jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))] if few else []
     if _FINANCE.search(question + " " + " ".join(qs)):
         names = [w for w in re.findall(r"\b[A-Z][\w&'.-]+", question) if w.lower() not in _STOP
                  and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]
         jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:2]) or " ".join(words[:1]), 4)))
+    if not jobs:
+        return rows, errors
     with ThreadPoolExecutor(len(jobs)) as ex:
         futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
         for name, f in futs:
@@ -1135,8 +1137,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                     continue
                 seen.add(k)
                 ranked.append(r)
-    if len(ranked) < max_sources + 2:              # few or no engine results: add the free reference sources
-        extra, errs = _extra_sources(question, qs)
+    if len(ranked) < max_sources + 2 or _FINANCE.search(question):   # few results, or a question about company numbers
+        extra, errs = _extra_sources(question, qs, len(ranked) < max_sources + 2)
         errors += errs
         for r in sorted(extra, key=lambda r: "sec.gov" not in r["url"]):      # a company's own filings first
             if _norm(r["url"]) not in seen:
