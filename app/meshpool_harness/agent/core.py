@@ -3116,6 +3116,39 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         return None
 
 
+_DOC_NAME = re.compile(r"""(?:^|[\s'"=(/\\])([^\s'"=(/\\]+\.(?:docx|doc|xlsx|xlsm|xls|pptx|ppt|pdf|odt|ods|odp|rtf|csv))
+                           (?=$|[\s'")\],;:])""", re.I | re.X)
+_READ_FAIL = re.compile(r"PackageNotFoundError|BadZipFile|File is not a zip file|InvalidFileException|PdfReadError|"
+                        r"PdfStreamError|EOF marker not found|XLRDError|Unsupported format|not a valid (?:pdf|docx|xlsx)|"
+                        r"cannot (?:open|read|be opened)|could not (?:open|read)|No such file or directory|"
+                        r"Permission denied|is encrypted|password[- ]protected|FileDataError|zipfile\.", re.I)
+
+
+def _shell_doc_reads(args: dict, out: str) -> list:
+    """QA report: an unreadable source went unflagged. On the default route the agent opens documents with a
+    command (python-docx, openpyxl, pypdf, pandas, libreoffice), so a document that does not open shows up only as
+    an error in the command's output. [(name, failed)] for each document the command names: failed when the output
+    reports a read error that names it, or names no document while the command named only this one; not failed when
+    the command worked. A command that writes documents is not a read of them."""
+    cmd = args.get("cmd") or args.get("command") or args.get("commands") or ""
+    if isinstance(cmd, (list, tuple)):
+        cmd = " ".join(str(x) for x in cmd)
+    cmd = str(cmd)
+    names = list(dict.fromkeys(m.group(1) for m in _DOC_NAME.finditer(cmd)))
+    if not names:
+        return []
+    if re.search(r"\.save\(|to_excel|to_csv|savefig|--convert-to|SaveAs|>\s*\S+\.(?:csv|pdf)\b", cmd):
+        return []                                    # it makes or saves documents: not a read
+    text = out or ""
+    failed = bool(_READ_FAIL.search(text))
+    if not failed:
+        return [(n, False) for n in names]
+    named = [n for n in names if n in text]
+    if named:
+        return [(n, n in named) for n in names]
+    return [(names[0], True)] if len(names) == 1 else []
+
+
 def _record_unread(paths: list) -> None:
     """A turn that could not read some of its sources: a failed check, so the line under the reply never says all
     good (QA report: an unreadable source was not flagged)."""
@@ -9443,6 +9476,16 @@ class Agent(GuardsMixin):
                     self._turn_unread.append(src)
             elif src in self._turn_unread and ok:
                 self._turn_unread.remove(src)            # read after all (a later try or another page range)
+        if name in ("exec_command", "shell", "bash", "bash_many", "write_stdin") and isinstance(args, dict) and \
+                isinstance(getattr(self, "_turn_unread", None), list) and isinstance(out, str):
+            try:                                         # the same, when a command opened the document (the default
+                for src, bad in _shell_doc_reads(args, out):     # route reads files with python in the shell)
+                    if bad and src not in self._turn_unread:
+                        self._turn_unread.append(src)
+                    elif not bad and src in self._turn_unread:
+                        self._turn_unread.remove(src)
+            except Exception as _swx:  # noqa: BLE001
+                swallowed(_swx, "agent.core._run_tool.shell_unread")
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
         try:

@@ -384,3 +384,55 @@ def test_changed_lists_a_script_made_pdf_and_not_an_identical_rewrite(tmp_path, 
     (root / "same.docx").write_bytes(b"PK same bytes")               # a script saved it again, unchanged
     line = a.receipt()
     assert "memo.pdf" in line and "same.docx" not in line
+
+
+# ---- ... and when a command opened the document (the default route) ------------------------------------------------
+
+@pytest.mark.parametrize("cmd,out,want", [
+    ("python3 -c \"import docx; docx.Document('brief.docx')\"",
+     "Traceback (most recent call last):\n  ...\ndocx.opc.exceptions.PackageNotFoundError: Package not found at 'brief.docx'",
+     [("brief.docx", True)]),
+    ("python3 -c \"import openpyxl; openpyxl.load_workbook('a.xlsx'); openpyxl.load_workbook('b.xlsx')\"",
+     "zipfile.BadZipFile: File is not a zip file (b.xlsx)", [("a.xlsx", False), ("b.xlsx", True)]),
+    ("pdftotext report.pdf -", "Syntax Error: Couldn't find trailer dictionary\nPdfReadError: EOF marker not found",
+     [("report.pdf", True)]),
+    ("python3 -c \"import pandas as pd; print(pd.read_excel('sales.xlsx').head())\"", "   region  q3\n0  North  10",
+     [("sales.xlsx", False)]),
+    ("python3 make.py && python3 -c \"import openpyxl; wb=openpyxl.Workbook(); wb.save('out.xlsx')\"",
+     "No such file or directory", []),                       # it writes a document: not a read
+    ("ls", "No such file or directory", []),
+])
+def test_a_command_that_could_not_open_a_document_is_read_as_such(cmd, out, want):
+    from meshpool_harness.agent import core
+    assert core._shell_doc_reads({"cmd": cmd}, out) == want
+
+
+def test_an_unreadable_source_opened_in_a_command_is_said(tmp_path, monkeypatch):
+    from meshpool_harness import checks as CK
+    from meshpool_harness.agent import core
+    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    core_, a = _agent(tmp_path, monkeypatch)
+    a.ws.bash = lambda command, *x, **k: ("Traceback (most recent call last):\n  File \"<string>\", line 1\n"
+                                          "docx.opc.exceptions.PackageNotFoundError: Package not found at 'brief.docx'"
+                                          "\nProcess exited with code 1")
+    seen = []
+
+    def post(base, key, body, stream):
+        seen.append(body["messages"])
+        if len(seen) == 1:
+            return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "bash", "arguments":
+                 '{"command": "python3 -c \\"import docx; print(docx.Document(\'brief.docx\'))\\""}'}}]},
+                                 "finish_reason": "tool_calls"}], "usage": {}}, False
+        if len(seen) == 2:
+            return {"choices": [{"message": {"role": "assistant", "content": "Here is the summary of the brief."},
+                                 "finish_reason": "stop"}], "usage": {}}, False
+        return {"choices": [{"message": {"role": "assistant", "content": "I could not open brief.docx."},
+                             "finish_reason": "stop"}], "usage": {}}, False
+    a._post = post
+    CK.begin("unread2")
+    a.send("Summarise brief.docx.")
+    assert [m for m in seen[-1] if m.get("role") == "user" and "could not be read: brief.docx" in str(m.get("content"))], \
+        [(m.get("role"), str(m.get("content"))[:160]) for m in seen[-1] if m.get("role") in ("tool", "user")]
+    line = CK.summary("unread2")["line"]
+    assert "could not read brief.docx" in line and "all good" not in line.lower()
