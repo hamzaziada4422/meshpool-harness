@@ -1,0 +1,234 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; blocks line up and fill the page; no number the sources do not support; labels, lines and markers sit clear of text (5 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 8 rounds: Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe (slide 5); MD 5.4/10: revise, top issue: The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk (slide 5, exhibit body). Not signed off: 20 open issues (12 blocking), among them slide 5: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce,\" but no margin figure is on the page. The page asserts the premise of the entire thesis without a single number; slide 8: Title event: \"Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps.\" A scoring sheet is a support exhibit, not a finding. The so-what \u2014 that the phased entry dominates full-now and wait \u2014 is not the title; deck as a whole / slide 1: No thesis with a number. The cover title is 'Buy half of Autodesk now, add the second half on the FY26 renewal print', and the governing thought in the analysis is a mispricing thesis, but no page states the price you are paying, the target, the upside, or the loss if wrong. A deck that recommends a position without a valuation basis is a recommendation, not an investment case; slide 4: Left column: 95% / 4% / 1% fills the top third, then a large dead grey area before the two bullets in a bordered box at the bottom. The 100% mix is presented as three giant numerals with no comparison, no time series, and no peer. The rest are in qa.json. Not ready to send: 7 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (the page states a target the sources do not set); slide 6 (a figure is given differently on another slide); slide 8 (a client reading it cold would not follow the slide); slide 9 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-tools/runs/a/work/deck.pptx"
+ ],
+ "seconds": 790,
+ "spend_usd": 0.179,
+ "calls": 80,
+ "tokens": {
+  "in": 459329,
+  "cached": 160512,
+  "cache_write": 0,
+  "out": 86987,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.179,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 80,
+   "cost": 0.179,
+   "in": 459329,
+   "out": 86987
+  }
+ },
+ "totals_raw": {
+  "in": 459329,
+  "cached": 160512,
+  "cache_write": 0,
+  "out": 86987,
+  "reasoning": 0,
+  "calls": 80,
+  "cost": 0.17896037399999998,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.07761180000000001,
+  "list_calls": 80,
+  "budget_cost": 0.17896037399999998
+ },
+ "review_rounds": 8,
+ "status": "revise",
+ "verdict": "Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe (slide 5); MD 5.4/10: revise, top issue: The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk (slide 5, exhibit body)",
+ "scores": [
+  4.75,
+  4.67,
+  5.02,
+  5.14,
+  5.28,
+  4.85,
+  5.17,
+  5.12
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce,\" but no margin figure is on the page. The page asserts the premise of the entire thesis without a single number.",
+   "fix": "Either populate the chart with each peer's calendarised operating margin from the FY26 filings, or delete the page. If the figures cannot be sourced before the meeting, retitle to a state-of-play line (\"Operating margin, calendarised to a common basis \u2014 figures pending peer filings\") and drop the words \"below Adobe and Salesforce\" from the title, per house rule against headlining a comparison the page disclaims.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 8",
+   "issue": "Title event: \"Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps.\" A scoring sheet is a support exhibit, not a finding. The so-what \u2014 that the phased entry dominates full-now and wait \u2014 is not the title.",
+   "fix": "Retitle to the insight: \"Half now dominates: full now under-commits to evidence, wait gives up the entry.\" Move the \"18 of 20\" to the exhibit subtitle.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "deck as a whole / slide 1",
+   "issue": "No thesis with a number. The cover title is 'Buy half of Autodesk now, add the second half on the FY26 renewal print', and the governing thought in the analysis is a mispricing thesis, but no page states the price you are paying, the target, the upside, or the loss if wrong. A deck that recommends a position without a valuation basis is a recommendation, not an investment case.",
+   "fix": "Add one page immediately after the agenda: 'At $X (current price) we underwrite Y% IRR over three years; at the peer median multiple the position returns Z%'. If X and Z are not known, say so on the cover and stop claiming a position.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 9",
+   "issue": "The page admits the entire return case is unsourced: 'Margin expansion to the peer median by FY29 is the thesis; the inputs are not sourced yet' and 'The return case needs five inputs, and none is sourced'. This is the answer arriving on page 9 with no evidence behind it.",
+   "fix": "Do not put a mid-deck page that says 'we cannot value this'. Move the valuation onto page 2 as the governing thought, or delete slide 9 and restate the recommendation as 'fund a one-week sprint; do not initiate until it returns the margin bridge'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5",
+   "issue": "The headline claims a margin gap to peers ('Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce') while the body footnote concedes the basis is not like-for-like: 'the sprint returns each peer's reported margin, the peer set and the calendar alignment, so the gap is quantified before the next board gate'. You have headlined a gap you then disclaim.",
+   "fix": "Either source the peer operating margins on a common calendar basis and show the gap, or rewrite the title to state only direction with no number and move the peer gap to the sprint's output list.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5, exhibit body",
+   "issue": "The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk, Adobe, Salesforce and the SaaS median, plus an empty 'Median' row. The headline above it \u2014 'Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce' \u2014 asserts the gap the exhibit fails to show, and it names no multiple at all.",
+   "fix": "Pull the reported operating margin for Autodesk, Adobe and Salesforce from each company's latest 10-K/10-Q, calendarise, print the four figures and the median, and put the multiple on the page (P/E or EV/EBITDA, basis and period stated). Only then restate the headline as the sized gap, e.g. 'Autodesk at X% operating margin sits Y points below the Z% peer median \u2014 the re-rating headroom the sprint must price'. If the figures are not yet available, delete the chart and retitle the page 'The peer set and calendar basis the sprint must fix, before the gap is stated'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8 alongside slide 9",
+   "issue": "Slide 8 headlines a 18/20 score for 'Half now' while slide 9 states 'the inputs are not sourced yet' and 'No margin figure is sourced today'. A 4+3+3+4+4 = 18 sum cannot be computed from inputs the deck says it does not have; the score is an unsourced plug, and the two pages contradict each other.",
+   "fix": "Either source the five criteria inputs and show the scoring table with each criterion's figure, or relabel the score 'team judgment, inputs pending' and rewrite slide 8's headline as what the page proves: e.g. 'Half now is the only entry that does not require the renewal rate, because the other two commit the full position before the July print'. Keep 18/20 out of the headline until the underlying figures exist.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The executive summary carries no figure and no thesis beyond the phrase 'The market undervalues a sticky subscription model: subscription is the whole revenue base'. It restates the cover and the agenda in words; the only number in the deck's case-in-five-lines is absent. The market's mispricing is asserted, not evidenced.",
+   "fix": "Put the thesis and its evidence on slide 2: the current multiple against the peer median, the renewal rate level that validates it, the margin gap and the sized downside (bear case at Xx implies $Y, a Z% loss on the intended position). If those figures do not yet exist, state the underwriting basis and label them as 'sprint to confirm', with one number per argument \u2014 not five qualifiers.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The headline says 'Margin execution and competition would break the thesis, so the sprint tests them first', and slide 2 says 'The downside is visible before the board commits: the bear case is sized on the risk page'. Slide 6 sizes nothing: the 'Impact' column reads 'Breaks the case if the margin plan slips' and 'Breaks the case if pricing power erodes'. No loss figure, multiple or position size appears on the page.",
+   "fix": "On slide 6 give each thesis-breaking risk a sized bear case: 'bear case at Xx implies $Y, a Z% loss on the intended position', with the multiple basis and the driver sensitivity that produces it. If the loss cannot be sized today, say so and delete the claim on slide 2 that the bear case is already sized.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 9 vs slide 10 and slide 1",
+   "issue": "The deck asks for capital before the case exists. Slide 9 states 'Five inputs decide the case, and none is sourced' and the chart shows median 0 with 'Peer median operating margin 0', 'Autodesk operating margin today 0', 'Margin path to peer median by FY29 0', 'EPS sensitivity to each point of margin 0', 'Exit multiple and its basis 0', while slide 1 says 'Buy half of Autodesk now' and slide 10 says 'Buy half the position now'. A recommendation the numbers do not support is blocking: you cannot underwrite a half position on zero sourced inputs.",
+   "fix": "Do one of two things before this goes out: (a) fill the five inputs on slide 9 so the half-position decision is priced off sourced figures, or (b) reframe slides 1, 2, 8 and 10 so the only approval sought today is the one-week sprint, with the position decision deferred to the gate. Do not ask for capital on a blank exhibit.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 8 grid",
+   "issue": "Arithmetic does not hold on the page's own headline. 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' sums to 18 \u2014 but the printed dot scores for 'Half position now, add on a stated trigger' read full, half, quarter, full, full (4, 2-3, 1-2, 4, 4), and no dot values are printed anywhere to tie the two. The header 'Three entry constructs scored on five criteria, 0 to 4' gives a 20-point scale with no cell values, so 18/20 cannot be verified against the grid.",
+   "fix": "Print each dot's numeric score as a figure beside or inside the dot and show the row total, so 4+3+3+4+4 = 18 is auditable on the page. If any dot is not the value the headline sum assumes, restate the headline to the true total.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7 vs slide 9",
+   "issue": "Same input, two different states. Slide 7 says the sprint produces 'Current renewal rate' described as 'The base every case is measured against' and 'Renewal sensitivity \u2014 Revenue and margin effect of a 1-point move in renewal', while slide 9 says none of the five case inputs is sourced and the margin inputs are all zero. The deck simultaneously claims the renewal base sets every case and that no case input exists.",
+   "fix": "State on slide 7 that the current renewal rate is a sprint output (to be sourced from the FY26 print), not an input held today, and put the same 'input status' column on slide 9 so the two pages report the same inventory of what is known versus owed.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4",
+   "issue": "Left column: 95% / 4% / 1% fills the top third, then a large dead grey area before the two bullets in a bordered box at the bottom. The 100% mix is presented as three giant numerals with no comparison, no time series, and no peer.",
+   "fix": "Shrink the three numerals to a single horizontal stacked bar (95/4/1) with a one-line takeaway beside it \u2014 \"subscription is the whole base, so renewal rate, not new-logo growth, governs revenue\" \u2014 and use the freed space for the split within subscription (renewal vs. new) so the exhibit actually carries the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 2",
+   "issue": "Right-hand dark panel is three near-restatements of the left table (half now / half at gate / sprint is the only spend), and the middle-right bullet \"the downside is visible before the board commits: the bear case is sized on the risk page, not asserted here\" is a promise, not a fact \u2014 the bear case is never actually sized anywhere in the deck.",
+   "fix": "Cut the right panel to one line \u2014 \"Decision today: approve half the position and the sprint; the second half waits on FY26 renewal.\" Fold any remaining content into the five-line table. Separately, either size the bear case (multiple, price, loss %) on the risk page or delete the claim from slide 2.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The ranking table lists 4 risks and asserts two are thesis-breaking, but gives no magnitude: no probability, no revenue/margin impact, no \u20ac/$ sizing. \"Impact\" column contains only qualitative labels (\"Delays the case,\" \"Breaks the case\"). Right panel restates the count (2/2/4) that is already visible in the table.",
+   "fix": "Replace the right-panel count boxes with the two thesis-breaking risks sized: for margin \u2014 the operating-margin points of slippage and the EPS impact; for competition \u2014 the pricing/mix effect on subscription revenue. Keep the count as a single stat chip.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "Agenda page uses topic titles (\"Where we stand,\" \"Why it matters now,\" \"The options compared,\" \"The plan\") \u2014 none carries an insight. Also each agenda line duplicates a title from a downstream page nearly verbatim, so the reader learns nothing new on the way in.",
+   "fix": "Convert each agenda line into the finding the section proves: e.g. \"Renewal rate is the whole decision \u2014 it sets the position size (p. 4-5),\" \"Only margin and competition break the thesis \u2014 the sprint tests them first (p. 6-7),\" \"Half now outperforms full now and wait (p. 8).\"",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 1 / slide 2",
+   "issue": "Cover promises \"the one-week sprint returns the renewal rate, the margin gap to peers and the forward multiple,\" and slide 2's subtitle says the same. But the deck says on slides 5 and 9 that none of these figures are yet sourced. An initiation recommendation whose three load-bearing numbers are TBD is an unfunded thesis. There is still no sized return case (upside multiple, target price, % move).",
+   "fix": "Add a sized base/bull/bear return case on the exec summary or a return page, using comparable-derived multiples from named peers (Adobe, Salesforce, named SaaS median) \u2014 as judgment calls if necessary, labelled as such \u2014 so the committee sees the payoff to the recommendation, not just the process.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The right-hand 'three lines a renewal shock moves' panel is a definition list, not analysis. 'Recurring base: renewal revenue that repeats each year'; 'Churn drag: revenue lost when renewals fall below today'; 'Margin flow-through: profit effect as the recurring base changes'. These are definitions the reader already knows.",
+   "fix": "Replace with the sized shock: '1-pt renewal move = $Xm revenue, $Ym operating profit at current margin' using figures already in the deck. If the sensitivity is not computed, say 'not computed; sprint output' rather than three definitions.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The score of 18 of 20 is an unsupported number: 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' with footnote 'Scores are the working group's judgement on a 0 to 4 scale, not measured data.' The IC will ask what 18 buys in dollars and you have nothing.",
+   "fix": "Either convert the criteria into dollars (expected value of half position = X% of the full position return) or drop the score and state the reason in one line: 'half now captures the thesis at half the evidence risk'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 9",
+   "issue": "The left table is an empty form: every row shows '0' under 'Median 0' (Peer median operating margin, Autodesk operating margin today, Margin path to peer median by FY29, EPS sensitivity, Exit multiple and its basis). A table of zeros is worse than a blank panel; it signals you did not do the work.",
+   "fix": "Delete the zeros. Either populate the margin bridge with sourced figures or remove the table and put the sprint's three questions on one line each.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-tools/runs/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  0
+ ]
+}

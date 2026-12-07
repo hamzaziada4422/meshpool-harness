@@ -218,7 +218,10 @@ CONSULTING = """House style (always, whatever the brief says about look):
 - Short text: phrases inside exhibits, bullets of one line where possible. Sentence case everywhere, no capitals for
   emphasis, no em dashes, no typed arrows ("→", "↑", "->": write "to", "up"; the renderer draws arrows as shapes),
   no jargon, no filler ("leverage", "robust", "holistic", "synergies").
-- Steps, options, drivers and pillars get a one-word "icon" meaning so the renderer can draw a line icon.
+- Icons carry meaning: every step, option, driver, pillar, point of an argument and block beside an exhibit gets
+  "icon": one concrete noun that pictures the idea (stethoscope, warehouse, handshake, coins, shield, users, truck,
+  rocket, scale, calendar), so the renderer draws a line icon from its library. Leave it out when no object
+  pictures the idea; never an abstract word ("value", "insight") and never the same icon twice on a slide.
 - A money decision shows its economics: when the reader must invest, return cash, buy or sell, set the returns side
   by side as calcs from the facts (return on capital = operating income after tax / (equity + debt); a buyback's
   return = EPS / share price; idle cash earns the Treasury yield), and any score in a grid follows from numbers shown

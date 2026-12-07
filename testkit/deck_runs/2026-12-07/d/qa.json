@@ -1,0 +1,2033 @@
+{
+ "file": "~/mh-deckbench-tools/runs/d/work/deck.pptx",
+ "sha256": "d0bf150fc0fba81cc0629f1d0ed1c6a4d644cc63d50eb4a9e2c50f65170e4b20",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: 23% of the body is one empty block (12.3 x 1.2 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 5,
+   "measured": 0.23,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "thin",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: the content ends 1.0in above the foot of the body (19% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "slide": 5,
+   "measured": 0.19,
+   "limit": 0.15
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 8: 99% of the body is one empty block (12.3 x 5.2 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 8,
+   "measured": 0.99,
+   "limit": 0.2
+  },
+  {
+   "rule": "P15",
+   "check": "same_look",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "slide": 5
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 83,
+   "Arial": 299
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 7,
+  "avg_body_words": 73.2,
+  "max_body_words": 123,
+  "avg_bullets": 3.3,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 10.9,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 159
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.3,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "36.0": 1
+   },
+   "body": {
+    "12.0": 4,
+    "13.0": 23,
+    "15.0": 8,
+    "16.0": 33,
+    "18.0": 32,
+    "22.0": 17
+   },
+   "subtitle": {
+    "16.0": 4,
+    "18.0": 1
+   },
+   "footnote": {
+    "9.0": 17,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {}
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.17,
+   0.07,
+   0.23,
+   0.07,
+   0.09,
+   0.99,
+   0.1,
+   0.13
+  ],
+  "bottom_blank_by_slide": [
+   0.0,
+   0.06,
+   0.19,
+   0.0,
+   0.03,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-d0bf150f-generator",
+  "generator_version": "EV-d0bf150f-generator_version",
+  "slides": "EV-d0bf150f-slides",
+  "masters": "EV-d0bf150f-masters",
+  "layouts_available": "EV-d0bf150f-layouts_available",
+  "layouts_used": "EV-d0bf150f-layouts_used",
+  "body_in_placeholders_share": "EV-d0bf150f-body_in_placeholders_share",
+  "theme_fonts": "EV-d0bf150f-theme_fonts",
+  "typefaces": "EV-d0bf150f-typefaces",
+  "embedded_fonts": "EV-d0bf150f-embedded_fonts",
+  "scheme_color_share": "EV-d0bf150f-scheme_color_share",
+  "native_charts": "EV-d0bf150f-native_charts",
+  "charts_with_embedded_workbook": "EV-d0bf150f-charts_with_embedded_workbook",
+  "chart_types": "EV-d0bf150f-chart_types",
+  "native_tables": "EV-d0bf150f-native_tables",
+  "pictures": "EV-d0bf150f-pictures",
+  "icons": "EV-d0bf150f-icons",
+  "avg_body_words": "EV-d0bf150f-avg_body_words",
+  "max_body_words": "EV-d0bf150f-max_body_words",
+  "avg_bullets": "EV-d0bf150f-avg_bullets",
+  "max_bullet_levels": "EV-d0bf150f-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-d0bf150f-titles_in_placeholder_share",
+  "avg_title_words": "EV-d0bf150f-avg_title_words",
+  "source_line_share": "EV-d0bf150f-source_line_share",
+  "autofit": "EV-d0bf150f-autofit",
+  "overflow_shapes": "EV-d0bf150f-overflow_shapes",
+  "notes_share": "EV-d0bf150f-notes_share",
+  "slide_numbers_share": "EV-d0bf150f-slide_numbers_share",
+  "sections": "EV-d0bf150f-sections",
+  "max_group_depth": "EV-d0bf150f-max_group_depth",
+  "avg_distinct_left_edges": "EV-d0bf150f-avg_distinct_left_edges",
+  "font_size_hist": "EV-d0bf150f-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 94,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 72,
+   "undone": [
+    4
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 69,
+   "undone": [
+    4,
+    8,
+    9
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 51,
+   "undone": [
+    2,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 51,
+   "undone": [
+    9,
+    10
+   ]
+  },
+  {
+   "round": "dedupe=1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 47
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "layout_findings": 0,
+   "content_failures": 47
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 68
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 47
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 63
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 59
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 57
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 57
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 10,
+   "before": 14
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 7,
+   "before": 10
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 2: points cut to 6",
+    "slide 8: title cut from 16 to 6 words",
+    "slide 10: points cut to 10"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "5": [
+   "[P20] Slide 5: 23% of the body is one empty block (12.3 x 1.2 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 5: the content ends 1.0in above the foot of the body (19% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[P15] Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: \"No option has published accuracy, so no rival can be shown to be better than us on the measure that decides adoption\" \u2014 the conclusion does not follow: no one publishing accuracy does not mean no rival is better, only t; \"Accuracy is the measure that decides adoption\" \u2014 asserted without support on the slide.. What it tells them now: \"No option in the U.S. market discloses accuracy or price, so no rival can be shown to be better on accuracy, and our own accuracy is not yet on the record.\". It was planned to say: \"No incumbent has exceeded [single-digit]% U.S. physician penetration; the window is [X] quarters wide\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: top-left title 'No competitor publishes accuracy, so the field is still open' -> Move the title right so the first word is not cut off at the slide edge"
+  ],
+  "8": [
+   "[P20] Slide 8: 99% of the body is one empty block (12.3 x 5.2 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[read] a client reading this slide cold would not follow it: \"Adoption, not price, decides the outcome\" \u2014 the slide has no body supporting this claim.; \"Exit ARR is the annualised run-rate at the end of year 3, not cumulative revenue over three years\" \u2014 the term is defined but no figure or scenario is given.; \"Share of U.S. physicians is the scenario assumption in the launch brief, not a forecast\" \u2014 no share figure is given.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Adoption, not price, decides the outcome.\". It was planned to say: \"Base case: capture 5% of U.S. physicians in 3 years, generating $180M ARR at $300 per month\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[schema] part 1 (chart): needs one of 'chart', 'categories'",
+   "[schema] part 2 (callout): needs one of 'text', 'bullets', 'lead'",
+   "[look] crowded: the empty body area below the title 'Adoption, not price, decides the outcome: the same price spans a wide range of exit ARR' -> Add the missing chart or content, or reduce the empty space by moving the title down"
+  ],
+  "2": [
+   "[calc] option S2O1: value 'proposed subscription price per physician per month' has no number",
+   "[read] a client reading this slide cold would not follow it: \"Proposed price\" \u2014 no figure is given, so I cannot tell what price is being approved.; \"The completed 50-physician pilot showed time savings\" \u2014 no amount or measure is given, and the footnote says exit ARR is not yet sourced.; \"No competitor penetration is published, so the field is still unclaimed\" \u2014 absence of published penetration does not show the field is unclaimed.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The deck asks the board to approve launching at the proposed price and to release scale only after the pilot accuracy threshold and first signed practices clear.\". It was planned to say: \"Launch now: the AI scribe market is nascent with no dominant player, and our product can capture share before consolidation\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"units taken off (USD): the request and the sources give none\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 8: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[P13] Not finished: slide 2 needs a source for 300"
+  ],
+  "1": [
+   "[P13] slide._qa: numbers $300, 5% have no fact id in prov"
+  ],
+  "7": [
+   "[P13] slide.parts[0].rows[1]: 500 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[2]: 1,000 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[3]: 300 not found in cited facts S7O1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[1].bullets[2]: 300, 500, 200 not found in cited facts S7O1; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"beats the human scribe on accuracy\" \u2014 the slide gives no accuracy figure for our app or the scribe, and the footnote says scores are the team's judgment, not measured results.; \"Pricing options scored on the criteria that decide adoption\" \u2014 the scores are not shown, only the criteria names.; \"The do-nothing option is not free: it keeps the note-writing and desk work that drives burnout\" \u2014 no cost or measure is given for the do-nothing option.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The app is priced at 300 per physician per month against a 500 human scribe and a 1,000 transcription service, saving 200 per physician per month before volume discounts, with scores on four adoption \". It was planned to say: \"A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[prose] title repeats itself ('human scribe on' twice); say it once, <= 15 words",
+   "[synthesis] the headline only describes the data (\"Our app undercuts the human scribe on price and beats the human scribe on accuracy.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "4": [
+   "[read] a client reading this slide cold would not follow it: \"The price sits below what physicians pay today for a human scribe and for transcription\" \u2014 no price figures are given for our product or the alternatives, so the comparison cannot be checked.; \"The same price sets the base case, so a lower price cuts the base case before it cuts the ceiling\" \u2014 the reason does not explain why the base case is cut before the ceiling.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The price caps revenue per physician and sets the base case, and it sits below what physicians pay today for a human scribe and transcription.\". It was planned to say: \"Physicians spend nearly two hours on EHR and desk work for every hour of patient care, creating a $3.6B addressable market at $300 per month\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"The price is the decision: it sets the revenue ceiling and the base case together.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "6": [
+   "[read] a client reading this slide cold would not follow it: \"Documentation time per encounter fell in the completed pilot\" \u2014 no amount or measure is given, and the footnote says the reduction is not yet cleared for publication.; \"Pilot physicians were willing to pay for time saved even without hospital reimbursement\" \u2014 no evidence or figure is shown for this willingness to pay.. What it tells them now: \"A completed 50-physician pilot cut documentation time per encounter and showed willingness to pay out of pocket, while Epic and Cerner connections are in build and a larger pilot is planned but not ru\". It was planned to say: \"Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabling rapid scaling\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The pilot is the evidence so far: 50 physicians, with the record-system links st\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  "9": [
+   "[read] a client reading this slide cold would not follow it: \"A delay pushes year-three ARR out by the length of the review\" \u2014 no figure or basis is given for the size of the ARR impact.; \"Pilot satisfaction falls below target\" \u2014 the target is not stated.; \"The accuracy lead is the reason physicians switch\" \u2014 asserted without support on the slide.. What it tells them now: \"Three risks \u2014 regulatory change, competitors improving accuracy, and physician resistance to AI \u2014 could stall adoption, and each has a trigger that forces a re-plan.\". It was planned to say: \"Regulatory changes, competitor improvements, and physician resistance are the top risks to adoption\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: \"pilot accuracy meets the stated threshold\" \u2014 the threshold is not stated on the slide.; \"We secure Series A funding\" \u2014 no amount or terms are given, and the raise is called a gating condition without saying what it gates.; \"Owner to confirm the review date\" \u2014 the owner and date are not named.. What it tells them now: \"The plan is to finish record-system integration, extend the pilot, secure Series A funding, and build sales and marketing, with commercial scale released only after pilot accuracy meets the threshold \". It was planned to say: \"Launch in Q1 2027 with a focused go-to-market strategy targeting early adopter physicians and small practices\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the five numbered column headers '1' '2' '3' '4' '5' and their titles 'Finish integrating the record systems', 'Extend the physician pilot', 'Secure Series A funding', 'Build the sales and marketing p -> Reduce the number of columns or shorten the header text so the five columns have more breathing room."
+  ]
+ },
+ "render_errors": [
+  "slide 8 (grid): part 1 (chart): needs one of 'chart', 'categories'",
+  "slide 8 (grid): part 2 (callout): needs one of 'text', 'bullets', 'lead'"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.9/10: revise, top issue: The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unv (slide 1 & 2); MD 5.9/10: revise, top issue: Slide 4's headline restates a definition (300 yields 3.6B ceiling and 180M base case) and repeats a figure already given on slide 2; it proves no insight the bo (slide 4 headline vs slide 2)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.8,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 3.6
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.43,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.2,
+      "md": 4.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 5.5,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.7,
+      "md": 4.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 5.38,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.75,
+      "md": 5.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.75,
+     "md": 5.0
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The governing thought is right and the executive summary is close to board-ready, but slides 4, 6 and 7 leave the single most important claim - '30% cheaper' and '$180M' - unsupported with brackets on the page; fix the numbers, delete slide 6, and this passes.",
+     "md": "The recommendation is defensible in direction but not yet in arithmetic \u2014 $3.6B market, $180M ARR, 5% share and 30% price advantage are all unsourced, and we cannot take a launch decision to the board on undated FDA, HIPAA and competitor triggers."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 6 (node 5), table | \"A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency\"",
+      "issue": "This page is redundant. Slide 4 already owns the competitor price comparison and slide 7 already owns the revenue consequence of $300/month. The instruction inside the slide content itself says 'Cut the pricing table to a two-column delta table inside slide 4, where pricing already belongs with integration. The $300/month row no longer needs to be the hero of its own page.' Yet it is still standing as slide 6. That is two slides making the pricing point.",
+      "fix": "Delete slide 6 as a standalone page. Fold its content into slide 4 as a two-column delta table: competitor price vs our $300/month, delta in dollars and percent. Then renumber 7, 8, 9.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 4 (node 3), benchmark | \"No incumbent has exceeded [single-digit]% U.S. physician penetration; the window is [X] quarters wide\"",
+      "issue": "The title has two brackets. A board cannot repeat a headline with [single-digit] in it. The slide also asks for a '30% cheaper' arithmetic built on a competitor price that the storyboard itself questions: 'If the correct competitor price is not $430/month, restate the 30% cheaper claim to the actual figures.' You cannot decide the launch on a price claim you have not verified.",
+      "fix": "Replace the title with a claim that uses numbers you can source: e.g. 'No incumbent exceeds 10% U.S. physician penetration; our $300/month is priced below every named competitor.' Research and lock the actual public/list $/month for Nuance DAX, Abridge and human scribe before this page is built, and write the delta as a real percent. Remove every bracket.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 7 (node 6), column chart | \"Base case: capture 5% of U.S. physicians in 3 years, generating $180M ARR at $300 per month\"",
+      "issue": "The title asserts a $180M number that is not yet fully evidenced. The 50,000 x $300 x 12 = $180M arithmetic is arithmetically right but the 50,000 assumes a 5% capture rate that the deck has not shown is achievable in three years. The slide also asks for upside and downside recomputation and a slip scenario without the underlying assumptions.",
+      "fix": "Rewrite the title to separate what is planned from what is assumed: 'Capture 50,000 physicians by year 3 for $180M exit ARR; every 1 point of share is $36M.' Research and state the basis for the 5% capture rate (pilot conversion, pipeline, or analogous SaaS adoption curve). Show the base build as a visible bridge: signed physicians Y1/Y2/Y3, churn, effective price after discount, and exit ARR.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 2, executive summary \u2014 '$3.6B market, $180M base-case ARR, 70% documentation-time reduction'",
+      "issue": "All three headline metrics are asserted without a source or a derivation on the page. Argument 1's own arithmetic gives a different number \u2014 1,000,000 physicians at $500/month implies $6B, not $3.6B \u2014 and the deck never reconciles $300 vs $500 or the two market sizes.",
+      "fix": "On slide 2, each metric carries its source and its arithmetic: $3.6B = 1,000,000 US physicians \u00d7 $300/month \u00d7 12; $180M = 50,000 \u00d7 $300 \u00d7 12; 70% = pilot encounter minutes [X] \u2192 [Y], n=50. State which is internal and label it 'internal estimate' with the derivation.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slide 4, benchmark \u2014 headline 'No incumbent has exceeded [single-digit]% U.S. physician penetration; the window is [X] quarters wide'; 'Nuance DAX, Abridge, human scribe \u2026 accuracy and cost'",
+      "issue": "The central competitive claim is a blank. Penetration for each incumbent, the period it is measured over, and the window in quarters are all unfilled; Abridge and private competitors will not publish physician counts, so the claim as written cannot be supported. Slide 4 also proposes a 30% price delta: '(competitor price \u2212 $300) / competitor price = 30%' implies a competitor price of $428.57/month, but the material nowhere states $428.57 \u2014 the arithmetic cannot be shown.",
+      "fix": "Replace the blanks with named figures and periods, or make the claim that is provable: 'No vendor has disclosed more than [x] US physicians on [date]' with the disclosure cited. For accuracy and price, give one value per row and mark any non-public figure 'not disclosed' rather than a placeholder. Drop the 30% claim or restate it as '(competitor price \u2212 $300) / competitor price' with the actual competitor price sourced.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 7, column trend \u2014 'capture 5% of U.S. physicians in 3 years, generating $180M ARR at $300 per month'; '50,000 \u00d7 $300 \u00d7 12 = $180M'",
+      "issue": "The base case depends on 50,000 physicians and $300/month; neither is supported. 5% of 1,000,000 = 50,000, but the 1,000,000 figure is itself unsourced on slide 3 ('U.S. physician count: [source, year]'), and churn, discount and ramp assumptions are not stated on the page, so the committee cannot test the $180M.",
+      "fix": "On slide 7 state the build explicitly: Y1/Y2/Y3 physicians signed, average revenue per physician per month, gross churn [x]%, discount [x]%, exit ARR each year, and the source for the 1,000,000 physician denominator. Show upside and downside on the same schedule. Add the $250 vs $300 exit-ARR walk and the one-quarter-slip case only with the recomputed figures, not as labels.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 8, risk matrix \u2014 'FDA/HIPAA delay of [n] months moves base-case year-3 exit ARR from $180M to $[recomputed]'; 'competitor reaching 95% accuracy cuts year-3 capture from 5% to [x]%, exit ARR $[recomputed]'",
+      "issue": "Every quantified risk impact is a placeholder, so the committee cannot see what a delay or a competitor catch-up actually costs. A launch decision without the cost of the main downside is not a decision paper.",
+      "fix": "Fill the two recomputations with numbers derived from the slide 7 build: 'FDA/HIPAA delay of [n] months moves year-3 exit ARR from $180M to $[recomputed]' and 'competitor reaching 95% accuracy cuts year-3 capture from 5% to [x]%, exit ARR $[recomputed]'. Do not put a number in a cell that is not tied to the model.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5 (node 4), exhibit + argument | \"Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabling rapid scaling\"",
+      "issue": "The title is a description, not a claim with a number, and 'seamless' is contradicted by the same slide's instruction to add a status line: 'Epic - in build, Cerner - in build'. The headline overstates reality. Also, the slide instructions require putting the willingness-to-pay surprise here, which duplicates the pricing argument that already lives on slides 4 and 6.",
+      "fix": "Retitle: 'FHIR integration with Epic and Cerner is in build: 50-physician pilot cut documentation time 70% and hit 90% satisfaction.' Keep the willingness-to-pay evidence on slide 4 with the pricing delta, not here. Reserve slide 5 for the integration and pilot facts.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8 (node 7), risk matrix | \"Regulatory changes, competitor improvements, and physician resistance are the top risks to adoption\"",
+      "issue": "The title states the categories but not the consequence, and it repeats the risk list already named in Argument 4 without adding the quantified impact the slide needs. The slide asks for recomputed ARR under FDA delay and under competitor 95% accuracy, but those numbers do not exist yet.",
+      "fix": "Retitle: 'Three risks could move year-3 exit ARR by more than 20%: FDA/HIPAA delay, competitor 95% accuracy, and physician resistance.' Research the recomputed ARR under each risk using the slide 7 base build. Put one trigger per risk with a named owner and month, e.g. 'FDA/HIPAA: legal, Jan 2027'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 3 (node 2), exhibit + argument | \"$3.6B addressable market at $300 per month\"",
+      "issue": "The market sizing still shows two conflicting prices: '$300 per month' in the title, '$500/month' contradicted in the same slide note, and a $6B alternate market in the footnote. The Argument 1 in the analysis argues $500/month = $6B, but the deck's governing thought uses $3.6B at $300/month. The deck cannot use both without reconciling them.",
+      "fix": "Keep one market number on the slide: '1,000,000 physicians x $300 x 12 = $3.6B addressable; at $500/month the same base is $6B.' Put the footnote at the bottom as a sensitivity only, and delete the second market-size claim from the argument panel.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Storyline across slides 4, 5, 7",
+      "issue": "Competitive benchmarks live on slide 4, integration and pilot on slide 5, and scenarios on slide 7. But the '30% cheaper' comparison is spread across slides 4 and 6, and the pricing proof never sits next to the accuracy proof. A committee will ask 'cheaper than whom, at what accuracy' and the answer is split.",
+      "fix": "Consolidate all competitor price and accuracy rows on slide 4: Nuance DAX, Abridge, human scribe, and our product, each with $/month and stated accuracy or 'not disclosed'. Delete the pricing table on slide 6.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6, table_focus \u2014 'A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency', with instruction 'Cut the pricing table to a two-column delta table inside slide 4'",
+      "issue": "The slide is scheduled to be cut, but the storyline still lists it as one of nine and still assigns Argument 4 (pricing) a home. If slide 6 goes, pricing has no page and the '$180M ARR at $300/month' base case loses its support.",
+      "fix": "Make the merge explicit in the plan: fold the $300 vs human-scribe vs transcription delta table into slide 4, and confirm slide 4's headline then carries the price claim. If the delta table does not fit slide 4 with the accuracy and penetration table, keep slide 6 and cut a different page.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 5 \u2014 'FHIR integration with Epic and Cerner requires no workflow change: 50-physician pilot, 70% less documentation time, 90% satisfaction' and 'Epic \u2014 in build, Cerner \u2014 in build'",
+      "issue": "'Seamless EHR integration' is stated on slides 2, 5 and in the briefing, while slide 5 itself concedes both integrations are 'in build'. A board will read that as an unsupported claim. The 50-physician pilot dates are also blank.",
+      "fix": "Title slide 5 with the provable claim: 'Pilot: 50 physicians, [start]\u2013[end]; documentation minutes per encounter [X] \u2192 [Y] (\u221270%), n=50' and status each EHR as 'in build'. Do not use 'seamless' anywhere until certification is achieved; the go/no-go on slide 2 already links launch to a signed EHR partnership.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 3 headline \u2014 'Physicians spend nearly two hours on EHR and desk work \u2026 creating a $3.6B addressable market at $300 per month'",
+      "issue": "The page combines two different claims \u2014 a time-use fact and a market size \u2014 and the $3.6B uses $300/month while the source guideline permits a $500/month sensitivity footnoted at $6B. Two prices against the same base on one page invites the question of which one the model uses.",
+      "fix": "Keep one price in the arithmetic and label it: '$3.6B at $300/month; the same 1,000,000-physician base implies $6B at competitor scribe pricing of $500/month' as a labelled sensitivity, and confirm slide 7's model uses $300.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Analysis, Comparisons \u2014 'Our solution is 30% cheaper than leading competitors while offering higher accuracy'",
+      "issue": "The 30% is derived from a competitor price the material never names, and 'higher accuracy' is not sourced to a test on either side. Nuance DAX and Abridge may publish vendor-reported accuracy; without a named test and sample, the comparison is marketing.",
+      "fix": "State the competitor price and source, show '(price \u2212 $300)/price', and compare accuracy only where both figures come from a named test with an n. Where no comparable test exists, say 'not disclosed'.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 5.8/10: revise, top issue: This page is redundant. Slide 4 already owns the competitor price comparison and slide 7 already owns the revenue consequence of $300/month. The instruction ins (Slide 6 (node 5), table | \"A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency\"); MD 5.0/10: revise, top issue: All three headline metrics are asserted without a source or a derivation on the page. Argument 1's own arithmetic gives a different number \u2014 1,000,000 physician (Slide 2, executive summary \u2014 '$3.6B market, $180M base-case ARR, 70% documentation-time reduction')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.67,
+      "md": 5.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "For each named competitor (Nuance DAX, Abridge, and any emerging AI scribe startup from the last 12 months), what is their disclosed funding raised, launch date, stated customer count, and EHR integrations?",
+        "What is the measured documentation time per encounter before and after the 50-physician pilot, and what was the pilot's start and end date?",
+        "On what basis is $300 per physician per month the underwriting price \u2014 pilot willingness-to-pay, comparable substitute pricing, or an internal target? And if a practice does not reimburse, what is the observed out-of-pocket acceptance rate?",
+        "What are the published list prices and U.S. physician counts for the leading AI scribe vendors (Nuance DAX, Abridge and any others in the brief)?",
+        "What accuracy does our model achieve in real-world clinical settings, and on what sample?",
+        "What is the physician sign-up path, churn rate and net price after volume discounts that produce the 5% base case?"
+       ]
+      },
+      "layout_fixed": {
+       "6": "grid layout full -> halves to match its 2 parts",
+       "8": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.87,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.85,
+      "md": 5.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Launch the AI scribe at 300 a month; scale only after accuracy and first-practice gates clear"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Launch at 300 a month: 180M base case is illustrative until the pilot read-out confirms accuracy"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda: why now, the market and price, the evidence to date, the risks and gates, the ask"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At 300 a month, 5% penetration gives 180M exit ARR; the price, not the product, is the decision"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Competitor prices are public at 500 and 1,000; our accuracy result is the go/no-go gate"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The 50-physician pilot cut documentation time 70% at 90% satisfaction; record-system links are in build"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Undercutting scribes on price is necessary but not sufficient; accuracy is the barrier to the 5% base case"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adoption, not pricing, moves year-three ARR from 72M to 360M; the base case turns on 50,000 subscribers"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Three risks face the launch; each has a defined trigger that forces a re-plan"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Greenlight the pilot now; scale only after accuracy and first-practice signatures clear"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the measured reduction in documentation minutes per encounter from the 50-physician pilot, and what is our real-world note accuracy?",
+        "What are the sign-up and churn assumptions behind the path to 50,000 subscribers?",
+        "How many U.S. physicians are actually addressable (specialty, practice size, EHR), and what is the sourced total?",
+        "What are competitor accuracy figures (Nuance DAX, Abridge) and their U.S. physician penetration?",
+        "What are the sign-up and churn assumptions behind the 5% base case, sourced to a benchmark or pilot read-through?",
+        "What is our measured note accuracy in real-world settings (not pilot-lab), and what is the numeric threshold below which the launch does not clear?"
+       ]
+      },
+      "layout_fixed": {
+       "8": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.64,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.03,
+      "md": 5.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 41,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Launch the AI scribe at 300 a month; 180M year-three ARR is illustrative pending the pilot read-out"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Launch at 300 physicians a month; 180M base case is illustrative until accuracy and sign-up are sourced"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda: why now, the market and price, the evidence to date, the risks and gates, the ask"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At 300 a month, 5% penetration gives 180M exit ARR; the price, not the product, is the decision"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Competitor prices are public at 500 and 1,000; our accuracy is the gate, not the price"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The 50-physician pilot cut documentation time 70% at 90% satisfaction; record-system links are in build"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Undercutting scribes on price is necessary but not sufficient; accuracy is the barrier to the 5% base case"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adoption moves year-three ARR from 72M to 360M; the base case turns on 50,000 paid subscribers"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Three risks face the launch; each has a defined trigger that forces a re-plan"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Greenlight the pilot now; scale only after accuracy and first-practice signatures clear"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the measured reduction in documentation minutes per encounter from the 50-physician pilot, and what is our real-world note accuracy?",
+        "What are the sign-up and churn assumptions behind the path to 50,000 subscribers?",
+        "How many U.S. physicians are actually addressable (specialty, practice size, EHR), and what is the sourced total?",
+        "What are competitor accuracy figures (Nuance DAX, Abridge) and their U.S. physician penetration?",
+        "What are the sign-up and churn assumptions behind the 5% base case, sourced to a benchmark or pilot read-through?",
+        "What is our measured note accuracy in real-world settings (not pilot-lab), and what is the numeric threshold below which the launch does not clear?"
+       ]
+      },
+      "layout_fixed": {
+       "8": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.63,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.38,
+      "md": 5.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 48,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Launch the AI scribe at 300 a month; 180M year-three ARR is illustrative pending the pilot read-out"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Launch at 300 physicians a month: 180M base case, 72M downside, 360M upside, all illustrative pending the pilot read-out"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At 300 a month, 5% penetration gives 180M exit ARR: the price, not the product, is what we are deciding"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Competitor prices are public, their accuracy is not; our accuracy result is the go/no-go gate"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The 50-physician pilot cut documentation time 70% at 90% satisfaction; record-system links are in build"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Undercutting scribes on price is necessary but not sufficient; accuracy is the barrier to the 5% base case"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adoption, not pricing, moves year-three ARR from 72M to 360M; the base case turns on 50,000 paid subscribers"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Three risks face the launch; each has a defined trigger that forces a re-plan"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Greenlight the pilot now; scale only after accuracy and first-practice signatures clear"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the measured reduction in documentation minutes per encounter from the 50-physician pilot, and what is our real-world note accuracy?",
+        "What are the sign-up and churn assumptions behind the path to 50,000 subscribers?",
+        "How many U.S. physicians are actually addressable (specialty, practice size, EHR), and what is the sourced total?",
+        "What are competitor accuracy figures (Nuance DAX, Abridge) and their U.S. physician penetration?",
+        "What are the sign-up and churn assumptions behind the 5% base case, sourced to a benchmark or pilot read-through?",
+        "What is our measured note accuracy in real-world settings (not pilot-lab), and what is the numeric threshold below which the launch does not clear?"
+       ]
+      },
+      "layout_fixed": {
+       "8": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 5,
+     "score": 5.05,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.15,
+      "md": 4.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 46,
+     "reverted_to": 2
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.85,
+     "md": 5.88
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is strong, but the deck keeps re-selling the same $300 price tag instead of proving the team can actually capture the 5% share; get the accuracy evidence and the sourced adoption math into the pages before you show this to the board.",
+     "md": "The storyline is sound but the price, the pilot and the market size do not tie: I cannot take 300 as a recommendation while slide 5 says our accuracy is not on the record, and I cannot take 3.6B and 180M as the same 300 at 5% with only one million physicians."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1 & 2",
+      "issue": "The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unverified. Slides 5, 6 and 8 admit on their own faces that accuracy, the pilot time saving and the sign-up/churn assumptions are 'not yet on the record'/'not yet cleared for publication'/'not yet sourced'. A deck cannot lead with 180M and then disclaim its own inputs. This is the house blocking rule.",
+      "fix": "Either obtain the three missing inputs (our real-world accuracy, the measured documentation-time reduction, and sourced sign-up/churn), or make the recommendation conditional on a dated gate and relabel 180M/72M/360M as 'illustrative, pending the pilot read-out' on slides 2, 4 and 8.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The page shows four naked figures (3.6B, 180M, 300, 5%) with no exhibit; the only working is a footnote saying 'the derivation is shown on the page'. It is not. Slide 8's own text says 'the sign-up and churn assumptions behind that path are not yet sourced.' The 3.6B and 180M have no unit-per-physician arithmetic, no churn assumption, no period.",
+      "fix": "Build the funnel on the page: 1,000,000 U.S. physicians x 5% = 50,000 x 300 x 12 = 180M exit ARR, with the physician count labelled as an internal estimate and churn stated (or flagged as an assumption). If churn is not sourced, do not headline 180M.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The title 'At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service' is a description of data already presented on slide 4 and 5, not an insight that advances the argument.",
+      "fix": "Change the title to state the implication for adoption: 'Undercutting scribes on price is necessary but not sufficient; accuracy is the barrier to the 5% base case.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 8",
+      "issue": "The page presents 72M, 180M, and 360M as exit ARR, but the footnote admits 'the sign-up and churn assumptions behind the base case are not yet sourced.' You cannot ask the board to approve a 180M base case built on an unsourced sign-up path.",
+      "fix": "Source the churn and sign-up assumptions with a named owner and date, or explicitly label the 180M/72M/360M as 'illustrative, pending verification of the adoption path.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4 headline vs slide 2",
+      "issue": "Slide 4's headline restates a definition (300 yields 3.6B ceiling and 180M base case) and repeats a figure already given on slide 2; it proves no insight the body does not already say. Slide 4 is told the same 300, 180M and 5% on slides 2, 4 and 8, so no single page owns the number.",
+      "fix": "Rewrite slide 4's headline as the decision it forces: '300 is the entry price, not the ceiling: it clears the 500 scribe and the 1,000 service, so the base case can be met at 5% share' and cut the second bullet on the page.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 6",
+      "issue": "The body gives only the count, 50 physicians, and the fact that documentation time 'fell'; the reference standard is a figure per encounter. The measured reduction is missing.",
+      "fix": "",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "deck, page 1, page 2, page 4, page 8",
+      "issue": "The same four numbers 300, 180M, 5% and 3.6B repeat on four pages, and the 3.6B arithmetic does not reconcile with 1 million physicians at 300 per month.",
+      "fix": "Concentrate the 1M, 3.6B and 300 on slide 4, and state the assumed physician count there.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5 and slide 7",
+      "issue": "Slide 5 admits but does not solve a gap: our accuracy is not yet on the record and the two data points are not yet in hand. Slide 7's headline is written as if our accuracy is settled ('At 300 a month the app undercuts...'), so the deck is pricing the launch off a figure it says it does not have.",
+      "fix": "Make the 300 claim conditional in words: '300 is the price we set; the accuracy that defends it must be confirmed before launch', and state the date by which our accuracy is verified.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4 footnote",
+      "issue": "Footnote states: 'The U.S. physician count and the two-hour figure are internal estimates; the derivation is shown on the page.' The page gives no derivation. The 3.6B ceiling therefore has no basis.",
+      "fix": "Either show the derivation (count, price, period) or mark the estimate as such with its source and date.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 9, footnote: \"The brief does not quantify how much each risk would move year-three ARR.\"",
+      "issue": "The deck quantifies scenarios on slide 8 but refuses to size the risks here. A board cannot weigh three unquantified risks against a 180M base case; and this is the page whose own footnote admits the input is missing.",
+      "fix": "Add an ARR delta column beside each of the three risks \u2014 reuse slide 8: regulatory change 180M->72M (downside), competitor accuracy 180M->72M, physician resistance 180M->72M \u2014 or label each as a dated gate. Do not leave the board with 'this could slow adoption' and no number.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 8, footnote: \"the sign-up and churn assumptions behind that path are not yet sourced\"",
+      "issue": "The headline recommendation on slide 10 (greenlight the pilot) rests on the 180M base case, whose 5%/50,000-subscriber path is admitted unsourced. That is the governing thought of the whole deck riding on a plug.",
+      "fix": "Either source the sign-up and churn assumptions (cohort conversion, retention, ramp from the 50-physician pilot) or label the 180M explicitly as 'illustrative, pending pilot conversion data' and make slide 10's greenlight conditional on the pilot cohort producing that data.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4 vs slide 5 vs slide 6",
+      "issue": "Slide 4 headline 'the price is the decision', slide 5 'competitor prices are public, their accuracy is not', slide 6 'the completed 50-physician pilot cut documentation time'. These are three different single-message pages that do not add up to the thesis 'no dominant player, we can capture share'. Slide 5's own admission that our accuracy is not yet on the record undercuts the capture-share argument, and nowhere does the deck state the 95% accuracy claim of the analysis.",
+      "fix": "Make slide 4 the synthesis page: 'At 300/month, 5% penetration gives 180M exit ARR \u2014 the price, not the product, is what we are deciding.' Slide 5 must then either state our accuracy result or say the go/no-go gate is accuracy confirmation on slide 10. Slide 6 must carry the pilot metrics (70% time reduction, 90% satisfaction, if those are the true figures) into the text, not just say 'fell'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "the deck's thesis vs slide 5 and slide 6",
+      "issue": "The governing thought is 'the market is nascent with no dominant player and our product can capture share before consolidation.' No page in the deck proves our product can capture share: slide 5 says our accuracy is not on the record, slide 6 says the links are 'in build' and the pilot result is 'fell' with no number. The thesis is asserted, not evidenced.",
+      "fix": "Add the pilot metrics as numbers on slide 6 (documentation time reduction %, satisfaction %) and state the accuracy result on slide 5 or make the entire recommendation conditional on it. Without one of those, the capture-share thesis is not proven and the deck should say so explicitly on slide 2.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The machine check is right: the title 'The price is the decision: 300 a month sets a 3.6B ceiling and a 180M base case' is a label, not the insight. It tells the reader what the page contains, not what to do.",
+      "fix": "Retitle to 'Set the price at 300: it cuts the base case before it cuts the ceiling, so discount below 300 and the launch does not pay.' Keep all the numbers already on the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The table compares price and accuracy but the accuracy column is 'no' for all three rows \u2014 the page disclaims the very comparison in its headline ('Competitor prices are public, their accuracy is not'). You cannot headline 'the field is still open' off a table that shows three blanks.",
+      "fix": "Drop 'Accuracy disclosed' from the headline table or move it to a single footnote; retitle to 'Price is not the barrier: 300 undercuts 500 and 1,000, but the accuracy gap is unproven until we publish ours.' Put the two missing data points as a dated action with an owner on this page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "'The completed 50-physician pilot cut documentation time' \u2014 but the only support is the words 'Documentation time per encounter fell'. No minutes, no percentage, no before/after. The footnote says 'the measured reduction in minutes per encounter is not yet cleared for publication.' Argument 3 rests on a figure that is not on the page.",
+      "fix": "Show the before/after minutes per encounter (e.g. 28 min \u2192 X min) or a bar per step, sourced to the pilot report. If it is genuinely not cleared, retitle to 'The pilot ran on 50 physicians; the time saving is measured but not yet release-cleared' and make the gate explicit.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 6",
+      "issue": "'What the completed pilot proves' shows 50 / 2 / 1 as giant figures: 2 is 'hospital systems in build' and 1 is 'larger pilot planned, not yet run'. '2' and '1' are not findings \u2014 they are counts of a plan. The right-hand panel repeats the left column verbatim ('Epic and Cerner in build', 'time saving rests on 50 physicians', 'willingness to pay').",
+      "fix": "Replace the 2 and 1 tiles with real evidence (e.g. 'X% reduction in documentation minutes', 'Y% of pilot physicians willing to pay'). Delete the right-hand bullet panel \u2014 it duplicates the four steps.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "Machine check confirmed: 'Adoption is the swing factor: 5% of U.S. physicians at 300 a month is 180M' just restates the base case. The page also repeats what slide 2 and slide 4 already say (180M base, 72M downside, 360M upside), and admits the sign-up/churn path is 'not yet sourced.'",
+      "fix": "Retitle to the decision: '5% share is the whole bet: it needs 50,000 sign-ups; below 2% the launch does not clear, above 10% it is a different raise.' Add the sign-up and churn assumptions as a small table, sourced or flagged. Stop repeating 180/72/360 \u2014 reference them once.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "Machine check confirmed: 'At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service' is the same point as slide 5's table and slide 4's price line. Three pages make one point.",
+      "fix": "Merge slides 5 and 7 into one pricing page ('Price is not the barrier; accuracy is'), or repurpose slide 7 to the volume-discount/enterprise route to the base case \u2014 which is new evidence \u2014 and title it accordingly.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "Three risks are named with triggers and owners, which is good, but none is sized. The board rule is that a risk must carry a quantified loss or outcome: 'Competitors improve accuracy' with no stated hit to share or ARR is a direction, not a case.",
+      "fix": "For each risk, state the consequence in deck figures: e.g. 'Rival matches accuracy \u2192 share stalls at 2% \u2192 ARR 72M (downside), re-plan trigger.' Use only the 72/180/360 numbers already in the deck.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": false,
+    "title": "Launch the AI scribe at 300 a month and target 5% of U.S. physicians by year 3",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Launch at 300 physicians a month: 180M exit ARR at year 3, 72M downside, 360M upside",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a client reading it cold would not follow the slide",
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "The price is the decision: 300 a month sets a 3.6B ceiling and a 180M base case",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Competitor prices are public, their accuracy is not, so the field is still open",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "The completed 50-physician pilot cut documentation time; the record-system links are in build",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service.",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Adoption, not price, decides the outcome: the same 300 a month spans 72M to 360M",
+    "problems": [
+     "large parts of the page are blank",
+     "the slide is empty under its title",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Three risks could stall adoption, and each has a trigger that forces a re-plan",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Greenlight the pilot now, scale only after the gates clear.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "9 slides not ready: slide 1 (a figure on the page has no source); slide 2 (a calculation on the page does not hold); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a figure on the page has no source) ....",
+  "rework_rounds": {
+   "2": 7,
+   "4": 5,
+   "7": 2,
+   "8": 8,
+   "9": 7
+  }
+ }
+}

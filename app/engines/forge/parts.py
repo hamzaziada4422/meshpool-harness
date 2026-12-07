@@ -477,6 +477,15 @@ def p_stats(ctx, sl, n, part, box, look, i, s, card):
     """Figures as tiles sized to their content (at most STAT_GROW taller), figures aligned across a row; with
     "style": "ring" or "progress" (every figure a share), KPI rings or progress bars."""
     x, y, w, h = box
+    words = [it for it in part.get("items") or [] if isinstance(it, dict)]
+    if (card is None and R.POINTS["on"] and 2 <= len(words) <= 4 and h >= 2.4
+            and not any(re.search(r"\d", str(it.get("value") or "")) for it in words)):
+        # "stats" with words for figures ("Recurring base", "Churn drag") drew three phrases in 54 pt as if they were
+        # numbers (live deck, Dec 2026): they are points, drawn as points (icon cards when they fit)
+        pts = {"type": "text", "heading": part.get("heading"), "prov": part.get("prov"),
+               "bullets": [{"text": f"**{_txt(it.get('value'))}**" + (f": {_txt(it.get('label'))}" if it.get("label")
+                                                                        else ""), "prov": it.get("prov")} for it in words]}
+        return p_text(ctx, sl, n, pts, box, look, i, s, card)
     vis = _visual_stats(part)
     if vis:
         return _p_stats_visual(ctx, sl, n, part, box, i, s, vis)

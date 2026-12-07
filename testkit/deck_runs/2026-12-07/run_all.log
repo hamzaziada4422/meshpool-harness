@@ -1,0 +1,30 @@
+=== run_all start Mon Dec  7 16:59:48 EET 2026
+warning: the following paths have collided (e.g. case-sensitive paths
+on a case-insensitive filesystem) and only one from the same
+colliding group is in the working tree:
+
+  'packaging/linux/Meshpool'
+  'packaging/linux/meshpool'
+Auto-merging app/engines/forge/render.py
+o5iqjy=14fe465d229a85f373c760effa7979245e953c99 v0v8yd=ebe5d27787d85e6d7e05e9cabbb9738555d5e8a7 merged HEAD=55f1ceedde03e4d1b1e74ad9192a93a9b60aa396 version="0.0.29"
+deck a budget $2.5 (spent $0.0000) 17:00:01
+{"key": "a", "ok": true, "error": null, "seconds": 790, "spend_usd": 0.179, "calls": 80, "review_rounds": 8, "verdict": "Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe (slide 5); MD 5.4/10: revise, top issue: The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk (slide 5, exhibit body)", "icons_per_slide": [0, 0, 0, 0, 0, 0, 0, 0, 3, 0]}
+deck b budget $2.5 (spent $0.1790) 17:13:11
+{"key": "b", "ok": false, "error": null, "seconds": 1161, "spend_usd": 0.2354, "calls": 93, "review_rounds": 10, "verdict": "Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by  (slide 9); MD 6.0/10: revise, top issue: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition  (slide 4, footnote)", "icons_per_slide": [0, 0, 0, 3, 0, 0, 0, 0, 0, 0]}
+deck c budget $2.5 (spent $0.4144) 17:32:32
+{"key": "c", "ok": true, "error": null, "seconds": 567, "spend_usd": 0.1374, "calls": 77, "review_rounds": 7, "verdict": "Senior partner 4.8/10: revise, top issue: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift (slide 4); MD 5.2/10: revise, top issue: Three near-identical pages restating the same argument: slide 2 'Revenue missed plan on capacity and conversion, not demand', slide 3 'Q3 revenue missed plan on (slides 2, 3, 4)", "icons_per_slide": [0, 0, 0, 0, 2, 0, 0]}
+deck d budget $2.5 (spent $0.5518) 17:42:00
+{"key": "d", "ok": false, "error": null, "seconds": 715, "spend_usd": 0.1927, "calls": 90, "review_rounds": 5, "verdict": "Senior partner 5.9/10: revise, top issue: The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unv (slide 1 & 2); MD 5.9/10: revise, top issue: Slide 4's headline restates a definition (300 yields 3.6B ceiling and 180M base case) and repeats a figure already given on slide 2; it proves no insight the bo (slide 4 headline vs slide 2)", "icons_per_slide": [0, 0, 0, 0, 0, 0, 0, 0, 3, 4]}
+deck e budget $2.5 (spent $0.7445) 17:53:55
+{"key": "e", "ok": true, "error": null, "seconds": 841, "spend_usd": 0.1798, "calls": 82, "review_rounds": 8, "verdict": "Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just  (slide 2); MD 5.9/10: revise, top issue: The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means fo (slide 1)", "icons_per_slide": [0, 0, 0, 0, 0, 2, 0, 0]}
+Code: merged HEAD 55f1ceedde03e4d1b1e74ad9192a93a9b60aa396 (o5iqjy + v0v8yd), run through the installed app's Python and saved model settings.
+
+| Deck | Time | Models (calls) | Calls | Spend | Review rounds | Final verdict | Icons per slide | Errors |
+|---|---|---|---|---|---|---|---|---|
+| a | 790s | deepseek-v4.1-flash (80) | 80 | $0.179 | 8 | Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads "NM". The title cla | [0, 0, 0, 0, 0, 0, 0, 0, 3, 0] (3 total) |  |
+| b | 1161s | deepseek-v4.1-flash (93) | 93 | $0.2354 | 10 | Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no | [0, 0, 0, 3, 0, 0, 0, 0, 0, 0] (3 total) |  |
+| c | 567s | deepseek-v4.1-flash (77) | 77 | $0.1374 | 7 | Senior partner 4.8/10: revise, top issue: The page's own footnote says 'The board update gives no figures for rep count, ramp time, producti | [0, 0, 0, 0, 2, 0, 0] (2 total) |  |
+| d | 715s | deepseek-v4.1-flash (90) | 90 | $0.1927 | 5 | Senior partner 5.9/10: revise, top issue: The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at yea | [0, 0, 0, 0, 0, 0, 0, 0, 3, 4] (7 total) |  |
+| e | 841s | deepseek-v4.1-flash (82) | 82 | $0.1798 | 8 | Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps th | [0, 0, 0, 0, 0, 2, 0, 0] (2 total) |  |
+
+Total spend: $0.92

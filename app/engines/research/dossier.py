@@ -58,16 +58,22 @@ CHECKLIST = [
 
 
 def _chat_json(client, models, system, user, task_id, max_tokens=2500) -> dict | None:
+    """The first JSON object a model returns. Each model is asked in JSON mode, then once more as plain text with a
+    larger budget: a model that answers JSON mode with an empty or cut-off reply left a live Autodesk deck with no
+    company identified, so no filings, no share price and no researched fact at all (deck bench, Dec 2026)."""
     for m in models or []:
-        try:
-            r = client.chat(model=m, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
-                            max_tokens=max_tokens, temperature=0.1, task_id=task_id,
-                            extra={"response_format": {"type": "json_object"}})
-            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
-            if "{" in txt:
-                return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
-        except Exception:  # noqa: BLE001 - the next model, then nothing
-            continue
+        for extra, budget in (({"response_format": {"type": "json_object"}}, max_tokens), (None, max_tokens * 2)):
+            try:
+                r = client.chat(model=m, messages=[{"role": "system", "content": system},
+                                                   {"role": "user", "content": user}],
+                                max_tokens=budget, temperature=0.1, task_id=task_id, **({"extra": extra} if extra else {}))
+                txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+                if "{" in txt:
+                    got = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+                    if isinstance(got, dict):
+                        return got
+            except Exception as e:  # noqa: BLE001 - plain text next, then the next model, then nothing
+                swallowed(e, f"engines.research.dossier._chat_json[{m}]")
     return None
 
 
@@ -86,9 +92,60 @@ Only companies the brief is about (the subject, a target, the main peer named). 
 empty if unsure."""
 
 
+_SUFFIX = re.compile(r"(?i)\b(?:inc|incorporated|corp|corporation|co|company|ltd|limited|plc|holdings?|group|n\.?v|s\.?a|ag|"
+                     r"se|the|class [a-c]|/[a-z]{2}/?)\b\.?")
+_COMMON = set("""deck slide slides board update strategy should launch market markets plan review company companies
+analyst analysts training model investment committee growth revenue product products price prices pricing target
+general global first united american national international capital financial health care energy data cloud
+service services group partners trust bank""".split())
+
+
+def sec_guess(brief: str, rows: list[dict] | None = None, top: int = 1500) -> list[dict]:
+    """The listed US company a brief names, found without a model: a word of the request that is the whole name of
+    one of the SEC's largest filers ("deck on autodesk for our IC" -> AUTODESK, INC., ADSK). Used only when the
+    model identified no company: a live run that identified none researched nothing and the deck invented its numbers.
+    company_tickers.json is ordered by size, so only the first `top` filers count (a common word is not a small cap)."""
+    request = (brief or "").split("\n--- ", 1)[0][:2000]
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z&.-]{3,}", request) if w.lower() not in _COMMON]
+    if not words:
+        return []
+    if rows is None:
+        try:
+            from engines.sheets import spreading as SP
+            tick = json.loads(SP._get(SP.TICKERS, SP.default_user_agent(), timeout=15))
+            rows = list(tick.values()) if isinstance(tick, dict) else list(tick)
+        except Exception as e:  # noqa: BLE001 - no SEC list, no guess
+            swallowed(e, "engines.research.dossier.sec_guess")
+            return []
+    names: dict[str, dict] = {}
+    for r in rows[:top]:
+        core = re.sub(r"[\s,.]+", " ", _SUFFIX.sub(" ", str(r.get("title") or ""))).strip().lower()
+        if core and " " not in core:
+            names.setdefault(core, r)
+    out = []
+    for w in dict.fromkeys(w.lower().strip(".-") for w in words):
+        r = names.get(w)
+        if r and r.get("ticker"):
+            out.append({"name": str(r.get("title")), "short": w.capitalize() if w.islower() else w,
+                        "ticker": str(r["ticker"]).upper(), "exchange": "US-listed (SEC filer)", "country": "US",
+                        "market_symbol": str(r["ticker"]).upper(), "ir_site": "", "guessed": True})
+    return out[:2]
+
+
+def _live(client) -> bool:
+    """A real model client (the SEC list is fetched only for live builds; tests and stubs stay off the network)."""
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(client, LiveClient)
+
+
 def identify(brief: str, client, models, task_id: str = "dossier") -> dict:
     got = _chat_json(client, models, IDENTIFY, brief[:12000], f"{task_id}-identify") or {}
     cos = [c for c in got.get("companies") or [] if isinstance(c, dict) and (c.get("name") or c.get("short"))]
+    if not cos and os.environ.get("MH_SEC_GUESS", "1") != "0" and _live(client):
+        cos = sec_guess(brief)
     mk = got.get("market") if isinstance(got.get("market"), dict) else {}
     return {"companies": cos[:3], "decision": str(got.get("decision") or ""),
             "market": {"name": str(mk.get("name") or ""), "geography": str(mk.get("geography") or "")},

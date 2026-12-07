@@ -1,0 +1,161 @@
+{
+ "analysis": {
+  "question": "How should new analysts build a DCF that is defensible and decision-useful?",
+  "audience": "New analysts at the firm who need to produce DCFs that senior bankers and clients can trust.",
+  "governing_thought": "A DCF is a story about cash and risk, not a spreadsheet: build the operating narrative first, then let the model follow.",
+  "arguments": [
+   {
+    "claim": "The DCF's credibility comes from the operating story, not the spreadsheet mechanics.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The brief asks for a training deck on how to build a DCF, implying the audience needs a method, not just formulas. A DCF that lacks a coherent operating narrative will be challenged on assumptions, not arithmetic.",
+    "implication": "Analysts should spend the first hour writing the business story and only then open Excel."
+   },
+   {
+    "claim": "Forecasting free cash flow requires understanding the drivers of revenue and margins, not extrapolating history.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The brief targets new analysts who often default to growth rates. A driver-based forecast links unit economics, pricing, and cost structure to cash flow, making the model defensible.",
+    "implication": "Build revenue from volume \u00d7 price and costs from headcount or capacity, not from a single growth percentage."
+   },
+   {
+    "claim": "The discount rate is where most DCFs fail because it is treated as a plug rather than a risk story.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "New analysts frequently copy a WACC from a previous model. A defensible WACC requires articulating the risks that justify the cost of equity and debt, which is a narrative exercise.",
+    "implication": "Document the risk-free rate, equity risk premium, beta, and size premium with sources and explain why each is appropriate."
+   },
+   {
+    "claim": "Terminal value often dominates the DCF, so it must be built with explicit, conservative assumptions.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "In many DCFs, terminal value exceeds 70% of total value. If it is a plug, the entire valuation is unreliable. New analysts must learn to test terminal growth and exit multiples against economic logic.",
+    "implication": "Show terminal value as a separate schedule and stress-test it; never let it exceed a reasonable multiple of final-year EBITDA."
+   },
+   {
+    "claim": "A DCF is only useful if it is sensitized and compared to market evidence.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The brief is about building a DCF, but the purpose is decision support. Without sensitivity tables and a comparison to trading multiples, the output is a single point estimate that invites false precision.",
+    "implication": "Always present a range of values and reconcile the DCF to the current share price or transaction multiples."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "The need for a repeatable, teachable process that new analysts can apply immediately.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The gap between academic DCF theory and the practical judgment required in deal contexts.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "A DCF built from a narrative versus one built from a template: the former survives challenge, the latter does not.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Driver-based forecasts versus growth-rate extrapolation: the former reveals assumptions, the latter hides them.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "New analysts often lack exposure to the operating side of a business, so they default to mechanical modeling.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Training materials typically focus on Excel mechanics rather than the underlying business logic.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "If the deck is too theoretical, analysts will not retain it; if too mechanical, they will build fragile models.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Overloading eight slides with detail may obscure the core message.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Best case: analysts internalize the narrative-first approach and produce DCFs that require fewer review cycles.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Base case: analysts use the deck as a checklist but still need coaching on judgment.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Worst case: analysts treat the deck as a formula sheet and continue to build plug-driven models.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The most common DCF error is not a math error but a failure to articulate the business story.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Terminal value assumptions often matter more than the explicit forecast period, yet they receive the least attention.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Some senior bankers argue that in practice, DCFs are often back-solved to support a desired valuation, so teaching a rigorous process may be unrealistic.",
+   "answer": "Even if DCFs are sometimes back-solved, understanding the rigorous process is what allows an analyst to recognize and challenge a back-solved model. The training builds the foundation for judgment."
+  },
+  "recommendation": {
+   "action": "Adopt a narrative-first DCF process: write the business story, build driver-based forecasts, document the discount rate, stress-test terminal value, and present a range.",
+   "conditions": "This approach depends on analysts having access to business unit data and senior review to validate assumptions.",
+   "next_steps": [
+    "Draft a one-page operating narrative for the target company before opening Excel.",
+    "Build revenue from volume and price, and costs from operational drivers.",
+    "Document each WACC input with a source and a rationale.",
+    "Create a terminal value schedule with sensitivity to growth and margin.",
+    "Present the DCF as a range and reconcile it to market multiples."
+   ]
+  }
+ },
+ "log": {
+  "calls": 1,
+  "issues": [],
+  "repaired": false
+ }
+}

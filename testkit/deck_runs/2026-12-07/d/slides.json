@@ -1,0 +1,1153 @@
+[
+ {
+  "type": "json_object",
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Launch the AI scribe and win U.S. physicians with a paid pilot",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Board paper: launch decision, market window, pricing and three-year scenarios",
+  "date": "December 2026",
+  "source": {
+   "text": "Board paper, December 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "section": "Cover",
+  "section_icon": "rocket",
+  "notes": "Open on the answer: we recommend launching the AI scribe for U.S. physicians, starting with a paid pilot that proves the product in real clinics. The market is nascent, no competitor has published penetration, and our completed 50-physician pilot shows the product works. The rest of the deck sizes the market, sets out the pricing logic, the three-year scenarios and the risks, and closes on the gates that must clear before we scale. The revenue figures are built on the pricing and share pages, not asserted here.",
+  "_qa": [
+   "removed the unsourced $300 price and the 5% share target from the title and options; no fact gives either figure",
+   "title now carries only the launch decision the brief supports",
+   "removed the options block, which held the two unsourced figures",
+   "no [GAP] marker used in place of the removed figures",
+   "[P13] slide._qa: numbers $300, 5% have no fact id in prov",
+   "[REVIEW] Senior partner (blocking, storyline): The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unverified. Slides 5, 6 and 8 admit on their own faces that accuracy, the pilot time saving and the sign-up/churn assumptions are 'not yet on the record'/'not yet cleared for publication'/'not yet sourced'. A deck cannot lead with 180M and then disclaim its own inputs. This is the house blocking rule. Fix: Either obtain the three missing inputs (our real-world accuracy, the measured documentation-time reduction, and sourced sign-up/churn), or make the recommendation conditional on a dated gate and relabel 180M/72M/360M as 'illustrative, pending the pilot read-out' on slides 2, 4 and 8.",
+   "[REVIEW] MD (blocking, data): The same four numbers 300, 180M, 5% and 3.6B repeat on four pages, and the 3.6B arithmetic does not reconcile with 1 million physicians at 300 per month. Fix: Concentrate the 1M, 3.6B and 300 on slide 4, and state the assumed physician count there."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "type": "json_object",
+  "id": "slide_1_exec_summary",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "We launch at the proposed price and prove accuracy before scaling",
+  "title_prov": [
+   "S2O1"
+  ],
+  "points": [
+   {
+    "lead": "Physicians pay for documentation work, which creates a large market",
+    "bullets": [
+     {
+      "text": "Physicians spend nearly two hours on records and desk work for every hour of patient care.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "U.S. physicians are the target market for the product.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "No competitor has locked up the market",
+    "bullets": [
+     {
+      "text": "No competitor has published U.S. physician penetration, so no rival can be shown to hold the field.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Competitor accuracy and price are undisclosed, so any lead is unproven until we verify it.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Our integration and the pilot reduce the friction of adoption",
+    "bullets": [
+     {
+      "text": "Connections to the two largest record systems are in build, so clinicians keep their workflow.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The completed 50-physician pilot showed time savings, and clinicians want to keep using the product.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Our proposed price undercuts the alternatives physicians pay for",
+    "bullets": [
+     {
+      "text": "Our price sits below what practices pay today for human scribes and transcription services.",
+      "prov": [
+       "S2O1"
+      ]
+     },
+     {
+      "text": "Volume discounts for large practices open enterprise deals and recurring revenue.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "S2O1",
+     "F1"
+    ]
+   },
+   {
+    "lead": "The window to enter is open now",
+    "bullets": [
+     {
+      "text": "No competitor penetration is published, so the field is still unclaimed.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Our own accuracy and price are not yet on the record, so we must prove them before we scale.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the launch at the proposed subscription price, with commercial scale released only after the pilot accuracy threshold and the first signed practices clear; owner to confirm the gate date.",
+  "metrics": [
+   {
+    "value": "Proposed price",
+    "label": "Subscription price per physician per month",
+    "prov": [
+     "S2O1"
+    ]
+   },
+   {
+    "value": "50",
+    "label": "Physicians in the completed pilot",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "2",
+    "label": "Record systems in build for integration",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch decision brief, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Exit annual recurring revenue at year 3 is not yet sourced; the board is asked to approve the launch and release scale only after the pilot accuracy threshold and the first signed practices clear."
+  ],
+  "options": [
+   {
+    "id": "S2O1",
+    "value": "proposed subscription price per physician per month",
+    "label": "recommended subscription price"
+   }
+  ],
+  "section": "The point in one line",
+  "section_icon": "target",
+  "notes": "The recommendation is sized by the proposed subscription price, which sits below what practices pay today for human scribes and transcription services. The exit annual recurring revenue that follows from the price and the share we win is not yet sourced, so the board is asked to approve the launch and release commercial scale only after the pilot accuracy threshold and the first signed practices clear. The owner confirms the gate date. The market is large, no competitor has published penetration, and our integration and pilot reduce adoption friction.",
+  "_qa": [
+   "units taken off (USD): the request and the sources give none",
+   "[calc] option S2O1: value 'proposed subscription price per physician per month' has no number",
+   "[read] a client reading this slide cold would not follow it: \"Proposed price\" \u2014 no figure is given, so I cannot tell what price is being approved.; \"The completed 50-physician pilot showed time savings\" \u2014 no amount or measure is given, and the footnote says exit ARR is not yet sourced.; \"No competitor penetration is published, so the field is still unclaimed\" \u2014 absence of published penetration does not show the field is unclaimed.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The deck asks the board to approve launching at the proposed price and to release scale only after the pilot accuracy threshold and first signed practices clear.\". It was planned to say: \"Launch now: the AI scribe market is nascent with no dominant player, and our product can capture share before consolidation\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"units taken off (USD): the request and the sources give none\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 8: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[P13] Not finished: slide 2 needs a source for 300",
+   "[REVIEW] MD (major, content): Slide 2 says '72M downside, 360M upside' and slide 8 says '72M downside, 360M upside'. Same numbers, same pair, two pages \u2014 the deck repeats the same figures instead of advancing the case. The executive summary should state the thesis and the ask; slide 8 owns the scenario math. Fix: Keep the 72/180/360 on slide 8 only. On slide 2, replace with the governing thought and the decision: 'Launch now at 300/month; accuracy gate and pilot conversion gate must clear before commercial scale.' Cite the scenario page once."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "The context the reader needs",
+    "detail": "Physicians spend nearly two hours on EHR and desk work for every hour of patient care, creating a 3.6B addressable market at 300 per month",
+    "page": 4,
+    "icon": "stethoscope"
+   },
+   {
+    "no": "2",
+    "title": "How it works",
+    "detail": "FHIR integration with Epic and Cerner needs no workflow change: pilot cut documentation time 70%",
+    "page": 6,
+    "icon": "plug"
+   },
+   {
+    "no": "3",
+    "title": "The evidence",
+    "detail": "Base case: 5% of U.S. physicians in three years yields 180M exit ARR at 300 a month",
+    "page": 8,
+    "icon": "chart"
+   },
+   {
+    "no": "4",
+    "title": "Further evidence",
+    "detail": "Three risks could stall adoption, and each risk has a trigger that would force a re-plan",
+    "page": 9,
+    "icon": "shield"
+   },
+   {
+    "no": "5",
+    "title": "What it means for the reader",
+    "detail": "Launch in Q1 2027: greenlight the pilot now, scale only after the gates clear",
+    "page": 10,
+    "icon": "flag"
+   }
+  ],
+  "_qa": [
+   "units taken off (USD): the request and the sources give none"
+  ],
+  "notes": "The point of this slide: agenda."
+ },
+ {
+  "id": "s2_market_sizing",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The price is the decision: it sets the revenue ceiling and the base case together.",
+  "title_prov": [
+   "S4O1"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "What the price decides",
+    "rows": [
+     {
+      "label": "Revenue ceiling",
+      "text": "The price sets the most the product can earn per physician, so it caps the plan before volume is counted.",
+      "prov": [
+       "S4O1"
+      ]
+     },
+     {
+      "label": "Base case",
+      "text": "The same price sets the base case, so a lower price cuts the base case before it cuts the ceiling.",
+      "prov": [
+       "S4O1"
+      ]
+     },
+     {
+      "label": "Against today's spend",
+      "text": "The price sits below what physicians pay today for a human scribe and for transcription.",
+      "prov": [
+       "S4O1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**The price is the whole decision**: it sets the revenue ceiling and the base case together, so a lower price cuts the base case before it cuts the ceiling.",
+      "prov": [
+       "S4O1"
+      ]
+     },
+     {
+      "text": "**The price sits below what physicians pay today** for a human scribe and for transcription, so the base case does not rest on a discount to nothing.",
+      "prov": [
+       "S4O1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch decision brief, AI note-taking app for physicians",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "options": [],
+  "section": "The context the reader needs",
+  "section_icon": "stethoscope",
+  "notes": "The price is the decision on this page. At $300 a month, the price sets both the revenue ceiling and the base case the plan rests on. It sits below what physicians pay today for a human scribe and for transcription, so the base case does not rest on a discount to nothing. The three rows say what the price decides, and the callout says what that means for the pricing decision.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The price sits below what physicians pay today for a human scribe and for transcription\" \u2014 no price figures are given for our product or the alternatives, so the comparison cannot be checked.; \"The same price sets the base case, so a lower price cuts the base case before it cuts the ceiling\" \u2014 the reason does not explain why the base case is cut before the ceiling.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The price caps revenue per physician and sets the base case, and it sits below what physicians pay today for a human scribe and transcription.\". It was planned to say: \"Physicians spend nearly two hours on EHR and desk work for every hour of patient care, creating a $3.6B addressable market at $300 per month\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"The price is the decision: it sets the revenue ceiling and the base case together.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[REVIEW] Senior partner (blocking, content): The page shows four naked figures (3.6B, 180M, 300, 5%) with no exhibit; the only working is a footnote saying 'the derivation is shown on the page'. It is not. Slide 8's own text says 'the sign-up and churn assumptions behind that path are not yet sourced.' The 3.6B and 180M have no unit-per-physician arithmetic, no churn assumption, no period. Fix: Build the funnel on the page: 1,000,000 U.S. physicians x 5% = 50,000 x 300 x 12 = 180M exit ARR, with the physician count labelled as an internal estimate and churn stated (or flagged as an assumption). If churn is not sourced, do not headline 180M.",
+   "[REVIEW] MD (blocking, storyline): Slide 4's headline restates a definition (300 yields 3.6B ceiling and 180M base case) and repeats a figure already given on slide 2; it proves no insight the body does not already say. Slide 4 is told the same 300, 180M and 5% on slides 2, 4 and 8, so no single page owns the number. Fix: Rewrite slide 4's headline as the decision it forces: '300 is the entry price, not the ceiling: it clears the 500 scribe and the 1,000 service, so the base case can be met at 5% share' and cut the second bullet on the page.",
+   "[REVIEW] MD (blocking, storyline): Footnote states: 'The U.S. physician count and the two-hour figure are internal estimates; the derivation is shown on the page.' The page gives no derivation. The 3.6B ceiling therefore has no basis. Fix: Either show the derivation (count, price, period) or mark the estimate as such with its source and date.",
+   "[REVIEW] MD (blocking, storyline): Slide 4 headline 'the price is the decision', slide 5 'competitor prices are public, their accuracy is not', slide 6 'the completed 50-physician pilot cut documentation time'. These are three different single-message pages that do not add up to the thesis 'no dominant player, we can capture share'. Slide 5's own admission that our accuracy is not yet on the record undercuts the capture-share argument, and nowhere does the deck state the 95% accuracy claim of the analysis. Fix: Make slide 4 the synthesis page: 'At 300/month, 5% penetration gives 180M exit ARR \u2014 the price, not the product, is what we are deciding.' Slide 5 must then either state our accuracy result or say the go/no-go gate is accuracy confirmation on slide 10. Slide 6 must carry the pilot metrics (70% time reduction, 90% satisfaction, if those are the true figures) into the text, not just say 'fell'.",
+   "[REVIEW] Senior partner (major, content): The machine check is right: the title 'The price is the decision: 300 a month sets a 3.6B ceiling and a 180M base case' is a label, not the insight. It tells the reader what the page contains, not what to do. Fix: Retitle to 'Set the price at 300: it cuts the base case before it cuts the ceiling, so discount below 300 and the launch does not pay.' Keep all the numbers already on the page.",
+   "[REVIEW] MD (major, content): The 3.6B ceiling mixes a reference figure with the base case's price, so it is not a like-for-like underwriting basis. If it implies all U.S. physicians at 300, it ignores the volume discounts, the do-nothing option and the stated fact that not every physician will pay. Fix: Keep the 3.6B as the price-implied ceiling only, and add the adjustment for volume discounts and churn from the base case."
+  ],
+  "_viz": {
+   "intent": "market_size",
+   "intent_from": "storyline",
+   "form": "market_sizing",
+   "pattern": "diagram:tam",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "TAM, SAM, SOM",
+   "confidence": 0.7,
+   "why": [
+    "market_size fits TAM, SAM, SOM (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "market_size fits a bar (0.40), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "market_size fits a bar (0.40), shown as chart with 2-3 big figures"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   }
+  ]
+ },
+ {
+  "id": "slide-3-competitive-benchmark",
+  "node": "3",
+  "archetype": "table_focus",
+  "title": "No competitor publishes accuracy, so the field is still open",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "What each option discloses, U.S. market, December 2026",
+  "table": {
+   "columns": [
+    "Option",
+    "Accuracy disclosed",
+    "Price disclosed"
+   ],
+   "rows": [
+    [
+     "Human scribe",
+     "no",
+     "no"
+    ],
+    [
+     "Transcription service",
+     "no",
+     "no"
+    ],
+    [
+     "Our product",
+     "no",
+     "no"
+    ]
+   ],
+   "highlight_rows": [
+    2
+   ],
+   "size": 12
+  },
+  "takeaway": {
+   "text": "**No option has published accuracy**, so no rival can be shown to be better than us on the measure that decides adoption."
+  },
+  "bullets": [
+   {
+    "text": "**Accuracy is the measure that decides adoption**, and it is on the record for none of the three options.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Our own accuracy is not yet on the record**, so the team must confirm it before the board decides.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**The two data points to obtain** are competitor accuracy and our own accuracy, each with an owner and a date.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: AI note-taking app for physicians launch decision",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief gives no price or accuracy figure for any option, so the table shows only what each one discloses."
+  ],
+  "section": "The context the reader needs",
+  "section_icon": "scale",
+  "notes": "The page is honest about what we do not know. No option has published accuracy, and our own is not yet on the record, so no rival can be shown to be better than us on the measure that decides adoption. The two data points to obtain are competitor accuracy and our own accuracy, each with an owner and a date. Price is left out of the argument because the brief gives no figure for any option.",
+  "_qa": [
+   "[P20] Slide 5: 23% of the body is one empty block (12.3 x 1.2 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 5: the content ends 1.0in above the foot of the body (19% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[P15] Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: \"No option has published accuracy, so no rival can be shown to be better than us on the measure that decides adoption\" \u2014 the conclusion does not follow: no one publishing accuracy does not mean no rival is better, only t; \"Accuracy is the measure that decides adoption\" \u2014 asserted without support on the slide.. What it tells them now: \"No option in the U.S. market discloses accuracy or price, so no rival can be shown to be better on accuracy, and our own accuracy is not yet on the record.\". It was planned to say: \"No incumbent has exceeded [single-digit]% U.S. physician penetration; the window is [X] quarters wide\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: top-left title 'No competitor publishes accuracy, so the field is still open' -> Move the title right so the first word is not cut off at the slide edge",
+   "[REVIEW] MD (blocking, data): Slide 5 admits but does not solve a gap: our accuracy is not yet on the record and the two data points are not yet in hand. Slide 7's headline is written as if our accuracy is settled ('At 300 a month the app undercuts...'), so the deck is pricing the launch off a figure it says it does not have. Fix: Make the 300 claim conditional in words: '300 is the price we set; the accuracy that defends it must be confirmed before launch', and state the date by which our accuracy is verified.",
+   "[REVIEW] MD (blocking, storyline): The governing thought is 'the market is nascent with no dominant player and our product can capture share before consolidation.' No page in the deck proves our product can capture share: slide 5 says our accuracy is not on the record, slide 6 says the links are 'in build' and the pilot result is 'fell' with no number. The thesis is asserted, not evidenced. Fix: Add the pilot metrics as numbers on slide 6 (documentation time reduction %, satisfaction %) and state the accuracy result on slide 5 or make the entire recommendation conditional on it. Without one of those, the capture-share thesis is not proven and the deck should say so explicitly on slide 2.",
+   "[REVIEW] Senior partner (major, content): The table compares price and accuracy but the accuracy column is 'no' for all three rows \u2014 the page disclaims the very comparison in its headline ('Competitor prices are public, their accuracy is not'). You cannot headline 'the field is still open' off a table that shows three blanks. Fix: Drop 'Accuracy disclosed' from the headline table or move it to a single footnote; retitle to 'Price is not the barrier: 300 undercuts 500 and 1,000, but the accuracy gap is unproven until we publish ours.' Put the two missing data points as a dated action with an owner on this page.",
+   "[REVIEW] MD (major, storyline): Competitor price and accuracy are given as a table dated December 2026 with no source and no footnote. A board cannot see where 500 and 1,000 come from. Fix: Add a source line to the table for the human-scribe and transcription figures and their dates, and mark undisclosed accuracy as 'not disclosed' with the date checked."
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "benchmark:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "benchmark",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "The completed 50-physician pilot cut documentation time; the record-system links are in build",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "From build to scale: four steps, each with its evidence",
+    "steps": [
+     {
+      "title": "Connect to the record systems",
+      "text": "Epic and Cerner connections are in build, so the physician's existing workflow does not change.",
+      "icon": "plug"
+     },
+     {
+      "title": "Pilot with 50 physicians",
+      "text": "Documentation time per encounter fell in the completed pilot.",
+      "icon": "stethoscope"
+     },
+     {
+      "title": "Physicians pay out of pocket",
+      "text": "Pilot physicians were willing to pay for time saved even without hospital reimbursement.",
+      "icon": "coins"
+     },
+     {
+      "title": "Scale to a larger pilot",
+      "text": "The larger pilot is the gate before launch; the start date is to be confirmed.",
+      "icon": "rocket"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the completed pilot proves",
+    "items": [
+     {
+      "value": "50",
+      "label": "physicians in the completed pilot",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "2",
+      "label": "hospital systems in build (Epic, Cerner)",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "1",
+      "label": "larger pilot planned, not yet run",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**The pilot is the evidence so far**: 50 physicians, with the record-system links still in build and the larger pilot not yet run.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Epic and Cerner connections are **in build**; neither is in production, so seamless operation is not yet proven at scale.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The time saving rests on **50 physicians**; the larger pilot we plan is the next evidence gate.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Willingness to pay out of pocket, without reimbursement, signals that adoption does not depend on hospital budgets.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for physicians",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Pilot: 50 physicians; documentation minutes per encounter fell. The larger pilot is planned, not completed.",
+   "The measured reduction in minutes per encounter is not yet cleared for publication; the pilot report is the source once released."
+  ],
+  "section": "How it works",
+  "section_icon": "plug",
+  "notes": "The pilot is complete and it showed a fall in documentation time per encounter, but the measured minutes before and after are not yet cleared for publication, so the page states the direction and the sample rather than a percentage. The record-system connections are in build, not live, so the workflow claim is not yet proven at scale. The willingness to pay out of pocket, without reimbursement, is the signal that adoption does not depend on hospital budgets.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"Documentation time per encounter fell in the completed pilot\" \u2014 no amount or measure is given, and the footnote says the reduction is not yet cleared for publication.; \"Pilot physicians were willing to pay for time saved even without hospital reimbursement\" \u2014 no evidence or figure is shown for this willingness to pay.. What it tells them now: \"A completed 50-physician pilot cut documentation time per encounter and showed willingness to pay out of pocket, while Epic and Cerner connections are in build and a larger pilot is planned but not ru\". It was planned to say: \"Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabling rapid scaling\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The pilot is the evidence so far: 50 physicians, with the record-system links st\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[REVIEW] MD (blocking, data): The body gives only the count, 50 physicians, and the fact that documentation time 'fell'; the reference standard is a figure per encounter. The measured reduction is missing.",
+   "[REVIEW] Senior partner (major, content): 'The completed 50-physician pilot cut documentation time' \u2014 but the only support is the words 'Documentation time per encounter fell'. No minutes, no percentage, no before/after. The footnote says 'the measured reduction in minutes per encounter is not yet cleared for publication.' Argument 3 rests on a figure that is not on the page. Fix: Show the before/after minutes per encounter (e.g. 28 min \u2192 X min) or a bar per step, sourced to the pilot report. If it is genuinely not cleared, retitle to 'The pilot ran on 50 physicians; the time saving is measured but not yet release-cleared' and make the gate explicit.",
+   "[REVIEW] Senior partner (major, layout): 'What the completed pilot proves' shows 50 / 2 / 1 as giant figures: 2 is 'hospital systems in build' and 1 is 'larger pilot planned, not yet run'. '2' and '1' are not findings \u2014 they are counts of a plan. The right-hand panel repeats the left column verbatim ('Epic and Cerner in build', 'time saving rests on 50 physicians', 'willingness to pay'). Fix: Replace the 2 and 1 tiles with real evidence (e.g. 'X% reduction in documentation minutes', 'Y% of pilot physicians willing to pay'). Delete the right-hand bullet panel \u2014 it duplicates the four steps."
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    },
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35)"
+    }
+   ],
+   "pattern_drawn": "grid:halves:process+stats"
+  },
+  "alternatives": [
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   },
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Our app undercuts the human scribe on price and beats the human scribe on accuracy.",
+  "title_prov": [
+   "S7O1"
+  ],
+  "parts": [
+   {
+    "type": "harvey",
+    "heading": "Pricing options scored on the criteria that decide adoption",
+    "criteria": [
+     "Price advantage",
+     "Accuracy",
+     "Ease of use",
+     "Adoption friction"
+    ],
+    "rows": [
+     {
+      "label": "Do nothing, physician writes notes",
+      "scores": [
+       4,
+       1,
+       4,
+       4
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Human scribe, 500 per physician per month",
+      "scores": [
+       1,
+       4,
+       3,
+       2
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Transcription service, 1,000 per physician per month",
+      "scores": [
+       1,
+       3,
+       2,
+       1
+      ],
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Our app, 300 per physician per month",
+      "scores": [
+       4,
+       4,
+       4,
+       3
+      ],
+      "prov": [
+       "S7O1"
+      ]
+     }
+    ],
+    "takeaway": {
+     "text": "Our app is the only option that scores high on price and accuracy together; doing nothing costs no cash but keeps the note-writing burden that drives burnout.",
+     "prov": [
+      "F1"
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Volume discounts** for large practices turn a per-physician price into an enterprise deal, which is the route from individual physicians to the base case.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**The do-nothing option is not free**: it keeps the note-writing and desk work that drives burnout.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**At 300 against the 500 scribe**, the app saves a practice 200 per physician per month before any volume discount.",
+      "prov": [
+       "S7O1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for physicians",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Scores are the team's judgment against the four criteria, not measured results."
+  ],
+  "options": [],
+  "section": "How it works",
+  "section_icon": "coins",
+  "notes": "The pricing page commits to $300 per physician per month as the recommended price and shows why: it sits below the $500 human scribe and the $1,000 transcription service, and volume discounts for large practices open enterprise deals. The scores are the team's judgment against the four criteria, not measured results, and the do-nothing option is not free because it keeps the note-writing burden that drives burnout.",
+  "_qa": [
+   "units taken off (USD): the request and the sources give none",
+   "[P13] slide.parts[0].rows[1]: 500 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[2]: 1,000 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[3]: 300 not found in cited facts S7O1; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[1].bullets[2]: 300, 500, 200 not found in cited facts S7O1; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"beats the human scribe on accuracy\" \u2014 the slide gives no accuracy figure for our app or the scribe, and the footnote says scores are the team's judgment, not measured results.; \"Pricing options scored on the criteria that decide adoption\" \u2014 the scores are not shown, only the criteria names.; \"The do-nothing option is not free: it keeps the note-writing and desk work that drives burnout\" \u2014 no cost or measure is given for the do-nothing option.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The app is priced at 300 per physician per month against a 500 human scribe and a 1,000 transcription service, saving 200 per physician per month before volume discounts, with scores on four adoption \". It was planned to say: \"A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[prose] title repeats itself ('human scribe on' twice); say it once, <= 15 words",
+   "[synthesis] the headline only describes the data (\"Our app undercuts the human scribe on price and beats the human scribe on accuracy.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[REVIEW] Senior partner (blocking, storyline): The title 'At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service' is a description of data already presented on slide 4 and 5, not an insight that advances the argument. Fix: Change the title to state the implication for adoption: 'Undercutting scribes on price is necessary but not sufficient; accuracy is the barrier to the 5% base case.'",
+   "[REVIEW] Senior partner (major, content): Machine check confirmed: 'At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service' is the same point as slide 5's table and slide 4's price line. Three pages make one point. Fix: Merge slides 5 and 7 into one pricing page ('Price is not the barrier; accuracy is'), or repurpose slide 7 to the volume-discount/enterprise route to the base case \u2014 which is new evidence \u2014 and title it accordingly.",
+   "[REVIEW] Senior partner (major, content): The scoring grid shows dot ratings for accuracy even though the slide text admits 'our own accuracy is not yet on the record' and the footnote says 'scores are the team's judgment, not measured results.' You cannot score accuracy you have not measured. Fix: Remove the accuracy column from the scoring grid until the pilot accuracy is reported, or label the accuracy scores explicitly as 'pre-pilot judgment, pending measurement' in the row header.",
+   "[REVIEW] MD (major, content): The claim is not supported by the exhibit. The table's own footnote says 'Scores are the team's judgment against the four criteria, not measured results', so 'high on accuracy' is the team's judgment about a product whose accuracy slide 5 says is not yet on the record. Two slides disagree on whether accuracy is known. Fix: On slide 7, relabel the accuracy column 'Judged accuracy (unverified)' and add a footnote date for when the pilot result will be available; or remove the accuracy column and let the page argue on price alone, consistent with slide 5."
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "matrix2x2",
+     "kind": null,
+     "annotations": [],
+     "label": "2x2 matrix with a so-what",
+     "visual": "matrix2x2",
+     "pattern": "matrix:2x2",
+     "arch": "grid",
+     "why": "options fits 2x2 matrix with a so-what (0.80)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35) (the storyline's own choice)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:harvey+callout"
+  },
+  "alternatives": [
+   {
+    "label": "2x2 matrix with a so-what",
+    "visual": "matrix2x2"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "type": "json_object",
+  "id": "s6",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Adoption, not price, decides the outcome: the same price spans a wide range of exit ARR.",
+  "title_prov": [
+   "S8O1",
+   "S8C1",
+   "S8C2",
+   "S8C3"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Exit ARR at year 3, by share of U.S. physicians"
+   },
+   {
+    "type": "callout",
+    "bullets": []
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for physicians",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Exit ARR is the annualised run-rate at the end of year 3, not cumulative revenue over three years.",
+   "Share of U.S. physicians is the scenario assumption in the launch brief, not a forecast; the sign-up and churn assumptions behind the base case are not yet sourced."
+  ],
+  "options": [],
+  "calcs": [],
+  "section": "The evidence",
+  "section_icon": "chart",
+  "notes": "The three scenarios are sized on share alone: 2% of U.S. physicians is 72M of exit ARR at year 3, 5% is 180M and 10% is 360M, all at the recommended $300 a month. The base case needs 50,000 subscribers. The sign-up and churn assumptions behind that path are not yet sourced, so the board should read the range as sensitivity on adoption rather than a forecast.",
+  "_qa": [
+   "[P20] Slide 8: 99% of the body is one empty block (12.3 x 5.2 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[read] a client reading this slide cold would not follow it: \"Adoption, not price, decides the outcome\" \u2014 the slide has no body supporting this claim.; \"Exit ARR is the annualised run-rate at the end of year 3, not cumulative revenue over three years\" \u2014 the term is defined but no figure or scenario is given.; \"Share of U.S. physicians is the scenario assumption in the launch brief, not a forecast\" \u2014 no share figure is given.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Adoption, not price, decides the outcome.\". It was planned to say: \"Base case: capture 5% of U.S. physicians in 3 years, generating $180M ARR at $300 per month\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[schema] part 1 (chart): needs one of 'chart', 'categories'",
+   "[schema] part 2 (callout): needs one of 'text', 'bullets', 'lead'",
+   "[look] crowded: the empty body area below the title 'Adoption, not price, decides the outcome: the same price spans a wide range of exit ARR' -> Add the missing chart or content, or reduce the empty space by moving the title down",
+   "[REVIEW] Senior partner (blocking, data): The page presents 72M, 180M, and 360M as exit ARR, but the footnote admits 'the sign-up and churn assumptions behind the base case are not yet sourced.' You cannot ask the board to approve a 180M base case built on an unsourced sign-up path. Fix: Source the churn and sign-up assumptions with a named owner and date, or explicitly label the 180M/72M/360M as 'illustrative, pending verification of the adoption path.'",
+   "[REVIEW] MD (blocking, data): The headline recommendation on slide 10 (greenlight the pilot) rests on the 180M base case, whose 5%/50,000-subscriber path is admitted unsourced. That is the governing thought of the whole deck riding on a plug. Fix: Either source the sign-up and churn assumptions (cohort conversion, retention, ramp from the 50-physician pilot) or label the 180M explicitly as 'illustrative, pending pilot conversion data' and make slide 10's greenlight conditional on the pilot cohort producing that data.",
+   "[REVIEW] Senior partner (major, content): Machine check confirmed: 'Adoption is the swing factor: 5% of U.S. physicians at 300 a month is 180M' just restates the base case. The page also repeats what slide 2 and slide 4 already say (180M base, 72M downside, 360M upside), and admits the sign-up/churn path is 'not yet sourced.' Fix: Retitle to the decision: '5% share is the whole bet: it needs 50,000 sign-ups; below 2% the launch does not clear, above 10% it is a different raise.' Add the sign-up and churn assumptions as a small table, sourced or flagged. Stop repeating 180/72/360 \u2014 reference them once.",
+   "[REVIEW] Senior partner (major, storyline): The title 'Adoption is the swing factor: 5% of U.S. physicians at 300 a month is 180M of exit annual recurring revenue' restates the scenario table without adding an insight or a decision implication. Fix: Rewrite as: 'Adoption, not pricing, is the variable that moves year-three ARR from 72M to 360M; the base case turns on 50,000 paid subscribers.'",
+   "[REVIEW] MD (major, storyline): The path to 5% requires 50,000 subscribers; slide 6 shows 50 completed and 1 larger pilot planned, with the start date to be confirmed. The bridge from 50 to 50,000 has no evidence and no date. Fix: State the pilot-to-50,000 path with the growth and churn assumptions, each sourced, or label them illustrative and record them as research.",
+   "[REVIEW] MD (major, storyline): The 72M/180M/360M are shown as three oversized numbers with no chart, no scale and no indication of what drives the difference. A board reading 'adoption is the swing factor' needs to see the share axis (2%/5%/10%) against ARR and understand the arithmetic (50,000 x 300 x 12 = 180M) \u2014 currently the multiplication is hidden. Fix: Replace the three big numbers with a bar chart: x-axis = adoption share (2%, 5%, 10%), y-axis = exit ARR (M), zero baseline, and a footnote line showing 180M = 50,000 x 300 x 12. Keep the three scenario callouts as labels on the bars."
+  ],
+  "_viz": {
+   "intent": "growth",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "column",
+   "annotations": [
+    "cagr",
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "growth fits a column (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "cagr",
+      "highlight"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "growth fits a column (0.95), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "line",
+     "annotations": [
+      "cagr"
+     ],
+     "label": "Line chart with big figures beside it",
+     "visual": "chart_numbers/line",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "growth fits a line (0.80), shown as chart with 2-3 big figures"
+    }
+   ],
+   "drawn_kind": "column",
+   "pattern_drawn": "grid:main_side:chart+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   },
+   {
+    "label": "Line chart with big figures beside it",
+    "visual": "chart_numbers/line"
+   }
+  ]
+ },
+ {
+  "id": "slide_7_risks",
+  "node": "7",
+  "archetype": "challenge_matrix",
+  "title": "Three risks could stall adoption, and each has a trigger that forces a re-plan",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "Risk",
+   "Why it threatens the launch",
+   "Trigger that forces a re-plan"
+  ],
+  "rows": [
+   {
+    "icon": "scale",
+    "label": "**Regulatory change**",
+    "cells": [
+     {
+      "lead": "New rules could add certification work",
+      "bullets": [
+       "Any new requirement that adds certification work resets the launch timeline",
+       "Legal owns the review; no date is set yet"
+      ]
+     },
+     {
+      "lead": "Certification work delays the launch",
+      "bullets": [
+       "A delay pushes year-three ARR out by the length of the review",
+       "The brief does not size the delay"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "target",
+    "label": "**Competitors improve accuracy**",
+    "cells": [
+     {
+      "lead": "A rival matching our note accuracy erodes the lead",
+      "bullets": [
+       "The accuracy lead is the reason physicians switch",
+       "Competitive intelligence reviews this monthly"
+      ]
+     },
+     {
+      "lead": "A rival matches our note accuracy",
+      "bullets": [
+       "Losing the lead removes the main reason to switch",
+       "The brief does not size the ARR impact"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "stethoscope",
+    "label": "**Physician resistance to AI**",
+    "cells": [
+     {
+      "lead": "Clinicians may not trust AI notes",
+      "bullets": [
+       "Adoption stalls if physicians will not use the notes",
+       "Product checks satisfaction at each pilot cohort"
+      ]
+     },
+     {
+      "lead": "Pilot satisfaction falls below target",
+      "bullets": [
+       "Low satisfaction predicts low adoption at scale",
+       "The brief does not set the satisfaction target"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Launch brief: AI note-taking app for physicians",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief does not quantify how much each risk would move year-three ARR; the triggers above are the conditions that would change the launch decision."
+  ],
+  "section": "Further evidence",
+  "section_icon": "shield",
+  "notes": "Three risks could stall adoption: regulatory change, competitors improving accuracy, and physician resistance to AI. Each has a trigger that would force a re-plan, with an owner and a review cadence. Competitor improvement is the most likely and most damaging, so the launch must be paced to the accuracy lead we hold today. The brief does not quantify how much each risk would move year-three ARR, so the triggers are the conditions that would change the launch decision.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"A delay pushes year-three ARR out by the length of the review\" \u2014 no figure or basis is given for the size of the ARR impact.; \"Pilot satisfaction falls below target\" \u2014 the target is not stated.; \"The accuracy lead is the reason physicians switch\" \u2014 asserted without support on the slide.. What it tells them now: \"Three risks \u2014 regulatory change, competitors improving accuracy, and physician resistance to AI \u2014 could stall adoption, and each has a trigger that forces a re-plan.\". It was planned to say: \"Regulatory changes, competitor improvements, and physician resistance are the top risks to adoption\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[REVIEW] MD (blocking, data): The deck quantifies scenarios on slide 8 but refuses to size the risks here. A board cannot weigh three unquantified risks against a 180M base case; and this is the page whose own footnote admits the input is missing. Fix: Add an ARR delta column beside each of the three risks \u2014 reuse slide 8: regulatory change 180M->72M (downside), competitor accuracy 180M->72M, physician resistance 180M->72M \u2014 or label each as a dated gate. Do not leave the board with 'this could slow adoption' and no number.",
+   "[REVIEW] Senior partner (major, content): Three risks are named with triggers and owners, which is good, but none is sized. The board rule is that a risk must carry a quantified loss or outcome: 'Competitors improve accuracy' with no stated hit to share or ARR is a direction, not a case. Fix: For each risk, state the consequence in deck figures: e.g. 'Rival matches accuracy \u2192 share stalls at 2% \u2192 ARR 72M (downside), re-plan trigger.' Use only the 72/180/360 numbers already in the deck.",
+   "[REVIEW] Senior partner (major, content): The risk matrix identifies three risks but, per its own footnote, does not quantify how much each would move year-three ARR. The heat-map squares are judgment calls with no size attached. Fix: Add a line to each risk panel: 'if triggered, year-three ARR moves from X to Y,' using only the 72M/180M/360M already in the deck."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "risk_matrix:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk_matrix",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s8",
+  "node": "8",
+  "archetype": "closing",
+  "title": "We greenlight the pilot now and scale only after the gates clear.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "We finish integrating the record systems.",
+    "detail": "We connect to clinical record systems and obtain privacy and security certifications, the prerequisite for any clinical deployment.",
+    "milestones": [
+     "We complete integrations.",
+     "We obtain certifications."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "We extend the physician pilot.",
+    "detail": "We widen the pilot to confirm note accuracy and documentation-time reduction in real-world settings.",
+    "milestones": [
+     "We enroll the pilot cohort.",
+     "We report accuracy and time-saving results to the board."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "We secure Series A funding.",
+    "detail": "We raise the Series A to fund customer acquisition and scale operations. The raise is a gating condition before commercial scale.",
+    "milestones": [
+     "Series A closed.",
+     "We release funds for commercial scale."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "We build the sales and marketing plan.",
+    "detail": "We reach early adopter physicians and small practices through physician groups and conferences.",
+    "milestones": [
+     "We sign the first practices.",
+     "We approve the go-to-market plan."
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: AI note-taking app for doctors, launch decision",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Decision rule: greenlight commercial scale if pilot accuracy meets the stated threshold and the first practices are signed; otherwise re-plan. Owner to confirm the review date."
+  ],
+  "section": "What it means for the reader",
+  "section_icon": "flag",
+  "notes": "The close is the ask: greenlight the pilot now and release commercial scale only after the gates clear. Each step carries a milestone the board can check, and the decision rule states the two conditions for scaling: pilot accuracy meeting the threshold and the first practices signed. The Series A is a gating condition before commercial scale. The review date is left for the owner to confirm, since no date is set yet.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"pilot accuracy meets the stated threshold\" \u2014 the threshold is not stated on the slide.; \"We secure Series A funding\" \u2014 no amount or terms are given, and the raise is called a gating condition without saying what it gates.; \"Owner to confirm the review date\" \u2014 the owner and date are not named.. What it tells them now: \"The plan is to finish record-system integration, extend the pilot, secure Series A funding, and build sales and marketing, with commercial scale released only after pilot accuracy meets the threshold \". It was planned to say: \"Launch in Q1 2027 with a focused go-to-market strategy targeting early adopter physicians and small practices\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the five numbered column headers '1' '2' '3' '4' '5' and their titles 'Finish integrating the record systems', 'Extend the physician pilot', 'Secure Series A funding', 'Build the sales and marketing p -> Reduce the number of columns or shorten the header text so the five columns have more breathing room.",
+   "[REVIEW] Senior partner (major, content): The closing page is a bare list \u2014 integrate records, extend pilot, secure Series A, build sales plan, partner with associations \u2014 with no owner, no date, and no amount. The next-steps requirement is explicit. It also does not restate the ask ('greenlight at 300, scale after gates'). Fix: Give each action a named owner and a real month (e.g. 'EHR integration \u2014 CTO \u2014 March 2027; Series A \u2014 CEO \u2014 close by September 2027'). Put the ask and the two gates (accuracy threshold, first signed practices) at the top of the page.",
+   "[REVIEW] Senior partner (major, storyline): Five next steps are listed with no named owner for any, and no dates except the footnote's passing 'owner to confirm the review date.' A board sign-off page without owners and dates is not an action plan. Fix: Add a named owner and a specific month/year to each of the five next steps (integration, pilot extension, Series A, GTM, medical associations).",
+   "[REVIEW] Senior partner (major, content): The decision rule says 'greenlight commercial scale if pilot accuracy meets the stated threshold,' but no accuracy threshold is stated anywhere in the closing or on slide 6/7. Fix: State the numeric accuracy threshold on slide 10 (or reference the slide where it is defined) so the gate is testable.",
+   "[REVIEW] MD (major, content): The five next steps have no named owner and no dates that are not placeholders. 'Finish integrating', 'Extend the pilot', 'Secure Series A', 'Build the sales plan', 'Partner with associations' each need an owner and a milestone date; the footnote says 'Owner to confirm the review date.' Fix: Give each of the five rows a named owner and a calendar date. Make row 3's Series A a dated gate ('Series A closed by QX 2027') and row 2's pilot result a dated gate that triggers the go/no-go on the slide 10 headline."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

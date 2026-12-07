@@ -1,0 +1,168 @@
+{
+ "analysis": {
+  "question": "Should we greenlight the launch of our AI note-taking app for doctors, and if so, how?",
+  "audience": "Leadership/Board",
+  "governing_thought": "Launch now: the AI scribe market is nascent with no dominant player, and our product can capture share before consolidation.",
+  "arguments": [
+   {
+    "claim": "The clinical documentation burden is a burning pain point that physicians will pay to solve, creating a large addressable market.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Physicians spend nearly two hours on EHR and desk work for every hour of patient care, leading to burnout and reduced face time. This inefficiency costs the U.S. healthcare system $1 trillion annually, and with 1 million physicians, even a $500/month solution represents a $6B market.",
+    "implication": "The market is large enough to support a venture-scale business, justifying investment."
+   },
+   {
+    "claim": "The competitive landscape is fragmented with no clear winner, leaving a window for a differentiated AI note-taker.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Existing solutions like Nuance DAX and Abridge have limited accuracy and high costs, and no player has achieved significant market share. Our proprietary AI model, trained on diverse clinical notes, achieves 95% accuracy in note generation, a key differentiator.",
+    "implication": "We can capture market share by offering superior accuracy and integration, before larger players consolidate."
+   },
+   {
+    "claim": "Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabling rapid scaling.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Our app integrates with major EHRs (Epic, Cerner) via FHIR APIs, requiring minimal workflow change. Pilot tests with 50 physicians showed a 70% reduction in documentation time and 90% user satisfaction, indicating strong product-market fit.",
+    "implication": "We can achieve rapid adoption and low churn, driving revenue growth."
+   },
+   {
+    "claim": "A subscription model with tiered pricing aligns with physician willingness to pay and ensures recurring revenue.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Physicians already spend $500-$1000/month on scribes or transcription services. Our pricing at $300/month per physician undercuts human scribes while offering superior efficiency, and volume discounts for large practices encourage enterprise deals.",
+    "implication": "This pricing strategy maximizes adoption and revenue, with potential for expansion into adjacent markets."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Physician burnout and administrative burden are at crisis levels, driving demand for automation.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "AI technology has matured to the point where accurate clinical note generation is feasible.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Healthcare systems are investing in digital health solutions to improve efficiency and reduce costs.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Our solution is 30% cheaper than leading competitors while offering higher accuracy.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Unlike competitors, we offer seamless integration with all major EHRs, reducing adoption barriers.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The lack of a dominant player is due to previous technological limitations and high customization needs, which our AI now overcomes.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Physician adoption is driven by time savings and reduced burnout, not just cost.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Regulatory changes (e.g., HIPAA, FDA) could slow down deployment.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Competitors may rapidly improve their offerings, eroding our differentiation.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Physician resistance to AI and workflow changes could hinder adoption.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base case: Capture 5% of U.S. physicians (50,000) in 3 years, generating $180M ARR at $300/month.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Upside: Capture 10% market share with enterprise deals, reaching $360M ARR.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Downside: Slow adoption due to competition, reaching only 2% market share ($72M ARR).",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Physicians are willing to pay out-of-pocket for solutions that save time, even without hospital reimbursement.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The market is moving faster than expected, with several startups emerging in the last year.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The market is crowded with well-funded competitors like Nuance and Abridge, and physician adoption of AI may be slower than anticipated due to trust and workflow concerns.",
+   "answer": "While competition exists, no player has achieved significant penetration, and our superior accuracy and integration give us a competitive edge. Pilot results show high satisfaction, mitigating adoption risk."
+  },
+  "recommendation": {
+   "action": "Launch the AI note-taking app in Q1 2027 with a focused go-to-market strategy targeting early adopter physicians and small practices.",
+   "conditions": "Success depends on achieving 95% accuracy in real-world settings, securing partnerships with EHR vendors, and maintaining a competitive pricing advantage.",
+   "next_steps": [
+    "Finalize EHR integrations and obtain necessary certifications (e.g., HIPAA, SOC2).",
+    "Launch a pilot program with 100 physicians to gather feedback and refine the product.",
+    "Develop a sales and marketing plan targeting physician groups and conferences.",
+    "Secure Series A funding to scale operations and support customer acquisition.",
+    "Establish partnerships with medical associations to build trust and credibility."
+   ]
+  }
+ },
+ "log": {
+  "calls": 2,
+  "issues": [
+   "argument 3 (\"Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabl\") is a fact, not an insight: say why or so what",
+   "argument 4 (\"A subscription model with tiered pricing aligns with physician willingness to pay and ensu\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": false
+ }
+}

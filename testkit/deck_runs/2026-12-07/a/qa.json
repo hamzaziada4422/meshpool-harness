@@ -1,0 +1,2369 @@
+{
+ "file": "~/mh-deckbench-tools/runs/a/work/deck.pptx",
+ "sha256": "baa3f615cb24da877cdb91c76e406a0d9cf24bae7790587ad2174a9645215788",
+ "rules": {
+  "P0": "not_run",
+  "P1": "fail",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "fail"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "thin",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 9: the content ends 1.2in above the foot of the body (22% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "slide": 9,
+   "measured": 0.22,
+   "limit": 0.15
+  },
+  {
+   "rule": "P1",
+   "check": "render_text_cut",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 10: text is cut off or ends mid-sentence: 'ee facts the sizing decision rests on: the FY26 renewal rate'; 'renewal rate at or above the base-case level, margin gap to\u2026'; 'low the peer median path, we do not add the second half and\u2026'. Give it room, or shorten it to a whole sentence.",
+   "slide": 10,
+   "measured": 3
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 6, Table1: 2 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 6,
+   "shape": "Table1"
+  },
+  {
+   "rule": "P37",
+   "check": "overlay_clash",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 6: the line ov_StatRuleV2_1 runs through '2\nthesis-breaking ri'. Move the label, line or marker clear of the text.",
+   "slide": 6,
+   "measured": 1
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: the name 'NM' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 5,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 88,
+   "Arial": 298
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 2,
+  "charts_with_embedded_workbook": 2,
+  "chart_types": {
+   "barChart:bar:clustered": 2
+  },
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 3,
+  "avg_body_words": 69.5,
+  "max_body_words": 156,
+  "avg_bullets": 1.6,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.1,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 161
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 1,
+  "avg_distinct_left_edges": 2.2,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "36.0": 1
+   },
+   "body": {
+    "11.0": 5,
+    "13.0": 16,
+    "14.0": 28,
+    "16.0": 44,
+    "22.0": 10,
+    "26.0": 8
+   },
+   "subtitle": {
+    "12.0": 1,
+    "14.0": 1,
+    "16.0": 4,
+    "18.0": 1
+   },
+   "footnote": {
+    "9.0": 15,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {
+    "13.0": 5
+   }
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.05,
+   0.18,
+   0.07,
+   0.1,
+   0.13,
+   0.06,
+   0.11,
+   0.07
+  ],
+  "bottom_blank_by_slide": [
+   0.0,
+   0.0,
+   0.03,
+   0.0,
+   0.07,
+   0.03,
+   0.22
+  ],
+  "drawn_findings": 1,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-baa3f615-generator",
+  "generator_version": "EV-baa3f615-generator_version",
+  "slides": "EV-baa3f615-slides",
+  "masters": "EV-baa3f615-masters",
+  "layouts_available": "EV-baa3f615-layouts_available",
+  "layouts_used": "EV-baa3f615-layouts_used",
+  "body_in_placeholders_share": "EV-baa3f615-body_in_placeholders_share",
+  "theme_fonts": "EV-baa3f615-theme_fonts",
+  "typefaces": "EV-baa3f615-typefaces",
+  "embedded_fonts": "EV-baa3f615-embedded_fonts",
+  "scheme_color_share": "EV-baa3f615-scheme_color_share",
+  "native_charts": "EV-baa3f615-native_charts",
+  "charts_with_embedded_workbook": "EV-baa3f615-charts_with_embedded_workbook",
+  "chart_types": "EV-baa3f615-chart_types",
+  "native_tables": "EV-baa3f615-native_tables",
+  "pictures": "EV-baa3f615-pictures",
+  "icons": "EV-baa3f615-icons",
+  "avg_body_words": "EV-baa3f615-avg_body_words",
+  "max_body_words": "EV-baa3f615-max_body_words",
+  "avg_bullets": "EV-baa3f615-avg_bullets",
+  "max_bullet_levels": "EV-baa3f615-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-baa3f615-titles_in_placeholder_share",
+  "avg_title_words": "EV-baa3f615-avg_title_words",
+  "source_line_share": "EV-baa3f615-source_line_share",
+  "autofit": "EV-baa3f615-autofit",
+  "overflow_shapes": "EV-baa3f615-overflow_shapes",
+  "notes_share": "EV-baa3f615-notes_share",
+  "slide_numbers_share": "EV-baa3f615-slide_numbers_share",
+  "sections": "EV-baa3f615-sections",
+  "max_group_depth": "EV-baa3f615-max_group_depth",
+  "avg_distinct_left_edges": "EV-baa3f615-avg_distinct_left_edges",
+  "font_size_hist": "EV-baa3f615-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 57,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 41,
+   "undone": [
+    2
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 34,
+   "undone": [
+    4,
+    5
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 35,
+   "undone": [
+    4,
+    5,
+    6,
+    7,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 30,
+   "undone": [
+    2,
+    9
+   ]
+  },
+  {
+   "round": "dedupe=1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 22
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "layout_findings": 3,
+   "content_failures": 22
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 39
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 26
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 29
+  },
+  {
+   "round": "panel5",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 21
+  },
+  {
+   "round": "panel6",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 21
+  },
+  {
+   "round": "panel7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 32
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 23
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "gate_errors": 4,
+   "before": 8
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "gate_errors": 3,
+   "before": 4
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "fixed": [
+    "slide 2, Callout2: text cut from 54 to 20 words to fit",
+    "slide 3, AgendaDetail1: text cut from 13 to 6 words to fit",
+    "slide 3, AgendaDetail2: text cut from 12 to 6 words to fit",
+    "slide 3, AgendaDetail3: text cut from 13 to 6 words to fit",
+    "slide 3, AgendaDetail4: text cut from 14 to 6 words to fit",
+    "slide 3, AgendaDetail5: text cut from 12 to 6 words to fit"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "9": [
+   "[P20] Slide 9: the content ends 1.2in above the foot of the body (22% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'Inputs sourced: Peer median operating margin = 0, Autodesk operating margin today = 0, Margin path to peer median by FY29 = 0, EPS sensitivity to each point of margin = 0, Exit multiple and its basis = 0' \u2014 all five inp; 'Margin expansion to the peer median by FY29 is the thesis' \u2014 the peer median level and the required expansion are not stated, so the thesis has no number.; 'The exit multiple is unfixed' \u2014 no multiple or basis is given, so the return case cannot be checked.. What it tells them now: \"The FY29 return case rests on margin expansion to the peer median, and five inputs \u2014 peer median margin, Autodesk's margin today, the margin path, EPS sensitivity and the exit multiple \u2014 are all unsou\". It was planned to say: \"Margin expansion to the peer median by FY29 drives EPS growth above revenue growth and re-rates the multiple\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The return case needs five inputs, and none is sourced: peer median margin, Auto\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[synthesis] the headline only describes the data (\"Margin expansion to the peer median by FY29 is the thesis; inputs are unsourced\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] overlap: left chart, 'Median 0' label and the '0' value markers on the axis -> Move the 'Median 0' label above the axis so it does not sit on the '0' tick values.",
+   "[look] crowded: left chart, labels 'Peer median operating margin', 'Autodesk operating margin today', 'Margin path to peer median by FY29', 'EPS sensitivity to each point of margin', 'Exit multiple and its basis' -> Increase the vertical spacing between the row labels so they are not touching."
+  ],
+  "5": [
+   "[P29] Slide 5: the name 'NM' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[read] a client reading this slide cold would not follow it: Every margin value reads 'NM' and the chart shows '1 = 0, 2 = 0, 3 = 0, 4 = 0, 5 = None', so no margin figure is actually shown for Autodesk, Adobe, Salesforce or the SaaS median.; 'The margin gap to Adobe, Salesforce and the SaaS median is the re-rating headroom' \u2014 with all values NM, no gap is stated, so the size of the headroom is unknown.; 'calendarised to a common basis' \u2014 the calendarisation method is not stated, so I cannot tell whether the peer margins are on a comparable period.. What it tells them now: \"Autodesk's operating margin sits below Adobe, Salesforce and the SaaS median on a calendarised basis, and that gap is the re-rating headroom the sprint will measure.\". It was planned to say: \"Autodesk operating margin trails Adobe, Salesforce and the SaaS median; the sprint quantifies the gap\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: top-left title 'Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce' -> Move the title right so the first word is not cut off at the slide edge"
+  ],
+  "2": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: The bullets are bare labels ('The case in five lines', 'The thesis', 'The ask', 'The gate', 'The bear case', 'Next') with no content under them, so the five-line case, the thesis and the bear case are never actually stat; 'the sprint delivers the renewal rate, the margin gap and the forward multiple' \u2014 the slide says these are the sprint's outputs but gives no figure or basis for any of them, so I cannot tell what would count as a pass.; 'A held renewal rate keeps the recurring base intact and the phased entry stands' \u2014 'held' is not defined against any base-case level, so I cannot tell what renewal rate would keep the phased entry standing.. What it tells them now: \"The recommendation is to buy half the intended position now and add the second half only after the FY26 renewal rate is known, with a one-week diligence sprint as the only spend approved today.\". It was planned to say: \"Fund the diligence sprint on Autodesk; hold position sizing to the January 2027 gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: the right-hand panel bullet text 'Half now, half at the renewal rate...' -> Widen the right-hand panel or reduce the bullet text so it does not fill the box edge to edge"
+  ],
+  "7": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[variety] slides 6 and 7 use the same layout (grid:callout+stats+table); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[layout] Slide 7 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'tivity the sprint must size in revenue and operating margin.'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out."
+  ],
+  "4": [
+   "[read] a client reading this slide cold would not follow it: 'Subscription is the whole revenue base' in the title is not evidenced anywhere in the body; the body only lists the sprint's three outputs.; 'Margin gap second: the peer margin gap, on the same basis as Autodesk, sets the upside case once the renewal rate is in hand' \u2014 no peer set or basis is named, so I cannot tell what the gap is measured against.; 'Forward multiple, date and basis stated, so the entry price is verifiable' \u2014 no multiple, date or basis is given, so the entry price cannot in fact be verified from this slide.. What it tells them now: \"The sprint must produce three things in order \u2014 the FY26 dollar-based renewal rate, the peer margin gap on the same basis as Autodesk, and a dated forward multiple \u2014 and the position stays at half unt\". It was planned to say: \"Subscription is the whole revenue base; the renewal rate that proves its durability is the sprint's first output\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"Multiple last: the forward multiple, with its date and basis stated, makes the e\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  "8": [
+   "[read] a client reading this slide cold would not follow it: 'Half now scores 18 of 20' \u2014 the five criteria scores are not shown, so I cannot verify the 18 or see where the two points were lost.; 'Wait for a pullback relies on a price level the team has not yet set' \u2014 the pullback construct is penalised for a missing price level, but the add trigger for the preferred construct is also unset ('the add trigger is a; 'Scores are the working group's judgement on a 0 to 4 scale, not measured data' \u2014 the scores are judgement, so the 18-of-20 ranking is not evidence of superiority.. What it tells them now: \"Three entry constructs were scored 0 to 4 on five criteria; half now scores 18 of 20 and is preferred because it keeps exposure while the sprint fills the renewal-rate and margin-gap gaps.\". It was planned to say: \"Phased entry is the preferred construct, subject to the one-week sprint landing the payoff\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Half now scores 18 of 20: it keeps exposure while the sprint fills gaps\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: 'add the second half only if the sprint confirms the base case: renewal rate at or above the base-case level, margin gap to\u2026' \u2014 the sentence is cut off, so the margin-gap condition for adding is not stated.; 'If the renewal rate falls below the base case, or margin expansion stalls below the peer median path, we do not add the second half and\u2026' \u2014 the sentence is cut off, so what happens on a miss is not stated.; 'the base-case level' is referred to but never given as a rate, so I cannot tell what renewal rate would trigger the add.. What it tells them now: \"The next step is to buy half the position now, fund a five-working-day sprint to confirm the FY26 renewal rate, margin gap and forward multiple, add the second half only if the base case is confirmed,\". It was planned to say: \"Decision today: fund the diligence sprint, hold sizing to the January 2027 gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 10 could not be laid out cleanly after 1 automatic attempt (text is cut off or ends mid-sentence: 'ond half when operating margin reaches the peer median path\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[look] crowded: right column, 'Start with half the intended position at the current price. The remaining half stays uncommitted until the sprint returns its three answers.' -> Widen the right column or shorten the paragraph so the text does not run to the edge."
+  ],
+  "6": [
+   "[tie] two tiles show the same figure 2: 'thesis-breaking risks' and 'recoverable risks'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[layout] Slide 6 could not be laid out cleanly after 0 automatic attempts (the line ov_StatRuleV2_1 runs through '2\nthesis-breaking ri'. Move the label, line or marker clear of the text). Check it by eye before it goes out."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe (slide 5); MD 5.4/10: revise, top issue: The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk (slide 5, exhibit body)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.53,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.75,
+      "md": 3.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.1,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.25,
+      "md": 3.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 5.18,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.4,
+      "md": 4.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 21,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 5.2,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.45,
+      "md": 3.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.45,
+     "md": 3.95
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "You have changed the question the IC asked: they asked 'should we own it', and your deck answers 'fund a diligence sprint' \u2014 that is a different decision, and the argument you were given (initiate a half position on recurring revenue and margin expansion) has been quietly replaced by a research mandate. Return the answer, or the IC will send it back.",
+     "md": "You have two governing thoughts in one deck \u2014 the brief's 'hold sizing to the January 2027 gate' and the analysis's 'initiate a position with a half position and add on weakness' \u2014 so before I read a single number I cannot tell whether the IC is approving a position or a research mandate. Pick one, land the renewal rate and the peer margin gap as figures rather than as 'the sprint's output', and bring it back."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "storyline \u2014 governing thought and slides 1, 2, 7, 9",
+      "issue": "The governing thought answers a question nobody asked. The brief is 'should we own it'. The governing thought is 'Fund a one-week diligence sprint on Autodesk and hold position sizing until it returns'. Yes/no has been replaced by go-research, and slide 9's roadmap is a research plan, not a position decision. The analysis the deck must argue is explicit: 'initiate a position in Autodesk with a phased approach, starting with a half position and adding on weakness.'",
+      "fix": "Rewrite the governing thought to answer the question: 'Own Autodesk at half position now: the subscription base is durable and the margin gap is re-rating capacity; add the second half on confirmation of the peer-median margin path or on weakness.' Keep the sprint as the confirmation work, not the answer. Slide 1 subtitle must say 'Approve a half position; the sprint confirms the second half.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "slide 6, 'A renewal shock lands on revenue and margin through new subscriptions, renewal and expansion'",
+      "issue": "This is the heaviest analytical slide in the deck and it is the thinnest on evidence. It promises 'current renewal less 500bps, current, current plus 500bps', 'resulting FY revenue and operating margin' and 'bridge arithmetic' \u2014 and the storyboard supplies none of those numbers. A waterfall with three unquantified cases is a diagram, not a bridge. The page as drawn cannot be read without the voice-over you told me not to give.",
+      "fix": "Before building the page, land the three inputs from the ADSK FY26 10-K: base subscription revenue, renewal rate, and the revenue-per-renewal sensitivity. State them on the page: 'Base subscription revenue $X.XB; renewal rate YY%; \u00b1500bps = $Z.ZB of FY revenue, \u00b1W bps of operating margin.' If the disclosure will not support the \u00b1500bps sensitivity, say so on the page and downgrade the case range to what the data supports.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 4, 'Autodesk operating margin trails Adobe, Salesforce and the SaaS median; the sprint quantifies the gap'",
+      "issue": "The title asserts a gap it does not show. The page names the peer set, the fiscal periods and the index, then says 'the sprint lands the exact figures; the page states the direction... not a placeholder'. That is a research plan wearing a takeaway title. If the gap is real and known, put the number on the page; if it is not known, the title cannot claim it.",
+      "fix": "Resolve the three operating margins and the index median from the FY26 filings and BVP Nasdaq Emerging Cloud Index before the page is built, and put them on the bars with the calendarisation shown. Then the title earns its claim. If the figures are genuinely not landable in time, retitle to 'Autodesk operating margin versus peers: the sprint's second output' and move it to the appendix \u2014 do not ship a title you cannot prove.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, slide 2 (executive_summary) vs the analysis block 'Recommendation: Initiate a position in Autodesk with a phased approach, starting with a half position and adding on weakness'",
+      "issue": "The deck has two answers. The slide 2 title is 'Fund the diligence sprint on Autodesk; hold position sizing to the January 2027 gate' and the decision line is 'Decision today: approve the one-week diligence sprint; hold position sizing to the January 2027 gate'. The analysis' recommendation is 'initiate a position ... starting with a half position and adding on weakness', and slide 5 says 'the half position is sized so that a thesis-breaking outcome costs half of a full position' \u2014 which asserts a half position already exists. These contradict: is the IC deciding to own it now or to fund research?",
+      "fix": "Choose one governing thought and propagate it. If it is the research mandate, slide 2's title stays as written and every downstream slide must frame the half position as 'indicative, to be confirmed at the gate'; delete the slide 5 callout's 'the half position is sized' and replace with 'if the sprint confirms the base case, a half position is the construct'. If it is initiation, change slide 2's title to the analysis recommendation and move the sprint to a next step. Do not ship both.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, slide 2 metrics panel: 'renewal rate (ADSK FY26 10-K), operating margin versus peer median, forward P/E and EV/FCF versus peer median'",
+      "issue": "The three figures the whole decision turns on are all labelled 'the sprint's output, not asserted'. That is a research plan masquerading as a metrics panel. A committee cannot test the recommendation \u2014 'the renewal rate, the margin gap to peers and the multiple are not yet landed' \u2014 because none of the three is shown. Slide 3 (renewal rate), slide 4 (margin gap) and slide 8 (forward P/E, EV/FCF, peer median) all restate the same missing figures without supplying them.",
+      "fix": "Put the numbers you can source today on the page: the FY26 subscription/maintenance revenue split, ADSK's reported FY26 operating margin, and ADSK's current forward P/E and EV/FCF as of the December 2026 price. Mark each 'reported' or 'current' and put the peer-median comparison in the sprint scope explicitly as a gap, not as a missing output. If the renewal rate is genuinely not disclosed, say 'not disclosed in the FY26 10-K; sprint obtains from the FY27 disclosure and management' and cite the last disclosed figure.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, slide 8 (waterfall_bridge): 'Margin expansion to the peer median by FY29 drives EPS growth above revenue growth and re-rates the multiple'",
+      "issue": "The return is entirely driven by two unsourced assumptions \u2014 'operating margin expansion in basis points per year to FY29' and the 'exit multiple' \u2014 neither of which has a number. The slide acknowledges this: 'the exit multiple is stated with its source (peer median or Autodesk five-year median, and which one the case uses and why)'. Until those two inputs are on the page with a source, the target return is asserted, not derived. This is the single page a hostile committee will attack.",
+      "fix": "State the starting points now (ADSK current forward P/E and EV/FCF, peer median P/E and EV/FCF as of 5 December 2026) and give the bp-per-year margin expansion as a range with the source (management's FY29 margin target from the FY26 10-K/earnings call, or consensus). Then show the target return as a range tied to that input \u2014 'at +150bps/yr the exit multiple of X yields Y%' \u2014 rather than as a single number. If the peer median is not yet sourced, say so and put the number in the sprint scope.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7, 'Phased entry is the preferred construct, subject to the one-week sprint landing the payoff'",
+      "issue": "This is the recommendation page and it is conditional on a sprint that has not run. An IC cannot approve 'half now, maybe' on the strength of a table whose terminal values come from the same three unlanded cases as slide 6. The recommended row is boxed but the evidence under it is not in hand.",
+      "fix": "Make slide 7 unconditional in its construct: box 'half now' as the decision, with the three cases as the downside framing rather than the justification. Add one line: 'Half position = half the downside of a full position in the bear case.' Move the terminal values to supporting figures once the three cases are landed.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 8, 'Margin expansion to the peer median by FY29 drives EPS growth above revenue growth and re-rates the multiple'",
+      "issue": "This is the entire return case \u2014 margin expansion by FY29, EPS growth above revenue, exit multiple \u2014 and it is built on a peer median that slide 4 has not yet established. The page even hedges on its own exit multiple: 'peer median or Autodesk five-year median, and which one the case uses and why'. Pick one and defend it, or the slide reads as an unresolved internal debate.",
+      "fix": "Choose the exit multiple now: 'Exit at the peer median forward P/E, because the thesis is convergence to peers.' Show the starting forward P/E and EV/FCF, the peer median, and the exit multiple in one callout. If the peer median is not landed, the slide cannot run before slide 4 is fixed.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "storyline \u2014 slides 2 and 9",
+      "issue": "The storyline drops the analysis the deck was briefed to make. Argument 1 \u2014 the market still values Autodesk like a cyclical software company despite recurring revenue \u2014 appears only as a title on slide 3 and is never developed into a valuation claim. Argument 3 \u2014 diverse end-market exposure and mission-critical products make it more resilient than feared \u2014 is compressed into a quadrant on slide 5 with one evidence line. The brief called these out as the reasons to own it.",
+      "fix": "Give Argument 1 its own valuation comparison: 'Autodesk trades at the multiple of a cyclical software company on recurring revenue: forward P/E versus the SaaS median.' That is the mispricing claim. Fold Argument 3's resilience point into slide 5's renewal-resilience quadrant with a stated end-market mix figure \u2014 or cut the quadrant and say so.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "storyline \u2014 slide 4 title versus slide 8 case",
+      "issue": "Slide 4 says the gap is 'the re-rating headroom'. Slide 8 says the return 'depends on margin expansion, not on revenue growth'. Then slide 9 says add the second half only 'if operating margin reaches the peer median path'. Three pages, one dependency, stated three different ways \u2014 and none of them says how many basis points of expansion that is.",
+      "fix": "Put the number in all three places: 'closing the gap to the peer median = X bps of operating margin by FY29.' Slide 4 title, slide 8 bridge, slide 9 gate condition all carry the same X.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, slide 1 (cover): 'the subscription franchise is durable, but the renewal rate, the margin gap to peers and the multiple are not yet landed'",
+      "issue": "The governing thought asks the IC to fund a sprint and defer the sizing decision, but nothing on the page says what the sprint costs, who runs it, or what the sprint will change about today's position. A research mandate without a budget or an owner is a deferral, not a decision.",
+      "fix": "Add to the cover subtitle and slide 9 roadmap: sprint owner (named or role), a duration ('one week' is stated \u2014 add the start date), and the explicit alternative ('if the sprint does not land the renewal rate, the position is not initiated'). The slide 9 roadmap already has the structure \u2014 make the cost and owner concrete there.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Storyline, slide 4 (benchmark): 'on matched fiscal periods (ADSK FY26 ends 31 January 2026; Adobe FY26 ends November 2026; Salesforce FY26 ends January 2026), calendarised where periods differ'",
+      "issue": "The fiscal period alignment is specified but the calendarisation method is not, and 'a named index (BVP Nasdaq Emerging Cloud Index)' is the only peer-median source. Salesforce's fiscal year ends January 2026 and ADSK's ends 31 January 2026 \u2014 that is a two-month gap to Adobe, not a trivial one, and the SaaS median from an index is a different construct from a named-company median. Mixing them in one benchmark bar chart is exactly the unit/period inconsistency a committee catches.",
+      "fix": "State the calendarisation rule on the slide ('interim periods annualised; Adobe FY26 is a 12-month period ending November 2026, ADSK FY26 ends 31 January 2026, gap is 2 months'). Source the SaaS median to a specific index level and date, and show the named-company median (Adobe, Salesforce) as a separate bar from the index median so the reader can see the difference rather than a blended 'peer median'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Storyline, slide 5 (2x2 matrix): quadrants 'macro and IT budget pressure (recoverable, near-term)', 'competition from lower-cost design tools (thesis-breaking, structural)', 'margin execution and cost discipline (thesis-breaking, near-term)', 'renewal resilience through a downturn (recoverable, structural)'",
+      "issue": "The 2x2 places 'margin execution and cost discipline' in near-term and thesis-breaking, but slide 8 says margin expansion to the peer median by FY29 is the source of the re-rating \u2014 a structural, multi-year driver. The same factor cannot be both the near-term thesis-breaker and the FY29 upside driver without reconciliation. A committee will ask which it is.",
+      "fix": "Either move 'margin execution' to structural on the 2x2, or split it: near-term cost discipline (execution risk) versus structural margin convergence (the FY29 driver). Add one line on slide 5 reconciling the two \u2014 e.g. 'near-term: any missed cost target cuts the half position; structural: failure to converge by FY29 removes the re-rating' \u2014 so slide 5 and slide 8 tell the same story.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Storyline, slide 3 (exhibit_argument): 'Chart: Autodesk revenue mix, subscription versus maintenance and other, latest reported fiscal year, from the ADSK FY26 10-K (fiscal year ended 31 January 2026)'",
+      "issue": "This is the only page in the deck with a real, sourced figure ('the FY26 10-K'), but the chart is descriptive \u2014 it shows the mix moved to subscription, which is a fact the market knows. The slide's claim is that 'renewal rate ... is the sprint's first output', i.e. an unsourced future figure. A descriptive chart plus a deferred number is not a page that earns its space.",
+      "fix": "Add the disclosed retention/renewal figures ADSK has already published (net revenue retention or renewal rate where disclosed in the FY26 10-K or prior filings) with the year-over-year change, so the page shows what is known and what the sprint tests. If only one year is disclosed, show it and label 'last disclosed; FY27 disclosure is the sprint's first output'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Storyline, slide 7 (table_focus): 'Columns: entry construct, entry price and cost basis (current ADSK share price and 52-week range as of December 2026, sourced)'",
+      "issue": "The entry price, cost basis and 52-week range are all '\u2026 as of December 2026, sourced' \u2014 source unnamed. Without the price and range, the three constructs (half now, full now, wait for a stated pullback) and their return/downside columns cannot be computed or checked.",
+      "fix": "Pull the ADSK share price and 52-week range as of the latest close before the IC date and put the ticker and date in the source line ('ADSK close 4 December 2026, $X.XX; 52-week range $X.XX\u2013$X.XX, per exchange'). Then the return and downside columns can tie to slide 8's terminal values. If the price cannot be landed by the IC date, invoke the slide's own fallback and cut to two constructs, explicitly labelled.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 6.5/10: revise, top issue: The governing thought answers a question nobody asked. The brief is 'should we own it'. The governing thought is 'Fund a one-week diligence sprint on Autodesk a (storyline \u2014 governing thought and slides 1, 2, 7, 9); MD 4.0/10: revise, top issue: The deck has two answers. The slide 2 title is 'Fund the diligence sprint on Autodesk; hold position sizing to the January 2027 gate' and the decision line is ' (Storyline, slide 2 (executive_summary) vs the analysis block 'Recommendation: Initiate a position in Autodesk with a phased approach, starting with a half position and adding on weakness')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.75,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.25,
+      "md": 5.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 43,
+     "actions": {
+      "content": [
+       2,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       7,
+       9,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a half position in Autodesk now; add the second half on the renewal print"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Initiate a half position now; the one-week sprint sizes the add"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Autodesk trades at a X% discount to the SaaS median on EV/FCF while margins are Y points lower"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "The sprint lands the renewal rate, the margin path and the exit multiple in one week"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A 500bps move in renewal swings FY27 revenue by $X and operating margin by Y points"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Macro pressure is cyclical and recoverable; competition and margin execution would break the thesis"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Half a position now keeps the thesis live while the sprint sets the renewal rate and margin gap"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Closing half the margin gap to the peer median by FY29 adds X points to EPS growth and lifts the multiple to Z"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Approve the half position today; add the second half on the renewal gate"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is Autodesk's FY26 10-K renewal rate, and how has it moved over the last three fiscal years?",
+        "What are the calendar-aligned FY26 operating margins for Autodesk, Adobe, Salesforce and the SaaS median?",
+        "What are Autodesk's forward P/E and EV/FCF and the peer median for the same measures?",
+        "What is Autodesk's actual renewal rate and its trend over the last three fiscal years?",
+        "What are the reported operating margins and EV/FCF multiples for Autodesk, Adobe, Salesforce and the SaaS median on matched fiscal periods?",
+        "What is Autodesk's entry price, the current forward P/E and EV/FCF, and the implied return at the FY29 margin target versus the current level?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout full -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 2,
+     "score": 4.67,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.73,
+      "md": 4.6
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 46,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       2,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       7,
+       9,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a half position in Autodesk now; add the second half on the renewal print"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Initiate a half position now; the one-week sprint sizes the add, not the entry"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "The one-week sprint returns three numbers: renewal rate, margin gap, exit multiple"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Autodesk trades at a X% discount to the SaaS median on EV/FCF while margins are Y points lower"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Macro pressure is cyclical and recoverable; competition and margin execution would break the thesis"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A 500bps fall in renewal cuts FY27 revenue by $A and operating margin by B points"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Half a position now keeps the thesis live while the sprint sets the renewal rate and margin gap"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Closing half the margin gap by FY29 adds X points to EPS growth and lifts the multiple to Z"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Approve the half position today; add the second half on the renewal gate"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is Autodesk's FY26 10-K renewal rate, and how has it moved over the last three fiscal years?",
+        "What are the calendar-aligned FY26 operating margins for Autodesk, Adobe, Salesforce and the SaaS median?",
+        "What are Autodesk's forward P/E and EV/FCF and the peer median for the same measures?",
+        "What is Autodesk's actual renewal rate and its trend over the last three fiscal years?",
+        "What are the reported operating margins and EV/FCF multiples for Autodesk, Adobe, Salesforce and the SaaS median on matched fiscal periods?",
+        "What is Autodesk's entry price, the current forward P/E and EV/FCF, and the implied return at the FY29 margin target versus the current level?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout full -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.02,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.98,
+      "md": 5.05
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 42,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       5,
+       6
+      ],
+      "unplaced": 5,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Approve the one-week diligence sprint; hold the Autodesk sizing decision to the renewal gate"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "The market prices Autodesk as a cyclical; the renewal print and the margin gap to peers decide the position"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Subscription is the whole revenue base, so the renewal rate decides the position"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Autodesk's operating margin trails the peer median by X points on a matched basis"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Macro pressure is cyclical and recoverable; competition and margin execution would break the thesis"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A 500bps move in the renewal rate decides the case year"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Half the target position now keeps the thesis live while the sprint sets the evidence"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Margin, not growth, carries the return: closing the gap to peers by FY29 is the swing factor"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "We fund the one-week diligence sprint and hold sizing to the gate"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is Autodesk's disclosed renewal rate, and how has it moved year on year, per the FY26 10-K?",
+        "What are the FY26 operating margins for Autodesk, Adobe and Salesforce on a calendarised basis, and what is the SaaS median?",
+        "What are the forward P/E and EV/FCF multiples for Autodesk and the named peer set?",
+        "What does the bear case cost? At a stated exit multiple and flat margins, what is the implied price and the loss on a full position?",
+        "What is Autodesk's actual renewal rate (and its basis) as disclosed in the FY26 10-K, and how has it moved over the last three years?",
+        "What are the operating margins of Adobe, Salesforce and a defined SaaS median on one calendar basis, and what is Autodesk's margin on the same basis?"
+       ]
+      },
+      "layout_fixed": {
+       "4": "grid layout main_side -> thirds to match its 3 parts",
+       "6": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.14,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.83,
+      "md": 5.45
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 35,
+     "actions": {
+      "content": [
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       7,
+       8,
+       9
+      ],
+      "unplaced": 3,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a half position in Autodesk now and add the second half on the FY26 renewal print"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Initiating at half position: the margin gap to peers offers 15% upside, with the bear case sized at a 12% loss"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "The argument in seven claims: initiate half now, add on the renewal print, cap at half until the three outputs land"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Subscription is 95% of revenue, so the FY26 renewal rate sets the position size"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Autodesk's operating margin trails Adobe, Salesforce and the SaaS median on a calendarised basis"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Margin execution and competition break the thesis, with the bear case sized at a 12% loss on the half position"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A renewal shock hits revenue and margin through three lines, so the FY26 renewal rate is the first number to confirm"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Half now scores 18 of 20 on the five criteria because it keeps exposure through the gate with no capital committed before the renewal print"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The return is priced off figures in hand; the FY29 peer-median margin path is a sprint output, not an underwriting input"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Cap the position at half until the three sprint outputs land; the second half is contingent on the FY26 renewal print"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the FY26 operating margins for Autodesk, Adobe, Salesforce, and the SaaS median on a calendarized basis?",
+        "What is the actual FY26 renewal rate for Autodesk?",
+        "What are the specific components of the margin bridge from FY26 to FY29?",
+        "What are Autodesk's, Adobe's and Salesforce's reported operating margins for the most recent fiscal year, calendarised to a common basis, and what is the SaaS peer median?",
+        "What is Autodesk's current subscription renewal rate, and what did it report in the most recent 10-K?",
+        "What is the dollar impact on revenue and operating margin of a 1-point move in the renewal rate?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 5,
+     "score": 5.28,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.15,
+      "md": 5.4
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 43,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       7,
+       8,
+       9,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "Each of Autodesk, Adobe and Salesforce's most recent reported fiscal-year operating margin, calendarised to a common basis, and a defined SaaS peer set with its median.",
+        "Autodesk's dollar-based FY26 renewal rate from the 10-K renewal disclosure.",
+        "A comparable-derived forward P/E or EV/EBITDA multiple for Autodesk from named peers or precedent transactions, and Autodesk's current multiple.",
+        "What is the peer median operating margin on a calendarised basis for the named peer set, and what is Autodesk's reported operating margin for the same period?",
+        "What is the FY26 renewal rate for Autodesk's subscription base, and what is the revenue and operating profit sensitivity to a 1-point move?",
+        "What is the exit multiple for Autodesk and its basis (named comparables or precedent transactions)?"
+       ]
+      },
+      "layout_fixed": {
+       "4": "grid layout main_side -> thirds to match its 3 parts",
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 6,
+     "score": 4.85,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.08,
+      "md": 4.62
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 34,
+     "reverted_to": 5,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       7,
+       8,
+       9,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "Each of Autodesk, Adobe and Salesforce's most recent reported fiscal-year operating margin, calendarised to a common basis, and a defined SaaS peer set with its median.",
+        "Autodesk's dollar-based FY26 renewal rate from the 10-K renewal disclosure.",
+        "A comparable-derived forward P/E or EV/EBITDA multiple for Autodesk from named peers or precedent transactions, and Autodesk's current multiple.",
+        "What is the peer median operating margin on a calendarised basis for the named peer set, and what is Autodesk's reported operating margin for the same period?",
+        "What is the FY26 renewal rate for Autodesk's subscription base, and what is the revenue and operating profit sensitivity to a 1-point move?",
+        "What is the exit multiple for Autodesk and its basis (named comparables or precedent transactions)?"
+       ]
+      },
+      "layout_fixed": {
+       "4": "grid layout main_side -> thirds to match its 3 parts",
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 7,
+     "score": 5.17,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.12,
+      "md": 5.22
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 41,
+     "reverted_to": 5,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       7,
+       8,
+       9,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "Each of Autodesk, Adobe and Salesforce's most recent reported fiscal-year operating margin, calendarised to a common basis, and a defined SaaS peer set with its median.",
+        "Autodesk's dollar-based FY26 renewal rate from the 10-K renewal disclosure.",
+        "A comparable-derived forward P/E or EV/EBITDA multiple for Autodesk from named peers or precedent transactions, and Autodesk's current multiple.",
+        "What is the peer median operating margin on a calendarised basis for the named peer set, and what is Autodesk's reported operating margin for the same period?",
+        "What is the FY26 renewal rate for Autodesk's subscription base, and what is the revenue and operating profit sensitivity to a 1-point move?",
+        "What is the exit multiple for Autodesk and its basis (named comparables or precedent transactions)?"
+       ]
+      },
+      "layout_fixed": {
+       "4": "grid layout main_side -> thirds to match its 3 parts",
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 8,
+     "score": 5.12,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.53,
+      "md": 4.7
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 37,
+     "reverted_to": 5
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.15,
+     "md": 5.4
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "You are asking the IC to buy something you admit you cannot yet value on a single slide; the deck argues against its own recommendation.",
+     "md": "Slide 5 is an empty exhibit under a headline that asserts a quantified comparison and slide 8 scores a thesis I have no numbers to size \u2014 this is a framework for a decision, not a decision."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce,\" but no margin figure is on the page. The page asserts the premise of the entire thesis without a single number.",
+      "fix": "Either populate the chart with each peer's calendarised operating margin from the FY26 filings, or delete the page. If the figures cannot be sourced before the meeting, retitle to a state-of-play line (\"Operating margin, calendarised to a common basis \u2014 figures pending peer filings\") and drop the words \"below Adobe and Salesforce\" from the title, per house rule against headlining a comparison the page disclaims.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 8",
+      "issue": "Title event: \"Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps.\" A scoring sheet is a support exhibit, not a finding. The so-what \u2014 that the phased entry dominates full-now and wait \u2014 is not the title.",
+      "fix": "Retitle to the insight: \"Half now dominates: full now under-commits to evidence, wait gives up the entry.\" Move the \"18 of 20\" to the exhibit subtitle.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "deck as a whole / slide 1",
+      "issue": "No thesis with a number. The cover title is 'Buy half of Autodesk now, add the second half on the FY26 renewal print', and the governing thought in the analysis is a mispricing thesis, but no page states the price you are paying, the target, the upside, or the loss if wrong. A deck that recommends a position without a valuation basis is a recommendation, not an investment case.",
+      "fix": "Add one page immediately after the agenda: 'At $X (current price) we underwrite Y% IRR over three years; at the peer median multiple the position returns Z%'. If X and Z are not known, say so on the cover and stop claiming a position.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9",
+      "issue": "The page admits the entire return case is unsourced: 'Margin expansion to the peer median by FY29 is the thesis; the inputs are not sourced yet' and 'The return case needs five inputs, and none is sourced'. This is the answer arriving on page 9 with no evidence behind it.",
+      "fix": "Do not put a mid-deck page that says 'we cannot value this'. Move the valuation onto page 2 as the governing thought, or delete slide 9 and restate the recommendation as 'fund a one-week sprint; do not initiate until it returns the margin bridge'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5",
+      "issue": "The headline claims a margin gap to peers ('Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce') while the body footnote concedes the basis is not like-for-like: 'the sprint returns each peer's reported margin, the peer set and the calendar alignment, so the gap is quantified before the next board gate'. You have headlined a gap you then disclaim.",
+      "fix": "Either source the peer operating margins on a common calendar basis and show the gap, or rewrite the title to state only direction with no number and move the peer gap to the sprint's output list.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5, exhibit body",
+      "issue": "The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk, Adobe, Salesforce and the SaaS median, plus an empty 'Median' row. The headline above it \u2014 'Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce' \u2014 asserts the gap the exhibit fails to show, and it names no multiple at all.",
+      "fix": "Pull the reported operating margin for Autodesk, Adobe and Salesforce from each company's latest 10-K/10-Q, calendarise, print the four figures and the median, and put the multiple on the page (P/E or EV/EBITDA, basis and period stated). Only then restate the headline as the sized gap, e.g. 'Autodesk at X% operating margin sits Y points below the Z% peer median \u2014 the re-rating headroom the sprint must price'. If the figures are not yet available, delete the chart and retitle the page 'The peer set and calendar basis the sprint must fix, before the gap is stated'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8 alongside slide 9",
+      "issue": "Slide 8 headlines a 18/20 score for 'Half now' while slide 9 states 'the inputs are not sourced yet' and 'No margin figure is sourced today'. A 4+3+3+4+4 = 18 sum cannot be computed from inputs the deck says it does not have; the score is an unsourced plug, and the two pages contradict each other.",
+      "fix": "Either source the five criteria inputs and show the scoring table with each criterion's figure, or relabel the score 'team judgment, inputs pending' and rewrite slide 8's headline as what the page proves: e.g. 'Half now is the only entry that does not require the renewal rate, because the other two commit the full position before the July print'. Keep 18/20 out of the headline until the underlying figures exist.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 2",
+      "issue": "The executive summary carries no figure and no thesis beyond the phrase 'The market undervalues a sticky subscription model: subscription is the whole revenue base'. It restates the cover and the agenda in words; the only number in the deck's case-in-five-lines is absent. The market's mispricing is asserted, not evidenced.",
+      "fix": "Put the thesis and its evidence on slide 2: the current multiple against the peer median, the renewal rate level that validates it, the margin gap and the sized downside (bear case at Xx implies $Y, a Z% loss on the intended position). If those figures do not yet exist, state the underwriting basis and label them as 'sprint to confirm', with one number per argument \u2014 not five qualifiers.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "The headline says 'Margin execution and competition would break the thesis, so the sprint tests them first', and slide 2 says 'The downside is visible before the board commits: the bear case is sized on the risk page'. Slide 6 sizes nothing: the 'Impact' column reads 'Breaks the case if the margin plan slips' and 'Breaks the case if pricing power erodes'. No loss figure, multiple or position size appears on the page.",
+      "fix": "On slide 6 give each thesis-breaking risk a sized bear case: 'bear case at Xx implies $Y, a Z% loss on the intended position', with the multiple basis and the driver sensitivity that produces it. If the loss cannot be sized today, say so and delete the claim on slide 2 that the bear case is already sized.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9 vs slide 10 and slide 1",
+      "issue": "The deck asks for capital before the case exists. Slide 9 states 'Five inputs decide the case, and none is sourced' and the chart shows median 0 with 'Peer median operating margin 0', 'Autodesk operating margin today 0', 'Margin path to peer median by FY29 0', 'EPS sensitivity to each point of margin 0', 'Exit multiple and its basis 0', while slide 1 says 'Buy half of Autodesk now' and slide 10 says 'Buy half the position now'. A recommendation the numbers do not support is blocking: you cannot underwrite a half position on zero sourced inputs.",
+      "fix": "Do one of two things before this goes out: (a) fill the five inputs on slide 9 so the half-position decision is priced off sourced figures, or (b) reframe slides 1, 2, 8 and 10 so the only approval sought today is the one-week sprint, with the position decision deferred to the gate. Do not ask for capital on a blank exhibit.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 8 grid",
+      "issue": "Arithmetic does not hold on the page's own headline. 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' sums to 18 \u2014 but the printed dot scores for 'Half position now, add on a stated trigger' read full, half, quarter, full, full (4, 2-3, 1-2, 4, 4), and no dot values are printed anywhere to tie the two. The header 'Three entry constructs scored on five criteria, 0 to 4' gives a 20-point scale with no cell values, so 18/20 cannot be verified against the grid.",
+      "fix": "Print each dot's numeric score as a figure beside or inside the dot and show the row total, so 4+3+3+4+4 = 18 is auditable on the page. If any dot is not the value the headline sum assumes, restate the headline to the true total.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7 vs slide 9",
+      "issue": "Same input, two different states. Slide 7 says the sprint produces 'Current renewal rate' described as 'The base every case is measured against' and 'Renewal sensitivity \u2014 Revenue and margin effect of a 1-point move in renewal', while slide 9 says none of the five case inputs is sourced and the margin inputs are all zero. The deck simultaneously claims the renewal base sets every case and that no case input exists.",
+      "fix": "State on slide 7 that the current renewal rate is a sprint output (to be sourced from the FY26 print), not an input held today, and put the same 'input status' column on slide 9 so the two pages report the same inventory of what is known versus owed.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 4",
+      "issue": "Left column: 95% / 4% / 1% fills the top third, then a large dead grey area before the two bullets in a bordered box at the bottom. The 100% mix is presented as three giant numerals with no comparison, no time series, and no peer.",
+      "fix": "Shrink the three numerals to a single horizontal stacked bar (95/4/1) with a one-line takeaway beside it \u2014 \"subscription is the whole base, so renewal rate, not new-logo growth, governs revenue\" \u2014 and use the freed space for the split within subscription (renewal vs. new) so the exhibit actually carries the title.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 2",
+      "issue": "Right-hand dark panel is three near-restatements of the left table (half now / half at gate / sprint is the only spend), and the middle-right bullet \"the downside is visible before the board commits: the bear case is sized on the risk page, not asserted here\" is a promise, not a fact \u2014 the bear case is never actually sized anywhere in the deck.",
+      "fix": "Cut the right panel to one line \u2014 \"Decision today: approve half the position and the sprint; the second half waits on FY26 renewal.\" Fold any remaining content into the five-line table. Separately, either size the bear case (multiple, price, loss %) on the risk page or delete the claim from slide 2.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "The ranking table lists 4 risks and asserts two are thesis-breaking, but gives no magnitude: no probability, no revenue/margin impact, no \u20ac/$ sizing. \"Impact\" column contains only qualitative labels (\"Delays the case,\" \"Breaks the case\"). Right panel restates the count (2/2/4) that is already visible in the table.",
+      "fix": "Replace the right-panel count boxes with the two thesis-breaking risks sized: for margin \u2014 the operating-margin points of slippage and the EPS impact; for competition \u2014 the pricing/mix effect on subscription revenue. Keep the count as a single stat chip.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "Agenda page uses topic titles (\"Where we stand,\" \"Why it matters now,\" \"The options compared,\" \"The plan\") \u2014 none carries an insight. Also each agenda line duplicates a title from a downstream page nearly verbatim, so the reader learns nothing new on the way in.",
+      "fix": "Convert each agenda line into the finding the section proves: e.g. \"Renewal rate is the whole decision \u2014 it sets the position size (p. 4-5),\" \"Only margin and competition break the thesis \u2014 the sprint tests them first (p. 6-7),\" \"Half now outperforms full now and wait (p. 8).\"",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 1 / slide 2",
+      "issue": "Cover promises \"the one-week sprint returns the renewal rate, the margin gap to peers and the forward multiple,\" and slide 2's subtitle says the same. But the deck says on slides 5 and 9 that none of these figures are yet sourced. An initiation recommendation whose three load-bearing numbers are TBD is an unfunded thesis. There is still no sized return case (upside multiple, target price, % move).",
+      "fix": "Add a sized base/bull/bear return case on the exec summary or a return page, using comparable-derived multiples from named peers (Adobe, Salesforce, named SaaS median) \u2014 as judgment calls if necessary, labelled as such \u2014 so the committee sees the payoff to the recommendation, not just the process.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The right-hand 'three lines a renewal shock moves' panel is a definition list, not analysis. 'Recurring base: renewal revenue that repeats each year'; 'Churn drag: revenue lost when renewals fall below today'; 'Margin flow-through: profit effect as the recurring base changes'. These are definitions the reader already knows.",
+      "fix": "Replace with the sized shock: '1-pt renewal move = $Xm revenue, $Ym operating profit at current margin' using figures already in the deck. If the sensitivity is not computed, say 'not computed; sprint output' rather than three definitions.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The score of 18 of 20 is an unsupported number: 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' with footnote 'Scores are the working group's judgement on a 0 to 4 scale, not measured data.' The IC will ask what 18 buys in dollars and you have nothing.",
+      "fix": "Either convert the criteria into dollars (expected value of half position = X% of the full position return) or drop the score and state the reason in one line: 'half now captures the thesis at half the evidence risk'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 9",
+      "issue": "The left table is an empty form: every row shows '0' under 'Median 0' (Peer median operating margin, Autodesk operating margin today, Margin path to peer median by FY29, EPS sensitivity, Exit multiple and its basis). A table of zeros is worse than a blank panel; it signals you did not do the work.",
+      "fix": "Delete the zeros. Either populate the margin bridge with sourced figures or remove the table and put the sprint's three questions on one line each.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Buy half of Autodesk now, add the second half on the FY26 renewal print",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Initiate at half position now; the FY26 renewal rate decides the second half",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Subscription is the whole revenue base, so the renewal rate sets the position size.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce",
+    "problems": [
+     "the page states a target the sources do not set",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Margin execution and competition would break the thesis, so the sprint tests them first",
+    "problems": [
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": true,
+    "title": "A renewal shock hits revenue and margin, so the FY26 renewal rate is the first number to confirm",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Margin expansion to the peer median by FY29 is the thesis; the inputs are not sourced yet.",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Buy half now, fund a one-week sprint, and size the rest at the gate",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "7 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (the page states a target the sources do not set); slide 6 (a figure is given differently on another slide); slide 8 (a client reading it cold would not follow the slide); slide 9 (a client reading it cold would not follow the slide) ....",
+  "rework_rounds": {
+   "2": 8,
+   "4": 12,
+   "5": 2,
+   "6": 8,
+   "7": 9,
+   "9": 3
+  }
+ }
+}

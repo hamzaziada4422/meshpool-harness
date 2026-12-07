@@ -130,7 +130,7 @@ def test_a_diagram_side_column_of_points_is_drawn_as_cards(tmp_path):
 def test_icons_follow_the_first_meaning_in_the_text():
     assert C.meaning_icon("Leaders grew volume 38% and kept take rates low") == R.icon_name("trending-up")
     assert C.meaning_icon("Corridor charges 0.9% across 4,200 businesses") == R.icon_name("tag")
-    assert C.meaning_icon("Shoppers already tried a plant-based milk") == R.icon_name("users")
+    assert C.meaning_icon("Shoppers already tried a plant-based milk") == "shopping-bag"   # the concept lexicon
     assert C.meaning_icon("Plant 3 adds capacity") == R.icon_name("factory")
     for _, name in C.MEANINGS:
         assert R._has_lucide(R.icon_name(name)), name

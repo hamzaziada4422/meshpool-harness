@@ -1,0 +1,232 @@
+{
+ "key": "e",
+ "prompt": "training deck for new analysts on how to build a DCF",
+ "code": "~/mh-deckbench/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; spacing is even and nothing collides; every number has a source; blocks line up and fill the page; no number the sources do not support (10 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 8 rounds: Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just  (slide 2); MD 5.9/10: revise, top issue: The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means fo (slide 1). Not signed off: 20 open issues (12 blocking), among them slide 2: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just names the five steps with no evidence that any of them works. This is the machine check's [synthesis] flag and it is correct; slide 1: The cover's right-hand column is a generic numbered skeleton ('01 The answer / 02 The context the reader needs / 03 How it works'), not the thesis. House rule: put the governing thought on the cover, not a table of contents; slide 2: The title 'Story first, model second: five steps that survive review' describes the page; it does not state the thesis the deck argues. The deck opens on a contents page, not an answer, so the governing thought ('A DCF is a story about cash and risk...') never leads; slide 3: The page's own bottom line, 'What this means for the review', is cut off by the footer and the sentence runs past the slide edge ('If your own model fails test 3 or 4, pull the peer set and the regression period before the review...'). The so-what is literally off the page. The rest are in qa.json. Not ready to send: 5 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide).",
+ "artifacts": [
+  "~/mh-deckbench-tools/runs/e/work/deck.pptx"
+ ],
+ "seconds": 841,
+ "spend_usd": 0.1798,
+ "calls": 82,
+ "tokens": {
+  "in": 472534,
+  "cached": 186880,
+  "cache_write": 0,
+  "out": 90374,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1798,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 82,
+   "cost": 0.1798,
+   "in": 472534,
+   "out": 90374
+  }
+ },
+ "totals_raw": {
+  "in": 472534,
+  "cached": 186880,
+  "cache_write": 0,
+  "out": 90374,
+  "reasoning": 0,
+  "calls": 82,
+  "cost": 0.1797762600000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.07765800000000002,
+  "list_calls": 82,
+  "budget_cost": 0.1797762600000001
+ },
+ "review_rounds": 8,
+ "status": "revise",
+ "verdict": "Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just  (slide 2); MD 5.9/10: revise, top issue: The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means fo (slide 1)",
+ "scores": [
+  5.45,
+  5.28,
+  5.19,
+  5.72,
+  6.03,
+  5.74,
+  5.19,
+  5.65
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just names the five steps with no evidence that any of them works. This is the machine check's [synthesis] flag and it is correct.",
+   "fix": "Rewrite slide 2 as the executive summary of the whole argument: title 'A DCF survives review on its operating story, not its formulas', then five one-line claims each with the outcome it buys ('Driver-based revenue: the reviewer can challenge volume and price, not one growth rate'). Keep the '5 / 5 / 1' counters only if each number is attached to its claim.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 1",
+   "issue": "The cover's right-hand column is a generic numbered skeleton ('01 The answer / 02 The context the reader needs / 03 How it works'), not the thesis. House rule: put the governing thought on the cover, not a table of contents.",
+   "fix": "Replace the five section labels with the actual claims: 'A DCF is a cash-and-risk story', 'Drivers beat a growth rate', 'Every WACC input is sourced and dated', 'Terminal value is a schedule', 'Present a range and reconcile it'. The cover and slide 2 then carry the same governing thought.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The title 'Story first, model second: five steps that survive review' describes the page; it does not state the thesis the deck argues. The deck opens on a contents page, not an answer, so the governing thought ('A DCF is a story about cash and risk...') never leads.",
+   "fix": "Rewrite slide 2's title as the governing thought already on the cover: 'A DCF is a story about cash and risk, not a spreadsheet: five steps, story to sensitised range'. State the so-what in one line under it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The title promises 'an owner and a date on every step', and the page carries neither \u2014 five steps, no owner, no date. The page contradicts itself.",
+   "fix": "Add an owner row and a dated milestone under each of the five steps (e.g. narrative one-pager \u2014 Analyst, with-reviewer, [date]); if the names are unknown, state 'owner and date set at kick-off, [date]' rather than leaving the promise empty.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1",
+   "issue": "The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means for the reader'). A cover must carry the governing thought and its arguments, not a section list; worse, the numbers read as an outline against slide 2's own '5 steps' and the section tags '01'-'03' repeated on the body pages.",
+   "fix": "Replace the five numbered right-column lines on slide 1 with the governing thought and its five arguments, each one line: '1. Credibility comes from the operating story, not the formulas; 2. Forecast from volume, price, cost and capital drivers, not one growth rate; 3. Source and date every WACC input; 4. Build terminal value as its own schedule and test it; 5. Present a range and reconcile it to market multiples.' Keep the subtitle sentence that already states the governing thought.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 3",
+   "issue": "The page is physically broken: the body text 'What this means for the review' collides with the footer 'The fourth test is the one that most often fails in a first review.' and the closing content, the four tests' implications, is cut off below the fold. On a page anybody would open in a committee that is a hard stop.",
+   "fix": "Re-render slide 3 so the 'What this means for the review' band sits fully above the footer, and move the line 'The fourth test is the one that most often fails in a first review.' into the body as the terminal-value test's annotation rather than a footer collision.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 7, the 5% row: 'Base case at 7.0x' reads 100, but the 6.0x cell reads 92 and the 8.0x cell reads 126",
+   "issue": "Arithmetic does not hold across the row. The 5% row should be monotonic in the exit multiple: 92 at 6.0x, 100 at 7.0x, 8.0x should sit near 108. A value of 126 at 8.0x is a 26 index-point step out of a row whose 6.0x-to-7.0x step is 8, and it is precisely what makes the headline '60 index points' work (138 - 78). A reviewer who recomputes the row finds the headline figure is produced by one cell, and the deck's whole argument collapses on the spot.",
+   "fix": "Recompute the 8.0x / 5% cell from the same sensitivity engine that produced the other eight cells, or if the cell is correct, restate the swing from the true minimum and maximum and change the slide 7 title accordingly. Do not hand-adjust to preserve 78-138.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 7 footnote against the title: 'Terminal growth bounded by long-run GDP growth of 2% to 3%, with 0% and 8% shown for illustration' versus the title 'Two assumptions move the DCF value by 60 index points'",
+   "issue": "The slide disclaims its own axes and then headlines the swing across them. The 0% and 8% columns are outside the stated 2%-3% bound; the deck's own rule (slide 6, 'terminal growth at or below long-run GDP growth') says 8% is a reject, not a case. So the headline 60-point swing is driven by inputs the page simultaneously says are illustrative and that the deck's own standard forbids.",
+   "fix": "Either retitle to the swing across the defensible band - e.g. 'Across the 2%-3% growth band the value still moves X index points' - and quote that number from the grid, or add a second panel showing the in-band case and let the 0%/8% cells be labelled as the out-of-policy tail in the footnote, not in the headline.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 7 footnote: 'exit multiple bounded by the peer range assumed on the WACC page'",
+   "issue": "No exit multiple appears on slide 5. Slide 5 documents five WACC inputs (risk-free rate, ERP, beta, size premium, cost of debt and weights) and contains no peer exit multiple range. The 6.0x-8.0x axis is therefore unsourced on its face, and the bullet 'Reconcile the range to the peer exit multiples assumed on the WACC page' points to a page that does not contain them.",
+   "fix": "Either add the named peer set and the 6.0x-8.0x derivation to slide 7 (peers, basis - EV/EBITDA forward or LTM - and as-of date), or change the slide 7 bullet and footnote to cite the page that actually carries the multiple range and add it there.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 8, the process strip (four numbered chevrons, headed 1 to 4) against the slide title 'Adopt the five-step process' and the closing page's own list",
+   "issue": "Only four steps are drawn: 'Write the operating narrative first', 'Build forecasts from operating drivers', 'Document every WACC input', 'Build terminal value as its own schedule'. The fifth step - present a range and reconcile it to market multiples - is in the page's text list but missing from the visual, and the cover, slide 2 and slide 6 all promise five. The closing page contradicts the deck's central framework on the framework's own diagram.",
+   "fix": "Add the fifth chevron 'Present a range and reconcile it to market multiples' so the strip runs 1-5 and matches slide 2 and the cover.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "Slide 8 body: 'with an owner and a date on every step'",
+   "issue": "The page promises an owner and a date on every step and delivers neither on any of the five rows. There is no owner, no date, and no threshold. This is the deck's recommendation slide; a committee cannot action it, and the title claims a table that is not on the page.",
+   "fix": "Add an owner column (role or name) and a dated milestone column to the five rows, or retitle to what the page actually does. If the owners and dates are not yet agreed, make the ask conditional with a dated gate: 'Approve the process; owners and dates to be confirmed by [specific date], owned by [role]'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 4, title: 'Four drivers replace one growth rate, so a reviewer can test each assumption'",
+   "issue": "The title promises four drivers and the page never names them. The body says only 'Four assumptions a single growth rate hides, and the driver that exposes each' and three generic implications. This is the deck's Argument 2 (forecast from drivers) and the one thing an analyst needs to retain - volume, price, headcount, capacity - is absent. A page whose headline its own body cannot prove is a restatement, not an argument.",
+   "fix": "Replace the placeholders with the four named assumptions and their drivers, each in one line: e.g. volume (units, capacity), price (realisation per unit, mix), cost (headcount, cost per head), capital (capex per unit of capacity), and quote the one figure the driver changed in a worked example. Drop the three implications to two lines.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3",
+   "issue": "The page's own bottom line, 'What this means for the review', is cut off by the footer and the sentence runs past the slide edge ('If your own model fails test 3 or 4, pull the peer set and the regression period before the review...'). The so-what is literally off the page.",
+   "fix": "Cut that block to one sentence: 'Every failure mode is a story failure, so fix it upstream of the formula.' Move the peer-set action to slide 8's owner-and-date list.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4",
+   "issue": "The fourth row ('Capital intensity') is clipped by the footer and its source line ('Illustrative driver table: the brief names the drivers, not the levels') overlaps the table. A page with a truncated row and a collision cannot go to a reviewer.",
+   "fix": "Drop the fourth driver to a footnote or compress the table to three drivers and one line of context; move the source line below the body, clear of the last row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The page states procedure, never evidence. 'A WACC copied from a previous model is a plug' is an assertion, and the footnote concedes 'they carry no market data, so no rates or premiums are shown.' Under house rules, a page whose footnote says the numbers are absent cannot carry the claim.",
+   "fix": "Add one worked example with real or clearly-labelled illustrative figures: a risk-free rate with its source and as-of date, an ERP, a peer beta, a size premium, and the resulting WACC. Then the page proves its title instead of describing a habit.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "Five thin columns and roughly 40% dead space below them; 'Why this page matters' is one bullet, 'Vary growth and margin together to produce a range of DCF values', with no range shown. The page tells me terminal value is a schedule and then does not schedule one.",
+   "fix": "Replace the empty lower half with a small terminal-value schedule: terminal growth, terminal margin, reinvestment, implied exit multiple and the resulting share of total value. Use slide 7's grid for the range and cite it once.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The grid is the one exhibit in the deck, but the fact sheet's figures are garbled ('6.0x 78x; 0% ...') and the page is not visible to me here. If the 78-138 index is real, it must be labelled as illustrative and reconciled to the peer multiples named on slide 5.",
+   "fix": "Confirm the grid's axes and cells, label it 'Illustrative index, base case = 100', and add one line beneath it: 'The high end implies an exit multiple above the peer median, so the defensible range is [x]-[y].'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline",
+   "issue": "The counter-argument is buried: the deck argues narrative-first but never answers the real objection, that DCFs are often back-solved to a target. Slide 3 gestures at it ('back-solved DCFs fail on story') without stating the answer.",
+   "fix": "Give slide 3 one line at the top: 'A back-solved DCF is detectable because its assumptions have no source, so the process is how an analyst challenges one, not how to build one.' Then the page answers the room.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 8",
+   "issue": "The body is half empty: five steps stop two-thirds down, the lower half is white space, and the house-style '5' is missing from the row labelled only 1\u20134.",
+   "fix": "Fill the lower half \u2014 add the owner/date block per step below the existing text \u2014 and number the fifth step so the row reads 1\u20135 as the title claims.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7",
+   "issue": "The sensitivity grid is a 3x3 excerpt, not a full table: '0% / 5% / 8%' and '6.0x / 7.0x / 8.0x' give nine points where a real sensitised range needs more. The strip at the top reads as a repeat of the title.",
+   "fix": "Expand to the full grid at the stated bounds (terminal growth and exit multiple steps) and delete the header strip, which repeats the title already above it.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-tools/runs/e/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  2,
+  0,
+  0
+ ]
+}

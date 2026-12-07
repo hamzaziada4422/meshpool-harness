@@ -1,0 +1,2458 @@
+{
+ "file": "~/mh-deckbench-tools/runs/e/work/deck.pptx",
+ "sha256": "d3fbbb587ef1c08b23d33457f108a6bf0e9f81fa87682df06e2b43d8de456237",
+ "rules": {
+  "P0": "not_run",
+  "P1": "fail",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "fail",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "fail",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render_collision",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 3: rendered text overlaps other text: 'What this means Sour' x 'What this means Sour'.",
+   "slide": 3,
+   "measured": 1
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: 36% of the body is one empty block (12.3 x 1.9 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 5,
+   "measured": 0.36,
+   "limit": 0.3
+  },
+  {
+   "rule": "P20",
+   "check": "thin",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: the content ends 2.0in above the foot of the body (39% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "slide": 5,
+   "measured": 0.39,
+   "limit": 0.25
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 6: 37% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 6,
+   "measured": 0.37,
+   "limit": 0.3
+  },
+  {
+   "rule": "P20",
+   "check": "thin",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 6: the content ends 2.1in above the foot of the body (40% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "slide": 6,
+   "measured": 0.4,
+   "limit": 0.25
+  },
+  {
+   "rule": "P1",
+   "check": "render_low_contrast",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 4: text hardly stands out from what is behind it: '6' (2.6 to 1); '6' (2.6 to 1). Move the label or the line so they do not touch, or change the label position.",
+   "slide": 4,
+   "measured": 2
+  },
+  {
+   "rule": "P8",
+   "check": "overlap",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 3: Heading2 overlaps Firm (1.92in x 0.25in) without a declared overlay.",
+   "slide": 3,
+   "shape": "Heading2 x Firm"
+  },
+  {
+   "rule": "P8",
+   "check": "overlap",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 3: Heading2 overlaps Source (10.09in x 0.30in) without a declared overlay.",
+   "slide": 3,
+   "shape": "Heading2 x Source"
+  },
+  {
+   "rule": "P13",
+   "check": "unsourced_number",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: numbers without a source: 100, 100. Cite a provenance ID or replace with a gap marker.",
+   "slide": 7,
+   "measured": 2,
+   "limit": 0
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: the number '100' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 7,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 8,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 7
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 63,
+   "Arial": 177
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:col:clustered": 1
+  },
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 2,
+  "avg_body_words": 39.6,
+  "max_body_words": 70,
+  "avg_bullets": 0.2,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.5,
+  "source_line_share": 0.88,
+  "autofit": {
+   "none": 104
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 1.9,
+  "font_size_hist": {
+   "title": {
+    "25.0": 7,
+    "28.0": 1
+   },
+   "body": {
+    "12.0": 3,
+    "16.0": 17,
+    "18.0": 19,
+    "19.0": 4,
+    "20.0": 7,
+    "23.0": 6,
+    "26.0": 9
+   },
+   "subtitle": {
+    "13.0": 1,
+    "16.0": 2,
+    "18.0": 2
+   },
+   "footnote": {
+    "9.0": 12,
+    "10.0": 15,
+    "11.0": 1
+   },
+   "chart_labels": {
+    "14.0": 3
+   }
+  },
+  "rendered_pages": 8,
+  "empty_share_by_slide": [
+   0.28,
+   0.1,
+   0.23,
+   0.36,
+   0.37,
+   0.1,
+   0.14
+  ],
+  "bottom_blank_by_slide": [
+   0.06,
+   0.01,
+   0.03,
+   0.39,
+   0.4,
+   0.0
+  ],
+  "drawn_findings": 1,
+  "main_slides": 8
+ },
+ "evidence": {
+  "generator": "EV-d3fbbb58-generator",
+  "generator_version": "EV-d3fbbb58-generator_version",
+  "slides": "EV-d3fbbb58-slides",
+  "masters": "EV-d3fbbb58-masters",
+  "layouts_available": "EV-d3fbbb58-layouts_available",
+  "layouts_used": "EV-d3fbbb58-layouts_used",
+  "body_in_placeholders_share": "EV-d3fbbb58-body_in_placeholders_share",
+  "theme_fonts": "EV-d3fbbb58-theme_fonts",
+  "typefaces": "EV-d3fbbb58-typefaces",
+  "embedded_fonts": "EV-d3fbbb58-embedded_fonts",
+  "scheme_color_share": "EV-d3fbbb58-scheme_color_share",
+  "native_charts": "EV-d3fbbb58-native_charts",
+  "charts_with_embedded_workbook": "EV-d3fbbb58-charts_with_embedded_workbook",
+  "chart_types": "EV-d3fbbb58-chart_types",
+  "native_tables": "EV-d3fbbb58-native_tables",
+  "pictures": "EV-d3fbbb58-pictures",
+  "icons": "EV-d3fbbb58-icons",
+  "avg_body_words": "EV-d3fbbb58-avg_body_words",
+  "max_body_words": "EV-d3fbbb58-max_body_words",
+  "avg_bullets": "EV-d3fbbb58-avg_bullets",
+  "max_bullet_levels": "EV-d3fbbb58-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-d3fbbb58-titles_in_placeholder_share",
+  "avg_title_words": "EV-d3fbbb58-avg_title_words",
+  "source_line_share": "EV-d3fbbb58-source_line_share",
+  "autofit": "EV-d3fbbb58-autofit",
+  "overflow_shapes": "EV-d3fbbb58-overflow_shapes",
+  "notes_share": "EV-d3fbbb58-notes_share",
+  "slide_numbers_share": "EV-d3fbbb58-slide_numbers_share",
+  "sections": "EV-d3fbbb58-sections",
+  "max_group_depth": "EV-d3fbbb58-max_group_depth",
+  "avg_distinct_left_edges": "EV-d3fbbb58-avg_distinct_left_edges",
+  "font_size_hist": "EV-d3fbbb58-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 23,
+   "undone": []
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 22,
+   "undone": [
+    2,
+    3,
+    7
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 21,
+   "undone": [
+    2,
+    3,
+    7
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 30,
+   "undone": [
+    2,
+    6
+   ]
+  },
+  {
+   "round": "dedupe=1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 28
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 1,
+   "content_failures": 28
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 30
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 30
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "panel5",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 23
+  },
+  {
+   "round": "panel6",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34
+  },
+  {
+   "round": "panel7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 26
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 43
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "fail",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 39
+  },
+  {
+   "round": "gate-kept=3,4,5,6,7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 31
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 10,
+   "before": 14
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 9,
+   "before": 10
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 2, ov_Step1_1: text cut from 17 to 4 words to fit",
+    "slide 2, ov_Step1_2: text cut from 13 to 3 words to fit",
+    "slide 2, ov_Step1_3: text cut from 15 to 4 words to fit",
+    "slide 2, ov_Step1_4: text cut from 14 to 4 words to fit",
+    "slide 2, ov_Step1_5: text cut from 15 to 3 words to fit",
+    "slide 3, Callout2: small print taken off the slide (7 words)",
+    "slide 3, Heading2: text cut from 6 to 3 words (it ran into other text)"
+   ],
+   "left": 3
+  }
+ ],
+ "unresolved": {
+  "5": [
+   "[P20] Slide 5: 36% of the body is one empty block (12.3 x 1.9 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 5: the content ends 2.0in above the foot of the body (39% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[read] a client reading this slide cold would not follow it: \"1\" and \"2\" \u2014 the two numbered items are not labelled, so I cannot tell what they are steps of.; \"Use the firm standard, updated annually; cite the named provider and the period it covers\" \u2014 it does not say which input this is for.; \"Beta is the input reviewers challenge first\" \u2014 no evidence is given for this claim.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The discount rate is a risk story: document every WACC input with a source, using a government bond yield matching the cash flow horizon and the firm standard updated annually, because beta is the inp\". It was planned to say: \"The discount rate is a risk story: document every WACC input with a source\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Use the target borrowing cost after tax; market-value weights from the target's \" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Four drivers replace one growth rate, so a reviewer can test each assumption' / 'Build terminal value as its own schedule, not a plug') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 3: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] 'chart' is missing or empty (required for exhibit_argument)"
+  ],
+  "6": [
+   "[P20] Slide 6: 37% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 6: the content ends 2.1in above the foot of the body (40% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[variety] slides 5 and 6 use the same layout (exhibit_argument); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[variety] slides 5 and 6 both put a chart beside a column of points; give this one another composition: a grid with the chart across the top and 2-3 big figures (stats) or a from-to (shift) under it, two charts side by side with a so-what callout, a table, or a 2x2",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The discount rate is a risk story: document every WACC input with a source' / 'Two assumptions swing the DCF widely, so present a range') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] 'chart' is missing or empty (required for exhibit_argument)"
+  ],
+  "7": [
+   "[P13] Slide 7: numbers without a source: 100, 100. Cite a provenance ID or replace with a gap marker.",
+   "[P29] Slide 7: the number '100' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[P13] chart plots 70, 100, 130, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[variety] slides 6 and 7 use the same layout (exhibit_argument); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[variety] slides 5 and 7 both put a chart beside a column of points; give this one another composition: a grid with the chart across the top and 2-3 big figures (stats) or a from-to (shift) under it, two charts side by side with a so-what callout, a table, or a 2x2",
+   "[repeat] \"The low corner to the high corner spans a wide range, so a single point estimate\" says again what this slide already says: one fact in one place; a callout adds the so-what"
+  ],
+  "3": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[P5] the callout of part 2 does not fit and its end was cut off: shorten it by about 12 words",
+   "[look] clipped: bottom of the table, the row 'Capital intensity: The investment the growth requires' -> Move the table up or shorten the row text so the last row is not cut off at the slide edge."
+  ],
+  "2": [
+   "[read] a client reading this slide cold would not follow it: \"5 steps, story to sensitised range\" \u2014 the five steps are listed, but \"sensitised range\" is not defined or shown on this slide.; \"5 discount-rate inputs, each sourced and dated\" \u2014 the five inputs are not named here, so I cannot tell what they are.; \"Every input can be challenged\" \u2014 no evidence is given for this claim on the slide.. What it tells them now: \"The firm's narrative-first DCF method has five steps, from writing the operating story to presenting a sensitised range, and every input is sourced and dated so it can be challenged.\". It was planned to say: \"Narrative-first DCFs survive review; plug-driven DCFs do not\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[tie] two tiles show the same figure 5: 'steps, story to sensitised range' and 'discount-rate inputs, each sourced and dated'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Narrative first, model second: the five-step process that makes every DCF number defensible' / 'Back-solved DCFs fail on story, not on formulas') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 15: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] crowded: the table 'The build, in order' with columns 'Write the operating story', 'Forecast from drivers', 'Source the discount rate', 'Build terminal value separately', 'Present a range' -> Reduce the amount of body text in each cell or widen the table so the columns are not so tightly packed."
+  ],
+  "8": [
+   "[read] a client reading this slide cold would not follow it: \"with an owner and a date on every step\" \u2014 no owner or date is shown on the slide.; \"5\" \u2014 the slide shows only four numbered steps, so the fifth step is missing.; \"Next step\" \u2014 it is not clear what the next step is or who owns it.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Adopt the five-step process, with an owner and a date on every step, starting with writing the operating narrative first, then building forecasts from operating drivers, documenting every WACC input, \". It was planned to say: \"Adopt a narrative-first DCF process: five steps from story to sensitised range\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 8 could not be laid out cleanly after 1 automatic attempt (1 item(s) the slide promised are not drawn: 'Terminal value is a schedule, not a plug.'). Check it by eye before it goes out."
+  ],
+  "4": [
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Back-solved DCFs fail on story, not on formulas' / 'The discount rate is a risk story: document every WACC input with a source') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[look] clipped: bottom of the table, the row 'Capital intensity: The investment the growth requires' -> Move the table up or shorten the row text so the last row is not cut off at the slide edge."
+  ]
+ },
+ "render_errors": [
+  "slide 5 (exhibit_argument): 'chart' is missing or empty (required for exhibit_argument)",
+  "slide 6 (exhibit_argument): 'chart' is missing or empty (required for exhibit_argument)",
+  "slide 3: the callout of part 2 does not fit at the minimum size; cut about 12 words"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just  (slide 2); MD 5.9/10: revise, top issue: The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means fo (slide 1)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.15,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.0,
+      "md": 5.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.08,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.55,
+      "md": 3.6
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 5.67,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.0,
+      "md": 4.35
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 5.67,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.0,
+      "md": 4.35
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.0,
+     "md": 4.35
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The spine is right and the titles carry claims, but four pages are answers with no proof behind them and the deck quietly drops the counter-argument it must win.",
+     "md": "The thesis is right, but seven of eight slides either repeat the process in different words or teach nothing - fix slides 3 and 6 with real numbers and put the process mechanics on the slides that claim to explain it."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slides 3, 4, 5, 6, 7",
+      "issue": "Every 'must show' field is empty except the cover and summary. Slides 3-7 carry a title and a visual label and nothing else. As written an analyst cannot build them, and worse, we cannot tell whether the deck proves its own claims. 'Back-solved DCFs are caught on the story' (slide 3) and 'Terminal value often exceeds 70% of the DCF' (slide 6) are assertions with no evidence specified.",
+      "fix": "Write the evidence line for slides 3-7 before anything is built. Slide 3: a two-column exhibit of a back-solved DCF against a driver-based DCF for the same company, with the three challenge questions that expose the plug. Slide 4: a from-to row per line item (e.g. revenue: 'single growth rate' -> 'volume x price'). Slide 5: the table of the five WACC inputs, the source column, and the rationale column. Slide 6: the terminal value schedule and its share of total value. Slide 7: the sensitivity grid and the multiple reconciliation. If the evidence does not exist yet, say so on the storyboard and add it to the research list.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slide 3 (exhibit_argument, node 2) and Slide 6 (exhibit_argument, node 5)",
+      "issue": "Sources show no source, data, chart type, or argument text. Slide 3 title 'Back-solved DCFs are caught on the story: the method is what lets you challenge one' and Slide 6 title 'Terminal value often exceeds 70% of the DCF, so build it as a separate schedule' make quantitative claims but provide no numbers or data to support them. A training deck cannot teach a method without showing the method on the page.",
+      "fix": "Build Slide 3 as a side-by-side worked comparison: left column 'Back-solved DCF' with a growth-rate plug (e.g. 'Revenue CAGR of 13% back-solved to a target share price') and right column 'Driver-based DCF' with the same result derived from volume \u00d7 price; add a one-line conclusion per column. Build Slide 6 as a waterfall or stacked bar showing the split between explicit forecast period value and terminal value, with the 70% figure tied to the deck's own worked example or clearly labelled as an illustrative industry range, and include the terminal growth rate and exit multiple assumptions used.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slides 3, 4, and 5 versus Argument 1 and Argument 2",
+      "issue": "The deck's argument structure is inverted. Slide 3 (Argument 1) says the story is what catches a back-solved model, but the deck shows no narrative exercise; Slides 4-5 (Arguments 2-3) jump straight to drivers and WACC, which are Arguments 2 and 3. The operating-story-first argument (Argument 1: 'Analysts should spend the first hour writing the business story and only then open Excel') has no dedicated slide. The governing thought says narrative comes first, but the storyboard's page order does not prove it.",
+      "fix": "Insert a narrative slide before Slide 4 - title: 'Write the operating narrative before opening Excel: five questions the story must answer' - showing the questions (volume, price, mix, cost structure, competitive anchor) and one hypothetical company example. This replaces an existing slide (see cut_or_merge). The narrative slide must be page 3 or 4, before any driver grid.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 2 and 8",
+      "issue": "The close does not answer the objection the deck itself raises. The analysis states the strongest counter-argument is 'DCFs are often back-solved to support a desired valuation, so teaching a rigorous process may be unrealistic,' with the answer that the process is what lets an analyst recognise and challenge a back-solved model. Slide 8 says 'Adopt a narrative-first DCF process: five steps from story to sensitised range' and never confronts that objection. Slide 3 gestures at it in its title but the argument is not carried to the close.",
+      "fix": "Make slide 8 title the counter-argument and the answer in one line: 'Even back-solved DCFs are caught by the five-step process - that is why we teach it.' Keep the roadmap visual. The five steps become the proof, not the message.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 5 and 7",
+      "issue": "MECE gap at the join. Slide 5 ends on documenting WACC inputs; slide 7 says present a range. Between them sits the reconciliation the analysis demands: 'Always present a range of values and reconcile the DCF to the current share price or transaction multiples.' Nothing on slide 7's 'two charts' is specified as the multiple comparison, so the deck may present a range that floats free of market evidence.",
+      "fix": "Split slide 7's two charts explicitly: left chart is the DCF range (football field), right chart is the DCF range against trading and transaction multiples. Title it 'A DCF is only useful when it is a range reconciled to market evidence.' If the football field and the multiple comparison cannot both fit, add a slide and cut slide 4, whose point is already made in the summary.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 4",
+      "issue": "Duplicate work. 'Driver-based forecasts reveal assumptions; a single growth rate hides them' restates the executive summary line 'Models built from drivers survive challenge; models built from growth rates do not' and the argument it is meant to advance is Argument 2, which slide 3's title also leans on. Two pages make the same point.",
+      "fix": "Either cut slide 4 and fold its from-to rows into slide 3 as the second exhibit, or change slide 3 to own only the challenge-the-plug argument and leave slide 4 to own driver-based forecasting. Do not keep both as they stand.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 5 (grid, node 4), title: 'The discount rate is a risk story: document every WACC input with a source'",
+      "issue": "The grid is a list of WACC inputs, but the title claims each is 'documented with a source' and none is. The five WACC inputs are: risk-free rate, equity risk premium, beta, size premium, and cost of debt (per the executive summary on Slide 2). No slide shows where these inputs come from - specific source, date, and rationale - which is the central teaching point of the slide.",
+      "fix": "Convert the grid to a five-row table with columns: input, source, date, value, rationale. Populate with specific sources and dates - e.g. 'Risk-free rate: 10-year US Treasury, 4.2%, source and date as of [date]', 'ERP: Damodaran December 2026', 'Beta: peer-set median unlevered beta from [named comps]'. Research required to fill values and dates. If the deck must avoid live data, show the source and citation format template with one worked example, clearly labelled illustrative.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 7 (grid, two charts, node 6), title: 'A DCF must be presented as a range, not a point estimate'",
+      "issue": "The two charts are unnamed. A sensitivity table and a scenario chart have different jobs: one tests two variables against each other, the other shows discrete cases. Argument 5 says 'present a range of values and reconcile the DCF to the current share price or transaction multiples' - the current share price reconciliation is absent from the slide plan entirely.",
+      "fix": "Specify chart 1 as a two-way sensitivity table (e.g. WACC on one axis, terminal growth on the other; output is implied value per share). Specify chart 2 as a football field or range bar showing the DCF range against the current share price and, if available, trading multiples. The slide title should state the finding, e.g. 'A $14 DCF range widens to $38 once WACC and terminal growth move within their reasonable bounds' - fill with the deck's worked example numbers.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide plan across all five argument slides (nodes 2-6)",
+      "issue": "The deck teaches a method (DCF) without ever showing the method on a page. There is no slide that works a single company end-to-end: narrative to drivers to FCF to WACC to terminal value to range. Without a worked example, the deck remains assertions, and the audience - new analysts - cannot reproduce it. The governing thought commits to 'let the model follow' the story, but no model appears.",
+      "fix": "Choose one company (real, public, clearly labelled) and carry it through Slides 3-7. Slide 3 shows the narrative for that company; Slide 4 shows volume \u00d7 price driving revenue; Slide 5 shows the WACC inputs for that company; Slide 6 shows its terminal value split; Slide 7 shows its sensitivity range. This is the single highest-value fix and makes the deck teachable.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 4 (grid, from-to rows, node 3), title: 'Driver-based forecasts reveal assumptions; a single growth rate hides them'",
+      "issue": "The 'from-to' format implies a comparison - presumably growth-rate extrapolation versus driver-based - but the sources field is empty and no structure is described. The audience will not know which rows show the wrong method and which show the right one, or how the two arrive at different (or the same) cash flows.",
+      "fix": "Structure as three columns: driver (volume, price, mix, unit cost), growth-rate method output, driver-based method output. Use the same company as Slide 3. Show that both methods can produce the same revenue line while one reveals the assumptions and the other hides them - that is the teaching point. Title should state the finding: 'Same revenue, different exposure: driver-based forecasts show 3 assumptions where a growth rate shows 1'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 2 (executive_summary, big numbers), metrics panel",
+      "issue": "The metrics panel is described as 'the five-step process and the five WACC inputs to document. No invented figures; the panel carries counts and the process, not a teaching case.' A big-numbers panel showing only '5' and '5' is weak. Executive summaries in training decks should carry the one number that proves each argument - not counts.",
+      "fix": "Replace the counts with the deck's own worked-example numbers: e.g. '5 steps', '5 documented inputs', 'Terminal value = X% of total value', 'Range = $A-$B'. If the worked example is adopted (see above), all of these become available. The panel then proves the governing thought with the deck's own evidence rather than restating the process.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8 (closing, roadmap), title: 'Adopt a narrative-first DCF process: five steps from story to sensitised range'",
+      "issue": "The closing roadmap restates the five steps that already appear on Slide 2. This is repetition, not reinforcement. More importantly, the deck's stated next steps (draft narrative, build drivers, document WACC, build TV schedule, present a range) are the process, not the next actions for the analyst after reading the deck.",
+      "fix": "Convert the closing to a personal action list with a time box: 'Before your next DCF: (1) one page of narrative and five questions answered; (2) five drivers named and sourced; (3) five WACC inputs sourced and dated; (4) terminal value built as a named tab; (5) sensitivity and market reconciliation on one page.' Add a self-review checklist the analyst can run before sending to a VP.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.0/10: revise, top issue: Every 'must show' field is empty except the cover and summary. Slides 3-7 carry a title and a visual label and nothing else. As written an analyst cannot build  (Slides 3, 4, 5, 6, 7); MD 4.4/10: revise, top issue: Sources show no source, data, chart type, or argument text. Slide 3 title 'Back-solved DCFs are caught on the story: the method is what lets you challenge one'  (Slide 3 (exhibit_argument, node 2) and Slide 6 (exhibit_argument, node 5))"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.45,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.28,
+      "md": 5.62
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 35,
+     "actions": {
+      "content": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       1,
+       5,
+       6,
+       7
+      ],
+      "unplaced": 1,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "How to build a DCF that survives review: write the story first, then let the model follow"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "A DCF built from the operating story survives review; a DCF built from plug growth does not"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Reviewers catch back-solved DCFs on the story, not the arithmetic"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Build revenue from volume and price, and the reviewer has four assumptions to challenge instead of one rate"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The discount rate is a risk story: document every WACC input with a source"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Terminal value is where the value sits, so test growth and margin together in one schedule"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The model must present a DCF as a range, not a point estimate"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adopt the five-step DCF process so every number survives a challenge"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What share of total DCF value does terminal value represent in a dated, sourced set of published models or transactions in this sector?",
+        "Is there a published review-criteria or challenge-log data set (internal review pack, Big Four or bank training material, or a regulator's filing review) showing whether reviewers challenge DCF assumptions rather than formulas?",
+        "What are the firm's own five-step sign-offs currently in use \u2014 who reviews the operating narrative, the WACC sources, and the terminal-value schedule, and on what cycle?",
+        "What is the observed distribution of terminal value as a percentage of total DCF value across the firm's recent models?",
+        "Which specific ERP provider, peer set, regression window and size-premium study should slide 5 cite, with their publication dates?",
+        "Are there firm-specific examples of review comments that caught a back-solved model, with the symptom that exposed it?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.28,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.22,
+      "md": 5.33
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 34,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       1,
+       5,
+       6,
+       7
+      ],
+      "unplaced": 1,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "How to build a DCF that survives review: write the story first, then let the model follow"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "A DCF built from the operating story survives review; a DCF built from plug growth does not"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Reviewers catch back-solved DCFs on the story, not the arithmetic"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Build revenue from volume and price, and the reviewer has four assumptions to challenge instead of one rate"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The discount rate is a risk story: document every WACC input with a source"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Terminal value is where the value sits, so test growth and margin together in one schedule"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The range spans 78 to 126, so a single point estimate is not defensible"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adopt the five-step DCF process, owned and dated, so every number survives a challenge"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What share of total DCF value does terminal value represent in a dated, sourced set of published models or transactions in this sector?",
+        "Is there a published review-criteria or challenge-log data set (internal review pack, Big Four or bank training material, or a regulator's filing review) showing whether reviewers challenge DCF assumptions rather than formulas?",
+        "What are the firm's own five-step sign-offs currently in use \u2014 who reviews the operating narrative, the WACC sources, and the terminal-value schedule, and on what cycle?",
+        "What is the observed distribution of terminal value as a percentage of total DCF value across the firm's recent models?",
+        "Which specific ERP provider, peer set, regression window and size-premium study should slide 5 cite, with their publication dates?",
+        "Are there firm-specific examples of review comments that caught a back-solved model, with the symptom that exposed it?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.19,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.22,
+      "md": 5.15
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 39,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       1,
+       5,
+       6,
+       7
+      ],
+      "unplaced": 1,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "How to build a DCF that survives review: write the story first, then let the model follow"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "A DCF built from the operating story survives review; a DCF built from plug growth does not"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Reviewers catch back-solved DCFs on the story, not the arithmetic"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Build revenue from volume and price, and the reviewer has four assumptions to challenge instead of one rate"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The discount rate is a risk story: document every WACC input with a source"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Terminal value is where the value sits, so test growth and margin together in one schedule"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The range spans 78 to 126, so a single point estimate is not defensible"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adopt the five-step DCF process, owned and dated, starting with the first narrative-first model"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What share of total DCF value does terminal value represent in a dated, sourced set of published models or transactions in this sector?",
+        "Is there a published review-criteria or challenge-log data set (internal review pack, Big Four or bank training material, or a regulator's filing review) showing whether reviewers challenge DCF assumptions rather than formulas?",
+        "What are the firm's own five-step sign-offs currently in use \u2014 who reviews the operating narrative, the WACC sources, and the terminal-value schedule, and on what cycle?",
+        "What is the observed distribution of terminal value as a percentage of total DCF value across the firm's recent models?",
+        "Which specific ERP provider, peer set, regression window and size-premium study should slide 5 cite, with their publication dates?",
+        "Are there firm-specific examples of review comments that caught a back-solved model, with the symptom that exposed it?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.72,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.55,
+      "md": 5.9
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 31,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       2,
+       3,
+       4,
+       6,
+       7,
+       8
+      ],
+      "unplaced": 0,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "A DCF is a story about cash and risk, not a spreadsheet"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Write the narrative first and the model follows"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Four tests catch a DCF before a reviewer does"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Driver-based forecasts expose four assumptions a single growth rate hides"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The discount rate is a risk story: document every WACC input"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Terminal value is the number to challenge, so build it as its own schedule"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Growth and margin move the DCF value by 62%, so a point estimate is not defensible"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adopt the five-step process, and assign an owner and date to every step"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the typical share of DCF value coming from terminal value for comparable companies (or a named study or dataset)?",
+        "What are the four specific assumptions hidden by a single growth rate, and what is the review question for each?",
+        "What is the derivation of the '62%' in slide 7's title \u2014 which two cells or which spread produces 62%?",
+        "Who owns each of the five steps on slide 8 and by what date?",
+        "What share of total DCF value does terminal value represent, measured across a named sample of the firm's reviewed models or a published study?",
+        "Which equity risk premium provider and period, and which size-premium study, does the firm use as standard?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 5,
+     "score": 6.03,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.18,
+      "md": 5.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 40,
+     "actions": {
+      "content": [
+       1,
+       2,
+       3,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       3,
+       4,
+       7,
+       8
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "A DCF is a story about cash and risk, not a spreadsheet: build the operating narrative first, then let the model follow"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "A DCF survives review on its operating story, not its formulas"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "A back-solved DCF is detectable because its assumptions have no source"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Four drivers replace one growth rate, so a reviewer can test each assumption"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The discount rate is a risk story: every WACC input carries a source and a date"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Terminal value is 70% of the DCF, so build it as a schedule a reviewer can test"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Two assumptions move the DCF value by 60 index points, so present a range not a point"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Adopt the five-step process, with an owner and a date on every step"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the current source and as-of date for the risk-free rate and ERP, and the peer set and regression period for beta, that the firm standard uses?",
+        "What is the typical share of terminal value in total DCF value for the firm's recent deals, and what exit multiple does it imply?",
+        "What peer exit multiples support the high end of slide 7's 78-138 index range?",
+        "What is the peer exit-multiple range (with the peer set and period) assumed for the WACC page?",
+        "What owner and target date is assigned to each of the five steps?",
+        "What is the firm standard's current risk-free rate source and as-of date, ERP provider and edition, and the approved peer set and regression period for beta?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 6,
+     "score": 5.74,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.8,
+      "md": 5.68
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 35,
+     "reverted_to": 5,
+     "actions": {
+      "content": [
+       1,
+       2,
+       3,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       3,
+       4,
+       7,
+       8
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 7 slides, the deck 8"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the current source and as-of date for the risk-free rate and ERP, and the peer set and regression period for beta, that the firm standard uses?",
+        "What is the typical share of terminal value in total DCF value for the firm's recent deals, and what exit multiple does it imply?",
+        "What peer exit multiples support the high end of slide 7's 78-138 index range?",
+        "What is the peer exit-multiple range (with the peer set and period) assumed for the WACC page?",
+        "What owner and target date is assigned to each of the five steps?",
+        "What is the firm standard's current risk-free rate source and as-of date, ERP provider and edition, and the approved peer set and regression period for beta?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 7,
+     "score": 5.19,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.75,
+      "md": 5.62
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 34,
+     "reverted_to": 5,
+     "actions": {
+      "content": [
+       1,
+       2,
+       3,
+       5,
+       6,
+       7,
+       8
+      ],
+      "layout": [
+       3,
+       4,
+       7,
+       8
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 7 slides, the deck 8"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the current source and as-of date for the risk-free rate and ERP, and the peer set and regression period for beta, that the firm standard uses?",
+        "What is the typical share of terminal value in total DCF value for the firm's recent deals, and what exit multiple does it imply?",
+        "What peer exit multiples support the high end of slide 7's 78-138 index range?",
+        "What is the peer exit-multiple range (with the peer set and period) assumed for the WACC page?",
+        "What owner and target date is assigned to each of the five steps?",
+        "What is the firm standard's current risk-free rate source and as-of date, ERP provider and edition, and the approved peer set and regression period for beta?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "rewritten": [
+       1,
+       2,
+       3,
+       4,
+       5,
+       6,
+       7,
+       8
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 8,
+     "score": 5.65,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.85,
+      "md": 5.45
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 35,
+     "reverted_to": 5
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.18,
+     "md": 5.88
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The argument is right, but this is a process manual, not a decision deck: every page tells me what the steps are and none shows me why they hold or what they are worth.",
+     "md": "A decent thesis and a decent grid, undone by an unsourced exhibit, a self-contradicting sensitivity table, a footer that repudiates two of its own axes, four steps where the deck promises five, and an action slide with no owner and no date."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just names the five steps with no evidence that any of them works. This is the machine check's [synthesis] flag and it is correct.",
+      "fix": "Rewrite slide 2 as the executive summary of the whole argument: title 'A DCF survives review on its operating story, not its formulas', then five one-line claims each with the outcome it buys ('Driver-based revenue: the reviewer can challenge volume and price, not one growth rate'). Keep the '5 / 5 / 1' counters only if each number is attached to its claim.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 1",
+      "issue": "The cover's right-hand column is a generic numbered skeleton ('01 The answer / 02 The context the reader needs / 03 How it works'), not the thesis. House rule: put the governing thought on the cover, not a table of contents.",
+      "fix": "Replace the five section labels with the actual claims: 'A DCF is a cash-and-risk story', 'Drivers beat a growth rate', 'Every WACC input is sourced and dated', 'Terminal value is a schedule', 'Present a range and reconcile it'. The cover and slide 2 then carry the same governing thought.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The title 'Story first, model second: five steps that survive review' describes the page; it does not state the thesis the deck argues. The deck opens on a contents page, not an answer, so the governing thought ('A DCF is a story about cash and risk...') never leads.",
+      "fix": "Rewrite slide 2's title as the governing thought already on the cover: 'A DCF is a story about cash and risk, not a spreadsheet: five steps, story to sensitised range'. State the so-what in one line under it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The title promises 'an owner and a date on every step', and the page carries neither \u2014 five steps, no owner, no date. The page contradicts itself.",
+      "fix": "Add an owner row and a dated milestone under each of the five steps (e.g. narrative one-pager \u2014 Analyst, with-reviewer, [date]); if the names are unknown, state 'owner and date set at kick-off, [date]' rather than leaving the promise empty.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1",
+      "issue": "The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means for the reader'). A cover must carry the governing thought and its arguments, not a section list; worse, the numbers read as an outline against slide 2's own '5 steps' and the section tags '01'-'03' repeated on the body pages.",
+      "fix": "Replace the five numbered right-column lines on slide 1 with the governing thought and its five arguments, each one line: '1. Credibility comes from the operating story, not the formulas; 2. Forecast from volume, price, cost and capital drivers, not one growth rate; 3. Source and date every WACC input; 4. Build terminal value as its own schedule and test it; 5. Present a range and reconcile it to market multiples.' Keep the subtitle sentence that already states the governing thought.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "layout",
+      "where": "slide 3",
+      "issue": "The page is physically broken: the body text 'What this means for the review' collides with the footer 'The fourth test is the one that most often fails in a first review.' and the closing content, the four tests' implications, is cut off below the fold. On a page anybody would open in a committee that is a hard stop.",
+      "fix": "Re-render slide 3 so the 'What this means for the review' band sits fully above the footer, and move the line 'The fourth test is the one that most often fails in a first review.' into the body as the terminal-value test's annotation rather than a footer collision.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "Slide 7, the 5% row: 'Base case at 7.0x' reads 100, but the 6.0x cell reads 92 and the 8.0x cell reads 126",
+      "issue": "Arithmetic does not hold across the row. The 5% row should be monotonic in the exit multiple: 92 at 6.0x, 100 at 7.0x, 8.0x should sit near 108. A value of 126 at 8.0x is a 26 index-point step out of a row whose 6.0x-to-7.0x step is 8, and it is precisely what makes the headline '60 index points' work (138 - 78). A reviewer who recomputes the row finds the headline figure is produced by one cell, and the deck's whole argument collapses on the spot.",
+      "fix": "Recompute the 8.0x / 5% cell from the same sensitivity engine that produced the other eight cells, or if the cell is correct, restate the swing from the true minimum and maximum and change the slide 7 title accordingly. Do not hand-adjust to preserve 78-138.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "Slide 7 footnote against the title: 'Terminal growth bounded by long-run GDP growth of 2% to 3%, with 0% and 8% shown for illustration' versus the title 'Two assumptions move the DCF value by 60 index points'",
+      "issue": "The slide disclaims its own axes and then headlines the swing across them. The 0% and 8% columns are outside the stated 2%-3% bound; the deck's own rule (slide 6, 'terminal growth at or below long-run GDP growth') says 8% is a reject, not a case. So the headline 60-point swing is driven by inputs the page simultaneously says are illustrative and that the deck's own standard forbids.",
+      "fix": "Either retitle to the swing across the defensible band - e.g. 'Across the 2%-3% growth band the value still moves X index points' - and quote that number from the grid, or add a second panel showing the in-band case and let the 0%/8% cells be labelled as the out-of-policy tail in the footnote, not in the headline.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "Slide 7 footnote: 'exit multiple bounded by the peer range assumed on the WACC page'",
+      "issue": "No exit multiple appears on slide 5. Slide 5 documents five WACC inputs (risk-free rate, ERP, beta, size premium, cost of debt and weights) and contains no peer exit multiple range. The 6.0x-8.0x axis is therefore unsourced on its face, and the bullet 'Reconcile the range to the peer exit multiples assumed on the WACC page' points to a page that does not contain them.",
+      "fix": "Either add the named peer set and the 6.0x-8.0x derivation to slide 7 (peers, basis - EV/EBITDA forward or LTM - and as-of date), or change the slide 7 bullet and footnote to cite the page that actually carries the multiple range and add it there.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 8, the process strip (four numbered chevrons, headed 1 to 4) against the slide title 'Adopt the five-step process' and the closing page's own list",
+      "issue": "Only four steps are drawn: 'Write the operating narrative first', 'Build forecasts from operating drivers', 'Document every WACC input', 'Build terminal value as its own schedule'. The fifth step - present a range and reconcile it to market multiples - is in the page's text list but missing from the visual, and the cover, slide 2 and slide 6 all promise five. The closing page contradicts the deck's central framework on the framework's own diagram.",
+      "fix": "Add the fifth chevron 'Present a range and reconcile it to market multiples' so the strip runs 1-5 and matches slide 2 and the cover.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "Slide 8 body: 'with an owner and a date on every step'",
+      "issue": "The page promises an owner and a date on every step and delivers neither on any of the five rows. There is no owner, no date, and no threshold. This is the deck's recommendation slide; a committee cannot action it, and the title claims a table that is not on the page.",
+      "fix": "Add an owner column (role or name) and a dated milestone column to the five rows, or retitle to what the page actually does. If the owners and dates are not yet agreed, make the ask conditional with a dated gate: 'Approve the process; owners and dates to be confirmed by [specific date], owned by [role]'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 4, title: 'Four drivers replace one growth rate, so a reviewer can test each assumption'",
+      "issue": "The title promises four drivers and the page never names them. The body says only 'Four assumptions a single growth rate hides, and the driver that exposes each' and three generic implications. This is the deck's Argument 2 (forecast from drivers) and the one thing an analyst needs to retain - volume, price, headcount, capacity - is absent. A page whose headline its own body cannot prove is a restatement, not an argument.",
+      "fix": "Replace the placeholders with the four named assumptions and their drivers, each in one line: e.g. volume (units, capacity), price (realisation per unit, mix), cost (headcount, cost per head), capital (capex per unit of capacity), and quote the one figure the driver changed in a worked example. Drop the three implications to two lines.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 3",
+      "issue": "The page's own bottom line, 'What this means for the review', is cut off by the footer and the sentence runs past the slide edge ('If your own model fails test 3 or 4, pull the peer set and the regression period before the review...'). The so-what is literally off the page.",
+      "fix": "Cut that block to one sentence: 'Every failure mode is a story failure, so fix it upstream of the formula.' Move the peer-set action to slide 8's owner-and-date list.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 4",
+      "issue": "The fourth row ('Capital intensity') is clipped by the footer and its source line ('Illustrative driver table: the brief names the drivers, not the levels') overlaps the table. A page with a truncated row and a collision cannot go to a reviewer.",
+      "fix": "Drop the fourth driver to a footnote or compress the table to three drivers and one line of context; move the source line below the body, clear of the last row.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The page states procedure, never evidence. 'A WACC copied from a previous model is a plug' is an assertion, and the footnote concedes 'they carry no market data, so no rates or premiums are shown.' Under house rules, a page whose footnote says the numbers are absent cannot carry the claim.",
+      "fix": "Add one worked example with real or clearly-labelled illustrative figures: a risk-free rate with its source and as-of date, an ERP, a peer beta, a size premium, and the resulting WACC. Then the page proves its title instead of describing a habit.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "Five thin columns and roughly 40% dead space below them; 'Why this page matters' is one bullet, 'Vary growth and margin together to produce a range of DCF values', with no range shown. The page tells me terminal value is a schedule and then does not schedule one.",
+      "fix": "Replace the empty lower half with a small terminal-value schedule: terminal growth, terminal margin, reinvestment, implied exit multiple and the resulting share of total value. Use slide 7's grid for the range and cite it once.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The grid is the one exhibit in the deck, but the fact sheet's figures are garbled ('6.0x 78x; 0% ...') and the page is not visible to me here. If the 78-138 index is real, it must be labelled as illustrative and reconciled to the peer multiples named on slide 5.",
+      "fix": "Confirm the grid's axes and cells, label it 'Illustrative index, base case = 100', and add one line beneath it: 'The high end implies an exit multiple above the peer median, so the defensible range is [x]-[y].'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "storyline",
+      "issue": "The counter-argument is buried: the deck argues narrative-first but never answers the real objection, that DCFs are often back-solved to a target. Slide 3 gestures at it ('back-solved DCFs fail on story') without stating the answer.",
+      "fix": "Give slide 3 one line at the top: 'A back-solved DCF is detectable because its assumptions have no source, so the process is how an analyst challenges one, not how to build one.' Then the page answers the room.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 8",
+      "issue": "The body is half empty: five steps stop two-thirds down, the lower half is white space, and the house-style '5' is missing from the row labelled only 1\u20134.",
+      "fix": "Fill the lower half \u2014 add the owner/date block per step below the existing text \u2014 and number the fifth step so the row reads 1\u20135 as the title claims.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 7",
+      "issue": "The sensitivity grid is a 3x3 excerpt, not a full table: '0% / 5% / 8%' and '6.0x / 7.0x / 8.0x' give nine points where a real sensitised range needs more. The strip at the top reads as a repeat of the title.",
+      "fix": "Expand to the full grid at the stated bounds (terminal growth and exit multiple steps) and delete the header strip, which repeats the title already above it.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Narrative first, model second: the five-step process that makes every DCF number defensible",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Narrative-first DCFs survive review because every input is sourced and dated",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Back-solved DCFs fail on story, not on formulas",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": true,
+    "title": "Four drivers replace one growth rate, so a reviewer can test each assumption",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "The discount rate is a risk story: document every WACC input with a source",
+    "problems": [
+     "large parts of the page are blank",
+     "the slide is empty under its title",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Build terminal value as its own schedule, not a plug",
+    "problems": [
+     "large parts of the page are blank",
+     "the slide is empty under its title"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Two assumptions move the DCF value by 60 index points, so present a range not a point",
+    "problems": [
+     "large parts of the page are blank",
+     "a figure on the page has no source",
+     "the page states a target the sources do not set"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Adopt the five-step process, with an owner and a date on every step",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "5 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide).",
+  "rework_rounds": {
+   "2": 14,
+   "3": 10,
+   "5": 2,
+   "6": 4,
+   "7": 2
+  }
+ }
+}

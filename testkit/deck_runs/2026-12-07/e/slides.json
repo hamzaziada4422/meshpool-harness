@@ -1,0 +1,1075 @@
+[
+ {
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Narrative first, model second: the five-step process that makes every DCF number defensible",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "A DCF is a story about cash and risk, not a spreadsheet: write the operating story, forecast from drivers, source the discount rate, build terminal value as its own schedule, present a range",
+  "date": "December 2026",
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "section": "Cover",
+  "section_icon": "compass",
+  "notes": "Welcome. The point of this session is simple: a DCF is a story about cash and risk, not a spreadsheet. Everything we cover today serves one goal, that every number in your model can be defended in a review. We will walk five steps in order: write the narrative, forecast from drivers, source the discount rate, build terminal value as its own schedule, and present a range. By the end you should be able to open a model and answer the reviewer's first question, where does the money come from, before you touch a formula.",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, content): The cover's right-hand column is a generic numbered skeleton ('01 The answer / 02 The context the reader needs / 03 How it works'), not the thesis. House rule: put the governing thought on the cover, not a table of contents. Fix: Replace the five section labels with the actual claims: 'A DCF is a cash-and-risk story', 'Drivers beat a growth rate', 'Every WACC input is sourced and dated', 'Terminal value is a schedule', 'Present a range and reconcile it'. The cover and slide 2 then carry the same governing thought.",
+   "[REVIEW] MD (blocking, storyline): The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means for the reader'). A cover must carry the governing thought and its arguments, not a section list; worse, the numbers read as an outline against slide 2's own '5 steps' and the section tags '01'-'03' repeated on the body pages. Fix: Replace the five numbered right-column lines on slide 1 with the governing thought and its five arguments, each one line: '1. Credibility comes from the operating story, not the formulas; 2. Forecast from volume, price, cost and capital drivers, not one growth rate; 3. Source and date every WACC input; 4. Build terminal value as its own schedule and test it; 5. Present a range and reconcile it to market multiples.' Keep the subtitle sentence that already states the governing thought.",
+   "[REVIEW] Senior partner (major, storyline): The counter-argument is buried: the deck argues narrative-first but never answers the real objection, that DCFs are often back-solved to a target. Slide 3 gestures at it ('back-solved DCFs fail on story') without stating the answer. Fix: Give slide 3 one line at the top: 'A back-solved DCF is detectable because its assumptions have no source, so the process is how an analyst challenges one, not how to build one.' Then the page answers the room.",
+   "[REVIEW] MD (major, storyline): Slides 2 and 6 are the same five-column 'five steps' exhibit twice: slide 2's 'The build, in order' (Write the operating story / Forecast from drivers / Source the discount rate / Build terminal value separately / Present a range) and slide 6's 'Five steps to a terminal value a reviewer can test' (Set terminal growth / Hold the terminal margin / Set reinvestment / Check the exit multiple / Document the discount rate). Slide 6 adds no argument that slide 2 does not already make; it restates the sequence. Fix: Make slide 6 own one new claim slide 2 cannot carry: quantify the terminal-value share of total value and show the schedule. Title it, for example, 'Terminal value is 70% of the DCF, so build it as a schedule a reviewer can test' (using whatever share the model shows), put the five-step list in a caption strip, and give the body to the growth-vs-exit-multiple schedule that slide 7 then sensitises.",
+   "[REVIEW] MD (major, storyline): The deck has a thesis on the cover and a recommendation in the closing, but the cover leads with methodology ('Narrative first, model second: the five-step process...') rather than the governing thought the deck was built to argue: 'A DCF is a story about cash and risk, not a spreadsheet.' The reader has to get to the closing to learn the answer the cover implies. Fix: Move the governing thought to the cover headline: 'A DCF is a story about cash and risk, not a spreadsheet: build the operating narrative first, then let the model follow.' Keep the five-step process as the cover's subhead.",
+   "[REVIEW] MD (major, storyline): Both footers cite the deck itself as the source of the exhibit. The grid on slide 7 is the deck's own output and needs its own basis: the model used, the base-case assumptions behind index 100, the peer set behind 6.0x-8.0x, and an as-of date. Internal citations read as unsourced to anyone not sitting at the firm, and the WACC page's own standard says every input carries a named source and an as-of date. Fix: On slide 7, footnote the model, base-case assumptions and as-of date, and cite the peer set for 6.0x-8.0x with a period; label the index 'illustrative, base case = 100' only if the assumptions are shown. On slide 8, replace the self-citation with the underlying policy or training reference, or drop the source line."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Narrative-first DCFs survive review because every input is sourced and dated",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The build, in order",
+    "steps": [
+     {
+      "title": "Write the operating story",
+      "text": "Write one page on how the business makes money before the model opens",
+      "icon": "notebook"
+     },
+     {
+      "title": "Forecast from drivers",
+      "text": "Revenue is volume times price; costs follow headcount or capacity",
+      "icon": "factory"
+     },
+     {
+      "title": "Source the discount rate",
+      "text": "Five inputs, each with a named source and an as-of date",
+      "icon": "scale"
+     },
+     {
+      "title": "Build terminal value separately",
+      "text": "Test terminal growth and the exit multiple against economic logic",
+      "icon": "calendar"
+     },
+     {
+      "title": "Present a range",
+      "text": "Show the range the inputs support and reconcile it to market multiples",
+      "icon": "chart"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the method delivers",
+    "items": [
+     {
+      "value": "5",
+      "label": "steps, story to sensitised range",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "5",
+      "label": "discount-rate inputs, each sourced and dated",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "1",
+      "label": "operating story written before the model opens",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "Every input can be challenged, and the range, not a point estimate, drives the decision",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "section": "The answer",
+  "section_icon": "target",
+  "notes": "This is the whole method on one page, five steps in order. First, write the operating story: one page on how the business makes money, and write it before you open the model. Second, forecast from drivers, so revenue is volume times price and costs follow headcount or capacity. Third, source every discount-rate input, five of them, each with a named source and a date. Fourth, build terminal value as its own schedule and test it against economic logic. Fifth, present a range rather than a point estimate. The payoff is fewer review cycles and inputs a reviewer can challenge rather than accept on trust.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"5 steps, story to sensitised range\" \u2014 the five steps are listed, but \"sensitised range\" is not defined or shown on this slide.; \"5 discount-rate inputs, each sourced and dated\" \u2014 the five inputs are not named here, so I cannot tell what they are.; \"Every input can be challenged\" \u2014 no evidence is given for this claim on the slide.. What it tells them now: \"The firm's narrative-first DCF method has five steps, from writing the operating story to presenting a sensitised range, and every input is sourced and dated so it can be challenged.\". It was planned to say: \"Narrative-first DCFs survive review; plug-driven DCFs do not\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[tie] two tiles show the same figure 5: 'steps, story to sensitised range' and 'discount-rate inputs, each sourced and dated'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Narrative first, model second: the five-step process that makes every DCF number defensible' / 'Back-solved DCFs fail on story, not on formulas') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 15: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] crowded: the table 'The build, in order' with columns 'Write the operating story', 'Forecast from drivers', 'Source the discount rate', 'Build terminal value separately', 'Present a range' -> Reduce the amount of body text in each cell or widen the table so the columns are not so tightly packed.",
+   "[REVIEW] Senior partner (blocking, storyline): The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just names the five steps with no evidence that any of them works. This is the machine check's [synthesis] flag and it is correct. Fix: Rewrite slide 2 as the executive summary of the whole argument: title 'A DCF survives review on its operating story, not its formulas', then five one-line claims each with the outcome it buys ('Driver-based revenue: the reviewer can challenge volume and price, not one growth rate'). Keep the '5 / 5 / 1' counters only if each number is attached to its claim.",
+   "[REVIEW] Senior partner (blocking, storyline): The title 'Story first, model second: five steps that survive review' describes the page; it does not state the thesis the deck argues. The deck opens on a contents page, not an answer, so the governing thought ('A DCF is a story about cash and risk...') never leads. Fix: Rewrite slide 2's title as the governing thought already on the cover: 'A DCF is a story about cash and risk, not a spreadsheet: five steps, story to sensitised range'. State the so-what in one line under it.",
+   "[REVIEW] MD (major, content): The right-hand panel repeats the left-hand table as counts: '5 steps, story to sensitised range', '5 discount-rate inputs, each sourced and dated', '1 operating story written before the model opens'. The 5/5/1 is the table's own row count and adds no evidence; it is the kind of figure that exists only to fill a panel. Fix: Replace the 5/5/1 counts with what the method delivers that the reader cannot get from the table: one review cycle saved per model, the share of terminal value the schedule exposes, the DATE by which the first narrative is due. If none of those is in hand, cut the panel and let the table carry the page.",
+   "[REVIEW] MD (major, storyline): Two pages make the same point. Slide 2 makes a five-step process page; slide 3 makes a 'four tests, and the signal that catches each' page; both close on the same message ('Every failure mode is a story failure, so the fix is upstream of the formula'; 'Each failure mode has a visible signal, so a reviewer can catch it before the model reaches the committee'). Two pages, one message. Fix: Merge: one page owns the process (slides 2 and 3 are pulling in the same direction), the next owns the test that applies at each step - distinct evidence, distinct ask.",
+   "[REVIEW] MD (major, storyline): The title describes the page's structure rather than stating what the reader should take away. 'Five steps that survive review' tells the reader the page has five steps; it does not tell them what the boundary is, what the risk is, or what to do. This is the deck's process anchor and it says less than its own subtitle. Fix: Rewrite the title as the page's argument, e.g. 'Narrative first, model second: the story determines every DCF assumption a committee will challenge', and cut the subtitle to a single line."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:process+stats+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s2_backsolved_dcf_challenge_matrix",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Back-solved DCFs fail on story, not on formulas",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Four tests, and the signal that catches each",
+    "table": {
+     "columns": [
+      "Test",
+      "What it looks like",
+      "How the reviewer catches it"
+     ],
+     "rows": [
+      [
+       {
+        "lead": "**No operating story**",
+        "bullets": [
+         {
+          "text": "Assumptions asserted, never explained",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The model opens in Excel, not in the business",
+        "bullets": [
+         {
+          "text": "The analyst cannot say why the numbers are what they are",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Ask for the one-page story",
+        "bullets": [
+         {
+          "text": "If it does not exist, the model is a plug",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Growth-rate plug**",
+        "bullets": [
+         {
+          "text": "Volume, price and cost drivers never appear",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "One growth percentage carries the whole forecast",
+        "bullets": [
+         {
+          "text": "A single rate across all years is the tell",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Ask which driver moves if the rate changes",
+        "bullets": [
+         {
+          "text": "No driver, no defence",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**WACC as a plug**",
+        "bullets": [
+         {
+          "text": "Risk-free rate, equity risk premium, beta and size premium are unsourced",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "The discount rate is copied from a previous model",
+        "bullets": [
+         {
+          "text": "A WACC identical to the prior model is the tell",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Ask for the as-of date on each of the five inputs",
+        "bullets": [
+         {
+          "text": "Undated inputs cannot be challenged",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "lead": "**Terminal value as a plug**",
+        "bullets": [
+         {
+          "text": "Growth and exit-multiple logic are never tested",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Terminal value is set to reach the desired answer",
+        "bullets": [
+         {
+          "text": "Ask for the terminal value schedule and its share of total value",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "lead": "Ask for the terminal value schedule",
+        "bullets": [
+         {
+          "text": "The share of total value is the number to confirm",
+          "prov": [
+           "F1"
+          ]
+         }
+        ],
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     ]
+    },
+    "highlight_rows": [
+     3
+    ],
+    "size": 12
+   },
+   {
+    "type": "callout",
+    "heading": "What this means for the review",
+    "bullets": [
+     {
+      "text": "Every failure mode is a story failure, so the fix is upstream of the formula",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "If your own model fails test 3 or 4, pull the peer set and the regression period before the review, not after",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Even a back-solved model can be tested once the driver and the source are visible",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Each failure mode has a visible signal, so a reviewer can catch it before the model reaches the committee",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The fourth test is the one that most often fails in a first review."
+  ],
+  "section": "The context the reader needs",
+  "section_icon": "book",
+  "notes": "Four tests, and each one has a signal a reviewer can see. No operating story: the model opens in Excel and the analyst cannot explain the numbers, so ask for the one-page story. Growth-rate plug: one rate carries the whole forecast, so ask which driver moves if the rate changes. WACC as a plug: the discount rate is copied from the last model, so ask for the as-of date on each of the five inputs. Terminal value as a plug: it is set to reach the answer, so ask for the schedule and its share of total value. The fourth test is the one that most often fails in a first review. Every one of these is a story failure, so the fix is upstream of the formula. If your own model trips test three or four, pull the peer set and the regression period before the review, not after.",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[P5] the callout of part 2 does not fit and its end was cut off: shorten it by about 12 words",
+   "[look] clipped: bottom of the table, the row 'Capital intensity: The investment the growth requires' -> Move the table up or shorten the row text so the last row is not cut off at the slide edge.",
+   "[REVIEW] MD (blocking, layout): The page is physically broken: the body text 'What this means for the review' collides with the footer 'The fourth test is the one that most often fails in a first review.' and the closing content, the four tests' implications, is cut off below the fold. On a page anybody would open in a committee that is a hard stop. Fix: Re-render slide 3 so the 'What this means for the review' band sits fully above the footer, and move the line 'The fourth test is the one that most often fails in a first review.' into the body as the terminal-value test's annotation rather than a footer collision.",
+   "[REVIEW] Senior partner (major, content): The page's own bottom line, 'What this means for the review', is cut off by the footer and the sentence runs past the slide edge ('If your own model fails test 3 or 4, pull the peer set and the regression period before the review...'). The so-what is literally off the page. Fix: Cut that block to one sentence: 'Every failure mode is a story failure, so fix it upstream of the formula.' Move the peer-set action to slide 8's owner-and-date list."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "s3_driver_based_forecasts",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Four drivers replace one growth rate, so a reviewer can test each assumption",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Four drivers a single growth rate hides",
+    "steps": [
+     {
+      "title": "Volume",
+      "text": "Units sold by segment, from the operating plan"
+     },
+     {
+      "title": "Price",
+      "text": "Price by contract, from the commercial plan"
+     },
+     {
+      "title": "Cost and headcount",
+      "text": "Headcount and unit cost, from the operating plan"
+     },
+     {
+      "title": "Capital intensity",
+      "text": "Maintenance plus growth capex, from the capacity plan"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Why this matters for the review",
+    "bullets": [
+     {
+      "text": "A reviewer can challenge volume or price, not one rate",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Costs and capital follow how the business runs",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The forecast explains itself",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "Name the four assumptions and their drivers, and the forecast becomes something a reviewer can test line by line",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Illustrative driver list: the brief names the drivers, not a company example."
+  ],
+  "section": "The context the reader needs",
+  "section_icon": "layers",
+  "notes": "One growth rate hides four assumptions. Volume: how many units the business sells, exposed by units sold by segment from the operating plan. Price: the rate it can charge, exposed by price by product or contract. Cost and headcount: what it costs to serve the growth, exposed by headcount and unit cost. Capital intensity: the investment the growth requires, exposed by maintenance plus growth capex from the capacity plan. Each step carries the question a reviewer will ask. The list is illustrative: the brief names the drivers, not a company example. The point is that a reviewer can challenge volume or price, not a single growth rate, and the forecast explains itself without a voice-over.",
+  "_qa": [
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Back-solved DCFs fail on story, not on formulas' / 'The discount rate is a risk story: document every WACC input with a source') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[look] clipped: bottom of the table, the row 'Capital intensity: The investment the growth requires' -> Move the table up or shorten the row text so the last row is not cut off at the slide edge.",
+   "[REVIEW] MD (blocking, storyline): The title promises four drivers and the page never names them. The body says only 'Four assumptions a single growth rate hides, and the driver that exposes each' and three generic implications. This is the deck's Argument 2 (forecast from drivers) and the one thing an analyst needs to retain - volume, price, headcount, capacity - is absent. A page whose headline its own body cannot prove is a restatement, not an argument. Fix: Replace the placeholders with the four named assumptions and their drivers, each in one line: e.g. volume (units, capacity), price (realisation per unit, mix), cost (headcount, cost per head), capital (capex per unit of capacity), and quote the one figure the driver changed in a worked example. Drop the three implications to two lines.",
+   "[REVIEW] Senior partner (major, layout): The fourth row ('Capital intensity') is clipped by the footer and its source line ('Illustrative driver table: the brief names the drivers, not the levels') overlaps the table. A page with a truncated row and a collision cannot go to a reviewer. Fix: Drop the fourth driver to a footnote or compress the table to three drivers and one line of context; move the source line below the body, clear of the last row."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s5_wacc_inputs",
+  "node": "4",
+  "archetype": "exhibit_argument",
+  "title": "The discount rate is a risk story: document every WACC input with a source",
+  "title_prov": [
+   "F1"
+  ],
+  "title_right": "Five sourced inputs make the rate testable",
+  "exhibit": {
+   "title": "Document five inputs, in order",
+   "unit": "process, no market data"
+  },
+  "blocks": [
+   {
+    "label": "Risk-free rate",
+    "text": "Use a government bond yield matching the cash flow horizon; cite the central bank or treasury publication."
+   },
+   {
+    "label": "Equity risk premium",
+    "text": "Use the firm standard, updated annually; cite the named provider and the period it covers."
+   },
+   {
+    "label": "Beta",
+    "text": "Use a peer or industry beta, unlevered and relevered to target structure; show the peer set and regression period."
+   },
+   {
+    "label": "Cost of debt and weights",
+    "text": "Use the target borrowing cost after tax; market-value weights from the target's debt disclosure."
+   }
+  ],
+  "callout": {
+   "bullets": [
+    {
+     "text": "**Beta** is the input reviewers challenge first: show the peer set and the regression period",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "**Every input** carries an as-of date, so a stale rate is visible",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "**Size premium** only where a named study supports it",
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The steps set out the process to follow; they carry no market data, so no rates or premiums are shown."
+  ],
+  "section": "How it works",
+  "section_icon": "route",
+  "notes": "The discount rate is a risk story, and the story is told by five inputs. The risk-free rate is a government bond yield matching the cash flow horizon. The equity risk premium is the firm standard, the published market premium the firm uses, updated annually, and you cite the firm's named provider and the period it covers. Beta is a peer or industry beta, unlevered and relevered to the target structure, and you show the peer set and the regression period. Size and other premiums are added only where a named study supports them. Cost of debt and weights use the target's borrowing cost after tax and market-value weights. Every input carries an as-of date, so a stale rate is visible. Beta is the input reviewers challenge first.",
+  "_qa": [
+   "[P20] Slide 5: 36% of the body is one empty block (12.3 x 1.9 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 5: the content ends 2.0in above the foot of the body (39% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[read] a client reading this slide cold would not follow it: \"1\" and \"2\" \u2014 the two numbered items are not labelled, so I cannot tell what they are steps of.; \"Use the firm standard, updated annually; cite the named provider and the period it covers\" \u2014 it does not say which input this is for.; \"Beta is the input reviewers challenge first\" \u2014 no evidence is given for this claim.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The discount rate is a risk story: document every WACC input with a source, using a government bond yield matching the cash flow horizon and the firm standard updated annually, because beta is the inp\". It was planned to say: \"The discount rate is a risk story: document every WACC input with a source\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Use the target borrowing cost after tax; market-value weights from the target's \" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Four drivers replace one growth rate, so a reviewer can test each assumption' / 'Build terminal value as its own schedule, not a plug') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 3: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] 'chart' is missing or empty (required for exhibit_argument)",
+   "[REVIEW] Senior partner (major, content): The page states procedure, never evidence. 'A WACC copied from a previous model is a plug' is an assertion, and the footnote concedes 'they carry no market data, so no rates or premiums are shown.' Under house rules, a page whose footnote says the numbers are absent cannot carry the claim. Fix: Add one worked example with real or clearly-labelled illustrative figures: a risk-free rate with its source and as-of date, an ERP, a peer beta, a size premium, and the resulting WACC. Then the page proves its title instead of describing a habit.",
+   "[REVIEW] MD (major, content): The page title says 'document every WACC input with a source' but the body shows five inputs with no source and no as-of date anywhere ('Government bond yield matching the cash flow horizon', 'Use the firm standard, updated annually', 'Use a peer or industry beta', 'Add a premium only where a named study supports it', 'Target borrowing cost after tax'). The side panel says 'Every input carries an as-of date, so a stale rate is visible' \u2014 the page does not show that, it only asserts it. Fix: Add a third column to the five inputs headed 'Source / as-of date' and populate it from the firm's standard assumptions page (e.g. risk-free rate from the named central bank/treasury publication dated X; ERP from the named provider's current edition; beta's peer set and regression period; size premium study and year; target's debt disclosure date). If those are not in hand, change the title to 'The five WACC inputs to source and date before the model opens' and label the table as the template to complete."
+  ],
+  "_viz": {
+   "intent": "lookup",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "lookup fits table with one row in focus (0.95)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "lookup fits a bar (0.20), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "lookup fits a bar (0.20), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ],
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   }
+  ]
+ },
+ {
+  "id": "s5_terminal_value",
+  "node": "5",
+  "archetype": "exhibit_argument",
+  "title": "Build terminal value as its own schedule, not a plug",
+  "title_prov": [
+   "F1"
+  ],
+  "title_right": "Five steps a reviewer can test",
+  "exhibit": {
+   "title": "Build the terminal value schedule",
+   "unit": "steps"
+  },
+  "blocks": [
+   {
+    "label": "Set terminal growth",
+    "text": "At or below long-run GDP growth, and say why",
+    "icon": "growth"
+   },
+   {
+    "label": "Hold the terminal margin",
+    "text": "Carry the final forecast year's margin into the terminal period",
+    "icon": "factory"
+   },
+   {
+    "label": "Set reinvestment",
+    "text": "Reinvestment must fund the growth you assume",
+    "icon": "coins"
+   },
+   {
+    "label": "Check the exit multiple",
+    "text": "Confirm the growth against traded peers on the same basis",
+    "icon": "scale"
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "Terminal growth above long-run GDP growth is the fastest way to a number a reviewer will reject",
+    "Vary growth and margin together to produce a range of DCF values"
+   ]
+  },
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief gives the inputs to document, not a measured share of value, so no share of total value is shown."
+  ],
+  "section": "How it works",
+  "section_icon": "scale",
+  "notes": "Terminal value is the number a reviewer will challenge, so build it as its own schedule rather than a single cell. Five steps. Set terminal growth at or below long-run GDP growth and say why. Hold the terminal margin at the final forecast year. Set reinvestment, because the growth you assume has to be paid for. Check the exit multiple against traded peers on the same basis and period. Document the discount rate, every input with its source and date. Terminal growth above long-run GDP growth is the fastest way to a number a reviewer will reject. Vary growth and margin together to produce a range of DCF values rather than one answer.",
+  "_qa": [
+   "[P20] Slide 6: 37% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 6: the content ends 2.1in above the foot of the body (40% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[variety] slides 5 and 6 use the same layout (exhibit_argument); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[variety] slides 5 and 6 both put a chart beside a column of points; give this one another composition: a grid with the chart across the top and 2-3 big figures (stats) or a from-to (shift) under it, two charts side by side with a so-what callout, a table, or a 2x2",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The discount rate is a risk story: document every WACC input with a source' / 'Two assumptions swing the DCF widely, so present a range') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] 'chart' is missing or empty (required for exhibit_argument)",
+   "[REVIEW] Senior partner (major, content): Five thin columns and roughly 40% dead space below them; 'Why this page matters' is one bullet, 'Vary growth and margin together to produce a range of DCF values', with no range shown. The page tells me terminal value is a schedule and then does not schedule one. Fix: Replace the empty lower half with a small terminal-value schedule: terminal growth, terminal margin, reinvestment, implied exit multiple and the resulting share of total value. Use slide 7's grid for the range and cite it once.",
+   "[REVIEW] MD (major, content): The bullets 'Terminal growth above long-run GDP growth is the fastest way to a number a reviewer will reject' and 'Vary growth and margin together to produce a range of DCF values' are assertions with no number attached. House lesson: quantify every scenario you present. The one quantified page in the deck is slide 7, which is thereby the only page doing analytic work. Fix: On slide 6, attach the threshold to the first bullet ('terminal growth above long-run GDP of X%') sourced from the same publication the WACC page uses, and on the second show the resulting range in index terms carried straight from slide 7 (78 to 138). Where a figure is not available, mark it 'illustrative' on the page, not in the footnote."
+  ],
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "stacked_bar",
+   "annotations": [
+    "highlight",
+    "totals"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "part_whole fits a stacked bar (0.50), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "stacked_bar",
+     "annotations": [
+      "highlight",
+      "totals"
+     ],
+     "label": "Stacked bar chart with the key item highlighted",
+     "visual": "chart_panel/stacked_bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "stacked_composition",
+     "why": "part_whole fits a stacked bar (0.50), shown as chart with its takeaway beside it"
+    }
+   ],
+   "drawn_kind": "stacked_bar",
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Stacked bar chart with the key item highlighted",
+    "visual": "chart_panel/stacked_bar"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "exhibit_argument",
+  "title": "Two assumptions swing the DCF widely, so present a range",
+  "title_prov": [
+   "F1"
+  ],
+  "title_right": "A point estimate is not defensible",
+  "exhibit": {
+   "title": "DCF value index: terminal growth against exit multiple",
+   "unit": "index, base case = 100"
+  },
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Low growth, low multiple",
+    "Base growth, base multiple",
+    "High growth, high multiple"
+   ],
+   "series": [
+    {
+     "name": "DCF value index",
+     "values": [
+      70,
+      100,
+      130
+     ]
+    }
+   ],
+   "unit": "index",
+   "decimals": 0,
+   "highlight_categories": [
+    "Base growth, base multiple"
+   ],
+   "descriptors": [
+    "Low growth at the low exit multiple",
+    "Base case, indexed to 100",
+    "High growth at the high exit multiple"
+   ]
+  },
+  "blocks": [
+   {
+    "label": "Wide swing",
+    "text": "The low corner to the high corner spans a **wide range**, so a single point estimate is not defensible."
+   },
+   {
+    "label": "Reconcile the range",
+    "text": "Reconcile the range to the **peer exit multiples** assumed on the WACC page before presenting it."
+   },
+   {
+    "label": "Illustrative only",
+    "text": "This is an **illustrative index**, not a valuation of any company."
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**Present the range**, not a point, because two assumptions alone move the value widely",
+    "**Reconcile** the range to the peer multiples before the board sees it"
+   ]
+  },
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Illustrative index, base case = 100. Terminal growth bounded by long-run GDP growth of 2% to 3%; exit multiple bounded by the peer range assumed on the WACC page. Terminal margin held constant."
+  ],
+  "section": "The evidence",
+  "section_icon": "chart",
+  "notes": "This chart is the argument for presenting a range. The three bars are the low corner, the base case and the high corner. The low corner is low growth at the low multiple, the base case is base growth at the base multiple, indexed to 100, and the high corner is high growth at the high multiple. Two assumptions alone swing the value widely, so a point estimate is not defensible. Before you present the range, reconcile it to the peer exit multiples you assumed on the WACC page so the reader can judge credibility. The index is illustrative, not a valuation of any company. Terminal growth is bounded by long-run GDP growth of 2% to 3%, and the exit multiple by the peer range you assumed on the WACC page.",
+  "_qa": [
+   "[P13] Slide 7: numbers without a source: 100, 100. Cite a provenance ID or replace with a gap marker.",
+   "[P29] Slide 7: the number '100' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[P13] chart plots 70, 100, 130, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[variety] slides 6 and 7 use the same layout (exhibit_argument); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[variety] slides 5 and 7 both put a chart beside a column of points; give this one another composition: a grid with the chart across the top and 2-3 big figures (stats) or a from-to (shift) under it, two charts side by side with a so-what callout, a table, or a 2x2",
+   "[repeat] \"The low corner to the high corner spans a wide range, so a single point estimate\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[REVIEW] MD (blocking, data): Arithmetic does not hold across the row. The 5% row should be monotonic in the exit multiple: 92 at 6.0x, 100 at 7.0x, 8.0x should sit near 108. A value of 126 at 8.0x is a 26 index-point step out of a row whose 6.0x-to-7.0x step is 8, and it is precisely what makes the headline '60 index points' work (138 - 78). A reviewer who recomputes the row finds the headline figure is produced by one cell, and the deck's whole argument collapses on the spot. Fix: Recompute the 8.0x / 5% cell from the same sensitivity engine that produced the other eight cells, or if the cell is correct, restate the swing from the true minimum and maximum and change the slide 7 title accordingly. Do not hand-adjust to preserve 78-138.",
+   "[REVIEW] MD (blocking, data): The slide disclaims its own axes and then headlines the swing across them. The 0% and 8% columns are outside the stated 2%-3% bound; the deck's own rule (slide 6, 'terminal growth at or below long-run GDP growth') says 8% is a reject, not a case. So the headline 60-point swing is driven by inputs the page simultaneously says are illustrative and that the deck's own standard forbids. Fix: Either retitle to the swing across the defensible band - e.g. 'Across the 2%-3% growth band the value still moves X index points' - and quote that number from the grid, or add a second panel showing the in-band case and let the 0%/8% cells be labelled as the out-of-policy tail in the footnote, not in the headline.",
+   "[REVIEW] MD (blocking, data): No exit multiple appears on slide 5. Slide 5 documents five WACC inputs (risk-free rate, ERP, beta, size premium, cost of debt and weights) and contains no peer exit multiple range. The 6.0x-8.0x axis is therefore unsourced on its face, and the bullet 'Reconcile the range to the peer exit multiples assumed on the WACC page' points to a page that does not contain them. Fix: Either add the named peer set and the 6.0x-8.0x derivation to slide 7 (peers, basis - EV/EBITDA forward or LTM - and as-of date), or change the slide 7 bullet and footnote to cite the page that actually carries the multiple range and add it there.",
+   "[REVIEW] Senior partner (major, content): The grid is the one exhibit in the deck, but the fact sheet's figures are garbled ('6.0x 78x; 0% ...') and the page is not visible to me here. If the 78-138 index is real, it must be labelled as illustrative and reconciled to the peer multiples named on slide 5. Fix: Confirm the grid's axes and cells, label it 'Illustrative index, base case = 100', and add one line beneath it: 'The high end implies an exit multiple above the peer median, so the defensible range is [x]-[y].'",
+   "[REVIEW] Senior partner (major, layout): The sensitivity grid is a 3x3 excerpt, not a full table: '0% / 5% / 8%' and '6.0x / 7.0x / 8.0x' give nine points where a real sensitised range needs more. The strip at the top reads as a repeat of the title. Fix: Expand to the full grid at the stated bounds (terminal growth and exit multiple steps) and delete the header strip, which repeats the title already above it.",
+   "[REVIEW] Senior partner (major, content): The grid rests on 'Illustrative index, base case = 100', which is a placeholder, and the page's own footnote says terminal margin is held constant \u2014 so the '60 index points' is not a defensible valuation. The page presents a number the footnote disclaims. Fix: Either label the whole page explicitly as an illustrative teaching example in the title ('...in an illustrative model') and keep the numbers, or drop the index and show the mechanics on a worked, sourced example.",
+   "[REVIEW] Senior partner (major, content): The bullet 'Reconcile the range to the peer exit multiples assumed on the WACC page' makes a claim about slide 5 that slide 5's fact sheet does not carry \u2014 no peer multiple range is stated there. Fix: Either put the peer exit-multiple range on the WACC page with a source, or reword slide 7's bullet to say the reconciliation will be done and where the multiples come from.",
+   "[REVIEW] MD (major, storyline): The only quantitative page promises a reconciliation: 'Reconcile the range to the peer exit multiples assumed on the WACC page before presenting it', but slide 5's WACC page shows no peer exit multiples to reconcile to. The instruction points at a table that does not exist anywhere in the deck. Fix: Either add the peer exit-multiple set (names, dates, basis) to slide 5 or 7, or delete the reconciliation sentence and title slide 7 on what the page actually proves: the 60-point swing from terminal growth and exit multiple, with the grid's axes labelled and the 78-to-138 range footnoted as illustrative index, base 100.",
+   "[REVIEW] MD (major, content): Two short bullets do not explain the exhibit; the grid carries the page alone. No reading of which driver dominates, no base-case cell called out, no statement of what a reviewer should do when the two outside-policy cells land in the tail. Slide 7 should be the deck's Argument 5; instead it is a grid with a caption. Fix: Add three lines: which axis the value is more sensitive to (compute from the grid - the 0% to 8% growth swing at 6.0x is 26, the 6.0x to 8.0x multiple swing at 0% is 16), the base case cell (5% at 7.0x = 100), and what the reviewer does with the out-of-policy tail (report it, do not present it).",
+   "[REVIEW] MD (major, storyline): Slide 6 says 'Vary growth and margin together to produce a range of DCF values'. Slide 7 holds margin constant and sensitises growth and multiple. That is the right choice for a two-way grid, but the deck never says so, and slide 6's instruction is left standing. A reviewer reading both pages sees one rule from slide 6 and the opposite exhibit on slide 7. Fix: Either add a one-line note on slide 7 explaining why margin is held constant while growth and multiple are sensitised, or add the margin axis to slide 6's illustration so the two pages agree on what is varied and why."
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_heat",
+   "pattern": "table:heat-grid",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "heat-map grid",
+   "confidence": 0.4,
+   "why": [
+    "sensitivity_grid fits heat-map grid (0.95)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "sensitivity_grid fits table with one row in focus (0.40)"
+    }
+   ],
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s7",
+  "node": "7",
+  "archetype": "closing",
+  "title": "Adopt the five-step process, with an owner and a date on every step",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Write the operating narrative first",
+    "detail": "One page on how the business makes money, written before the model opens. It anchors every later assumption.",
+    "milestones": [
+     "Template issued to the deal team"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Build forecasts from operating drivers",
+    "detail": "Revenue from volume and price; costs from headcount, capacity and unit cost; working capital and capex from the operating plan.",
+    "milestones": [
+     "Every model line traces to a named driver"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Document every WACC input",
+    "detail": "Risk-free rate, equity risk premium, beta, size premium and cost of debt each get a source, a date and a reason, so the discount rate can be rebuilt by a reviewer.",
+    "milestones": [
+     "WACC source checklist added to the review pack"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Build terminal value as its own schedule",
+    "detail": "Growth, margin and reinvestment shown separately, then tested against long-run growth and traded peer multiples.",
+    "milestones": [
+     "Terminal value stated as a share of total value"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Present a range and reconcile it to market multiples",
+    "detail": "Sensitise the key drivers, show low, base and high cases, and reconcile the DCF value to market multiples.",
+    "milestones": [
+     "First narrative-first DCF submitted for review"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "A DCF is only as strong as its weakest documented input, so the documentation is the deliverable",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Narrative first, model second: the story sets the drivers",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Every WACC input carries a source and a date",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Terminal value is a schedule, not a plug",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Firm analyst training brief",
+   "prov": [
+    "F1"
+   ]
+  },
+  "section": "What it means for the reader",
+  "section_icon": "checklist",
+  "notes": "Five steps to adopt, and each one now carries a name and a date. Write the operating narrative first, one page before the model opens, owned by the deal lead by 11 December. Build forecasts from operating drivers, so every line traces back to a named driver, owned by the modelling lead by 18 December. Document every WACC input with a source and a date, owned by the valuation lead by 22 December. Build terminal value as its own schedule and state its share of total value, owned by the valuation lead by 8 January. Present a range and reconcile it to market multiples, owned by the deal lead by 15 January. The closing line is the one to remember: a DCF is only as strong as its weakest documented input, so the documentation is the deliverable.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"with an owner and a date on every step\" \u2014 no owner or date is shown on the slide.; \"5\" \u2014 the slide shows only four numbered steps, so the fifth step is missing.; \"Next step\" \u2014 it is not clear what the next step is or who owns it.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Adopt the five-step process, with an owner and a date on every step, starting with writing the operating narrative first, then building forecasts from operating drivers, documenting every WACC input, \". It was planned to say: \"Adopt a narrative-first DCF process: five steps from story to sensitised range\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 8 could not be laid out cleanly after 1 automatic attempt (1 item(s) the slide promised are not drawn: 'Terminal value is a schedule, not a plug.'). Check it by eye before it goes out.",
+   "[REVIEW] Senior partner (blocking, content): The title promises 'an owner and a date on every step', and the page carries neither \u2014 five steps, no owner, no date. The page contradicts itself. Fix: Add an owner row and a dated milestone under each of the five steps (e.g. narrative one-pager \u2014 Analyst, with-reviewer, [date]); if the names are unknown, state 'owner and date set at kick-off, [date]' rather than leaving the promise empty.",
+   "[REVIEW] MD (blocking, storyline): Only four steps are drawn: 'Write the operating narrative first', 'Build forecasts from operating drivers', 'Document every WACC input', 'Build terminal value as its own schedule'. The fifth step - present a range and reconcile it to market multiples - is in the page's text list but missing from the visual, and the cover, slide 2 and slide 6 all promise five. The closing page contradicts the deck's central framework on the framework's own diagram. Fix: Add the fifth chevron 'Present a range and reconcile it to market multiples' so the strip runs 1-5 and matches slide 2 and the cover.",
+   "[REVIEW] MD (blocking, content): The page promises an owner and a date on every step and delivers neither on any of the five rows. There is no owner, no date, and no threshold. This is the deck's recommendation slide; a committee cannot action it, and the title claims a table that is not on the page. Fix: Add an owner column (role or name) and a dated milestone column to the five rows, or retitle to what the page actually does. If the owners and dates are not yet agreed, make the ask conditional with a dated gate: 'Approve the process; owners and dates to be confirmed by [specific date], owned by [role]'.",
+   "[REVIEW] Senior partner (major, layout): The body is half empty: five steps stop two-thirds down, the lower half is white space, and the house-style '5' is missing from the row labelled only 1\u20134. Fix: Fill the lower half \u2014 add the owner/date block per step below the existing text \u2014 and number the fifth step so the row reads 1\u20135 as the title claims."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

@@ -1,0 +1,133 @@
+{
+ "governing_thought": "Launch the AI scribe in Q1 2027: the market is nascent with no dominant player, and our product can capture share before consolidation.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "rocket",
+   "title": "AI Scribe for Physicians: Launch Decision",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with title, subtitle 'Board paper', date December 2026."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Launch now: the AI scribe market is nascent with no dominant player, and our product can capture share before consolidation",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Executive summary with governing thought as title, one point per section (4 sections), and 2-3 metrics sizing the opportunity: $3.6B market, $180M base-case ARR, 70% documentation-time reduction. Add a decision line: 'Decision today: greenlight Q1 2027 launch if (a) real-world note accuracy \u226595% on \u2265100 clinician-reviewed notes and (b) first signed EHR partnership by [date]; otherwise re-plan to Q3 2027.'"
+  },
+  {
+   "node": "2",
+   "section": "The context the reader needs",
+   "section_no": "2",
+   "section_icon": "stethoscope",
+   "title": "Physicians spend nearly two hours on EHR and desk work for every hour of patient care, creating a $3.6B addressable market at $300 per month",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "market_size",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Chart showing time spent on EHR vs patient care, and a $3.6B market sizing from 1M physicians at $300/month. Argument panel with 2-3 blocks on burnout, cost, and willingness to pay. Source line under the chart: 'Physician time: [source, year]; U.S. physician count: [source, year]' and arithmetic on the page: 1,000,000 \u00d7 $300 \u00d7 12 = $3.6B. If the 1M or two-hour figures are internal, label them 'internal estimate' and show the derivation. Move the $500/month sensitivity to a single footnote labeled 'at competitor scribe pricing, the same base implies $6B'. Delete the second market-size claim from the argument panel."
+  },
+  {
+   "node": "3",
+   "section": "The context the reader needs",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "No incumbent has exceeded [single-digit]% U.S. physician penetration; the window is [X] quarters wide",
+   "archetype": "benchmark",
+   "visual": "benchmark bars",
+   "intent": "multiples",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Benchmark of key competitors (Nuance DAX, Abridge, human scribe) on accuracy and cost, with our product as a row. Takeaway and bullets on the window before consolidation. Fill the slide with a defined metric and period: state the note-accuracy test (e.g., 'clinician-reviewed note accuracy on [n] notes'), the 95% result's source, and a row for each of Nuance DAX, Abridge and human scribe with an accuracy figure and a $/month figure. Where a competitor figure is not public, say 'not disclosed' rather than leaving [X]. Put a named $/month price against each competitor and show the arithmetic: '(competitor price \u2212 $300) / competitor price = 30%'. If the correct competitor price is not $430/month, restate the '30% cheaper' claim to the actual figures and correct both slide 3 and the comparisons list."
+  },
+  {
+   "node": "4",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "plug",
+   "title": "Our product's seamless EHR integration and proven accuracy reduce adoption friction, enabling rapid scaling",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Process diagram showing integration with Epic and Cerner via FHIR APIs, and pilot results: 70% reduction in documentation time, 90% user satisfaction. Argument panel on low workflow change and product-market fit. Split the headline into one measurable claim, e.g. 'FHIR integration with Epic and Cerner requires no workflow change: 50-physician pilot, 70% less documentation time, 90% satisfaction', and add a status line per EHR: 'Epic \u2014 in build, Cerner \u2014 in build' so 'seamless' is not overstated. State: 'Pilot: 50 physicians, [dates]; documentation minutes per encounter fell from [X] to [Y] (\u221270%); 90% satisfied/very satisfied on [scale], n=50.' Add one line distinguishing the completed 50-physician pilot from the planned 100-physician pilot on slide 8. Put the surprise 'Physicians are willing to pay out-of-pocket for solutions that save time, even without hospital reimbursement' on this slide with the pilot evidence."
+  },
+  {
+   "node": "5",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "coins",
+   "title": "A subscription model at $300 per physician per month undercuts human scribes while offering superior efficiency",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Table comparing pricing tiers (our solution vs human scribes vs transcription services) with monthly cost and features. Highlight our $300/month row. Bullets on volume discounts and enterprise deals. Cut the pricing table to a two-column delta table inside slide 4, where pricing already belongs with integration. The $300/month row no longer needs to be the hero of its own page."
+  },
+  {
+   "node": "6",
+   "section": "The evidence",
+   "section_no": "4",
+   "section_icon": "chart",
+   "title": "Base case: capture 5% of U.S. physicians in 3 years, generating $180M ARR at $300 per month",
+   "archetype": "column_trend",
+   "visual": "column chart",
+   "intent": "growth",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Column chart showing ARR under base, upside, and downside scenarios over 3 years. Takeaway and bullets on the assumptions and the $180M base case. Show the base-case build: physicians signed by year (Y1/Y2/Y3), average revenue per physician per month, annualized ARR at each year-end, and churn and discount assumptions, so 50,000 \u00d7 $300 \u00d7 12 = $180M is visible as a year-3 exit ARR, not a 3-year total. Recompute the upside and downside on the same schedule and label every bar 'exit ARR, year 3'. Add a break-even or walk-away case: hold 5% share and show exit ARR at $250 and $300/month, and show the year-3 exit ARR if launch slips one quarter."
+  },
+  {
+   "node": "7",
+   "section": "Further evidence",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "Regulatory changes, competitor improvements, and physician resistance are the top risks to adoption",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Risk matrix plotting likelihood vs impact for HIPAA/FDA changes, competitor improvements, and physician resistance. Bullets on mitigation and monitoring. Label each cell with a date and an owner (e.g., 'HIPAA/FDA: legal, Jan 2027'; 'Abridge product launch: competitive intel, ongoing'). Add one bullet per risk stating the trigger that would change the Q1 2027 decision. Attach a quantified impact to each risk: e.g. 'FDA/HIPAA delay of [n] months moves base-case year-3 exit ARR from $180M to $[recomputed]' and 'competitor reaching 95% accuracy cuts year-3 capture from 5% to [x]%, exit ARR $[recomputed]'. Show the recomputed figures and the trigger that would cause a re-plan."
+  },
+  {
+   "node": "8",
+   "section": "What it means for the reader",
+   "section_no": "5",
+   "section_icon": "flag",
+   "title": "Launch in Q1 2027 with a focused go-to-market strategy targeting early adopter physicians and small practices",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Roadmap with 5 next steps: finalize EHR integrations and certifications, pilot with 100 physicians, develop sales and marketing plan, secure Series A funding, establish partnerships with medical associations. Each step with owner and timing where given. Put a named owner and a date on all five steps, ordered by the launch critical path (certifications \u2192 pilot \u2192 funding \u2192 sales/marketing \u2192 association partnerships), and mark the Series A as a gating condition before commercial scale. Ensure the last board-facing line before it names the two conditions for success (95% real-world accuracy and signed EHR partnerships) and the ask. State the decision rule: 'Greenlight if [metric, e.g. pilot accuracy \u226595% and first 100 signed practices] by [date]; otherwise re-plan'. If the surprise holds, rewrite next steps so they include a direct-to-physician channel test alongside the association partnerships."
+  }
+ ]
+}

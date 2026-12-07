@@ -1,0 +1,1182 @@
+[
+ {
+  "id": "cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Do not launch standalone quick commerce: every order loses 4",
+  "subtitle": "A capital decision for the leadership team: standalone quick commerce against core digital and store productivity",
+  "date": "December 2026",
+  "title_prov": [
+   "F1"
+  ],
+  "source": {
+   "text": "Leadership brief: quick commerce launch decision for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "section": "Cover",
+  "section_icon": "cart",
+  "notes": "This deck answers one question: should we launch a standalone quick commerce operation? The answer is no, and the reason is arithmetic rather than ambition. A grocery basket earns only a few euros of gross profit, while picking and delivering a single order costs more than that. The pages that follow size the gap, show where quick commerce demand actually sits, and set out what the same money earns in the core business. We close with a decision and a dated sequence of actions.",
+  "_qa": [
+   "[REVIEW] Senior partner (major, storyline): The 7 vs 3 vs 4 unit economics is used as the headline on three separate pages. It is the same number argued three ways with no new evidence \u2014 a length problem, not a proof problem. Fix: Keep slide 4 as the unit-economics argument. Cut slide 5 to a one-line supporting exhibit under slide 4, and cut slide 9's base-case unit economics entirely \u2014 the scenario page should argue the four scenarios, not restate the 4.",
+   "[REVIEW] MD (major, storyline): Slides 2 and 9 carry the identical headline 'Do not launch standalone quick commerce: every order loses 4', and slide 9 is the scenarios page: its content is four scenarios (base, price war, competitor locks urban customers, dense-city upside) that the headline does not describe. The reader turning to the scenario page is told the conclusion again instead of what the scenarios show. Fix: Retitle slide 9 to its actual message: 'The downside is a larger loss, not a smaller one: only a dense-city model with no European proof breaks even'. Keep the base-case number (loss of 4 per order) in the body."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "type": "json_object",
+  "id": "s1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "look": "panel",
+  "title": "Do not launch standalone quick commerce: every order loses 4.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Cost to serve against gross profit per order",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Delivery trip cost",
+      "Basket gross profit"
+     ],
+     "series": [
+      {
+       "name": "Per order",
+       "values": [
+        7,
+        3
+       ]
+      }
+     ],
+     "unit": "per order",
+     "decimals": 0,
+     "highlight_categories": [
+      "Delivery trip cost"
+     ],
+     "delta": {
+      "from": "Basket gross profit",
+      "to": "Delivery trip cost",
+      "label": "4 per order"
+     },
+     "callout": {
+      "text": "Every order loses 4 before any overhead",
+      "category": "Delivery trip cost"
+     }
+    },
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "label_rows",
+    "heading": "Four tests, all failed",
+    "rows": [
+     {
+      "label": "Per-order economics",
+      "text": "The delivery trip alone costs 7 per order against a basket gross profit of 3, so every order loses 4 before any overhead.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Reachable demand",
+      "text": "Urban top-up missions are a narrow slice of grocery spend, too small to cover the technology and logistics build.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Competitor evidence",
+      "text": "Four European operators scaled back or exited quick commerce after persistent losses.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Better use of capital",
+      "text": "Core digital and store productivity use stores, data and customers the grocer already has, so payback is 9-12 months.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "Ask",
+    "bullets": [
+     {
+      "text": "Approve the redirect of the programme budget to core digital and store productivity, which returns the capital in 9-12 months and adds 100 bps to margin.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: Should a mid-size European grocer launch quick commerce?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Per-order figures come from the brief: delivery trip 7 against basket gross profit 3, a loss of 4 per order."
+  ],
+  "section": "The answer in one line",
+  "section_icon": "scale",
+  "notes": "Open on the answer: we recommend against a standalone quick commerce launch. The chart shows the structural gap, a delivery trip costing 7 against a basket gross profit of 3, so every order loses 4 before overhead. The four rows are the four tests the deck will prove in order: per-order economics, the size of the reachable pool, the retrenchment of larger players, and where the same capital earns more. The ask states the redirect and its return. The rest of the deck proves each test in turn, then closes on the budget redirection.",
+  "_qa": [
+   "[P13] slide.parts[2].bullets[0]: 100 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] chart plots 3, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] overlap: chart annotation 'Every order loses 4 before any overhead' overlaps the '4 per order' label and the connector line -> Move the callout box below the chart or shorten the connector so it does not cross the label",
+   "[look] crowded: right-hand panel 'Four tests, all failed' with 'Per-order economics', 'Reachable demand', 'Competitor evidence', 'Better use of capital' -> Increase row spacing or reduce text so the four boxes are not touching",
+   "[REVIEW] MD (blocking, storyline): The machine check flagged 'no thesis up front.' The page presents 'Every order loses 4' as the answer but does not state the so-what: capital redirected from quick commerce to core digital and store productivity, at 10m capex and 9-12 months payback. That redirect is the governing thought. Fix: Make slide 2 lead with: 'Do not launch standalone quick commerce: every order loses 4. Redirect the 50m network capex to core digital and store productivity, which returns capital in 9-12 months at 100 bps margin.' Follow with the four arguments in one line each.",
+   "[REVIEW] Senior partner (major, storyline): The machine check is right: there is no thesis up front. The executive summary is titled with the same headline as the cover and lists 'Four tests, all failed' without stating the four tests. The answer sits on slide 10. Fix: Rebuild slide 2 as the answer page: headline 'Do not launch; redirect the budget' with four one-line points, each naming the test (unit economics, addressable market, incumbent record, core alternative) and its verdict. Move the ask to this page."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:chart+label_rows+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "The answer in one line",
+    "detail": "Do not launch standalone quick commerce: per-order costs exceed grocery gross profit",
+    "page": 2,
+    "icon": "scale"
+   },
+   {
+    "no": "2",
+    "title": "Why the unit economics fail",
+    "detail": "Picking and delivery cost more than a grocery basket earns, and scale does not fix it",
+    "page": 4,
+    "icon": "coins"
+   },
+   {
+    "no": "3",
+    "title": "How big the prize really is",
+    "detail": "Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend",
+    "page": 6,
+    "icon": "map"
+   },
+   {
+    "no": "4",
+    "title": "What the incumbents show",
+    "detail": "Scale did not save quick commerce: four European operators retrenched",
+    "page": 7,
+    "icon": "trend"
+   },
+   {
+    "no": "5",
+    "title": "Where the same capital works harder",
+    "detail": "The core digital and store route wins on every criterion, so fund it first",
+    "page": 8,
+    "icon": "rocket"
+   },
+   {
+    "no": "6",
+    "title": "What could change the answer",
+    "detail": "Base case: a niche low-margin channel; downside: a price war cuts grocery margin",
+    "page": 9,
+    "icon": "scale"
+   },
+   {
+    "no": "7",
+    "title": "What it means for the reader",
+    "detail": "Approve no standalone quick commerce launch; redirect the budget to core digital.",
+    "page": 10,
+    "icon": "compass"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] Senior partner (major, storyline): The agenda's item 5 says 'Where the same capital works harder' and item 6 says 'What could change the answer', but item 6 in the deck outline (slide 9) is 'Base case adds cost, not profit: every order loses 4' \u2014 the answer has already been stated twice by then, and the agenda still points to slide 10 as 'What it means for the reader' with no next step or owner. Fix: Make item 6 read 'The scenarios and the triggers that would change this answer' and add a line to slide 10's agenda entry: 'Decision, owners and dates'. The agenda should mirror the closing's ask, not stop at 'what it means'.",
+   "[REVIEW] MD (major, content): 'What the incumbents show' is summarised 'Scale did not save quick commerce' and 'What could change the answer' is summarised 'Base case'. The second is not an answer, it is a section label; the counter-argument the analysis names (a competitor locking in urban customers is the strongest case against the recommendation) does not appear on the agenda at all. Fix: Change item 06's summary to name the trigger: 'A dense-city model or a competitor customer lock-in would change the answer; re-evaluate via partnership, not a network'. Keep 'scale did not save quick commerce'."
+  ]
+ },
+ {
+  "id": "s2_unit_economics",
+  "node": "2",
+  "archetype": "waterfall_bridge",
+  "title": "One delivery trip costs 7 against a basket earning 3, so every order loses 4.",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Profit per order, euros, one delivery order",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Basket gross profit",
+    "Last-mile delivery",
+    "Profit per order"
+   ],
+   "series": [
+    {
+     "name": "Euros per order",
+     "values": [
+      3,
+      -7,
+      -4
+     ]
+    }
+   ],
+   "unit": "per order",
+   "decimals": 0,
+   "highlight_categories": [
+    "Profit per order"
+   ],
+   "callout": {
+    "text": "The trip alone costs more than the basket earns",
+    "category": "Profit per order"
+   }
+  },
+  "takeaway": {
+   "text": "**Every order loses 4 before any overhead**, so the business needs a permanent subsidy to stand still.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "**The loss is structural, not a scale problem**: the company pays per delivery trip while the basket earns only 3, so more orders widen the gap.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Grocery shoppers are price-sensitive**, so the company cannot recover the 4 by raising prices without losing the demand the launch depends on.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Acquisition and retention spend sits on top of the 4**, and low switching costs mean the company has to repeat that spend.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: quick commerce launch assessment for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7."
+  ],
+  "section": "Why the unit economics fail",
+  "section_icon": "coins",
+  "notes": "This page sets up the whole argument: the per-order maths, not the market size, is what kills quick commerce for a grocer of this size. Walk the bridge from left to right. Gross profit per basket is small because grocery margins are thin and baskets are modest. Delivery is paid per trip, so it does not shrink with the basket. The conclusion the board should take away is that a launch needs permanent subsidy, which is why the recommendation is to redirect the budget to core digital and store productivity.",
+  "_qa": [
+   "[P13] chart plots 3, -4, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[look] clipped: title 'The delivery trip costs 7 against a basket that earns 3, so every order loses 4' is cut off at the top edge of the slide -> Move the title down so the full first line is visible",
+   "[REVIEW] MD (blocking, storyline): The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7.' Slide 5, which repeats the same 3 and 7, carries 'Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics.' Two pages give the same two numbers, one calls them from the brief and the other calls them illustrative: a board member will ask which, and the whole answer ('4 per order') rests on them. Fix: Put one basis on every page carrying 3 and 7: either source both to the grocer's own e-commerce cost-to-serve and courier rates (name the system or study) or label both 'illustrative, pending the grocer's cost-to-serve data' and repeat the label on slides 2, 4, 5 and 9. Delete the phrase 'from the brief' on slide 4.",
+   "[REVIEW] Senior partner (major, content): The chart is illegible and the argument is carried by the text boxes beside it: the three bars read '3', '-7', '-4' with no axis, labels or units, so a reader cannot tell whether the middle bar is a cost or a negative profit. Fix: Make it a true waterfall: start at 3 (Basket gross profit), subtract 7 (Last-mile delivery), land at -4 (Profit per order). Label the axis 'Profit per order, euros', break the cost bar in the opposite direction and annotate the -4 bar in red 'Every order loses 4 before overhead'. Delete the three text boxes on the right and put their message in one takeaway line under the chart.",
+   "[REVIEW] MD (major, content): 'Acquisition and retention spend sits on top of the 4' is a claim with no figure and no source, and the footnote on the same page states acquisition cost figures are not available ('the brief gives no ... acquisition cost figures'). The page presents the absence as an estimate, and slide 2's 'loss of 4 per order' excludes it, so the true loss per order is understated on the page that sets the headline. Fix: Either state a sourced acquisition and retention cost per order and show the all-in loss, or label the line 'not quantified; omitted from the 4, so the 4 is a floor, not the full loss' and say so on slide 2."
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "structure fits built-in layout (matrix framework) (0.50)"
+    }
+   ],
+   "pattern_drawn": "chart:2/3+panel"
+  },
+  "alternatives": [
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "s3",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Delivery costs a fixed amount per order, so a small grocery basket cannot cover that cost.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Gross profit per order against the cost of one delivery trip",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Gross profit on a grocery basket",
+      "Cost of one courier trip"
+     ],
+     "series": [
+      {
+       "name": "Euros per order",
+       "values": [
+        3,
+        7
+       ]
+      }
+     ],
+     "decimals": 0,
+     "highlight_categories": [
+      "Cost of one courier trip"
+     ],
+     "descriptors": [
+      "A few euros of gross profit on a typical grocery basket",
+      "One courier trip costs the same whether the basket is small or large"
+     ],
+     "callout": {
+      "text": "The trip alone costs more than the basket earns",
+      "category": "Cost of one courier trip"
+     }
+    },
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What this means for the decision",
+    "bullets": [
+     {
+      "text": "**No execution fix closes the gap:** each trip costs a fixed amount per order while the basket earns only a few euros of gross profit.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Density, not total demand, covers the fixed network:** outside a few urban pockets, too few orders per square kilometre spread the cost too thin.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**The board would fund a known loss** only if management shows a route to break-even before launch.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: Should a mid-size European grocer launch quick commerce?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics."
+  ],
+  "section": "Why the unit economics fail",
+  "section_icon": "users",
+  "notes": "This page explains why the gap cannot be closed by better execution. One courier trip costs the same whether the basket is small or large, while a grocery basket earns only a few euros of gross profit, so the two do not meet. Order density has to be high per square kilometre for the fixed network to be amortised, and a mid-size grocer cannot reach that outside a few urban pockets. The subsidy per order is therefore permanent, not a launch cost. The figures shown are illustrative until the grocer's own cost-to-serve is disclosed.",
+  "_qa": [
+   "[P13] chart plots 3, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[repeat] \"Gross profit per order against the cost of one delivery trip\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('One delivery trip costs 7 against a basket earning 3, so every order loses 4.' / 'Quick commerce serves only dense urban top-up shopping trips, a narrow slice of grocery spend.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 18: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] overlap: chart bar labels '3' and '7' near 'Gross profit on a grocery basket' and 'Cost of one courier trip' -> Move the value labels outside the bars so they don't sit on the bar edges",
+   "[REVIEW] MD (blocking, data): The bar chart is not a chart: 'Gross profit on a grocery basket 3' and 'Cost of one courier trip 7' are two labelled bars with the axis omitted from the render, the same two numbers already given on slide 2 as a waterfall and slide 4 as a three-bar bridge. Three pages, two figures, no new information, and the page's own bullets restate the headline. Fix: Cut the chart. Rebuild slide 5 as a sensitivity the decision needs: state what basket gross profit or trip cost closes the 4 gap (gross profit per order must reach 7, or trip cost fall to 3) and show the volume density required to amortise the fixed network, using the deck's own figures.",
+   "[REVIEW] Senior partner (major, content): Slide 5's body restates slide 4's numbers \u2014 3 vs 7 \u2014 in a second chart, with the same takeaway, and its three bullets are the slide 4 / slide 2 arguments repeated ('No execution fix closes the gap', 'Density, not total demand', 'The board would fund a known loss'). Nothing new is proved. Fix: Repurpose slide 5 to carry the missing argument \u2014 the 2-4% grocery net margin context that makes the 4 structural \u2014 and show the order-value threshold at which delivery cost per order would be covered, using only the 3 and 7 already in the material. Retitle it 'A grocery basket earns 3 gross profit against 7 of delivery cost, so only a basket 2-3x larger can pay for the trip'. Drop the duplicate 3/7 bars.",
+   "[REVIEW] Senior partner (major, content): The chart is labelled 'Illustrative figures' in the footnote while slide 2 and slide 4 present the same 3 and 7 as fact \u2014 the same numbers cannot be a finding on one page and illustrative on the next. Fix: Choose one basis. If 3 and 7 are illustrative, say so once on slide 2 and carry the label consistently; if they are sourced, source them. Do not let slide 5 disclaim a figure the deck's cover headline is built on."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "s4_market_sizing",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Quick commerce serves only dense urban top-up shopping trips, a narrow slice of grocery spend.",
+  "title_prov": [
+   "F1"
+  ],
+  "look": "panel",
+  "parts": [
+   {
+    "type": "market_sizing",
+    "heading": "From all grocery spend down to the missions quick commerce can serve",
+    "subtitle": "Grocery spend per year in the markets the grocer serves",
+    "market_sizing": {
+     "tiers": [
+      {
+       "label": "All grocery spend",
+       "name": "Total grocery spend in the markets the grocer serves",
+       "value": "[GAP: total grocery spend in the grocer's markets, per year]",
+       "basis": "All grocery demand in the markets the grocer serves, one year",
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "label": "Urban grocery spend",
+       "name": "Grocery spend in dense urban areas only",
+       "value": "[GAP: urban share of grocery spend, per year]",
+       "basis": "Grocery spend in dense urban areas, where delivery can reach",
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "label": "Urban top-up missions",
+       "name": "Small, frequent top-up baskets in dense urban areas",
+       "value": "[GAP: top-up mission share of urban baskets, per year]",
+       "basis": "Small, frequent top-up baskets in dense urban areas, the missions quick commerce serves",
+       "prov": [
+        "F1"
+       ]
+      }
+     ],
+     "unit": "bn",
+     "highlight": 2,
+     "form": "circles"
+    }
+   },
+   {
+    "type": "label_rows",
+    "heading": "Why the narrow pool decides the case",
+    "rows": [
+     {
+      "label": "The prize is a slice, not the market",
+      "text": "Quick commerce serves small, frequent top-up baskets in dense urban areas, a fraction of grocery spend."
+     },
+     {
+      "label": "Fixed costs sit on that slice alone",
+      "text": "Technology and logistics costs are fixed, and the urban top-up mission must cover those costs."
+     },
+     {
+      "label": "Density decides who can serve it",
+      "text": "A mid-size grocer lacks the store density and brand reach to generate the order density needed outside a few city pockets."
+     },
+     {
+      "label": "So the board should not fund it",
+      "text": "Even a well-executed launch would not move group revenue or profit, so hold capital for the core grocery business."
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The reachable pool is the urban top-up mission, a small slice of grocery spend, and it must cover fixed technology and logistics costs the grocer cannot spread across the whole market.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "source": {
+   "text": "Brief: Should a mid-size European grocer launch quick commerce?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Tier values are not in the evidence base; each tier needs a sourced figure before the reachable pool can be compared with the fixed cost."
+  ],
+  "notes": "The point of this page is that the prize is small. Quick commerce only serves dense urban top-up missions, a narrow slice of total grocery spend, while the technology and logistics costs are fixed and must be covered by that slice alone. A mid-size grocer does not have the store density or brand reach to generate enough orders per city to spread those costs. Until the tier values and the fixed annual cost are sourced, the break-even order density stays a judgement rather than a calculated threshold.",
+  "section": "How big the prize really is",
+  "section_icon": "map",
+  "_qa": [
+   "[P20] Slide 6: 20% of the body is one empty block (7.9 x 1.7 in, upper left). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: \"Grocery spend per year in the markets the grocer serves\" \u2014 a heading with no figure, so the size of the pool and of the slice is never quantified.; \"Even a well-executed launch would not move group revenue or profit\" \u2014 no figure or comparison supports this absolute claim.; \"A mid-size grocer lacks the store density\" \u2014 no measure of the grocer's density or of the density required is given.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend, and fixed technology and logistics costs sit on that slice, so a mid-size grocer should not fund it.\". It was planned to say: \"Quick commerce demand sits in a few dense urban pockets, not the whole market\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"[GAP: total grocery spend in the grocer's markets, per year]\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Grocery spend in dense urban areas, where delivery can reach\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Small, frequent top-up baskets in dense urban areas, the missions quick commerce\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Delivery costs a fixed amount per order, so a small grocery basket cannot cover that cost.' / 'Four well-funded operators left quick commerce, so scale alone did not make it work.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] part 1 (market_sizing): needs one of 'tiers'",
+   "[look] crowded: right-hand panel 'Why the narrow pool decides the case' with four stacked boxes -> Increase spacing between the four boxes or reduce text to give each box breathing room",
+   "[REVIEW] MD (blocking, content): The 'From all grocery spend down to the missions quick commerce can serve' panel is a bullet list of the same four items repeated twice ('Grocery spend per year in the markets the grocer serves', then 'Total grocery spend in the markets the grocer serves', then 'All grocery demand in the markets the grocer serves, one year') and there is no exhibit: no funnel, no sizes, no euro figure anywhere. The money question 'how big is the prize' is answered with adjectives ('a fraction of grocery spend'), not a number, and the deck's own agenda item 03 promises 'How big the prize really is'. Fix: Replace the left panel with a sized funnel: all grocery spend, urban grocery spend, urban top-up missions, each in euro, with the year and source, and one takeaway under it ('the reachable pool is X bn, Y% of grocery spend'). If the sizes are not in hand, say so in the footnote and mark the funnel 'illustrative, pending market data'.",
+   "[REVIEW] Senior partner (major, content): The left panel is a bullet list of nested labels ('All grocery spend', 'Total grocery spend in the markets the grocer serves', 'All grocery demand in the markets the grocer serves, one year', 'Urban grocery spend', 'Grocery spend in dense urban areas only') that repeats itself three times and is not one chart. The narrowing funnel is missing, so the page asserts 'a narrow slice' without ever sizing the slice. Fix: Replace the bullet list with a single narrowing funnel or stacked bar: All grocery spend -> Urban grocery spend -> Urban top-up missions, with the percentage of the whole labelled at each step. If the source cannot size the pool, say so on the page and add it as the priority research request \u2014 'narrow slice' is the whole argument 2 and cannot rest on a bullet.",
+   "[REVIEW] MD (major, storyline): The funnel from 'All grocery spend' to 'Urban grocery spend' to 'Urban top-up missions' has no figures. The page claims the addressable pool is a 'narrow slice' but does not size it, so the reader cannot test whether the pool is too small or whether order density is achievable at any plausible share. Fix: Put a value at each level: all grocery spend [Xbn, [market]], urban grocery spend [Ybn, [source, year]], urban top-up missions [Zbn, method]. Then state the density implication: 'Zbn at an average 25 basket is N orders a year, or M orders per km2 in target cities.'"
+  ],
+  "_viz": {
+   "intent": "market_size",
+   "intent_from": "storyline",
+   "form": "market_sizing",
+   "pattern": "diagram:tam",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "TAM, SAM, SOM",
+   "confidence": 0.7,
+   "why": [
+    "market_size fits TAM, SAM, SOM (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "market_size fits a bar (0.40), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "market_size fits a bar (0.40), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:market_sizing+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   },
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   }
+  ]
+ },
+ {
+  "id": "slide-5-incumbent-retrenchment",
+  "node": "5",
+  "archetype": "table_focus",
+  "title": "Four well-funded operators left quick commerce, so scale alone did not make it work.",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "European quick commerce: what happened to each operator",
+  "table": {
+   "columns": [
+    "Operator",
+    "What happened",
+    "Outcome"
+   ],
+   "rows": [
+    [
+     "Getir",
+     "Expanded across European cities",
+     "Withdrew from most markets"
+    ],
+    [
+     "Gorillas",
+     "Failed to stand alone",
+     "Absorbed by Getir"
+    ],
+    [
+     "Jiffy",
+     "Could not raise again",
+     "Shut down"
+    ],
+    [
+     "Zapp",
+     "Standalone model proved uneconomic",
+     "Withdrew from the market"
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "size": 10
+  },
+  "takeaway": {
+   "text": "**Every standalone operator in the brief exited or was absorbed**, so a mid-size grocer would be entering a model that has not yet worked on its own."
+  },
+  "bullets": [
+   {
+    "text": "**Getir, Gorillas, Jiffy and Zapp** all retrenched or exited; none reached standalone profitability at scale.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The two survivors **consolidated and raised prices**, routes that need national scale or premium pricing.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The pattern is **structural**, not an execution problem a mid-size grocer can solve.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "callout": {
+   "text": "**So what:** a standalone launch repeats a model four funded operators could not make pay, so the board should not fund one."
+  },
+  "source": {
+   "text": "Brief: Should a mid-size European grocer launch quick commerce?",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Company-level dates and disclosed euro outcomes are not given in the brief; the pattern is drawn from the brief's own account of incumbent retrenchment."
+  ],
+  "section": "What the incumbents show",
+  "section_icon": "trend",
+  "notes": "This slide answers whether the quick commerce failure is an execution problem a mid-size grocer could solve. The table names the four operators and what happened to each: Getir withdrew from most markets, Gorillas was absorbed, Jiffy shut down and Zapp left. The takeaway makes the pattern plain: none reached standalone profitability at scale, and the two survivors only work at national scale or on higher prices. The callout turns that into the decision: a standalone launch repeats a model four funded operators could not make pay, so the board should not fund one.",
+  "_qa": [
+   "[P21] Slide 7, ov_PanelLead: \"in the brief\" reads as machine-written; say it plainly.",
+   "[look] clipped: title 'Our well-funded operators left quick commerce, so scale alone did not make it work' -> Shorten the title or widen the title box so the first word is not cut off",
+   "[REVIEW] Senior partner (major, content): The table is a list, not an argument: 'Expanded across European cities', 'Failed to stand alone', 'Could not raise again' \u2014 three columns of data with the so-what buried in the box below. The page proves nothing about why scale didn't work. Fix: Add a fourth column 'What it proves' with one line each (e.g. Getir: scale alone did not fix the loss). Cut the redundant first bullet 'Getir, Gorillas, Jiffy and Zapp all retrenched or exited' \u2014 it restates the table.",
+   "[REVIEW] Senior partner (major, content): The title says 'Four well-funded operators' but the sentence below says 'the two survivors consolidated and raised prices'. The reader is left to work out who the survivors are and whether they are evidence for or against. It is not on the page. Fix: Add the two survivors to the table with their outcome, and add one line to the title's claim: 'Every standalone operator exited; the two survivors priced up and scaled back.' Name them.",
+   "[REVIEW] MD (major, storyline): The Getir, Gorillas, Jiffy and Zapp outcomes are stated as fact with the source line 'Brief: Should a mid-size European grocer launch quick commerce?' That is the internal brief, not a dated public source. The reader cannot verify 'withdraw from most markets' or 'absorbed by Getir' or 'could not raise again.' Fix: Add a footnote under the table: 'Operator actions per [Regulatory filing / press report], [date].' Where the brief is the only source, label the outcome 'reported' and mark the date. If the source cannot be produced, remove the operator-level table and run slide 7 off named public transactions only."
+  ],
+  "_viz": {
+   "intent": "named_proof",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cases:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cases",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": []
+ },
+ {
+  "type": "json_object",
+  "id": "s6",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The core digital and store route needs the least capital and pays back fastest.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Capital needed by route",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Core digital and store productivity",
+      "Partner or white-label quick commerce",
+      "Standalone quick commerce"
+     ],
+     "series": [
+      {
+       "name": "Capital needed",
+       "values": [
+        10,
+        30,
+        50
+       ]
+      }
+     ],
+     "unit": "m",
+     "decimals": 0,
+     "highlight_categories": [
+      "Core digital and store productivity"
+     ],
+     "descriptors": [
+      "Uses stores, data and customers the grocer already has",
+      "Uses the partner's delivery network",
+      "Builds a new delivery network from scratch"
+     ]
+    }
+   },
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "Payback",
+      "text": "Core route pays back in **9-12 months**; partner route in **18-24 months**; standalone shows **no payback**."
+     },
+     {
+      "label": "Execution risk and asset fit",
+      "text": "Core route scores **4 of 4** on both; partner route **3 of 4**; standalone **1 of 4**."
+     },
+     {
+      "label": "What the numbers are",
+      "text": "The leadership team **judges** capital, payback and margin impact; it did not measure these results."
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**The core route needs the least capital and pays back in 9-12 months**, so the company should fund it first.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The core route pays back in **9-12 months**; both other routes need more capital and show no payback. Fund the core.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "footnotes": [
+   "Capital needed, payback and margin impact are the leadership team's judgement, not measured results. The final capex range for the core route and the standalone capital requirement are to be confirmed by the owner."
+  ],
+  "source": {
+   "text": "Brief: quick commerce launch decision for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "section": "Where the same capital works harder",
+  "section_icon": "rocket",
+  "notes": "This page answers where the same capital works harder. The chart shows capital needed by route: the core digital and store productivity route needs the least capital and pays back in 9-12 months, because it uses stores, data and customers the grocer already has. Standalone quick commerce needs the most and shows no payback. The partner route sits in between. The figures are the leadership team's judgement, and the final capex range is to be confirmed by the owner.",
+  "_qa": [
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[P13] chart plots 30, 50, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[P13] Not finished: slide 8 needs a source for 100",
+   "[look] crowded: right-hand panel 'Payback', 'Execution risk and asset fit', 'What the numbers are' -> Add vertical spacing between the three stacked boxes",
+   "[REVIEW] Senior partner (major, content): The whole page is judgement ('the leadership team judges', 'not measured results'), yet the title asserts it as the recommended route. The margin and payback numbers have no evidence base shown. Fix: Either source the 100 bps and 9-12 month payback to a named internal analysis, or retitle to 'On current judgement, the core route needs 10m and shows the fastest payback' and footnote the basis. Do not headline a judged figure as measured.",
+   "[REVIEW] Senior partner (major, storyline): The bar chart is decorative: three bars labelled 10, 30, 50, no axis, no scale, and the same numbers printed in the text beside it. The three side panels (Payback, Margin impact, Execution risk) are the actual argument and are rendered as small boxes. Fix: Make the comparison the exhibit: a table with Route | Capital (m) | Payback | Margin impact | Risk, one row per route, 4 of 4 scoring stated once. Delete the bar chart.",
+   "[REVIEW] MD (major, content): 'Core digital and store productivity' is scored at 'Capital needed (m) 10', 'pays back in 9-12 months', 'adds 100 bps to margin' while the other two routes are given capital only ('Partner or white-label quick commerce 30, Standalone quick commerce 50') with 'no payback'. There is no return, no NPV and no downside for the route the deck recommends funding, and 'adds 100 bps to margin' has no base (bps of what, group or channel, by when). Fix: Add a column for each route: capital, payback, return (IRR or NPV) and the downside case, so the recommended route is compared on the same basis as the two rejected; state '100 bps of group EBIT margin' with the year and the source.",
+   "[REVIEW] MD (major, storyline): Capital-needed figures (Core digital and store productivity 10m, Partner or white-label 30m, Standalone 50m), payback (9-12 months vs 18-24 months vs no payback), margin impact (100 bps vs 50 bps vs -200 bps) and execution scores (4 of 4 vs 3 of 4 vs 1 of 4) are all stated without a lower bound, a build-up or a named source. The footnote admits 'the leadership team's judgement, not measured results.' A 50m standalone figure that drives the whole decision is an assertion. Fix: Add a second column to the right-hand panel: 'Derivation' and enter the basis for each figure \u2014 for the standalone 50m, 'X stores x Y per store capex' or 'reference: peer launch capex'; for 9-12 months payback, the annualised cash return on the 10m; for the 100 bps, the P&L line where it lands."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "title",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s7",
+  "node": "7",
+  "archetype": "grid",
+  "layout": "thirds",
+  "look": "panel",
+  "title": "Base case adds cost, not profit: every order loses 4 on the unit economics.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "matrix2x2",
+    "heading": "Four scenarios, placed by judgement of plausibility and direction of margin impact",
+    "x_axis": "Plausibility, low to high",
+    "y_axis": "Margin impact, negative to positive",
+    "quadrants": [
+     {
+      "title": "1 Base: niche, low margin",
+      "items": [
+       "Quick commerce stays a small channel",
+       "Each order loses 4 before fixed cost",
+       "Adds cost, not group profit"
+      ]
+     },
+     {
+      "title": "2 Downside: grocery price war",
+      "items": [
+       "Core grocery margin compresses",
+       "Early entry makes losses larger",
+       "Attacks the profit pool funding the group"
+      ]
+     },
+     {
+      "title": "3 Competitor locks urban customers",
+      "items": [
+       "Core grocery share at risk in cities",
+       "Respond with a partnership pilot",
+       "Not with a network we build"
+      ]
+     },
+     {
+      "title": "4 Upside: dense-city model works",
+      "items": [
+       "Break-even needs dense demand",
+       "No European operator has shown it",
+       "A partnership captures it later"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the base case costs, on the deck's own unit economics",
+    "items": [
+     {
+      "value": "4",
+      "label": "Loss per order (3 gross profit less 7 courier trip)",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "0",
+      "label": "Group profit added by the base case",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "7",
+      "label": "Courier trip cost per order",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "3",
+      "label": "Gross profit per order",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The base case loses 4 an order and the downside attacks core grocery margin. Neither justifies a standalone network. The recommendation flips only if a pilot shows contribution break-even at dense-city order rates, which no European operator has demonstrated."
+   }
+  ],
+  "takeaway": {
+   "text": "The most plausible outcome adds cost without moving group profit, and the worst outcome attacks core grocery margin, so do not launch standalone.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Base case: quick commerce stays a small, low-margin channel, so a standalone launch adds cost without moving group profit.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Downside: a price war on grocery compresses core margin, and entering early makes the losses larger.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "A competitor locks in urban customers, putting core grocery share at risk. Respond with a partnership pilot, not a network.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "Upside: a scalable, profitable dense-city model emerges; a partnership lets the grocer capture it without owning the network.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Project brief: quick commerce assessment for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief gives no per-order loss or net margin figures, so the matrix places scenarios by judgement of plausibility and direction of margin impact; the unit economics analysis in next steps would size each scenario."
+  ],
+  "section": "What could change the answer",
+  "section_icon": "scale",
+  "notes": "This page shows what would change the answer. The base case is the most plausible outcome and it is quietly value-destroying: quick commerce stays a small, low-margin channel, so a launch adds cost without moving group profit. The downside is a price war that compresses margin across the core grocery business, and entering early makes those losses larger. A competitor locking in urban customers puts core grocery share at risk; the response is a partnership pilot, not building a network. The upside, a scalable profitable dense-city model, is the least plausible and can be captured later through a partnership. The brief gives no per-order loss or margin figures, so the matrix places scenarios by judgement and the unit economics work in the next steps would size them.",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[repeat] \"Courier trip cost per order\" repeats slide 5: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"The base case loses 4 an order and the downside attacks core grocery margin. Nei\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"The most plausible outcome adds cost without moving group profit, and the worst \" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Base case: quick commerce stays a small, low-margin channel, so a standalone lau\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Downside: a price war on grocery compresses core margin, and entering early make\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"A competitor locks in urban customers, putting core grocery share at risk. Respo\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[P5] quadrant 1 of part 1 does not fit and its end was cut off: shorten it by about 5 words",
+   "[P5] quadrant 2 of part 1 does not fit and its end was cut off: shorten it by about 7 words",
+   "[P5] quadrant 4 of part 1 does not fit and its end was cut off: shorten it by about 5 words",
+   "[look] crowded: the 2x2 matrix with '1 Base: niche, low margin', '2 Downside: grocery price war', '3 Competitor locks urban customers', '4 Upside: dense-city model works' -> Increase the matrix cell size or reduce the bullet text so the four quadrants are not packed together.",
+   "[look] misaligned: the four big numbers '4', '0', '7', '3' with labels 'Loss per order', 'Group profit added', 'Courier trip cost', 'Gross profit per order' -> Align the four number blocks to a consistent grid so the numbers and their captions line up.",
+   "[REVIEW] Senior partner (blocking, content): The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by judgement'. This is the exact house-lesson violation: headline case priced off a figure the page disclaims. Fix: Retitle to 'Base case: the model needs a permanent subsidy to stand still' and label the 4 as 'illustrative, from the deck's own unit economics (3 gross profit less 7 courier cost)'. If the 4 is not underwritable, remove it from the headline and put it in the footnote.",
+   "[REVIEW] MD (blocking, storyline): Slide 9's header reads 'Base case adds cost, not profit: every order loses 4 on the unit economics,' while slide 2 headlines 'Do not launch standalone quick commerce: every order loses 4' as the universal answer. The slide then introduces '4 Upside: dense-city model works' as a scenario where the model turns profitable. If the 4 loss is structural, no upside exists. If the upside exists, the 'every order loses 4' claim cannot stand. Fix: Change slide 2's second line to 'Do not launch standalone quick commerce: the 4 loss per order is structural in the base case.' On slide 9, add a fifth line under the matrix stating the loss holds across scenarios 1, 2 and 3 and only a dense-city model with order density far above current benchmarks would close it.",
+   "[REVIEW] Senior partner (major, layout): Four large empty numbers (4, 0, 7, 3) in a 2x2 grid with white space between them \u2014 a half-empty page that says less than a sentence. Fix: Replace the big-number grid with a single stacked bar or a one-line equation: '3 gross profit per basket \u2212 7 courier trip = \u22124 per order, before fixed cost.' Put the scenario matrix in the remaining two-thirds.",
+   "[REVIEW] MD (major, storyline): The right-hand box restates the matrix: 'Base case: quick commerce stays a small channel', 'Downside: a price war on grocery compresses core margin', 'A competitor locks in urban customers, putting core grocery share at risk', 'Upside: a scalable, profitable dense-city model emerges'. The four quadrant captions already say this. The page adds no so-what beyond a restatement of the scenarios. Fix: Replace the right-hand box with the decision it forces: 'Scenarios 1-3 each attack profit or share from the core. Scenario 4 requires a dense-city model no European operator has demonstrated. The mitigant in all four is the partnership pilot (slide 10, item 3), which caps exposure at [X] and preserves the option.'",
+   "[REVIEW] MD (major, layout): The matrix axes are 'Plausibility, low to high' (x) and 'Margin impact, negative to positive' (y), but three of the four scenarios (base, downside, competitor locks customers) cluster on the negative side, and only one (upside) sits positive. The axes imply a balance the underlying evidence does not support. Fix: Keep the axes but size each bubble by capital at risk, so the visual carries the real point: the three negative scenarios plus the base carry the same or more capital than the upside. Add a line under the matrix: 'Three of four scenarios destroy margin; only the fourth requires a model not yet demonstrated in Europe.'"
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:thirds:matrix2x2+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s8_closing",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Approve no standalone quick commerce launch; redirect the budget to core digital.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "The board approves no standalone quick commerce launch.",
+    "detail": "The board decides today not to fund a quick commerce operation, because per-order picking and delivery costs exceed the gross profit a grocery basket earns.",
+    "milestones": [
+     "The board records the decision at this meeting.",
+     "The board commits no capital to a delivery network."
+    ],
+    "owner": "Board",
+    "timing": "December 2026",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The board redirects the budget to core digital.",
+    "detail": "Move the quick commerce budget to e-commerce profitability and store productivity, which use the stores, data and customers the grocer already has.",
+    "milestones": [
+     "The board reallocates the budget in the next planning cycle.",
+     "The board scopes first initiatives with the digital team."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The board pilots a partnership, not a network.",
+    "detail": "Pilot quick delivery through an existing platform in one or two dense urban stores, so the grocer learns without owning the last mile.",
+    "milestones": [
+     "The board pilots live in selected stores.",
+     "The board reviews contribution per order after one quarter."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "The board sets the re-evaluation triggers.",
+    "detail": "Revisit only if a competitor discloses positive contribution margin per order, or a listed pure play reports two consecutive quarters of positive EBITDA.",
+    "milestones": [
+     "The board checks triggers each quarter.",
+     "The board reviews the triggers at the next quarterly meeting."
+    ],
+    "owner": "Board",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: mid-size European grocer quick commerce review, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The triggers are the conditions under which this decision should be revisited; no competitor has yet disclosed positive contribution margin per order."
+  ],
+  "notes": "This is the decision slide. The board is asked to approve no standalone quick commerce launch and to redirect that budget to core digital and store productivity. The reason is on the earlier pages: per-order picking and delivery costs exceed the gross profit a grocery basket earns, and the demand sits in a few dense urban pockets. A partnership pilot is the lower-risk way to learn. The triggers are observable: a competitor disclosing positive contribution margin per order, or a listed pure play reporting two consecutive quarters of positive EBITDA. Review the triggers each quarter and report back to the board.",
+  "section": "What it means for the reader",
+  "section_icon": "compass",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The board redirects the budget to core digital\" \u2014 the amount to be redirected is not stated.; \"Owner to confirm\" \u2014 appears twice with no named owner, so accountability for steps 2 and 3 is unresolved.; \"The board sets the re-evaluation triggers\" \u2014 the triggers themselves are not listed, so the board cannot check them each quarter as stated.. What it tells them now: \"The board should decide today not to fund a standalone quick commerce operation, redirect the budget to core digital, pilot a partnership in one or two dense urban stores, and set quarterly re-evaluat\". It was planned to say: \"Approve no standalone quick commerce launch; redirect the budget to core digital\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the table rows 'Approve no standalone quick commerce launch', 'Redirect the budget to core digital', 'Pilot a partnership, not a network', 'The board sets the re-evaluation triggers' -> Add more vertical spacing between the four table rows so the text does not touch."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

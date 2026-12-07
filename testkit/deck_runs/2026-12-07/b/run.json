@@ -1,0 +1,236 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; blocks line up and fill the page; plain language (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Slide 8 needs numbers I could not find in your files. Do you have a report or file I should use, or should I leave those numbers out? Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 10 rounds: Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by  (slide 9); MD 6.0/10: revise, top issue: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition  (slide 4, footnote). Not signed off: 20 open issues (6 blocking), among them slide 9: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by judgement'. This is the exact house-lesson violation: headline case priced off a figure the page disclaims; slide 4, footnote: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7.' Slide 5, which repeats the same 3 and 7, carries 'Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics.' Two pages give the same two numbers, one calls them from the brief and the other calls them illustrative: a board member will ask which, and the whole answer ('4 per order') rests on them; slide 5: The bar chart is not a chart: 'Gross profit on a grocery basket 3' and 'Cost of one courier trip 7' are two labelled bars with the axis omitted from the render, the same two numbers already given on slide 2 as a waterfall and slide 4 as a three-bar bridge. Three pages, two figures, no new information, and the page's own bullets restate the headline; slide 4: The chart is illegible and the argument is carried by the text boxes beside it: the three bars read '3', '-7', '-4' with no axis, labels or units, so a reader cannot tell whether the middle bar is a cost or a negative profit. The rest are in qa.json. Not ready to send: 6 slides not ready: slide 2 (a figure on the page has no source); slide 4 (a figure on the page has no source); slide 5 (large parts of the page are blank); slide 6 (a client reading it cold would not follow the slide); slide 8 (a figure on the page has no source); slide 10 (a client reading it cold would not follow the slide).",
+ "artifacts": [
+  "~/mh-deckbench-tools/runs/b/work/deck.pptx"
+ ],
+ "seconds": 1161,
+ "spend_usd": 0.2354,
+ "calls": 93,
+ "tokens": {
+  "in": 610350,
+  "cached": 242688,
+  "cache_write": 0,
+  "out": 119997,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.2354,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 93,
+   "cost": 0.2354,
+   "in": 610350,
+   "out": 119997
+  }
+ },
+ "totals_raw": {
+  "in": 610350,
+  "cached": 242688,
+  "cache_write": 0,
+  "out": 119997,
+  "reasoning": 0,
+  "calls": 93,
+  "cost": 0.23541807600000006,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.10171799999999996,
+  "list_calls": 93,
+  "budget_cost": 0.23541807600000006
+ },
+ "review_rounds": 10,
+ "status": "revise",
+ "verdict": "Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by  (slide 9); MD 6.0/10: revise, top issue: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition  (slide 4, footnote)",
+ "scores": [
+  5.62,
+  5.67,
+  5.77,
+  5.71,
+  5.28,
+  5.92,
+  5.89,
+  6.33,
+  5.41,
+  6.23
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by judgement'. This is the exact house-lesson violation: headline case priced off a figure the page disclaims.",
+   "fix": "Retitle to 'Base case: the model needs a permanent subsidy to stand still' and label the 4 as 'illustrative, from the deck's own unit economics (3 gross profit less 7 courier cost)'. If the 4 is not underwritable, remove it from the headline and put it in the footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 4, footnote",
+   "issue": "The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7.' Slide 5, which repeats the same 3 and 7, carries 'Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics.' Two pages give the same two numbers, one calls them from the brief and the other calls them illustrative: a board member will ask which, and the whole answer ('4 per order') rests on them.",
+   "fix": "Put one basis on every page carrying 3 and 7: either source both to the grocer's own e-commerce cost-to-serve and courier rates (name the system or study) or label both 'illustrative, pending the grocer's cost-to-serve data' and repeat the label on slides 2, 4, 5 and 9. Delete the phrase 'from the brief' on slide 4.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5",
+   "issue": "The bar chart is not a chart: 'Gross profit on a grocery basket 3' and 'Cost of one courier trip 7' are two labelled bars with the axis omitted from the render, the same two numbers already given on slide 2 as a waterfall and slide 4 as a three-bar bridge. Three pages, two figures, no new information, and the page's own bullets restate the headline.",
+   "fix": "Cut the chart. Rebuild slide 5 as a sensitivity the decision needs: state what basket gross profit or trip cost closes the 4 gap (gross profit per order must reach 7, or trip cost fall to 3) and show the volume density required to amortise the fixed network, using the deck's own figures.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6, left panel",
+   "issue": "The 'From all grocery spend down to the missions quick commerce can serve' panel is a bullet list of the same four items repeated twice ('Grocery spend per year in the markets the grocer serves', then 'Total grocery spend in the markets the grocer serves', then 'All grocery demand in the markets the grocer serves, one year') and there is no exhibit: no funnel, no sizes, no euro figure anywhere. The money question 'how big is the prize' is answered with adjectives ('a fraction of grocery spend'), not a number, and the deck's own agenda item 03 promises 'How big the prize really is'.",
+   "fix": "Replace the left panel with a sized funnel: all grocery spend, urban grocery spend, urban top-up missions, each in euro, with the year and source, and one takeaway under it ('the reachable pool is X bn, Y% of grocery spend'). If the sizes are not in hand, say so in the footnote and mark the funnel 'illustrative, pending market data'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 9 vs slide 2",
+   "issue": "Slide 9's header reads 'Base case adds cost, not profit: every order loses 4 on the unit economics,' while slide 2 headlines 'Do not launch standalone quick commerce: every order loses 4' as the universal answer. The slide then introduces '4 Upside: dense-city model works' as a scenario where the model turns profitable. If the 4 loss is structural, no upside exists. If the upside exists, the 'every order loses 4' claim cannot stand.",
+   "fix": "Change slide 2's second line to 'Do not launch standalone quick commerce: the 4 loss per order is structural in the base case.' On slide 9, add a fifth line under the matrix stating the loss holds across scenarios 1, 2 and 3 and only a dense-city model with order density far above current benchmarks would close it.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The machine check flagged 'no thesis up front.' The page presents 'Every order loses 4' as the answer but does not state the so-what: capital redirected from quick commerce to core digital and store productivity, at 10m capex and 9-12 months payback. That redirect is the governing thought.",
+   "fix": "Make slide 2 lead with: 'Do not launch standalone quick commerce: every order loses 4. Redirect the 50m network capex to core digital and store productivity, which returns capital in 9-12 months at 100 bps margin.' Follow with the four arguments in one line each.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The chart is illegible and the argument is carried by the text boxes beside it: the three bars read '3', '-7', '-4' with no axis, labels or units, so a reader cannot tell whether the middle bar is a cost or a negative profit.",
+   "fix": "Make it a true waterfall: start at 3 (Basket gross profit), subtract 7 (Last-mile delivery), land at -4 (Profit per order). Label the axis 'Profit per order, euros', break the cost bar in the opposite direction and annotate the -4 bar in red 'Every order loses 4 before overhead'. Delete the three text boxes on the right and put their message in one takeaway line under the chart.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "Slide 5's body restates slide 4's numbers \u2014 3 vs 7 \u2014 in a second chart, with the same takeaway, and its three bullets are the slide 4 / slide 2 arguments repeated ('No execution fix closes the gap', 'Density, not total demand', 'The board would fund a known loss'). Nothing new is proved.",
+   "fix": "Repurpose slide 5 to carry the missing argument \u2014 the 2-4% grocery net margin context that makes the 4 structural \u2014 and show the order-value threshold at which delivery cost per order would be covered, using only the 3 and 7 already in the material. Retitle it 'A grocery basket earns 3 gross profit against 7 of delivery cost, so only a basket 2-3x larger can pay for the trip'. Drop the duplicate 3/7 bars.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The chart is labelled 'Illustrative figures' in the footnote while slide 2 and slide 4 present the same 3 and 7 as fact \u2014 the same numbers cannot be a finding on one page and illustrative on the next.",
+   "fix": "Choose one basis. If 3 and 7 are illustrative, say so once on slide 2 and carry the label consistently; if they are sourced, source them. Do not let slide 5 disclaim a figure the deck's cover headline is built on.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The left panel is a bullet list of nested labels ('All grocery spend', 'Total grocery spend in the markets the grocer serves', 'All grocery demand in the markets the grocer serves, one year', 'Urban grocery spend', 'Grocery spend in dense urban areas only') that repeats itself three times and is not one chart. The narrowing funnel is missing, so the page asserts 'a narrow slice' without ever sizing the slice.",
+   "fix": "Replace the bullet list with a single narrowing funnel or stacked bar: All grocery spend -> Urban grocery spend -> Urban top-up missions, with the percentage of the whole labelled at each step. If the source cannot size the pool, say so on the page and add it as the priority research request \u2014 'narrow slice' is the whole argument 2 and cannot rest on a bullet.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "The agenda's item 5 says 'Where the same capital works harder' and item 6 says 'What could change the answer', but item 6 in the deck outline (slide 9) is 'Base case adds cost, not profit: every order loses 4' \u2014 the answer has already been stated twice by then, and the agenda still points to slide 10 as 'What it means for the reader' with no next step or owner.",
+   "fix": "Make item 6 read 'The scenarios and the triggers that would change this answer' and add a line to slide 10's agenda entry: 'Decision, owners and dates'. The agenda should mirror the closing's ask, not stop at 'what it means'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The whole page is judgement ('the leadership team judges', 'not measured results'), yet the title asserts it as the recommended route. The margin and payback numbers have no evidence base shown.",
+   "fix": "Either source the 100 bps and 9-12 month payback to a named internal analysis, or retitle to 'On current judgement, the core route needs 10m and shows the fastest payback' and footnote the basis. Do not headline a judged figure as measured.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The table is a list, not an argument: 'Expanded across European cities', 'Failed to stand alone', 'Could not raise again' \u2014 three columns of data with the so-what buried in the box below. The page proves nothing about why scale didn't work.",
+   "fix": "Add a fourth column 'What it proves' with one line each (e.g. Getir: scale alone did not fix the loss). Cut the redundant first bullet 'Getir, Gorillas, Jiffy and Zapp all retrenched or exited' \u2014 it restates the table.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 8",
+   "issue": "The bar chart is decorative: three bars labelled 10, 30, 50, no axis, no scale, and the same numbers printed in the text beside it. The three side panels (Payback, Margin impact, Execution risk) are the actual argument and are rendered as small boxes.",
+   "fix": "Make the comparison the exhibit: a table with Route | Capital (m) | Payback | Margin impact | Risk, one row per route, 4 of 4 scoring stated once. Delete the bar chart.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 9",
+   "issue": "Four large empty numbers (4, 0, 7, 3) in a 2x2 grid with white space between them \u2014 a half-empty page that says less than a sentence.",
+   "fix": "Replace the big-number grid with a single stacked bar or a one-line equation: '3 gross profit per basket \u2212 7 courier trip = \u22124 per order, before fixed cost.' Put the scenario matrix in the remaining two-thirds.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The machine check is right: there is no thesis up front. The executive summary is titled with the same headline as the cover and lists 'Four tests, all failed' without stating the four tests. The answer sits on slide 10.",
+   "fix": "Rebuild slide 2 as the answer page: headline 'Do not launch; redirect the budget' with four one-line points, each naming the test (unit economics, addressable market, incumbent record, core alternative) and its verdict. Move the ask to this page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 4, 5, 9",
+   "issue": "The 7 vs 3 vs 4 unit economics is used as the headline on three separate pages. It is the same number argued three ways with no new evidence \u2014 a length problem, not a proof problem.",
+   "fix": "Keep slide 4 as the unit-economics argument. Cut slide 5 to a one-line supporting exhibit under slide 4, and cut slide 9's base-case unit economics entirely \u2014 the scenario page should argue the four scenarios, not restate the 4.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The title says 'Four well-funded operators' but the sentence below says 'the two survivors consolidated and raised prices'. The reader is left to work out who the survivors are and whether they are evidence for or against. It is not on the page.",
+   "fix": "Add the two survivors to the table with their outcome, and add one line to the title's claim: 'Every standalone operator exited; the two survivors priced up and scaled back.' Name them.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2 and 9",
+   "issue": "Slides 2 and 9 carry the identical headline 'Do not launch standalone quick commerce: every order loses 4', and slide 9 is the scenarios page: its content is four scenarios (base, price war, competitor locks urban customers, dense-city upside) that the headline does not describe. The reader turning to the scenario page is told the conclusion again instead of what the scenarios show.",
+   "fix": "Retitle slide 9 to its actual message: 'The downside is a larger loss, not a smaller one: only a dense-city model with no European proof breaks even'. Keep the base-case number (loss of 4 per order) in the body.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, agenda items 04 and 06",
+   "issue": "'What the incumbents show' is summarised 'Scale did not save quick commerce' and 'What could change the answer' is summarised 'Base case'. The second is not an answer, it is a section label; the counter-argument the analysis names (a competitor locking in urban customers is the strongest case against the recommendation) does not appear on the agenda at all.",
+   "fix": "Change item 06's summary to name the trigger: 'A dense-city model or a competitor customer lock-in would change the answer; re-evaluate via partnership, not a network'. Keep 'scale did not save quick commerce'.",
+   "persona": "md"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-tools/runs/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  3,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ]
+}

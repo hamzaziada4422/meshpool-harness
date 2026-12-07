@@ -164,6 +164,50 @@ def _has_exhibit(s: dict) -> bool:
     return any(isinstance(p, dict) and p.get("type") in ("chart", "table") for p in s.get("parts") or [])
 
 
+def _num(v) -> float | None:
+    if isinstance(v, bool):
+        return None
+    if isinstance(v, (int, float)):
+        return float(v)
+    if isinstance(v, dict):
+        return _num(v.get("value", v.get("v")))
+    try:
+        return float(str(v).replace(",", "").replace("%", "").strip())
+    except (TypeError, ValueError):
+        return None
+
+
+def empty_exhibit(s: dict) -> str:
+    """What is drawn without numbers: a chart whose every value is empty or zero, or a benchmark whose panels hold
+    none. A live Autodesk deck charted four "NM" margins and five zero bars of "inputs sourced" and the MD read both
+    as "you did not do the work"; nothing the writer changes in words can fix a blank exhibit. Empty: no blank."""
+    vals: list = []
+    what = ""
+    ch = s.get("chart")
+    if isinstance(ch, dict) and isinstance(ch.get("series"), list):
+        what = "chart"
+        for se in ch["series"]:
+            if isinstance(se, dict):
+                vals += list(se.get("values") or [])
+    bm = s.get("benchmark")
+    if isinstance(bm, dict) and isinstance(bm.get("panels"), list):
+        what = what or "benchmark"
+        for pn in bm["panels"]:
+            if isinstance(pn, dict):
+                vals += list(pn.get("values") or [])
+    for p in s.get("parts") or []:
+        c = p.get("chart") if isinstance(p, dict) and p.get("type") == "chart" else None
+        if isinstance(c, dict):
+            what = what or "chart"
+            for se in c.get("series") or []:
+                if isinstance(se, dict):
+                    vals += list(se.get("values") or [])
+    if not what or not vals:
+        return ""
+    nums = [_num(v) for v in vals]
+    return what if all(n is None or n == 0 for n in nums) else ""
+
+
 def _so_what_texts(s: dict) -> list[str]:
     """The words on the page that can carry the implication: takeaway, callout, bullets, blocks, points, side panels
     and the text and callout parts of a grid (the title is tested separately)."""
@@ -196,6 +240,12 @@ def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
             add(n, f"the headline only describes the data (\"{title[:90]}\"). Rewrite it as the insight the page "
                    "proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, "
                    "keeps the multiple low\", not \"Revenue grew 13% a year\").")
+        blank = empty_exhibit(s)
+        if blank:
+            add(n, f"the {blank} has no numbers: every value is empty, NM or zero, so the page shows a blank where its "
+                   "evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to "
+                   "an argument without an exhibit (grid or points) that says what is known, what must be measured "
+                   "and by when, or drop the page; never chart the absence of data.")
         if _has_exhibit(s) and s.get("archetype") not in ("executive_summary",):
             words = _so_what_texts(s)
             if not words:

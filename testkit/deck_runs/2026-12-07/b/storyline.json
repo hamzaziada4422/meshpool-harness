@@ -1,0 +1,133 @@
+{
+ "governing_thought": "Do not launch standalone quick commerce: at a 2-4% grocery net margin, per-order picking and delivery costs exceed the gross profit on a grocery basket, so capital should go to core digital and store productivity instead.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cart",
+   "title": "Should a mid-size European grocer launch quick commerce?",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the question, the audience (leadership or board), and the date December 2026. No recommendation on the cover since the brief asks a question the deck answers in its body."
+  },
+  {
+   "node": "1",
+   "section": "The answer in one line",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Do not launch standalone quick commerce: per-order costs exceed grocery gross profit",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The governing thought as the title, one point per section in order: (1) per-order cost exceeds gross profit at a 2-4% net margin; (2) the reachable pool is too small to amortise fixed cost; (3) incumbents with more scale have exited; (4) the same capital in core digital and store productivity earns faster. Each point carries one number from its section slide. Metrics panel: 2-4% net margin, per-order loss, reachable pool. Decision line: none, since the brief asks a question the deck answers."
+  },
+  {
+   "node": "2",
+   "section": "Why the unit economics fail",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "A grocery basket earns a few euros of gross profit, less than one delivery",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A waterfall bridge from gross profit per basket down through picking, packing and delivery cost to the loss per order. Inputs: basket value, gross margin %, picking and packing cost per order, delivery cost per order. Each input must be sourced with a period; where the client's own data is not available, state the industry range and label it. Show the loss per order as a formula cell. Add a sensitivity strip under the bridge: break-even basket value at current cost per order, and the basket value needed to cover cost at 2% and 4% net margin. Side takeaway and 2-3 bullets on the fixed cost per order and what it means for margin. Demand-side bullets: acquisition and retention cost per cohort, and price sensitivity of grocery customers, each with a sourced figure and period or a named disclosure that would provide it."
+  },
+  {
+   "node": "3",
+   "section": "Why the unit economics fail",
+   "section_no": "2",
+   "section_icon": "users",
+   "title": "The gap is structural: fixed delivery costs per order against a small basket gross profit",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three structural drivers, each with its evidence line: order density needed per km2, fixed technology and logistics cost, and the subsidy required per order. Each row needs a sourced figure and period; where none exists, name the disclosure that would provide it. Move the store-density-versus-peers figures to slide 5. Keep this page to the three tight rows."
+  },
+  {
+   "node": "4",
+   "section": "How big the prize really is",
+   "section_no": "3",
+   "section_icon": "map",
+   "title": "Quick commerce demand sits in a few dense urban pockets, not the whole market",
+   "archetype": "grid",
+   "visual": "market_sizing",
+   "intent": "market_size",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A market_sizing diagram from total grocery spend to the urban top-up mission quick commerce can reach, with the reachable share highlighted. Each tier needs a sourced figure: total grocery spend in the subject's country or countries, urban population share, top-up mission share of baskets, and an order-density assumption. State the fixed annual technology and logistics cost from slide 3's cost build and show the reachable pool against it in the same units (EUR per year). If the fixed-cost figure cannot be sourced, say so explicitly and flag the break-even threshold as a judgement. Include the store-density-versus-peers figures as the 'why a mid-size grocer cannot generate density' line."
+  },
+  {
+   "node": "5",
+   "section": "What the incumbents show",
+   "section_no": "4",
+   "section_icon": "trend",
+   "title": "Grocers with more scale and capital have scaled back or exited quick commerce",
+   "archetype": "cases",
+   "visual": "evidence list",
+   "intent": "named_proof",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Four to six named European grocers that launched and then scaled back or exited, each with company, country, launch date, exit or scale-back date, and disclosed or reported financial outcome. If a specific euro outcome is not disclosed, say 'undisclosed' rather than dropping the row. A takeaway that the pattern repeats across players larger than the reader, so the failure is structural rather than an execution problem. Add the pure-play consolidation and price-rise facts as closing bullets."
+  },
+  {
+   "node": "6",
+   "section": "Where the same capital works harder",
+   "section_no": "5",
+   "section_icon": "rocket",
+   "title": "Core digital and store productivity use assets the grocer already owns",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "decision",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A harvey grid weighing three options (standalone quick commerce, partner or white-label quick commerce, core digital and store productivity) against criteria: capital needed, payback, execution risk, asset fit and margin impact; scores 0-4 with the core route highlighted. Publish the scoring rule before the grid: for each criterion, define the observable that drives the 0-4 score (e.g. payback band in years, capital as a multiple of the existing digital budget, asset fit as a yes/no on owned stores and data). Attribute each score to a source or to a named judgement owner on the leadership team. Add one line under the grid: incremental capex range for the core digital and store productivity route versus the standalone quick commerce capital requirement from slide 3, with payback in months. If the company has not set the numbers, say who will."
+  },
+  {
+   "node": "7",
+   "section": "What could change the answer",
+   "section_no": "6",
+   "section_icon": "scale",
+   "title": "Base case: a niche low-margin channel; downside: a price war that cuts grocery margin",
+   "archetype": "grid",
+   "visual": "table",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three scenarios with the condition that separates them: base case (quick commerce remains a niche low-margin channel), upside (a scalable profitable model emerges), downside (a price war that cuts grocery margin). For each scenario, state the observable condition, the impact on the per-order loss from slide 3, and the trigger that would move the board's view. Use the same units as slide 3 (EUR per order, net margin %)."
+  },
+  {
+   "node": "8",
+   "section": "What it means for the reader",
+   "section_no": "7",
+   "section_icon": "compass",
+   "title": "Approve no standalone quick commerce launch; redirect the budget to core digital",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Lead with the decision: 'Approve no standalone quick commerce launch; direct the quick commerce budget to core digital and store productivity.' Then the conditions and observable triggers: a competitor disclosing positive contribution margin per order; a pure play reporting two consecutive quarters of positive EBITDA; a defined fall in the subject's urban basket share. For each trigger, name the disclosure (e.g. a listed pure play's quarterly results, a market-share panel) and express the threshold in a unit already in the deck. Add the owner and the review cadence. No budget, target or owner the facts do not give."
+  }
+ ]
+}

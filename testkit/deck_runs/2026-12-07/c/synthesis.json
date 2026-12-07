@@ -1,0 +1,166 @@
+{
+ "analysis": {
+  "question": "Q3 revenue missed plan \u2014 what must the board understand and decide about the path to durable growth?",
+  "audience": "Series B SaaS board of directors",
+  "governing_thought": "The miss is a GTM capacity-and-conversion failure, not a demand failure; fix the engine before adding spend, or the next raise is a down round.",
+  "arguments": [
+   {
+    "claim": "The miss is an execution failure, not a demand failure: pipeline coverage and rep productivity, not market appetite, are the binding constraint.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "A Series B revenue miss with intact retention and inbound interest points to internal GTM bottlenecks (hiring delays, ramp times, qualification) rather than product-market fit; if demand were the problem, churn and win rates would also deteriorate.",
+    "implication": "The board should hold the product and market thesis, and redirect scrutiny and capital to sales capacity and conversion metrics."
+   },
+   {
+    "claim": "The miss is a planning failure as much as an execution failure: targets were set above the capacity the company actually hired and ramped, so the gap was baked in before Q3 began.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Delayed hiring and longer rep ramp times reduce effective selling capacity for at least two quarters; if the plan assumed full productivity from reps not yet at quota, the miss is arithmetic, not surprise.",
+    "implication": "The board should require capacity-based planning (reps \u00d7 ramp \u00d7 productivity) for Q4 and FY2027 rather than top-down growth targets."
+   },
+   {
+    "claim": "The miss is a cash-event risk, not just a scorecard miss: slower revenue against a fixed burn pulls the runway and the next raise into the same window, converting a growth problem into a financing problem.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "A revenue shortfall without matching expense reduction extends the cash-out date; if GTM fixes take two quarters to show in bookings, the company may need to raise before the metrics recover, which is precisely when valuation is weakest.",
+    "implication": "The board must decide now whether to fund the GTM fix from the existing plan or authorize cost action and/or a bridge, rather than waiting for Q4 evidence."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Sales capacity constraints: hiring delays and long rep ramp times limited market coverage in Q3.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Pipeline conversion inefficiency: lead-to-opportunity and opportunity-to-close rates below benchmark indicate qualification or process gaps.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Demand remains intact: inbound interest and competitive win rates held up, so the constraint is supply-side (coverage and conversion).",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Versus plan: revenue behind, but versus prior year growth is still robust \u2014 the miss is relative to an aggressive target, not to a stalled business.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Versus peers: if growth now lags comparable Series B SaaS companies, the next round's valuation benchmark shifts against the company.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Versus the alternative: cutting spend to protect runway slows the GTM fix, which delays the revenue recovery that justifies the valuation \u2014 the two levers trade off.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The miss came from GTM execution plus over-optimistic planning, not from product-market fit erosion.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Delayed sales hiring and longer ramp times reduced effective selling capacity in Q3.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "If GTM issues persist, Q4 and FY targets miss again, forcing a down round or distressed sale.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Continued burn without revenue acceleration could shorten runway below 12 months, triggering a crisis.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The risk bites only if conversion and ramp metrics fail to improve within two quarters; if they improve, the cash risk recedes without a raise.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base: GTM fixes land in Q4, revenue returns to plan, trajectory holds \u2014 no financing action needed.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Downside: GTM issues persist, revenue lags again, and the company must raise a down round or cut costs sharply.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Upside: rapid GTM fixes plus strong demand produce a revenue rebound and accelerated FY2027 growth.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Retention and satisfaction stay high despite the miss \u2014 the product is not the problem, which is counter-intuitive when revenue disappoints.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The miss occurred while demand looked strong, isolating internal execution as the bottleneck.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Some board members will read the miss as evidence of deeper product or market-fit problems and push for a strategic pivot.",
+   "answer": "Strong retention and demand metrics contradict that read; the evidence points to execution, so a pivot would destroy value rather than fix the gap \u2014 but the board should set a two-quarter checkpoint: if conversion and ramp metrics do not improve, revisit the thesis."
+  },
+  "recommendation": {
+   "action": "Approve a revised Q4 plan built on sales capacity and pipeline conversion, and authorize a cost-optimization review to protect runway while the GTM fix takes effect.",
+   "conditions": "Depends on demand staying strong and GTM issues being fixable within two quarters; if conversion metrics do not improve by the Q1 board meeting, escalate to a financing and cost-reduction decision.",
+   "next_steps": [
+    "Audit sales capacity and pipeline conversion to pinpoint bottlenecks.",
+    "Launch a rapid hiring and onboarding program with defined ramp milestones.",
+    "Rebuild the Q4 and FY2027 budget on capacity-based revenue assumptions.",
+    "Model financing options, including a bridge, against the revised runway.",
+    "Stand up a board-level GTM task force with monthly progress reviews."
+   ]
+  }
+ },
+ "log": {
+  "calls": 2,
+  "issues": [
+   "argument 3 (\"The current burn rate and runway are likely insufficient to support the original plan, req\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": []
+ }
+}

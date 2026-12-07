@@ -96,6 +96,9 @@ def meaning_icon(text: str, taken=()) -> str | None:
     """The icon for a block's meaning, or None when nothing in the text names one (no meaningless dots). Icons
     already used on the slide (`taken`) are skipped, so each block gets its own."""
     t = plain(text).lower()
+    ic = R.text_icon(t, 6)                                 # a known concept among the first words (the lexicon)
+    if ic and ic not in taken:
+        return ic
     hits = []
     for k, (pat, name) in enumerate(MEANINGS):            # the meaning named first in the text wins (a point about
         m = re.search(pat, t)                              # growth that mentions prices is about growth)
@@ -112,7 +115,9 @@ def item_icons(items) -> list[str | None]:
     """One distinct icon per item: chosen by its lead first, then by its detail."""
     out: list[str | None] = []
     for it in items:
-        ic = meaning_icon(it["lead"], out)                # the lead names it, or the point gets a number
+        ic = R.icon_concept(it.get("icon")) if it.get("icon") else None   # the writer's concept for the point
+        if not ic or ic in out:
+            ic = meaning_icon(it["lead"], out)            # the lead names it, or the point gets a number
         out.append(ic)
     return out
 
@@ -281,6 +286,9 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
         mode = "people"                                   # (p3 battery: "CEO Sara ..." came out as 1-4 in navy
         items = [dict(it, lead=nm, role=rl) for it, (nm, rl) in zip(items, who)]   # dots, roles lost)
     mark_h = {"figures": 0.95, "process": 0.62, "icons": 0.72, "badges": 0.62, "people": 1.6}[mode]
+    step_icons = mode == "process" and k >= 2 and all(icons) and len(set(icons)) == k   # each step pictured
+    if step_icons:                                        # under its bar (Hamza, Dec 2026: icons barely used)
+        mark_h += 0.5
     best = None
     for z in range(len(SIZES) if k <= 4 else 2):          # five narrow columns grow one step at most
         need = max(R._need(_col_blocks(it, z, f), w) for it, f, (_, w) in zip(items, figs, cols))
@@ -352,6 +360,8 @@ def _columns(ctx, s, sl, n, items, mode, y, avail) -> float:
                                  "bold": True, "numbers": False,
                                  "color": TC.BACKGROUND_1, "align": PP_ALIGN.CENTER}], ctx, n,
                           (x + 0.2, y + 0.06, w - 0.3, 0.32), MSO_ANCHOR.MIDDLE)
+            if step_icons:
+                R._icon(sl, icons[j], x, y + 0.56, 0.46, plain(it["lead"])[:60])
         elif mode == "icons" and icons[j]:
             R._icon(sl, icons[j], x, y, 0.52, plain(it["lead"])[:60])
         else:
