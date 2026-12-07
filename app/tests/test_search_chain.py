@@ -218,3 +218,53 @@ def test_a_possessive_company_name_still_finds_its_filings(monkeypatch):
     W._extra_sources("How did Nvidia's data center revenue change in its most recent quarter?", ["x"], few=False)
     W._extra_sources("How did Nvidia\u2019s data center revenue change?", ["x"], few=False)
     assert asked == ["Nvidia", "Nvidia"]
+
+
+# ---------- the browser as the last resort for pages ---------------------------------------------------------------
+SHELL = b"<html><head><title>App</title><script src=/app.js></script></head><body><div id=root></div></body></html>"
+
+
+def test_a_403_page_is_read_in_the_browser_as_a_last_resort(monkeypatch):
+    from meshpool_harness import browser_fetch as BF
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    page = "<html><body><main>" + "Revenue grew twelve percent to a record. " * 30 + "</main></body></html>"
+    asked = []
+    monkeypatch.setattr(BF, "render", lambda url, timeout=25.0: asked.append(url) or (url + "?ok", page, 200))
+    p = W.fetch("https://blocked.example.com/page", refresh=True)
+    assert asked == ["https://blocked.example.com/page"] and p.get("via") == "browser" and "Revenue grew" in p["text"]
+
+
+def test_a_403_page_stays_an_error_without_a_browser(monkeypatch):
+    from meshpool_harness import browser_fetch as BF
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    monkeypatch.setattr(BF, "render", lambda url, timeout=25.0: None)
+    with pytest.raises(W.WebError, match="HTTP 403"):
+        W.fetch("https://blocked2.example.com/page", refresh=True)
+
+
+def test_a_script_shell_is_rendered_but_a_short_plain_page_is_not(monkeypatch):
+    from meshpool_harness import browser_fetch as BF
+    asked = []
+    page = "<html><body><main>" + "Quarterly revenue and margin table. " * 30 + "</main></body></html>"
+    monkeypatch.setattr(BF, "render", lambda url, timeout=25.0: asked.append(url) or (url, page, 200))
+    monkeypatch.setattr(W, "_load_page", lambda url: (200, {"content-type": "text/html"}, SHELL, url, "plain"))
+    p = W.fetch("https://spa.example.com/", refresh=True)
+    assert p.get("via") == "browser" and "Quarterly revenue" in p["text"] and "note" not in p
+    monkeypatch.setattr(W, "_load_page", lambda url: (200, {"content-type": "text/html"},
+                                                     b"<html><body><p>ok</p></body></html>", url, "plain"))
+    W.fetch("https://short.example.com/", refresh=True)
+    assert asked == ["https://spa.example.com/"]
+
+
+def test_the_browser_switch_and_offline_mode(monkeypatch):
+    from meshpool_harness import browser_fetch as BF
+    monkeypatch.setenv("MH_BROWSER_FETCH", "0")
+    assert not BF.enabled() and BF.render("https://x.example.com/") is None
+
+
+def test_the_browser_never_loads_a_private_address(monkeypatch):
+    from meshpool_harness import browser_fetch as BF
+    monkeypatch.delenv("MH_ALLOW_PRIVATE_FETCH", raising=False)
+    BF._HOSTS.clear()
+    assert not BF._public("http://127.0.0.1:8080/admin") and not BF._public("http://169.254.169.254/latest")
+    assert BF._public("data:text/plain,hi")

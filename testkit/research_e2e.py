@@ -37,7 +37,7 @@ PAGES = [
     ("Bloomberg", "https://www.bloomberg.com/quote/AAPL:US", "Apple"),
     ("Seeking Alpha", "https://seekingalpha.com/symbol/AAPL", "Apple"),
     ("Crunchbase", "https://www.crunchbase.com/organization/stripe", "Stripe"),
-    ("Wikipedia", "https://en.wikipedia.org/wiki/Oriental_Weavers", "carpet"),
+    ("Wikipedia", "https://en.wikipedia.org/wiki/Egyptian_pound", "pound"),
     ("Trading Economics", "https://tradingeconomics.com/egypt/inflation-cpi", "Egypt"),
     ("Investing.com", "https://www.investing.com/equities/oriental-weavers", "Oriental"),
     ("Macrotrends", "https://www.macrotrends.net/stocks/charts/ADSK/autodesk/revenue", "Autodesk"),
