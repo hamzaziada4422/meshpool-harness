@@ -209,3 +209,17 @@ def test_the_settings_page_shows_the_check(monkeypatch):
     assert "sv.refused" in js and "sv.verified" in js
     src = (UI / "server.py").read_text(encoding="utf-8")
     assert 'auth_scheme=j.get("auth_scheme"), check=True)' in src
+
+
+# ---- The model picker: no two entries with the same name -------------------------------------------------------------
+
+def test_model_names_in_the_picker_are_unique():
+    from meshpool_harness.ui import workbench as W
+    rows = [{"id": "gpt-4o", "name": "GPT 4o", "display": "GPT 4o"},
+            {"id": "gpt-4o-2024-08-06", "name": "GPT 4o", "display": "GPT 4o"},
+            {"id": "gpt-4o", "name": "GPT 4o", "display": "GPT 4o"},
+            {"id": "m-1", "name": "m-1"}]
+    out = W._unique_names(rows)
+    assert [r["id"] for r in out] == ["gpt-4o", "gpt-4o-2024-08-06", "m-1"]
+    names = [r.get("display") or r["name"] for r in out]
+    assert len(set(n.lower() for n in names)) == 3 and names[0] == "GPT 4o (gpt-4o)" and names[2] == "m-1"

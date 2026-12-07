@@ -233,6 +233,7 @@ def models(refresh: bool = False) -> dict:
     if dprov == "key" and dbare not in ids and (key or PV.keyless_ok(base)):
         rows = [{"id": dbare, "name": _MC.display_name(dbare) or dbare, "display": _MC.display_name(dbare), "provider": _provider_of(dbare, ""), "caps": [],
                  "context": None, "configured": True}] + rows
+    rows = _unique_names(rows)
     # One section per provider (the key endpoint and ChatGPT), ready or with what to set up.
     groups = PV.groups(rows, err, refresh=refresh)
     from meshpool_harness import policy as POL
@@ -243,6 +244,30 @@ def models(refresh: bool = False) -> dict:
     flat = [m for g in groups for m in g["models"]]
     return {"models": flat, "groups": groups, "favorites": fav, "default": default,
             "error": "" if any(g["ready"] for g in groups) else err, "base_url": base}
+
+
+def _unique_names(rows: list) -> list:
+    """QA report: the model picker showed two entries with the same name (an alias and a dated version both read
+    "GPT 4o"; one id listed twice). One row per id, and a name two ids share carries its id, so every entry can be
+    told apart."""
+    seen, out = set(), []
+    for r in rows:
+        if r.get("id") in seen:
+            continue
+        seen.add(r.get("id"))
+        out.append(dict(r))
+    shown = {}
+    for r in out:
+        shown.setdefault((r.get("display") or r.get("name") or r["id"]).strip().lower(), []).append(r)
+    for same in shown.values():
+        if len(same) > 1:
+            for r in same:
+                nm = r.get("display") or r.get("name") or r["id"]
+                if nm != r["id"]:
+                    r["name"] = f"{nm} ({r['id']})"
+                    if r.get("display"):
+                        r["display"] = r["name"]
+    return out
 
 
 def known_models() -> set | None:
