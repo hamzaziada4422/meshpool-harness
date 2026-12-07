@@ -1,0 +1,337 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 2.0,
+   "assumptions": 5.0,
+   "valuation": 2.0,
+   "structure": 5.0,
+   "outputs": 2.0
+  },
+  "overall": 3.05,
+  "calibrated": 3.05,
+  "verdict": "revise",
+  "headline": "The WACC build is broken \u2014 Inputs!B93 = #VALUE! cascades into every discount factor, both terminal values, the bridge and all four sensitivity tables; nothing in this workbook values. Rebuild the debt reference and re-run Checks before it comes back to me.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!B93",
+    "issue": "`=total_debt-financial_services_debt` returns #VALUE!. This is the equipment-debt input that feeds `debt_cap` (Inputs!B94), the D/E ratio (Inputs!B95), unlevered and relevered beta (Inputs!B96, B97), the equity and debt weights (Inputs!B99, B100) and the WACC (Inputs!B101). Every downstream cell is poisoned.",
+    "fix": "Fix the named ranges `total_debt` and `financial_services_debt` on the Inputs tab (they are the source of the #VALUE!), confirm `Inputs!B93` computes (total debt 64,606 less Financial Services debt of 54,765 = 9,841, per the Bridge!B7 note), and re-run the workbook.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!B101 (WACC)",
+    "issue": "WACC = #VALUE! feeds Model!B23:F23 (discount factors), Model!B24:F24 (PV of UFCF), Model!B29 (Gordon TV), Model!B30/B32 (PV of TVs), Model!B36 (implied growth), Model!B42 (sum of PVs), Bridge!B6 and Sensitivity!B8:F36. There is no live valuation path in the workbook.",
+    "fix": "Resolve Inputs!B93 first; then verify Inputs!B101 lands in the 5\u201316% sanity band and that Model!B42, Model!B45, Bridge!B12 and Bridge!B14 all populate.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Model!B23:F23",
+    "issue": "`=1/(1+Inputs!$B$101)^B22` returns #VALUE! across all five forecast years, which cascades to Model!B24:F24 (PV of UFCF), Model!B42 (sum of PVs, #VALUE!) and Model!B43/B44 (both #VALUE!).",
+    "fix": "Once WACC resolves, confirm B23 = 1/(1+WACC)^0.5 \u2248 0.958, C23 \u2248 0.906, D23 \u2248 0.856, E23 \u2248 0.810, F23 \u2248 0.766, and Model!B42 = sum of the five discounted UFCFs (5,824+5,891+6,004+6,134+6,092 \u2248 29,945 at the analyst's base WACC, to be confirmed).",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Model!B29, Model!B30, Model!B31, Model!B32, Model!B37, Model!B38, Model!B39, B42, B43, B44, B45, B48, B49",
+    "issue": "The entire terminal-value block is #VALUE!. Gordon TV, exit TV, PV of both, the 10%-agreement test, the blended EV, and the implied EV/EBITDA and EV/Sales are all blank. Cross-checks M12 (implied exit multiple vs. Gordon; implied growth vs. exit) and M19 (TV share of EV, implied exit multiple within 50% of exit multiple) cannot be read.",
+    "fix": "After WACC resolves, confirm Model!B29 (Gordon TV) and Model!B31 (exit TV = Inputs!$B$77 \u00d7 Model!F25) both populate, Model!B38 (gap between the two methods) is under 10% or explained, and Model!B39 prints the agree/disagree text only when true. If Model!B38 is at 0.1 (i.e. the two methods just touch the 10% boundary), show both EVs side by side and argue which you use and why \u2014 do not average them silently via B45.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Bridge!B6, B7, B12, B14, B16, B19, B20, B21, B22",
+    "issue": "Equity value (B12), implied value per share (B14), upside/(downside) (B16) and every implied multiple (B19\u2013B22) are #VALUE!. The bridge does not produce a value per share.",
+    "fix": "Once Model!B45 resolves, confirm Bridge!B14 = 269.8m diluted shares gives a per-share value and that B16 vs. the 7 December 2026 close of $661.41 is stated as upside/(downside). Confirm the equipment debt deducted at Bridge!B7 is exactly 9,841 (equipment operations debt only, per Inputs!B93 note) \u2014 never the 64,606 total.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Sensitivity!B8:F14, B20:F26, B32:F36",
+    "issue": "All three sensitivity grids \u2014 WACC \u00d7 terminal growth, WACC \u00d7 exit multiple, and the third table \u2014 return #VALUE! across every cell because they reference Model!$B$42 and Inputs!$B$101. There is no live sensitivity output.",
+    "fix": "After WACC resolves, confirm each grid flexes on a named input via a Data Table or live formula (no typed numbers), C10:F10 are complete (they currently have no `-Inputs!$B$34` adjustment that B10 has \u2014 check consistency), and the corner cells recalculate when Inputs!B101 and Inputs!B76 move.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Checks tab",
+    "issue": "14 of 14 checks FAIL. Examples: income statement ties 5,027 vs formula 4,998 (diff 5,027); balance sheet ties difference 105,996; cash flow ties difference 900; D&A % of revenue off by 4.6pp; capex % off by 3.6pp; NWC % off by 6.6pp; mid-year check \"difference 0.5\". A checks tab that fails 14/14 is not a checks tab.",
+    "fix": "Fix the underlying formulas the checks point to, then make each check return PASS only when the constraint genuinely holds. Where a check's test is wrong (resolve the mid-year check label: the periods are 0.5, 1.5, 2.5, 3.5, 4.5, which is correct), fix the check formula. Do not publish with any FAIL.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Workbook-wide",
+    "issue": "97 error cells: Inputs!B46, B93\u2013B101, B108; Model!B23\u2013F24, B29\u2013B32, B35\u2013B39, B42\u2013B45, B48\u2013B49; Bridge!B6\u2013B22; Sensitivity!B8:F14, B20:F26, B32:F36. The workbook does not recalculate cleanly.",
+    "fix": "Return the workbook with zero #VALUE!/#REF!/#DIV/0! cells. Run the DCF MD rubric before resubmitting \u2014 the program reports 'no DCF in this workbook', which means the checker cannot even see the model; fix that classification too (named ranges and result cells are not being recognised).",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!B57\u2013B61 (revenue growth)",
+    "issue": "Every forecast year is a growth rate: FY2026E 3.0%, FY2027E 6.0%, FY2028E 6.5%, FY2029E 5.0%, FY2030E 4.0%. Sources: 'Modest recovery year\u2026' and 'Management plan / analyst consensus'. No volume \u00d7 price, no segment build (Production & Precision Ag, Small Ag & Turf, Construction & Forestry, Financial Services), no linkage to history. Rubric M1 fails and J2 fails.",
+    "fix": "Rebuild revenue from the segments Deere reports \u2014 volume, price and FX separately where the company guides them \u2014 anchored on FY2025 net sales of 45,684. Source the drivers to the 10-K segment tables and the FY2026 outlook guidance (document, page, date). Do not present a five-year growth path with 'management plan / analyst consensus' as its only defence.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!B62\u2013B66 (EBIT margin)",
+    "issue": "'+40bp a year step from FY2026E 13.5% to FY2030E 15.1%' is a schedule with no anchor to historical EBIT margin or to mature peers. FY2025 EBIT margin is not shown alongside. Rubric M3 fails.",
+    "fix": "Show FY2023\u2013FY2025 EBIT margin (Deere reported it in the 10-K) and the current mid-cycle margin, then justify the 13.5% \u2192 15.1% path against operating leverage, mix and pricing in the segments. A 40bp/year assumption that no stated driver supports is a plug.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Model!F15 vs. Model!F13",
+    "issue": "FY2030E capex (Inputs!$B$69 = 3.6% of revenue = 2,088) is below FY2030E D&A (Inputs!$B$68 = 4.6% = 2,668). Rubric M5: 'capex at least D&A in the terminal year'. At terminal the business should be in steady state; a persistently sub-D&A capex is a hidden cash-flow leak.",
+    "fix": "Either raise the terminal-year capex assumption so capex \u2265 D&A in FY2030E (state the source and rationale), or show explicitly that the historic 3.6% vs. 4.6% gap reflects a growing asset base and is sustainable \u2014 do not leave it as two conflicting percentages.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!B57 (FY2026E revenue growth 3.0%)",
+    "issue": "No low/high range given; no driver behind 3.0%. The source text describes a recovery narrative but the number is not tied to a guidance figure.",
+    "fix": "State Deere's own FY2026 net sales guidance (or consensus range) with the source and date, and put a low/high around it.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!B74 (exit EV/EBITDA 11.0x)",
+    "issue": "Source: 'Equipment peers trade 9\u201313x; 11.0x mid-range'. The peer set is not named on the Inputs tab.",
+    "fix": "Name the peer set (Caterpillar, AGCO, CNH, Kubota, etc.) with each multiple and the as-of date, and justify 11.0x against the median rather than the midpoint of a stated band.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!B75 (Financial Services value $12,000M)",
+    "issue": "'About 1.35x its book equity and about 13.5x its FY2025 net income of 890' \u2014 no source for the multiple chosen, no range. This is a $12bn plug on the bridge, ~9% of equity value.",
+    "fix": "Show the FS equity book value, FY2025 net income, and the peer multiple range (A-rated captive finance arms trade at X\u2013Y\u00d7 earnings), then defend 13.5x or use a range and show the sensitivity.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "Inputs!B101 (WACC) \u2014 once running",
+    "issue": "Equity weight uses market equity 178,448 vs. equipment-only debt 9,841 (about 5% debt weight). If the intent is the equipment business's target capital structure, the ratio depends entirely on the definition of equipment debt (which is exactly the cell that is broken). If the intent is consolidated, financial-services debt of 54,765 must be included.",
+    "fix": "State the capital-structure definition explicitly on the Inputs tab (equipment-only vs. total), source the target D/E from a stated benchmark (Deere's long-term target, or named peers' median), and pick one \u2014 do not default to today's market D/E.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Model!B20:F20 (UFCF margin)",
+    "issue": "No base/bull/bear scenario driver on the Model tab. Only WACC/g sensitivities exist. Rubric M20 fails and J4 (comparison to market price, consensus target, trading multiples) is not shown anywhere except the Bridge implied multiples.",
+    "fix": "Add a case switch driven by volume/price/margin drivers (not blanket revenue %), and add a line near the bridge comparing implied value per share to the current $661.41 and any consensus target, with the gap explained.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Sensitivity!B32:F36",
+    "issue": "Five hardcoded `5`s inside each formula \u2014 `((Inputs!$B$6*(1+$A32)^5*\u2026` \u2014 the count of forecast years is typed into the formula in 30 cells. Same pattern in Model!B39 (`0.1`) for the 10% agreement test.",
+    "fix": "Replace 5 with a named input `forecast_years` and replace 0.1 with a named `tv_agreement_tolerance`. No typed numbers inside formulas per rubric M18.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Model!B6:F6, B7:F7, B8:F8, B22:F22",
+    "issue": "Formula pattern flagged as inconsistent across periods (4 patterns per row). B6 reads Inputs!$B$57, F6 reads Inputs!$B$61; B22 reads Inputs!$B$102, F22 reads Inputs!$B$106. C6/D6/E6 may be reading the wrong named input.",
+    "fix": "Audit each forecast row: the only thing that should change left-to-right is the input cell, and each column should read the matching FY-year input. Use a single formula copied across. Recheck that Inputs!B102\u2013B106 are the five mid-year periods in order.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "Inputs!B91 (mid-year discount period FY2030E = 4.5) and Model!B30/B32",
+    "issue": "TV is discounted with Inputs!$B$106 (4.5), which is the mid-year period for FY2030E \u2014 correct for the terminal (discount one half-year beyond the final cash flow). But the check on the Checks tab reads 'difference 0.5' as if failing; the test itself may be wrong.",
+    "fix": "Fix the check to verify the periods are 0.5, 1.5, \u2026, N\u22120.5; do not flag a correct mid-year convention as failed.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Inputs tab header row 56 onwards",
+    "issue": "Names and units are inconsistent \u2014 some labels carry '(%)' inside quoted strings, some don't; `nwc_pct` formula is `=ar_pct+inv_pct-ap_pct-accr_pct-unearn_pct`, and the audit shows Inputs!B85 referenced from Model!B16 is a different cell than nwc_pct. Mapping is muddy.",
+    "fix": "One name per assumption, units in the label ('$M', '%', 'x', 'years'), Inputs!B85 = NWC % explicitly. Sweep for orphan or duplicated assumptions.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [],
+  "to_8": [],
+  "research_requests": []
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 5.0,
+   "consistency": 5.0,
+   "sourcing": 4.0,
+   "rigour": 5.0,
+   "honesty": 8.0,
+   "polish": 6.0
+  },
+  "overall": 5.3,
+  "calibrated": 5.3,
+  "verdict": "revise",
+  "headline": "The deck is admirably candid that the base case sits 29.8% below the market and that terminal value does 84% of the work, but it asks a client to accept a $464.04 value whose two largest building blocks are an unsourced $12,000m Financial Services stub and an unbenchmarked 11.0x exit multiple, two slides cite a 'model' whose computed figures are flagged as not from a cited source, and the bridge I checked does not add to its own equity value. I cannot sign this today.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 2, bridge 'Bridge from enterprise value to value per share ($m unless stated)'",
+    "issue": "The bridge does not tie to its own output. EV 117,901 \u2212 6,841 + 6,904 + 12,000 \u2212 57 \u2212 1,710 = 128,197, not the 125,197 shown. The $464.04 per share is 125,197 / 269.8m; at 128,197 it would be $475.16. The equity value line, the per-share value it supports, and the '\u221229.8%' implied downside are all internally inconsistent.",
+    "fix": "Recompute the bridge line by line from the workbook, state the debt and cash source totals used, and make the equity value equal the sum of the lines above it. If 125,197 is wrong, restate value per share and the implied downside on slides 1, 2, 6 and 7 from the corrected figure. Add a check row: 'Sum of bridge lines \u2212 equity value = 0'.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 2, 'Plus Financial Services equity (estimated) | 12,000'; Slide 8, next step 1",
+    "issue": "The second-largest positive item in the bridge after EV, $12,000m, is an estimate with no source, no method, no multiple and no range. Because it is additive and outside the unlevered DCF, it moves the value per share roughly $44 (12,000 / 269.8m) \u2014 larger than the entire gap the exit multiple analysis on slide 7 ($123.90 swing) is designed to resolve. The deck itself concedes on slide 8 that it is not reported. A client cannot underwrite a stub one-third the size of the operating value on 'estimated'.",
+    "fix": "Value Financial Services explicitly: state the method (peer P/B or P/E on a sourced ROE and book value, or a disclosed segment equity from the 10-K), give the multiple and the input, show a low/high range, and put the range through the bridge as a sensitivity. Do not carry $12,000m into the base case until it is sourced.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Slide 5, 'The 11.0x exit multiple is not yet benchmarked against a named peer set or precedent transactions'; Slide 7, 'The 11.0x exit multiple is a judgment input, not a benchmarked one'; Slide 8, next step 3",
+    "issue": "The exit multiple is one of only two terminal methods and drives half the averaged EV of 117,901, yet the deck confirms on three slides that it is unbenchmarked. With terminal value at 84% of EV (slide 5), an unsourced exit multiple is the single largest unsourced input in the valuation. It is not an MD-acceptable terminal assumption.",
+    "fix": "Benchmark the 11.0x against a named, dated peer set and a historical trading range through the cycle (e.g., Deere and the ag-equipment peers' EV/EBITDA range), state the source and the period, and justify where in that range the 11.0x sits. If the supportable band is wider, widen the exit-multiple sensitivity and show the value band.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 3, footnote '(0.95) is not from a file you gave or a cited source'; Slide 5, footnote '(0.98) is not from a file you gave or a cited source'; Slide 6, footnote '(0.95) is not from a file you gave or a cited source'",
+    "issue": "Three data slides carry an un-reconciled number (0.95/0.98) that the deck's own footnote says is not from any source given. Whatever these are, they are printed next to sourced figures with no explanation, and a reader cannot tell what 0.95 or 0.98 refers to or why it is on the page.",
+    "fix": "Either remove the unexplained figures from the slides, or identify each one ('0.98' = X, from source Y, date Z). No number without a label and a source line on a data page.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 8, title 'Hold the conclusion until we source the Financial Services value and benchmark the exit multiple'",
+    "issue": "This is a deck with no recommendation. The final page is an open work plan whose own title concedes the analysis is incomplete. An investment committee cannot act on 'hold'; a board book opens on a thesis and closes on a recommendation with a decision. The deck states the gap to market but never says what to do with it.",
+    "fix": "Add a recommendation page before or replacing the next-steps list: state the course of action (e.g., 'Do not underwrite at $661.41 until X and Y are resolved; base case $464.04 is the floor on the sourced inputs; re-run after Financial Services is valued'), the decision it supports, and dated next steps with owners.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 2, '$121,737m Enterprise value on Gordon growth' and '$114,064m Enterprise value on the exit multiple'; $117,901m average",
+    "issue": "The average of 121,737 and 114,064 is 117,900.5, shown as 117,901 \u2014 fine \u2014 but the deck never states why averaging a Gordon and an exit-multiple value is the right choice when one of them (exit multiple) is admittedly unbenchmarked. Averaging two methods of unequal reliability without comment hides the weaker input.",
+    "fix": "State why the two are averaged, note that one method (exit multiple) is currently unsourced, and either present the Gordon value as the primary with the exit multiple as a cross-check, or show the value band across both methods rather than a single averaged point.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 3, title 'The base case already assumes a full recovery' and body 'A full recovery'",
+    "issue": "'Full recovery' is asserted but not defined \u2014 recovered to what? FY2025 was the trough ('a 40% decline peak-to-trough'); the deck does not say which prior peak year or level the FY2030E $58.0bn is recovering to, so the reader cannot judge whether 4.9% revenue CAGR is conservative or aggressive.",
+    "fix": "On slide 3 state the recovery reference explicitly: 'FY2030E total net sales and revenues of $58.0bn vs the FY2022\u2013FY2024 peak of $Xbn, i.e., Y% of prior peak'. If $58.0bn is below the prior peak, say so; if above, say so. Use the workbook and 10-K figures only.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 4, WACC build; 'Debt weight | 3.7%'; 'Equipment operations debt | 6,841'",
+    "issue": "The capital structure uses equipment operations debt only (6,841) against total market equity (178,448), giving a 96.3/3.7 split. If the DCF is unlevered on equipment operations, using only equipment debt is defensible, but Deere carries substantial Financial Services debt and leases that are excluded with no note; and the target structure (not today's) is not addressed. The 3.7% debt weight is almost certainly too low versus a target capital structure and makes the WACC sensitive to an understated debt weight.",
+    "fix": "State explicitly why Financial Services debt is excluded from the equipment-operations WACC, and show the target capital structure used (with source) rather than today's book debt. If the target debt weight is higher, restate WACC and the value.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 6, sensitivity grid 'WACC x terminal growth'",
+    "issue": "The WACC column and terminal growth row do not cover the base case cleanly: the base row shows 'Base case 8.71%' against the value $464.04 in a 2.75%-growth column, but slide 5 states the Gordon perpetuity growth is 2.75% while slide 2's average EV implies the average, not the Gordon value. A reader cannot tell which cell is the headline $464.04 or which method produced it.",
+    "fix": "Label the grid so the cell that produces the headline $464.04 is identifiable and the growth rate and WACC used are stated in the cell or a header. Reconcile the grid's base cell to the bridge's $464.04.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 3, body text",
+    "issue": "The third bullet, 'Even the most optimistic operating corner of the sensitivity grid, a 6% revenue CAGR with a 17% FY2030E exit EBIT\u2026', is truncated mid-sentence ('exit EBIT\u2026'), leaving the argument unfinished on a data slide.",
+    "fix": "Complete the sentence (e.g., '...prints $592.84, still below the $661.41 market price') and keep it to one line.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slides 1\u20138 footers",
+    "issue": "Source lines are inconsistent in vintage: slide 2 cites 'market price and share count as at 7 December 2026', slide 4 cites 'market inputs as of 7 December 2026', slides 5\u20137 cite only the model tab without the market-price date on 5, and the title page says 'December 2026'. One deck should carry one market-data vintage.",
+    "fix": "Put a single consistent market-data line ('Market data as of 7 December 2026') on slides 2, 4, 6 and 7, and remove the redundant date from the title page or reconcile it.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 5, title 'Terminal value is 84% of enterprise value, so the cross-check tests arithmetic, not assumptions'",
+    "what": "The deck states plainly that terminal value is 84% of EV and that the 8.2% method gap validates arithmetic, not assumptions, and separately flags the exit multiple as unbenchmarked.",
+    "why": "This is exactly the disclosure a hostile committee looks for; the deck refuses to let a tight method gap masquerade as evidence the operating assumptions are right. Keep this framing."
+   },
+   {
+    "where": "Slide 6, title 'No operating case reaches the $661.41 market price; only a 5.7% WACC does'",
+    "what": "The sensitivity isolates that the market price is only reached by cutting WACC to 5.7%, not by any operating case (the 6% growth / 17% margin corner tops out at $592.84).",
+    "why": "It converts a sensitivity table into a conclusion: the gap to market is a rate assumption, not an operating recovery. That is the analysis, not the data."
+   },
+   {
+    "where": "Slide 4, title and closing line 'The discount rate is not the reason the base case sits below the market price; the operating assumptions are'",
+    "what": "The WACC build is shown line by line with a basis for each input, and the page interprets it rather than listing it.",
+    "why": "A reader can tie every WACC input to its driver and knows where to push back; the interpretation tells them the WACC is not the battleground."
+   },
+   {
+    "where": "Slide 8, next-step list (source Financial Services, test a deeper down cycle, benchmark the exit multiple)",
+    "what": "The three open items are the three largest unsourced inputs, correctly identified and ranked.",
+    "why": "The deck knows where its soft spots are. The problem is that it stops at the work plan instead of reaching a recommendation."
+   }
+  ],
+  "to_8": [
+   "Fix the bridge on slide 2 so it ties: the lines sum to 128,197, not 125,197. Restate equity value, value per share and the implied downside on slides 1, 2, 6 and 7 from the corrected figure, and add a check row. Nothing else matters until the arithmetic closes.",
+   "Source the two unsourced blocks the whole value rests on: value Financial Services properly (method, sourced ROE and book value or segment equity, range) instead of the $12,000m stub, and benchmark the 11.0x exit multiple against a named, dated peer and historical range. Carry both as ranges through the bridge and the sensitivities.",
+   "Give the deck an actual recommendation: replace slide 8's 'hold the conclusion' with a decision ('do not underwrite at $661.41 until Financial Services is valued and the exit multiple is benchmarked; $464.04 is the base case on sourced inputs'), with the owner and date for each step.",
+   "Turn slide 3's 'full recovery' into a defined reference (FY2030E $58.0bn as X% of the FY2022\u2013FY2024 prior peak) and state the target capital structure used in the WACC on slide 4, so the recovery and the discount rate can both be judged rather than asserted."
+  ],
+  "research_requests": [
+   {
+    "question": "What is Deere's Financial Services segment equity value, and what peer ROE and P/B or P/E multiple should be applied to it?",
+    "why": "The $12,000m stub is the second-largest item in the bridge, contributes roughly $44 of the $464.04 per share, and is currently unsourced; without a real value the headline is not supportable."
+   },
+   {
+    "question": "What is the EV/EBITDA trading range for Deere and its named ag-equipment peers through the cycle, over a defined period?",
+    "why": "The 11.0x exit multiple is unbenchmarked and drives half the averaged EV with terminal value at 84% of EV; a sourced band determines whether 11.0x, and therefore the value, is supportable."
+   },
+   {
+    "question": "What was Deere's prior peak total net sales and revenues (year and level) against which FY2030E $58.0bn 'full recovery' should be measured?",
+    "why": "Slide 3 asserts a full recovery from the FY2025 trough but does not define the peak recovered to, so the reader cannot judge whether the 4.9% revenue CAGR is conservative or aggressive."
+   },
+   {
+    "question": "What target capital structure (debt/capital) does management use, and what is the appropriate cost of debt for equipment operations?",
+    "why": "The WACC uses 6,841 equipment debt only (3.7% weight); a stated target structure and a sourced cost of debt would show whether 8.71% is a defensible discount rate or an understated one."
+   }
+  ]
+ }
+}
