@@ -1,5 +1,5 @@
 {
- "file": "/Users/hamzaziada/mh-deckbench-tools/runs/a/work/deck.pptx",
+ "file": "~/mh-deckbench-tools/runs/a/work/deck.pptx",
  "sha256": "baa3f615cb24da877cdb91c76e406a0d9cf24bae7790587ad2174a9645215788",
  "rules": {
   "P0": "not_run",

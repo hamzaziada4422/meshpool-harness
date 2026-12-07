@@ -1,13 +1,13 @@
 {
  "key": "c",
  "prompt": "board update deck for a series B saas company, q3, revenue missed plan",
- "code": "/Users/hamzaziada/mh-deckbench/app",
+ "code": "~/mh-deckbench/app",
  "harness_version": "0.0.29",
  "MH_SYNTHESIS": "(unset)",
  "ok": true,
  "answer": "Built deck.pptx: 7 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: slides vary in form; the slide count matches the brief; blocks line up and fill the page (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 7 rounds: Senior partner 4.8/10: revise, top issue: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift (slide 4); MD 5.2/10: revise, top issue: Three near-identical pages restating the same argument: slide 2 'Revenue missed plan on capacity and conversion, not demand', slide 3 'Q3 revenue missed plan on (slides 2, 3, 4). Not signed off: 20 open issues (15 blocking), among them slide 4: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift only.' The title claims 'Revenue missed plan because selling capacity, not demand, fell short' with zero figures behind it. A direction-only table cannot prove a causal claim \u2014 this is the deck's Argument 1 and 2 and it is unsupported; slide 3: 'Q3 Revenue missed plan' and 'Cash-out date moves into the raise window' are both stated with no figures \u2014 no shortfall, no old date, no new date. The consequence column is therefore a label, not a consequence; slide 5: The four-panel flow ('Cash in falls behind plan' -> 'Cash-out date moves forward') carries no numbers, and the summary bar is visibly truncated: 'The financing decision needs the cost review's\u2026'. The page promises a cash bridge and delivers a diagram; slides 2 and 3: Slides 2 and 3 make the same argument with near-identical titles ('Revenue missed plan on capacity and conversion, not demand' vs 'Q3 revenue missed plan on sales capacity and conversion, not on demand') and the same Demand held / Capacity / Conversion content. Slide 3 adds nothing Slide 2 hasn't said. The rest are in qa.json. Not ready to send: 6 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 3 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (a client reading it cold would not follow the slide).",
  "artifacts": [
-  "/Users/hamzaziada/mh-deckbench-tools/runs/c/work/deck.pptx"
+  "~/mh-deckbench-tools/runs/c/work/deck.pptx"
  ],
  "seconds": 567,
  "spend_usd": 0.1374,
@@ -217,7 +217,7 @@
    "persona": "partner"
   }
  ],
- "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/c/work/deck.pptx",
+ "deck_path": "~/mh-deckbench-tools/runs/c/work/deck.pptx",
  "icons_per_slide": [
   0,
   0,

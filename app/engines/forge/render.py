@@ -3838,6 +3838,8 @@ def a_cover(ctx, s, sl, n):
         return
     clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")
     secs = (getattr(ctx, "sections", None) or []) if s.get("archetype") == "cover" else []
+    if getattr(ctx, "agenda_page", False):
+        secs = []                                          # an agenda page lists them: one contents list per deck
     secs = secs if 2 <= len(secs) <= 6 else []
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
@@ -6056,6 +6058,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
                 errors.append(f"slide {len(queue) + 1}: could not plan its form ({type(e).__name__}: {e}); drawn as given")
                 queue.append(s0)
     ctx.sections = agenda_sections([s0 for s0 in slides if isinstance(s0, dict)])   # the cover lists them
+    ctx.agenda_page = any(isinstance(s0, dict) and s0.get("archetype") == "agenda" for s0 in slides)
     n = 0
     from collections import Counter
     used = Counter(t for s0 in slides if isinstance(s0, dict) and s0.get("archetype") not in DIVIDERS

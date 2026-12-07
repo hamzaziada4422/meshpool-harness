@@ -1,13 +1,13 @@
 {
  "key": "e",
  "prompt": "training deck for new analysts on how to build a DCF",
- "code": "/Users/hamzaziada/mh-deckbench/app",
+ "code": "~/mh-deckbench/app",
  "harness_version": "0.0.29",
  "MH_SYNTHESIS": "(unset)",
  "ok": true,
  "answer": "Built deck.pptx: 8 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; spacing is even and nothing collides; every number has a source; blocks line up and fill the page; no number the sources do not support (10 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 8 rounds: Senior partner 6.2/10: revise, top issue: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just  (slide 2); MD 5.9/10: revise, top issue: The cover's right-hand column is a table of contents ('01 The answer / 02 The context the reader needs / 03 How it works / 04 The evidence / 05 What it means fo (slide 1). Not signed off: 20 open issues (12 blocking), among them slide 2: The page is a table of contents dressed as a grid. Title 'Story first, model second: five steps that survive review' describes the structure, and the body just names the five steps with no evidence that any of them works. This is the machine check's [synthesis] flag and it is correct; slide 1: The cover's right-hand column is a generic numbered skeleton ('01 The answer / 02 The context the reader needs / 03 How it works'), not the thesis. House rule: put the governing thought on the cover, not a table of contents; slide 2: The title 'Story first, model second: five steps that survive review' describes the page; it does not state the thesis the deck argues. The deck opens on a contents page, not an answer, so the governing thought ('A DCF is a story about cash and risk...') never leads; slide 3: The page's own bottom line, 'What this means for the review', is cut off by the footer and the sentence runs past the slide edge ('If your own model fails test 3 or 4, pull the peer set and the regression period before the review...'). The so-what is literally off the page. The rest are in qa.json. Not ready to send: 5 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide).",
  "artifacts": [
-  "/Users/hamzaziada/mh-deckbench-tools/runs/e/work/deck.pptx"
+  "~/mh-deckbench-tools/runs/e/work/deck.pptx"
  ],
  "seconds": 841,
  "spend_usd": 0.1798,
@@ -218,7 +218,7 @@
    "persona": "partner"
   }
  ],
- "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/e/work/deck.pptx",
+ "deck_path": "~/mh-deckbench-tools/runs/e/work/deck.pptx",
  "icons_per_slide": [
   0,
   0,

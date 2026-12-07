@@ -1,13 +1,13 @@
 {
  "key": "d",
  "prompt": "product launch deck for a new AI note-taking app for doctors",
- "code": "/Users/hamzaziada/mh-deckbench/app",
+ "code": "~/mh-deckbench/app",
  "harness_version": "0.0.29",
  "MH_SYNTHESIS": "(unset)",
  "ok": false,
  "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: slides vary in form; blocks line up and fill the page (4 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. You asked for 300 on slide 2, but I could not find where it comes from, so I left it in. Which file should I take it from, or should I take it out? Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 5 rounds: Senior partner 5.9/10: revise, top issue: The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unv (slide 1 & 2); MD 5.9/10: revise, top issue: Slide 4's headline restates a definition (300 yields 3.6B ceiling and 180M base case) and repeats a figure already given on slide 2; it proves no insight the bo (slide 4 headline vs slide 2). Not signed off: 20 open issues (13 blocking), among them slide 1 & 2: The cover says 'target 5% of U.S. physicians' and the executive summary says '180M exit ARR at year 3, 72M downside, 360M upside' \u2014 every headline figure is unverified. Slides 5, 6 and 8 admit on their own faces that accuracy, the pilot time saving and the sign-up/churn assumptions are 'not yet on the record'/'not yet cleared for publication'/'not yet sourced'. A deck cannot lead with 180M and then disclaim its own inputs. This is the house blocking rule; slide 4: The page shows four naked figures (3.6B, 180M, 300, 5%) with no exhibit; the only working is a footnote saying 'the derivation is shown on the page'. It is not. Slide 8's own text says 'the sign-up and churn assumptions behind that path are not yet sourced.' The 3.6B and 180M have no unit-per-physician arithmetic, no churn assumption, no period; slide 7: The title 'At 300 a month the app undercuts the 500 scribe and the 1,000 transcription service' is a description of data already presented on slide 4 and 5, not an insight that advances the argument; slide 4: The machine check is right: the title 'The price is the decision: 300 a month sets a 3.6B ceiling and a 180M base case' is a label, not the insight. It tells the reader what the page contains, not what to do. The rest are in qa.json. Not ready to send: 9 slides not ready: slide 1 (a figure on the page has no source); slide 2 (a calculation on the page does not hold); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a figure on the page has no source) ....",
  "artifacts": [
-  "/Users/hamzaziada/mh-deckbench-tools/runs/d/work/deck.pptx"
+  "~/mh-deckbench-tools/runs/d/work/deck.pptx"
  ],
  "seconds": 715,
  "spend_usd": 0.1927,
@@ -215,7 +215,7 @@
    "persona": "partner"
   }
  ],
- "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/d/work/deck.pptx",
+ "deck_path": "~/mh-deckbench-tools/runs/d/work/deck.pptx",
  "icons_per_slide": [
   0,
   0,

@@ -1,13 +1,13 @@
 {
  "key": "a",
  "prompt": "deck on autodesk for our IC, should we own it",
- "code": "/Users/hamzaziada/mh-deckbench/app",
+ "code": "~/mh-deckbench/app",
  "harness_version": "0.0.29",
  "MH_SYNTHESIS": "(unset)",
  "ok": true,
  "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; blocks line up and fill the page; no number the sources do not support; labels, lines and markers sit clear of text (5 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 8 rounds: Senior partner 5.2/10: revise, top issue: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe (slide 5); MD 5.4/10: revise, top issue: The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk (slide 5, exhibit body). Not signed off: 20 open issues (12 blocking), among them slide 5: The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce,\" but no margin figure is on the page. The page asserts the premise of the entire thesis without a single number; slide 8: Title event: \"Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps.\" A scoring sheet is a support exhibit, not a finding. The so-what \u2014 that the phased entry dominates full-now and wait \u2014 is not the title; deck as a whole / slide 1: No thesis with a number. The cover title is 'Buy half of Autodesk now, add the second half on the FY26 renewal print', and the governing thought in the analysis is a mispricing thesis, but no page states the price you are paying, the target, the upside, or the loss if wrong. A deck that recommends a position without a valuation basis is a recommendation, not an investment case; slide 4: Left column: 95% / 4% / 1% fills the top third, then a large dead grey area before the two bullets in a bordered box at the bottom. The 100% mix is presented as three giant numerals with no comparison, no time series, and no peer. The rest are in qa.json. Not ready to send: 7 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (the page states a target the sources do not set); slide 6 (a figure is given differently on another slide); slide 8 (a client reading it cold would not follow the slide); slide 9 (a client reading it cold would not follow the slide) ....",
  "artifacts": [
-  "/Users/hamzaziada/mh-deckbench-tools/runs/a/work/deck.pptx"
+  "~/mh-deckbench-tools/runs/a/work/deck.pptx"
  ],
  "seconds": 790,
  "spend_usd": 0.179,
@@ -218,7 +218,7 @@
    "persona": "partner"
   }
  ],
- "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/a/work/deck.pptx",
+ "deck_path": "~/mh-deckbench-tools/runs/a/work/deck.pptx",
  "icons_per_slide": [
   0,
   0,

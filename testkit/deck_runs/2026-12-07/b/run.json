@@ -1,13 +1,13 @@
 {
  "key": "b",
  "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
- "code": "/Users/hamzaziada/mh-deckbench/app",
+ "code": "~/mh-deckbench/app",
  "harness_version": "0.0.29",
  "MH_SYNTHESIS": "(unset)",
  "ok": false,
  "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; blocks line up and fill the page; plain language (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Slide 8 needs numbers I could not find in your files. Do you have a report or file I should use, or should I leave those numbers out? Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 10 rounds: Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by  (slide 9); MD 6.0/10: revise, top issue: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition  (slide 4, footnote). Not signed off: 20 open issues (6 blocking), among them slide 9: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by judgement'. This is the exact house-lesson violation: headline case priced off a figure the page disclaims; slide 4, footnote: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7.' Slide 5, which repeats the same 3 and 7, carries 'Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics.' Two pages give the same two numbers, one calls them from the brief and the other calls them illustrative: a board member will ask which, and the whole answer ('4 per order') rests on them; slide 5: The bar chart is not a chart: 'Gross profit on a grocery basket 3' and 'Cost of one courier trip 7' are two labelled bars with the axis omitted from the render, the same two numbers already given on slide 2 as a waterfall and slide 4 as a three-bar bridge. Three pages, two figures, no new information, and the page's own bullets restate the headline; slide 4: The chart is illegible and the argument is carried by the text boxes beside it: the three bars read '3', '-7', '-4' with no axis, labels or units, so a reader cannot tell whether the middle bar is a cost or a negative profit. The rest are in qa.json. Not ready to send: 6 slides not ready: slide 2 (a figure on the page has no source); slide 4 (a figure on the page has no source); slide 5 (large parts of the page are blank); slide 6 (a client reading it cold would not follow the slide); slide 8 (a figure on the page has no source); slide 10 (a client reading it cold would not follow the slide).",
  "artifacts": [
-  "/Users/hamzaziada/mh-deckbench-tools/runs/b/work/deck.pptx"
+  "~/mh-deckbench-tools/runs/b/work/deck.pptx"
  ],
  "seconds": 1161,
  "spend_usd": 0.2354,
@@ -220,7 +220,7 @@
    "persona": "md"
   }
  ],
- "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/b/work/deck.pptx",
+ "deck_path": "~/mh-deckbench-tools/runs/b/work/deck.pptx",
  "icons_per_slide": [
   0,
   0,
