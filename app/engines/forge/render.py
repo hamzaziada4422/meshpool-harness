@@ -1559,8 +1559,11 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     chart (editable), methods sorted by their midpoint (highest first), the low and high written at the bar ends, a
     value axis with ticks under the bars, and every reference price (offer, current price) as a labelled vertical
     line. The axis spans every value, markers included. Returns the frame; its drawn height is `gf.drawn_h`."""
-    order = sorted(range(len(c["categories"])), key=lambda j: -(float(c["series"][0]["values"][j])
-                                                                + float(c["series"][1]["values"][j])))
+    refs = [j for j, cat in enumerate(c["categories"]) if REF_ROW.search(str(cat))]
+    # market references (52-week range, analyst targets) sit on top in the order given, in grey, apart from the
+    # valuation methods under them: a banker's football field, not one list sorted through both
+    order = refs + sorted((j for j in range(len(c["categories"])) if j not in refs),
+                          key=lambda j: -(float(c["series"][0]["values"][j]) + float(c["series"][1]["values"][j])))
     cats = [str(c["categories"][j]) for j in order]
     lows = [float(c["series"][0]["values"][j]) for j in order]
     highs = [float(c["series"][1]["values"][j]) for j in order]
@@ -1625,10 +1628,10 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     rng.format.fill.fore_color.theme_color = TC.ACCENT_4
     hl = {str(v) for v in c.get("highlight_categories") or []}
     for j, cat in enumerate(cats):
-        if cat in hl:
+        if cat in hl or REF_ROW.search(cat):
             f = rng.points[j].format
             f.fill.solid()
-            f.fill.fore_color.theme_color = TC.ACCENT_3
+            f.fill.fore_color.theme_color = TC.ACCENT_3 if cat in hl else TC.ACCENT_5
     px = lambda v: x + w * (plot[0] + plot[2] * (v - amin) / (amax - amin))  # noqa: E731
     top = y + head
     band = ph / len(cats)
@@ -1756,12 +1759,13 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
             "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
 
 
+WF_GAP_MAX = 80       # widest gap (% of a bar) on a bridge: bars wide enough to carry their value inside
 WF_LABEL_MIN = 0.27   # a bar shorter than this (inches) carries its label outside it: "-6" inside a 0.1 in bar
                       # crossed both its edges (p3 battery waterfall)
 
 
 def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> list:
-    """Steps too short for their label inside: the label sits just above a rise and just below a fall, in text
+    """Steps (and totals) too short or too narrow for their label inside: the label sits just above a rise and just below a fall, in text
     colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
     from .chartforms import _txt_w
     totals, _ = _wf_totals(vals)
@@ -1769,9 +1773,12 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> lis
     placed = []
     for j, v in enumerate(vals):
         lo, hi = spans[j]
-        if j in totals or (hi - lo) / G["M"] * G["ph"] >= WF_LABEL_MIN:
+        num = f"{abs(v):,.{dec}f}{usfx}"
+        txt = ("\u2212" + num if v < 0 else num) if j in totals else ("+" if v >= 0 else "\u2212") + num
+        short = (hi - lo) / G["M"] * G["ph"] < WF_LABEL_MIN
+        narrow = _txt_w(txt, T["label"]) + 0.08 > 2 * G["half"]   # wider than its bar: cut at both edges
+        if not (short or narrow):
             continue
-        txt = ("+" if v >= 0 else "\u2212") + f"{abs(v):,.{dec}f}{usfx}"
         for se in (above, below):
             dl = se.points[j].data_label._get_or_add_dLbl()
             for e in [e for e in dl if not e.tag.endswith("}idx")]:
@@ -1985,6 +1992,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                 style_chart(sl, gf, "waterfall", 1)
             except Exception as _swx:                     # noqa: BLE001 - a preset never breaks the chart
                 swallowed(_swx, "forge.render._chart")
+        if kind == "waterfall":                           # a preset's 200% gap left 0.3in bars that cut their own
+            plot.gap_width = min(plot.gap_width, WF_GAP_MAX)  # labels ("5,20" for 5,204): banker bridges are wide
         c["_gap"] = plot.gap_width / 100                  # the annotations need each bar's real width
         va = ch.value_axis
         va.has_major_gridlines = False
@@ -2075,6 +2084,16 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.position = XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
+            if multi:                                     # lines that meet: one label above, one below, none between
+                from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
+                shown = range(len(vals)) if len(vals) <= 12 else sorted(keep)
+                for j in shown:
+                    pos = _crowded_line_label(series, k, j)
+                    if pos == "drop":
+                        _delete_label(s.points[j])
+                    elif pos:
+                        _point_label_pos(s.points[j], fmt, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
+                                         else XL_LABEL_POSITION.BELOW)
         else:                                             # inside a stacked segment: the colour that reads on its fill
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
@@ -2935,6 +2954,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                 _borders(cell, bottom=("bg1", 2.0), top=("bg1", 2.0), left=("bg1", 3.0), right=("bg1", 3.0))
             elif on:
                 _borders(cell, top=("accent1", 1.5), bottom=("accent1", 1.5))
+            elif r_i in it and r_i - 1 not in it and r_i > 0:   # statistics (mean, median) under the peers: a
+                _borders(cell, top=("tx1", 0.75),               # rule above them, as on a banker's comps page
+                         bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             else:
                 _borders(cell, bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             ctx.track(n, str(v), t.get("prov"))
@@ -3281,9 +3303,15 @@ def range_problems(c: dict) -> list[str]:
     return out
 
 
+REF_ROW = re.compile(r"52.?w(?:ee)?k|trading range|analyst|price target|broker|for reference", re.I)
+
+
 def range_markers(c: dict) -> list[dict]:
-    """The vertical reference lines of a football field (offer, current price, ...): `markers` or one `marker`."""
+    """The vertical reference lines of a football field (offer, current price, ...): `markers` or one `marker`;
+    an annotation with a value ({"value": 154.2, "text": "Current: $154"}) is a marker too, never dropped."""
     ms = c.get("markers") if isinstance(c.get("markers"), list) else [c.get("marker")] if c.get("marker") else []
+    ms = list(ms) + [dict(a, label=a.get("label") or a.get("text")) for a in (c.get("annotations") or [])
+                     if isinstance(a, dict) and isinstance(a.get("value"), (int, float)) and not ms]
     out = []
     for m in ms:
         if isinstance(m, dict) and isinstance(m.get("value"), (int, float)):

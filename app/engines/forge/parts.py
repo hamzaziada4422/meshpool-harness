@@ -359,20 +359,21 @@ def stats_plan(items, w, boxed, h=None, up=0) -> dict:
         tw = (w - gap * (cols - 1)) / cols
         for style in ("stack", "row") if tw >= 4.0 else ("stack",):
             vw_max = (tw - 2 * pad) * (0.85 if style == "stack" else 0.38)   # margin: the house face may run wider
-            vsize = next((z for z in sizes if all(_head_w(it.get("value", ""), z) <= vw_max for it in items)), None)
-            if vsize is None:
-                continue
-            vw = max(_head_w(it.get("value", ""), vsize) for it in items) * 1.15 + 0.3   # a figure never wraps
-            lab = R.bump(12) + (2 if style == "row" else 0) + min(up, 3)
-            if style == "stack":
-                th = max(R._pitch(vsize, 1.0) / 72 + R._need(_stat_rest(it, lab), tw - 2 * pad) for it in items) + 0.2
-            else:
-                th = max(max(R._pitch(vsize, 1.0) / 72, R._need(_stat_rest(it, lab), tw - 2 * pad - vw)) for it in items) + 0.22
-            total = rows * th + gap * (rows - 1)
-            shape = abs(math.log(max(tw, 0.01) / max(th, 0.01) / (1.6 if style == "stack" else 4.0)))
-            cands.append({"cols": cols, "rows": rows, "style": style, "vsize": vsize, "vw": vw, "label": lab,
-                          "th": th, "tw": tw, "gap": gap, "pad": pad, "total": total,
-                          "score": shape + 2.5 * (cols * rows - k) - vsize / 60})   # an empty cell: a hole
+            # every figure size that fits the tile width is a candidate, not only the largest: a 2x2 at 32 pt beats
+            # a 3x2 at 24 pt with two holes in it (company profile key figures, four of them)
+            for vsize in [z for z in sizes if all(_head_w(it.get("value", ""), z) <= vw_max for it in items)]:
+                vw = max(_head_w(it.get("value", ""), vsize) for it in items) * 1.15 + 0.3   # a figure never wraps
+                lab = R.bump(12) + (2 if style == "row" else 0) + min(up, 3)
+                if style == "stack":
+                    th = max(R._pitch(vsize, 1.0) / 72 + R._need(_stat_rest(it, lab), tw - 2 * pad) for it in items) + 0.2
+                else:
+                    th = max(max(R._pitch(vsize, 1.0) / 72, R._need(_stat_rest(it, lab), tw - 2 * pad - vw))
+                             for it in items) + 0.22
+                total = rows * th + gap * (rows - 1)
+                shape = abs(math.log(max(tw, 0.01) / max(th, 0.01) / (1.6 if style == "stack" else 4.0)))
+                cands.append({"cols": cols, "rows": rows, "style": style, "vsize": vsize, "vw": vw, "label": lab,
+                              "th": th, "tw": tw, "gap": gap, "pad": pad, "total": total,
+                              "score": shape + 2.5 * (cols * rows - k) - vsize / 60})   # an empty cell: a hole
     if not cands:                                          # a figure too wide for any tile: the smallest size, one column
         return {"cols": 1, "rows": k, "style": "stack", "vsize": 20, "vw": w, "label": R.bump(12), "th": 0.9, "tw": w,
                 "gap": gap, "pad": pad, "total": k * 0.9 + gap * (k - 1), "score": 0}
@@ -1233,6 +1234,7 @@ COLUMNS = {
     "main_stack": [((0, 11), [0]), ((12, 23), [1, 2])],
     "stack_main": [((0, 11), [0, 1]), ((12, 23), [2])],
 }
+TABLE_AIR = 0.08                                            # row air a table is measured with (its natural height)
 FLEX = ("chart", "process", "timeline", "matrix2x2")        # exhibits that take the height they are given
 MIN_H = {"chart": 2.0, "process": 1.3, "timeline": 1.4, "matrix2x2": 2.6}
 MAX_PARTS = 4
@@ -1329,7 +1331,9 @@ def measure(part, w, look, bump=0) -> tuple[float, float, float]:
             tb["size"] = R.T["cell"] + bump
         from types import SimpleNamespace
         ctx = SimpleNamespace(carry_rows=None)
-        need = R._table(ctx, None, 0, dict(tb), 0, 0, iw, 20.0, dry=True) + 0.06   # the dry run already measures
+        # measured as it sets in a box its own size: in the 20 in box the "short table in a tall box" step-up and
+        # row air made 5 shareholder rows 3.5 in tall, and the text beside them was cut (company profile page)
+        need = R._table(ctx, None, 0, dict(tb, _fixed_size=True, _pad=TABLE_AIR), 0, 0, iw, 20.0, dry=True) + 0.06
         return oh + need, oh + need, oh + need                                     # wrapped cells generously
     if t == "harvey":
         k = len(part.get("rows") or [])
