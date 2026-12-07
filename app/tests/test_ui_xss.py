@@ -156,6 +156,8 @@ def pg(ui):
             pytest.skip(f"no Chromium here: {e}")
         ctx = b.new_context(viewport={"width": 1300, "height": 850})
         ctx.add_init_script(f"({WATCH})()")
+        # past the first-run "where meshpool can work" step: it covers the app and makes it inert, like a dialog
+        ctx.add_init_script("try { localStorage.setItem('mp_permsAsked', '1') } catch (e) {}")
         page = ctx.new_page()
         page.watch = Watch(page)
         page.goto(ui["base"] + "/")

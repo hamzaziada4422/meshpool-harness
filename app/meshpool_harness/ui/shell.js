@@ -717,7 +717,7 @@ function curRoot() { return S.cur?.view?.workdir || S.draft.project || linkOf(S.
 (() => {
   const FOC = 'a[href],button:not([disabled]),input:not([disabled]):not([type=hidden]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
   // The first-run screen (body > .onb) covers the app like a dialog: Tab stays in it too, and the app behind is inert.
-  const top = () => { const all = document.querySelectorAll("body > .scrim, body > .onb"); return all[all.length - 1] || null; };
+  const top = () => { const all = [...document.querySelectorAll("body > .scrim, body > .onb")].filter(e => !e.hidden); return all[all.length - 1] || null; };
   const openers = new WeakMap();
   // B9: while a modal is open the page behind it is inert: no focus, no clicks, hidden from screen readers.
   const syncInert = () => {
