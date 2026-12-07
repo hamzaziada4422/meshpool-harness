@@ -13,10 +13,16 @@ import shlex
 import sys
 from pathlib import Path
 
-try:                                            # 3.11+; older interpreters fall back to a plain scan
-    import tomllib as _toml
-except ImportError:                             # pragma: no cover
-    _toml = None
+
+def _toml_loads(text: str):
+    """TOML as a dict, on every supported Python: tomllib (3.11+), else tomli, else importer's small parser (3.10 has
+    no tomllib, and a plain scan there missed [project] dependencies and Poetry tables). None when it cannot parse."""
+    try:
+        from meshpool_harness.importer import toml_loads
+        d = toml_loads(text)
+    except Exception:  # noqa: BLE001 - not TOML this parser reads: the plain scan below takes over
+        return None
+    return d if isinstance(d, dict) else None
 
 # Import names whose distribution has another name.
 _DIST = {"yaml": "PyYAML", "PIL": "Pillow", "cv2": "opencv-python", "sklearn": "scikit-learn", "bs4": "beautifulsoup4",
@@ -90,11 +96,8 @@ def _pyproject(p: Path) -> tuple[set[str], str]:
     """(declared distribution names, requires-python) from a pyproject.toml."""
     text = _read(p)
     names, req = set(), ""
-    if _toml:
-        try:
-            d = _toml.loads(text)
-        except Exception:  # noqa: BLE001
-            d = {}
+    d = _toml_loads(text)
+    if d is not None:
         proj = d.get("project") or {}
         req = str(proj.get("requires-python") or "")
         for s in proj.get("dependencies") or []:
