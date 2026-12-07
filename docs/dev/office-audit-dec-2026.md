@@ -190,6 +190,35 @@ Reported by a separate read-only pass. The items marked "checked" I confirmed in
 
 Every item above gets a final status (fixed, left for approval, or not a bug) in this file at the end of phase 3.
 
+### Status at the end of phase 3
+
+| Finding | Status | Where |
+|---|---|---|
+| pypdfium2 without one lock | fixed: one app-wide lock (`pdfium_lock`) for every call, and pages, text pages and bitmaps closed before their document. The `render_qa` finalizer errors are gone. | 7b3a8dc0 |
+| `_kill_tree` copies | fixed: one helper (`proctree.kill_tree`) that always kills the group, even after its leader exited. tools.py, acp.py, harnesses, claude_signin and mutate use it. | 649092e4 |
+| bash, node and npx, git finders | fixed: `config.find_bash`, `bundled.node_exe`, `bundled.git_exe`; gates' host git calls have a 60 s limit | 693e7ef5 |
+| PDF fonts | fixed: each script's font read and registered once per run, with the bundled fonts first | 6a333349 |
+| Front matter with a BOM | fixed: `skills.clean` and `_front_list` | 24be888e |
+| Slide count | fixed: counts `sldId` | 24be888e |
+| Deck renders | fixed: the content cache ignores `core.xml`, including inside embedded workbooks, and forge makes one render per deck version per job (`deck_pdf`) | phase 1, be4c56d2, phase 2 A |
+| `layout_review` renders again | fixed: the review takes the job's PDF of that deck version | phase 2 A |
+| A grader browser per page | fixed: one Chromium per grade, in its own process | 6a333349 |
+| CJK and Arabic TTF parsed per PDF | fixed with the PDF fonts item | 6a333349 |
+| A timed-out model call keeps running (review.py, grader.py) | **left for approval.** The reviewer calls now share one bound (`MH_REVIEW_CONCURRENCY`, default 4), and a slot is freed only when the call really ends, so abandoned calls cannot pile up. Fully ending one needs a wall-clock deadline in `core/wire.send` that closes the socket. The client takes no timeout today, and the socket timeout bounds each read, not the call. That changes the shared model client, so it waits for your go-ahead. | 6a333349 |
+| pdfpages reopens the PDF per page | fixed: one open document per call | 6a333349 |
+| view.py re-rasterizes on every call | not changed: the costly step, the LibreOffice conversion, now hits the content cache. Drawing a few pages is about 0.1 s each. | – |
+| docker exec left running in the container | fixed: the code engine's gates and test discovery write the command's pid in the container and kill its group there on a timeout, as the agent's own docker commands already did (shared `proctree.docker_exec`) | f94d0870, 47d27c2f |
+| cicd `npx open-code-review` | fixed: own group, output to files (a full pipe no longer stalls it), tree kill on a timeout or stop, temp folder removed | f94d0870 |
+| `subprocess.run(timeout=)` without a group (goal gates, TUI, tools store, Chromium download, macOS PATH read, MCP login env, GitHub clone) | fixed: `proctree.run`. A timed-out clone removes its half copy. | 2034197f |
+| awake.py `systemd-inhibit` | fixed: own group, ended at exit with its `sleep` | 6a7df8a9 |
+| grader's abandoned Playwright thread | fixed with the grader browser item | 6a333349 |
+| testkit harness runs | fixed: `gradekit.run` ends the whole group on a timeout | b42db62a |
+| LibreOffice across processes | fixed: the phase 1 broker | phase 1 |
+| scanread OCR threads | fixed: 4 workers with a vision model, 1 with the local reader | 6a333349 |
+| critics' nested pools | fixed: one shared bound on reviewer calls | 6a333349 |
+| Temp folders never removed | fixed: `tempdirs` (per-job folders removed at exit and aged out in a running app; per-process folders removed at exit) | a89147ec |
+| Profile-slot root and `lo_session` profiles new per process | fixed: the phase 1 versioned profile | phase 1 |
+
 ## Reproducing the measurements
 
 The shim, the Python hook, the process monitor and the scenario scripts are small shell and Python files. They will be committed under `testkit/office_launches/` in phase 1, so phase 3 reruns the same thing. The shim sits beside a `soffice.bin` symlink so `lo_session.real_office()` still accepts it.
