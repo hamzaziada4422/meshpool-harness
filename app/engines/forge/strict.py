@@ -389,7 +389,7 @@ class Deck:
         if arch == "disclaimer" or s.get("legal"):
             return "disclaimer"
         c = s.get("chart") if isinstance(s.get("chart"), dict) else None
-        if c and c.get("kind") not in ("stats", "bubble", "range") and c.get("categories") and c.get("series"):
+        if c and c.get("kind") not in ("stats", "bubble") and c.get("categories") and c.get("series"):
             return "chart"
         if isinstance(s.get("table"), dict) and s["table"].get("rows"):
             return "table"
@@ -493,6 +493,18 @@ class Deck:
             return paras
         keep, rest, h = [], [], 0.0
         room = slot.h
+        if sum(self.fit.height([d], slot) for d in paras) > room:   # a step or two smaller before a continuation
+            floor = max(float(self.rules.get("min_font") or 12), slot.size * 0.78)   # slide that holds one line
+            z = float(slot.size) - 1
+            while z >= floor:
+                sh = copy.copy(slot)
+                sh.size = z
+                if sum(self.fit.height([d], sh) for d in paras) <= room:
+                    _write_paras(bypos[slot.idx], [dict(d, size=d.get("size") or max(z - 2 * int(d.get("level") or 0),
+                                                                                      12.0)) for d in paras], rtl_para)
+                    used.add(slot.idx)
+                    return []
+                z -= 1
         for d in paras:
             hh = self.fit.height([d], slot)
             if keep and h + hh > room:
@@ -646,6 +658,11 @@ class Deck:
             c["prov"] = self.ctx.slide_prov
         if kind == "waterfall":
             return _waterfall(ph, c, self.rules, self.ctx, n)
+        if kind == "range" and len(c.get("series") or []) >= 2:   # a football field: the renderer's own, in the
+            from . import render as R                              # layout's chart box, in the template's theme
+            frame = R._range_chart(self.ctx, sl, n, c, slot.x, slot.y, slot.w, slot.h, "Chart")
+            ph._element.getparent().remove(ph._element)
+            return frame
         if kind in CX.DRAWN_EXTRA:
             frame = CF.draw(self.ctx, sl, n, c, slot.x, slot.y, slot.w, slot.h, "Chart")
             ph._element.getparent().remove(ph._element)
@@ -1127,7 +1144,9 @@ def _fmt_cell(v: str, decimals: int | None) -> str:
         num = float(whole.replace(",", "") + (frac or ""))
     except ValueError:
         return v
-    body = f"{num:,.{decimals}f}"
+    from decimal import ROUND_HALF_UP, Decimal                 # 241.85 to one place is 241.9, as on paper: a float
+    q = Decimal(whole.replace(",", "") + (frac or "")).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    body = f"{q:,.{decimals}f}"                                # rounds it to 241.8
     return f"{neg}{cur}{body}{suf or ''}{close}"
 
 

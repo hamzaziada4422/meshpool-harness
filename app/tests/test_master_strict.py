@@ -474,3 +474,35 @@ def test_strict_table_takeaway_sits_in_a_panel_with_the_theme_font(tmp_path):
     tbl = next(sh for sh in sl.shapes if getattr(sh, "has_table", False))
     assert box.top >= tbl.top + tbl.height                      # under the table, never over it
     assert tbl.height > Inches(2.0)                             # the rows are scaled to the room, not squeezed into a strip
+
+
+def test_strict_football_field_is_drawn_in_the_template_theme(tmp_path):
+    s = {"archetype": "football_field", "title": "Peer multiples imply $238-$396 per share against a $242 price",
+         "chart": {"kind": "range", "unit": "$", "categories": ["52-week trading range", "EV / EBITDA (22.0x-28.9x)"],
+                   "series": [{"name": "Low", "values": [186, 238]}, {"name": "High", "values": [309, 317]}],
+                   "markers": [{"label": "Current: $242", "value": 242}]},
+         "source": {"text": "Market data"}}
+    out = tmp_path / "ff.pptx"
+    res = render_strict([s], str(out), str(TEMPLATE), RULES)
+    sl = Presentation(str(out)).slides[0]
+    charts = [x for x in sl.shapes if getattr(x, "has_chart", False)]
+    assert charts and charts[0].chart.plots[0].series[0].values == (309.0, 186.0) or \
+        sorted(charts[0].chart.plots[0].series[0].values) == [186.0, 238.0]
+    xml = etree.tostring(charts[0].chart._chartSpace).decode()
+    assert "accent5" not in xml                     # the template's accent5 is its negative colour, never a grid
+    assert any("Current: $242" in (x.text_frame.text if x.has_text_frame else "") for x in sl.shapes)
+    assert not any("drawn as columns" in m for m in res["remarks"])
+
+
+def test_strict_text_steps_down_before_a_one_line_continuation(tmp_path):
+    bullets = [f"Point {i}: revenue rose in the region as volume and price both moved up over the year" for i in range(15)]
+    s = {"archetype": "argument_only", "title": "Fifteen short points fit one page a step smaller",
+         "blocks": [{"text": b, "bullets": []} for b in bullets], "source": {"text": "Test"}}
+    out = tmp_path / "t.pptx"
+    res = render_strict([s], str(out), str(TEMPLATE), RULES)
+    assert res["slides"] == 1 and not any("continuation" in e for e in res["errors"])
+
+
+def test_strict_table_rounds_half_up():
+    from engines.forge.strict import _fmt_cell
+    assert (_fmt_cell("$241.85", 1), _fmt_cell("(2.25)", 1), _fmt_cell("4,386", 1)) == ("$241.9", "(2.3)", "4,386.0")

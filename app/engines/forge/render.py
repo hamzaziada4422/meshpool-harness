@@ -1659,7 +1659,8 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     va, ca = ch.value_axis, ch.category_axis
     va.minimum_scale, va.maximum_scale = amin, amax
     va.has_major_gridlines = True                              # faint verticals: values read against the axis
-    va.major_gridlines.format.line.color.theme_color = TC.ACCENT_5
+    grey = c.get("_context_color") or TC.ACCENT_5             # a company template names its own neutral slot
+    va.major_gridlines.format.line.color.theme_color = grey
     va.major_gridlines.format.line.width = Pt(0.5)
     va.visible = True
     va.tick_labels.number_format = ('"$"#,##0' if str(unit).startswith("$") else "#,##0") + \
@@ -1680,7 +1681,7 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         if cat in hl or REF_ROW.search(cat):
             f = rng.points[j].format
             f.fill.solid()
-            f.fill.fore_color.theme_color = TC.ACCENT_3 if cat in hl else TC.ACCENT_5
+            f.fill.fore_color.theme_color = TC.ACCENT_3 if cat in hl else grey
     px = lambda v: x + w * (plot[0] + plot[2] * (v - amin) / (amax - amin))  # noqa: E731
     top = y + head
     band = ph / len(cats)
