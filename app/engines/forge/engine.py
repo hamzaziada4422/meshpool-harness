@@ -395,6 +395,7 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
     from engines.forge.notes import QA_KEY
     slides = [{k: v for k, v in s.items() if k != QA_KEY} if isinstance(s, dict) else s for s in slides]
     which = revise_slides_asked(task, len(slides), slides, slides_given)
+    _learn_comment(task, client, model, str(user_deck))     # the user's comment teaches every later deck
     from engines.forge.diagrams.sizing import set_form       # "make the funnel look better" on a sizing slide:
     for n in which:                                          # nested circles, even if the rewrite does not come back
         if 0 < n <= len(slides) and isinstance(slides[n - 1], dict):
@@ -433,6 +434,27 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                        f"{saved}. It was " + checked_phrase(res).rstrip(". ")
                        + (f"; {left} items are still flagged by the checks (listed in qa.json)." if left else ".")
                        + figures_sentence(res))}
+
+
+def _learn_comment(task: str, client, model, deck: str):
+    """A comment on a deck becomes the review team's lesson (engines/review/memory.learn_from_comment), in the
+    background: the revision never waits on it or fails for it. Returns the thread (None when nothing runs)."""
+    if client is None or len(str(task or "").strip()) < 12:
+        return None
+    try:
+        from engines.forge import critics
+        from engines.forge.common import load_rules
+        from engines.review import memory as _MEM
+        m = (critics.text_models(critics.settings(load_rules())) or [model or os.environ.get("FORGE_MODEL") or ""])[0]
+    except Exception:  # noqa: BLE001 - no lesson, no harm
+        return None
+    if not m:
+        return None
+    import threading
+    t = threading.Thread(target=_MEM.learn_from_comment, args=("slides", task, client, m, deck), daemon=True,
+                         name="deck-lesson")
+    t.start()
+    return t
 
 
 _SAVE_AS = re.compile(r"(?i)\bsave (?:it |this |the deck |the result )?as\b|\bas a (?:new |separate )?(?:copy|file|"
@@ -496,8 +518,16 @@ def panel_sentence(panel: dict | None) -> str:
                       "it passed the automatic checks only.")
     if panel.get("line"):
         out += f" Review panel after {n} round{'s' if n != 1 else ''}: {panel['line']}."
-    if panel.get("status") == "revise" and (deck.get("final") or {}).get("open_issues"):
-        out += " Their open blocking and major issues are listed in qa.json."
+    issues = (deck.get("final") or {}).get("open_issues") or []
+    if panel.get("status") == "revise" and issues:            # at the cap the deck ships, and says what is still open
+        top = [f"{i.get('where') or 'deck'}: {str(i.get('issue') or '').rstrip('. ')}"
+               for i in issues if i.get("severity") == "blocking"][:3]
+        top += [f"{i.get('where') or 'deck'}: {str(i.get('issue') or '').rstrip('. ')}"
+                for i in issues if i.get("severity") != "blocking"][:max(0, 4 - len(top))]
+        nb = sum(1 for i in issues if i.get("severity") == "blocking")
+        out += (f" Not signed off: {len(issues)} open issue{'s' if len(issues) != 1 else ''}"
+                + (f" ({nb} blocking)" if nb else "") + ", among them " + "; ".join(top)
+                + (". The rest are in qa.json." if len(issues) > len(top) else "."))
     return out
 
 

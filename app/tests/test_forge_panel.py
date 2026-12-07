@@ -19,7 +19,7 @@ BRIEF = ("Make a 4-slide deck on Northwind's regional growth for the board.\n"
 GOOD = {"partner": {"storyboard": {"answer": 9, "storyline": 9, "evidence": 9, "visual_plan": 9},
                     "deck": {"storyline": 9, "proof": 9, "visuals": 9, "craft": 9, "language": 9}},
         "md": {"storyboard": {"deal_logic": 9, "sourcing": 9, "risk": 9},
-               "deck": {"accuracy": 9, "sourcing": 9, "valuation": 9, "honesty": 9, "polish": 9}}}
+               "deck": {"accuracy": 9, "sourcing": 9, "consistency": 9, "rigour": 9, "honesty": 9, "polish": 9}}}
 
 
 def _scores(who, target, v):
@@ -216,14 +216,14 @@ def test_a_worse_round_is_reverted_to_the_best_slides(live, tmp_path):
     stub = Stub(reviewer, fix=lambda s: dict(s, title="A worse title nobody asked for"))
     B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
     rv = json.loads((tmp_path / "review.json").read_text())
-    assert [r["score"] for r in rv["rounds"]] == [7.5, 6.0, 6.0]
+    assert [r["score"] for r in rv["rounds"]] == [7.5, 6.0, 6.0, 6.0]   # three rounds without a gain end the loop (max_stall)
     assert rv["rounds"][1]["reverted_to"] == 1 and rv["kept_round"] == 1
     slides = json.loads((tmp_path / "slides.json").read_text())
     assert slides[1]["title"] == "North revenue reached $120m in 2025"    # the best version, not the last
     assert "[REVIEW] Senior partner and MD (major, content): so-what missing Fix: add the implication" in \
         slides[1]["_qa"] and "[REVIEW]" not in slides[1].get("notes", "")   # qa.json, never the notes (0.0.19)
     qa = json.loads((tmp_path / "qa.json").read_text())
-    assert qa["panel"]["status"] == "revise" and [r["score"] for r in qa["panel"]["deck"]["rounds"]] == [7.5, 6.0, 6.0]
+    assert qa["panel"]["status"] == "revise" and [r["score"] for r in qa["panel"]["deck"]["rounds"]] == [7.5, 6.0, 6.0, 6.0]
 
 
 def test_reviewers_that_cannot_run_are_reported_not_scored(live, tmp_path):
@@ -481,3 +481,18 @@ def test_nested_id_lists_from_a_model_are_flattened():
     s = got["slides"][0]
     assert s["title_prov"] == ["F1", "F2", "F3"] and s["items"][0]["prov"] == ["F4", "F5"]
     assert s["evidence"] == "F9" and s["title"] == "x"
+
+
+def test_a_deck_at_the_round_cap_says_what_is_still_open():
+    from engines.forge.engine import panel_sentence
+    issues = [{"severity": "blocking", "where": "slide 2", "issue": "Title says below peers; slide 6 says in line."},
+              {"severity": "major", "where": "slide 6", "issue": "Lower half empty"},
+              {"severity": "major", "where": "slide 4", "issue": "No source on the chart"},
+              {"severity": "major", "where": "slide 8", "issue": "Two peer sets"},
+              {"severity": "major", "where": "slide 9", "issue": "Orphan word"}]
+    rep = {"status": "revise", "line": "MD 7.1/10: revise", "deck": {"rounds": [{}] * 10,
+                                                                    "final": {"open_issues": issues}}}
+    s = panel_sentence(rep)
+    assert "after 10 rounds" in s and "Not signed off: 5 open issues (1 blocking)" in s
+    assert "slide 2: Title says below peers; slide 6 says in line" in s and "slide 6: Lower half empty" in s
+    assert "The rest are in qa.json." in s and "Orphan word" not in s

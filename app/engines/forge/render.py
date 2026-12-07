@@ -32,7 +32,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, positive_axis_ids, replace_file
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from .density import condense
 from . import notes as NT
 from .template import default_template, layout
@@ -5841,7 +5841,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _register_diagram_archetypes()
     _register_library_archetype()
     _register_layout_archetype()
-    prs = Presentation(template or default_template())
+    prs = open_pptx(template) if template else Presentation(default_template())   # a .potx master too
     for sid in list(prs.slides._sldIdLst):
         prs.part.drop_rel(sid.rId)
         prs.slides._sldIdLst.remove(sid)

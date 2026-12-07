@@ -102,11 +102,19 @@ PERSONAS: dict[str, dict] = {
                 "Whether the recommendation follows from the numbers or is asserted.",
             ],
             "deck": [
+                "This standard applies to ANY deck (strategy, product launch, board update, training, pitch), not "
+                "only finance: hold every page to what you would sign before it went to a client or a board.",
+                "Consistency first, across the whole deck: read every title and figure in the deck fact sheet. Two "
+                "headlines that disagree (\"below peers\" on one page, \"in line with peers\" on another), one figure "
+                "given two values, a title claim the page's own numbers contradict (\"below X\" when the chart shows "
+                "it above): each is BLOCKING. Name both slides and both phrases.",
                 "Every number is sourced, consistent across pages and with the model; units and periods are clear.",
-                "Arithmetic holds (premiums, multiples, per-share values, bridges add up).",
+                "Arithmetic holds (premiums, multiples, per-share values, bridges add up; shares sum to 100%).",
                 "Charts are honest: zero baseline for bars, one unit per axis, same period type, labelled.",
-                "Valuation pages a banker would accept: football field with >= 3 methods, comps selection explained, "
-                "precedents relevant and dated, sensitivities on the drivers that matter.",
+                "The analysis behind each claim: on deal and valuation pages what a banker would accept (football "
+                "field with >= 3 methods, comps selection explained, precedents relevant and dated, sensitivities on "
+                "the drivers that matter); on any other page the method and evidence a sceptical board member would "
+                "ask for (sample, period, baseline, what was compared with what).",
                 "Risks quantified where possible; the downside case is shown, not hidden.",
                 "Source lines and footnotes on every data page; estimates marked as such.",
             ],
@@ -125,16 +133,18 @@ PERSONAS: dict[str, dict] = {
         },
         "red_flags": ["unsourced assumptions", "hard-coded plugs", "numbers that do not tie", "mixed units or periods",
                       "terminal value doing all the work unremarked", "cherry-picked comps", "stale data",
-                      "a recommendation the numbers do not support"],
+                      "a recommendation the numbers do not support", "two pages that contradict each other",
+                      "a headline its own chart contradicts"],
         "dimensions": {
             "storyboard": [("deal_logic", "Valuation and deal logic planned", 0.35),
                            ("sourcing", "Numbers sourced or a research plan for them", 0.35),
                            ("risk", "Risks and sensitivities anticipated", 0.30)],
-            "deck": [("accuracy", "Numbers accurate, consistent, arithmetic holds", 0.30),
-                     ("sourcing", "Sourcing and footnotes", 0.20),
-                     ("valuation", "Valuation and deal analysis rigour", 0.25),
-                     ("honesty", "Honest charts and stated risks", 0.15),
-                     ("polish", "Banker-grade presentation", 0.10)],
+            "deck": [("accuracy", "Numbers accurate, arithmetic holds", 0.20),
+                     ("consistency", "No contradictions: headline vs headline, claim vs number, page vs page", 0.20),
+                     ("sourcing", "Sourcing and footnotes", 0.15),
+                     ("rigour", "Analysis rigour (valuation on deal pages; method and evidence elsewhere)", 0.20),
+                     ("honesty", "Honest charts and stated risks", 0.10),
+                     ("polish", "Banker-grade presentation", 0.15)],
             "workbook": [("integrity", "Integrity: checks, ties, no errors or plugs", 0.30),
                          ("assumptions", "Assumptions sourced, driver-based, ranged", 0.25),
                          ("valuation", "Valuation mechanics correct", 0.25),

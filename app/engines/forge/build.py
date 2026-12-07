@@ -3242,6 +3242,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             fails.setdefault(n, []).extend(f"[tracker] {m}" for m in msgs)
         for n, msgs in tie_checks(slides).items():
             fails.setdefault(n, []).extend(f"[tie] {m}" for m in msgs)
+        from engines.forge import consistency as _K     # claims against numbers, headline against headline
+        for n, msgs in _K.check(slides).items():
+            if not is_fixed(n - 1):
+                fails.setdefault(n, []).extend(msgs)
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         for n, msgs in multiple_checks(slides).items():
@@ -3801,7 +3805,7 @@ slide JSON.
                 entry["reverted_to"] = best["round"]
                 r, res = draw()
                 fails = collect(r, res)
-            if pn["signed_off"] or rnd == max_rv or stall >= 2:
+            if pn["signed_off"] or rnd == max_rv or stall >= int(cfg.get("max_stall") or 3):
                 break
             entry["actions"] = apply_panel(best["panel"] if entry.get("reverted_to") else pn, f"panel{rnd}")
             r, res = draw()
