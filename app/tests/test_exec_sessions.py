@@ -83,7 +83,10 @@ def test_a_failing_detached_command_logs_its_exit_code(tmp_path):
 def test_an_ended_session_is_logged_at_the_next_command_even_if_never_polled(tmp_path):
     w = _ws(tmp_path)
     w.exec_command("sleep 2; exit 5", yield_time_ms=1000)
-    time.sleep(2.5)
+    end = time.time() + 30                                     # poll for the session's end, never a fixed sleep
+    while w._xs()[1]["th"].is_alive() and time.time() < end:
+        time.sleep(0.05)
+    assert not w._xs()[1]["th"].is_alive()
     w.exec_command("echo next")
     assert [c["code"] for c in w.commands] == [5, 0]          # the finished session first, then the new command
 
