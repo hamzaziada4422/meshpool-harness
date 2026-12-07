@@ -4801,6 +4801,7 @@ class Agent(GuardsMixin):
             body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
                                                      # chat. Codex-style lanes carry approval_policy "never" instead
         body += self._ci_note(text)
+        body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
             body += RESUME_NOTE                      # hidden in the chat (after \u200b)
@@ -4885,9 +4886,14 @@ class Agent(GuardsMixin):
         self._in_turn = True                         # a plan-mode change now waits for the turn to end
         self._turn_cap = self._step_cap()            # read now, so a settings change applies from the next message
         self._stuck = {}                             # agent/stuck.py: failing check runs of this turn
+        try:        # files edited in the turn that just ended count for the next check run (turn_files is cleared next)
+            self._attempt_pending = set(getattr(self, "_attempt_pending", ())) | set(getattr(self.ws, "turn_files", ()) or ())
+        except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
+            pass
         self._ci_stop = False                        # MH_CI_ROUNDS failed CI rounds in a row: no push until the next turn
         self._ci_fails_turn = 0                      # failed CI rounds in a row in this turn (each request starts again)
         self._stuck_model = ""                       # MH_ESCALATE_MODEL's pick for the rest of one turn
+        self._flake_seen, self._flake_n = set(), 0   # agent/flaky.py: failure signatures seen, re-runs done this turn
 
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
@@ -6413,6 +6419,7 @@ class Agent(GuardsMixin):
         if e0 is None:
             return None
         before = [c for c in ws.commands[c0:] if c.get("after_edit", -1) <= e0 and _is_test_cmd(c["cmd"])
+                  and c.get("kind") != "flake-rerun"
                   and _test_summary(c["cmd"], c.get("tail", ""))]
         return set(_fails_of(before[-1])) if before else None
 
@@ -6487,7 +6494,14 @@ class Agent(GuardsMixin):
         except Exception:  # noqa: BLE001
             win = None
         keep = self.goal_brief() if callable(self.goal_brief) else str(self.goal_brief or "")
-        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep)
+        att = ""
+        try:
+            from meshpool_harness.agent import stuck as ST
+            if ST.attempts_enabled() and getattr(self, "_attempts", None):
+                att = ST.attempts_summary(self._attempts, getattr(self, "_turn_no", 0), recent=0)
+        except Exception:  # noqa: BLE001 - extra context: never fail a compaction over it
+            att = ""
+        r = compaction.compact_history(self.messages, win=win, focus=str(focus or "").strip(), keep=keep, attempts=att)
         if r:
             try:
                 EX.run_hooks(self.root, "PostCompact", {"removed": r.get("removed"), "messages": len(self.messages)})
@@ -8419,20 +8433,112 @@ class Agent(GuardsMixin):
                 return None
         return self.root
 
+    def _flake_note(self, last: dict, out: str, then) -> str:
+        """agent/flaky.py: the first failure of a check in a turn is run again once, only the failed tests, to tell a
+        flaky test from a real failure. -> the note for the result, plus then(last, out) (the stuck note) unless the
+        tests passed again: a flake is not a failure to be stuck on. MH_FLAKE_CHECK=0 turns it off."""
+        from meshpool_harness.agent import flaky as FL
+        from meshpool_harness.agent import stuck as ST
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not FL.enabled() or last.get("code") in (0, None, 124) or not _is_test_cmd(cmd) or self.plan
+                    or last.get("kind") == FL.KIND or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or getattr(self, "_is_grader", False) or self._flake_n >= FL.MAX_RERUNS):
+                return then(last, out)
+            sig = ST.failure_sig(cmd, out)
+            ids = FL.failed_ids(cmd, out)
+            rerun = FL.rerun_cmd(cmd, ids) if sig and ids and sig not in self._flake_seen else None
+            if sig:
+                self._flake_seen.add(sig)
+            if not rerun:
+                return then(last, out)
+            before = FL.passed_before(self.ws.commands, last, self.ws.edits)
+            self._flake_n += 1
+            self.emit({"type": "status", "text": "Re-running the failed tests once to check for a flaky test"})
+            kept, edits0 = len(self.ws.commands), self.ws.edits
+            again, code = self.ws._run(rerun, FL.timeout_s(last), FL.KIND, cwd=last.get("cwd") or None)
+            for c in self.ws.commands[kept:]:
+                c["after_edit"] = -1                     # a subset run is never the check that covers an edit
+            self.ws.edits = edits0
+            verdict = FL.classify(cmd, ids, code, again)
+            if verdict == "flaky":
+                return "\n\n" + FL.FLAKY_NOTE.format(ids=", ".join(ids)) + (FL.PASSED_BEFORE if before else "")
+            note = {"same": FL.SAME_NOTE, "different": FL.DIFF_NOTE}.get(verdict, "")
+            if verdict == "different":
+                note = "\n\n" + str(again)[-1500:] + "\n\n" + note
+            elif note:
+                note = "\n\n" + note
+            return note + (("\n\n" + FL.PASSED_BEFORE.strip()) if note and before else "") + then(last, out)
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return then(last, out)
+
+    def _attempt_files(self) -> list:
+        """Files edited since the last check run, as paths under the project. The edit tools record them in
+        ws.turn_files (this turn) and _begin_turn_state keeps the last turn's in _attempt_pending; an mtime snapshot
+        tells which of them changed since the previous check run. A change made through a shell command is not in
+        turn_files: the edit counter still counts it and the note then says "made edits"."""
+        snap = self.__dict__.setdefault("_attempt_mt", {})
+        cands = set(getattr(self, "_attempt_pending", ()) or ()) | set(getattr(self.ws, "turn_files", ()) or ())
+        self._attempt_pending = set()
+        out = []
+        for p in sorted(str(c) for c in cands):
+            full = p if os.path.isabs(p) else os.path.join(str(self.root), p)
+            try:
+                m = os.stat(full).st_mtime_ns
+            except OSError:
+                m = None                           # deleted
+            if snap.get(full, -1) != m:
+                try:
+                    out.append(os.path.relpath(full, str(self.root)))
+                except ValueError:
+                    out.append(full)
+            snap[full] = m
+        return out
+
+    def _attempt_note(self) -> str:
+        """agent/stuck.py: a hidden note on the user's message about checks still failing from earlier turns and what
+        was already tried, so "still broken" does not start from scratch. MH_ATTEMPT_LOG=0 turns it off."""
+        from meshpool_harness.agent import stuck as ST
+        try:
+            if (not ST.attempts_enabled() or not ST.enabled() or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not getattr(self, "_attempts", None)):
+                return ""
+            t = ST.attempts_summary(self._attempts, getattr(self, "_turn_no", 0) + 1)   # this message starts the next turn
+            return "\n\n\u200b" + t if t else ""
+        except Exception:  # noqa: BLE001 - a note never breaks a request
+            return ""
+
     def _stuck_note(self, last: dict, out: str) -> str:
         """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
         on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
         from meshpool_harness.agent import stuck as ST
         try:
             cmd = str(last.get("cmd", ""))
-            if (not ST.enabled() or last.get("code") in (0, None) or not _is_test_cmd(cmd)
+            if (not ST.enabled() or not _is_test_cmd(cmd)
                     or PACE.report_only(getattr(self, "_asked_text", "")) or getattr(self, "_is_grader", False)):
+                return ""
+            chat_log = ST.attempts_enabled()
+            att = self.__dict__.setdefault("_attempts", {})
+            ost = self.__dict__.setdefault("_stuck_chat", {}) if chat_log else None
+            if last.get("code") in (0, None):
+                if chat_log and last.get("code") == 0:      # the check passes: its failures are resolved
+                    self._attempt_files()
+                    if ST.record_pass(att, cmd):
+                        gone = {s for s, o in att.items() if o.get("cmd") == ST.norm_cmd(cmd)}
+                        ost["runs"] = [r for r in ost.get("runs", []) if r[0] not in gone]
+                        for s in gone:
+                            ost.get("n", {}).pop(s, None)
                 return ""
             sig = ST.failure_sig(cmd, out)
             if not sig:
                 return ""
             st = self.__dict__.setdefault("_stuck", {})
-            hit = ST.observe(st, sig, self.ws.edits)
+            if chat_log:                           # repeats count across turns; the once-per-turn guard stays in st
+                files = self._attempt_files()
+                ST.record_failure(att, sig, cmd, out, getattr(self, "_turn_no", 0), files, self.ws.edits)
+            hit = ST.observe(ost if chat_log else st, sig, self.ws.edits)
             if hit == "repeat":
                 return "\n\n" + ST.REPEAT_NOTE
             if hit == "third" and not st.get("third"):
@@ -8442,12 +8548,88 @@ class Agent(GuardsMixin):
                     self._stuck_model = model
                     self.emit({"type": "status", "text": f"Same failure three times: switching to {model} for this task"})
                     return "\n\n" + ST.ESCALATED_NOTE
-                return "\n\n" + ST.THIRD_NOTE
+                return "\n\n" + ST.THIRD_NOTE + self._fresh_diag(cmd, out, sig)
+        except (Interrupted, KeyboardInterrupt):
+            raise
         except Exception:  # noqa: BLE001 - a note never breaks a tool call
             return ""
         return ""
 
+    def _fresh_diag(self, cmd: str, out: str, sig: str) -> str:
+        """The third repeat: one read-only sub-agent on this chat's own model, given only the error, the attempt record
+        and the diff, diagnoses the failure (delegate.run_readonly). "" when it is off, unavailable or fails: the
+        third note alone goes out. Once per turn (the caller's guard) and twice per chat. MH_FRESH_DIAG=0 is off."""
+        from meshpool_harness.agent import delegate as DG
+        from meshpool_harness.agent import stuck as ST
+        try:
+            if (not ST.fresh_diag_enabled() or self.plan or getattr(self, "_is_grader", False)
+                    or getattr(self, "_delegate_depth", 0) or not _subagents_on()
+                    or self.__dict__.get("_fresh_diag_n", 0) >= ST.MAX_FRESH_PER_CHAT):
+                return ""
+            self._fresh_diag_n = self.__dict__.get("_fresh_diag_n", 0) + 1
+            att = self.__dict__.get("_attempts") or {}
+            self.emit({"type": "status", "text": ST.FRESH_STATUS})
+            diff = "" if getattr(self.ws, "container", None) else ST.diff_context(self.root, ST.record_files(att, sig))
+            note = ST.attempts_summary({sig: att[sig]}, getattr(self, "_turn_no", 0), recent=0) if sig in att else ""
+            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff))
+            return ("\n\n" + ST.FRESH_HEAD + "\n" + report.strip()[:2500]) if str(report or "").strip() else ""
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - extra context: never fail the tool call over it
+            return ""
+
     def _ci_gate(self, name: str, args: dict) -> tuple[str, str]:
+        """Before a CI/CD step: the checks CI will run must have run here first (_ci_preflight), then Open Code Review
+        looks at the change (_ci_review). -> (text that stops the call, note for the result)."""
+        steer, pre_note = self._ci_preflight(name, args)
+        if steer:
+            return steer, ""
+        steer, note = self._ci_review(name, args)
+        if pre_note and not steer:
+            note = pre_note + ("\n" + note if note else "")
+        return steer, note
+
+    def _ci_preflight(self, name: str, args: dict) -> tuple[str, str]:
+        """MH_CI_PREFLIGHT: the first push of a changed tree is refused once, with the commands the workflow files run
+        (cicd.ci_steps), if they have not run here since the last edit: a red build is caught in seconds, not after
+        the push. meshpool never runs them itself (they come from the repository); the model does, with its normal
+        permissions. The same edit count is refused once; a second push goes ahead with a note."""
+        from meshpool_harness import cicd as CI
+        try:
+            if (os.environ.get("MH_CI_PREFLIGHT", "1") == "0" or self.plan or not isinstance(args, dict)
+                    or getattr(self, "_is_grader", False) or getattr(self, "_ci_stop", False)
+                    or self.ws.edits <= 0 or PACE.report_only(getattr(self, "_asked_text", ""))
+                    or not any(CI.ci_action(c) == "push" for c in PR.commands_of(name, args))):
+                return "", ""
+            root = self._ci_root(name, args)
+            if root is None:
+                return "", ""
+            code, branch = CI._git(root, "rev-parse", "--abbrev-ref", "HEAD")
+            steps = CI.ci_steps(root, branch if code == 0 else None)
+            if not any(s["kind"] == "check" for s in steps):
+                return "", ""
+            # `pytest && git push` in one call: the check runs first and the push only follows if it passed, so the
+            # commands chained before the push with && count as run (they are logged only after the whole call).
+            chained = []
+            for c in PR.commands_of(name, args):
+                parts = re.split(r"\s*&&\s*", str(c))
+                for i, part in enumerate(parts):
+                    if CI.ci_action(part) == "push":
+                        chained += parts[:i]
+                        break
+            done = list(self.ws.commands) + [{"cmd": c, "code": 0, "after_edit": self.ws.edits} for c in chained]
+            res = CI.ci_preflight(steps, done, self.ws.edits, _is_test_cmd)
+            if not res["unrun"] and not res["failed"]:
+                return "", ""
+            if getattr(self, "_preflight_seen", -1) == self.ws.edits:
+                return "", CI.ci_preflight_text(res, ahead=True)
+            self._preflight_seen = self.ws.edits
+            return CI.ci_preflight_text(res), ""
+        except Exception as e:  # noqa: BLE001 - extra safety net: never fail a push over it
+            swallowed(e, "agent.core._ci_preflight")
+            return "", ""
+
+    def _ci_review(self, name: str, args: dict) -> tuple[str, str]:
         """Before a CI/CD step (push, pull request, release, publish, deploy), Open Code Review checks the change
         (cicd.py). -> (text that stops the call, "") when it found something serious; ("", note for the result)
         otherwise. A review that cannot run never stops anything: the note says it was not reviewed."""
@@ -8530,7 +8712,16 @@ class Agent(GuardsMixin):
             raise
         except Exception as e:  # noqa: BLE001 - CI status is extra: never fail the push over it
             return f"\n\n[meshpool] Could not read GitHub Actions: {e}"
-        return ("\n\n" + res + self._ci_compare(res)) if res else ""
+        return ("\n\n" + res + self._ci_compare(res) + self._ci_local_note(res)) if res else ""
+
+    def _ci_local_note(self, res: str) -> str:
+        """cicd.local_pass_note: the tests CI failed on pass here, so say the failure may be CI's environment."""
+        from meshpool_harness import cicd as CI
+        try:
+            note = CI.local_pass_note(res, self.ws.commands, self.ws.edits, _is_test_cmd)
+        except Exception:  # noqa: BLE001 - extra context never fails a push
+            return ""
+        return "\n\n" + note if note else ""
 
     @staticmethod
     def _ci_stop_text(limit: int) -> str:
@@ -8966,7 +9157,7 @@ class Agent(GuardsMixin):
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
-            out += self._stuck_note(self.ws.commands[-1], out)
+            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note)
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:

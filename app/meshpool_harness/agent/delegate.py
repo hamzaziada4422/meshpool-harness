@@ -430,7 +430,8 @@ class Delegation:
             names = [n for n in names if n in K.READ_ONLY and n != "office_task"]
         elif cfg["access"] == "edit":                    # read and edit files, never run commands
             names = [n for n in names if n not in NO_COMMANDS]
-        nested = depth + 1 < cfg["depth"]                # this child may delegate in turn
+        names = [n for n in names if n not in cfg.get("deny", ())]   # run_readonly: no network, no asking the user
+        nested = depth + 1 < cfg["depth"] and not cfg.get("deny")    # this child may delegate in turn
         top = getattr(parent, "_delegate_top", parent)   # the chat itself, however deep this sub-agent is
         deleg = self
 
@@ -1020,6 +1021,49 @@ def run_tool(parent, args: dict) -> tuple[str, bool]:
         parent._absorb_usage(getattr(parent, "_turn_usage", None))   # record landed after its report (CI run, 3.11)
     ok = any(r["status"] in ("completed", "interrupted") for r in res["results"])   # reports came back
     return report(res), ok
+
+
+# run_readonly: what a fresh-eyes diagnosis may not use. The failing output and the diff go into its context, so it
+# gets no tool that reaches the network (nothing leaves the machine that did not already go to the chat's own model).
+DIAG_DENY = frozenset({"fetch_url", "web_search", "web_research", "office_task", "ask_user", "report_blocker",
+                       "get_capability", "save_tool", "mcp_find_tools"})
+
+
+def run_readonly(parent, goal: str, context: str = "", steps: int = 15, minutes: int = 5, cap: int = 2500) -> str:
+    """One read-only sub-agent on the chat's own model and endpoint (the delegate machinery, access "read", no network
+    tools), for a diagnosis that must not see the chat's earlier assumptions. Returns its report cut to `cap`
+    characters, or "" when it did not finish or sub-agents are off. Stop in the chat stops it. Raises nothing but
+    Stop (Interrupted / KeyboardInterrupt)."""
+    cfg = settings()
+    depth = getattr(parent, "_delegate_depth", 0)
+    if not cfg["on"] or depth >= cfg["depth"]:
+        return ""
+    cfg = {**cfg, "access": "read", "parallel": 1, "steps": min(cfg["steps"], steps), "deny": DIAG_DENY,
+           "minutes": min(cfg["minutes"], minutes) if cfg["minutes"] else minutes, "auto_approve": False}
+    try:
+        rows = check_goals([{"goal": goal, "context": context, "title": "Diagnose a failing check"}])
+        d = Delegation(parent, rows, cfg, depth)
+        reg = parent.__dict__.setdefault("_delegations", {})
+        reg[d.id] = d
+        gen = getattr(parent, "_gen", 0)
+        if hasattr(parent, "_ensure_task"):
+            parent._ensure_task()
+        try:
+            res = d.run(cancelled=lambda: parent._stop or getattr(parent, "_gen", 0) != gen)
+        finally:
+            reg.pop(d.id, None)
+        if hasattr(parent, "_absorb_usage"):
+            parent._absorb_usage(getattr(parent, "_turn_usage", None))
+        r = res["results"][0]
+        if r["status"] != "completed" or r.get("exit_reason") != "completed":
+            return ""
+        return str(r.get("summary") or "").strip()[:cap]
+    except (KeyboardInterrupt, SystemExit):
+        raise
+    except Exception as e:  # noqa: BLE001 - an extra diagnosis never fails the caller
+        if type(e).__name__ == "Interrupted":
+            raise
+        return ""
 
 
 def stop_all(parent):

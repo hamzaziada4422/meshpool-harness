@@ -46,6 +46,7 @@ def _env(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MH_LEAN_WORK", "0")
     monkeypatch.setenv("MH_PRE_CI_REVIEW", "0")
+    monkeypatch.setenv("MH_FRESH_DIAG", "0")        # the third repeat would start a real sub-agent (a model call)
     for v in ("MH_MAX_STEPS", "MH_MODEL", "MH_PROFILE", "MH_CI_WAIT", "MH_ESCALATE_MODEL", "MH_STUCK_NOTE"):
         monkeypatch.delenv(v, raising=False)
 
