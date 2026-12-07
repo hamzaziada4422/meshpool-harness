@@ -127,13 +127,19 @@ def test_auto_mode_with_ask_auto(tmp_path, monkeypatch):
 
 def test_timeout_returns_recommended(tmp_path, monkeypatch):
     monkeypatch.setenv("MH_ASK_TIMEOUT_S", "1")
-    events = []
-    a = Agent(str(tmp_path), emit=events.append, mode="ask")
+    events, at = [], {}
+
+    def emit(e):
+        at.setdefault(e["type"], time.monotonic())
+        events.append(e)
+    a = Agent(str(tmp_path), emit=emit, mode="ask")
     a.interactive = True
     _script(a, [_call("ask_user", Q), {"role": "assistant", "content": "ok"}])
-    t0 = time.time()
     a.send("go")
-    assert time.time() - t0 < 5
+    # the question itself waited its 1 s, not the 900 s default: timed from asking to giving up, not the whole turn,
+    # which a loaded runner slows for reasons that are not this wait (12 s seen under a full parallel run)
+    assert [e["timeout_s"] for e in events if e["type"] == "question"] == [1]
+    assert 0.9 <= at["question_done"] - at["question"] < 5, at
     out = _tool_out(a)[0]
     assert "did not answer" in out and "The board" in out
     assert [e["source"] for e in events if e["type"] == "question_done"] == ["timeout"]

@@ -2,7 +2,6 @@
 mock servers that answer the way Ollama, vLLM, Gemini, Mistral and strict gateways answer. No model, no network."""
 import http.server
 import json
-import os
 import re
 import sys
 import threading
@@ -260,13 +259,19 @@ def _strict(env, monkeypatch, code, err):
 @pytest.mark.parametrize("code,err", [(400, GEMINI), (422, PYDANTIC)], ids=["gemini", "pydantic422"])
 def test_w04_refused_field_is_dropped_once_without_backoff(env, tmp_path, monkeypatch, code, err):
     srv = _strict(env, monkeypatch, code, err)
-    t0 = time.time()
+    slept, real_sleep = [], time.sleep
+
+    def counted(s):                     # every time.sleep anywhere in the turn (a backoff not routed through _sleep)
+        slept.append(s)
+        real_sleep(s)
+    monkeypatch.setattr(time, "sleep", counted)
     assert make_agent(tmp_path).send("hello") == "done"
     rs = srv.chats()
     assert len(rs) == 2 and "prompt_cache_key" in rs[0] and "prompt_cache_key" not in rs[1]
-    # a backoff is 3 s or more (and is recorded in env.sleeps); a whole turn is slower on a Windows runner (cold
-    # imports, file writes that reach the disk), so the clock bound there is only a guard against a real backoff
-    assert time.time() - t0 < (5 if os.name == "nt" else 2) and not [x for x in env.sleeps if x >= 1]
+    # a backoff is 3 s or more: it is recorded in env.sleeps (Agent._sleep), and any other wait shows in what the turn
+    # slept in total. Counted, not timed by the clock, which a loaded runner slows for reasons that are not a backoff.
+    assert not [x for x in env.sleeps if x >= 1] and sum(slept) < 1, (env.sleeps, sum(slept))
+    monkeypatch.setattr(time, "sleep", real_sleep)
     MC.reset()
     srv.reqs.clear()
     make_agent(tmp_path).send("again")
