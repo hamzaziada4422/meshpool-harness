@@ -6226,7 +6226,8 @@ class Agent(GuardsMixin):
         """What this turn changed and how it was checked, from what the tools recorded (no model tokens), so the user
         can review it at a glance. Says so plainly when nothing ran after the last change."""
         files = sorted(getattr(self.ws, "turn_files", set()))
-        made = Agent._office_made_by_script(self, files)   # a deck or workbook a script wrote is still this turn's work
+        made = Agent._office_made_by_script(self, files, Agent._GATE_EXT + (".pdf",))   # a deck, workbook or PDF a
+        # script wrote is still this turn's work (QA report: a PDF the turn made was missing from Changed, 6/6)
         if not files and not made:
             return ""
         files = sorted(set(files) | set(made))
@@ -6280,13 +6281,23 @@ class Agent(GuardsMixin):
 
     _GATE_EXT = (".pptx", ".xlsx", ".xlsm", ".docx")
 
-    def _office_made_by_script(self, known: list) -> list:
+    def _office_made_by_script(self, known: list, exts: tuple = ()) -> list:
         """Decks, workbooks and documents in the folder written since this turn began that the edit tools never saw
-        (a script saved them): the final check covers them too."""
+        (a script saved them): the final check covers them too. Where the chat's checkpoints know what the turn
+        changed, a file a script saved again with the bytes it already had is left out (QA report: byte-identical
+        rewrites were listed as changed)."""
         t0 = getattr(self, "_turn_started", None)
         root = getattr(self, "root", None)
         if not t0 or not root:
             return []
+        exts = exts or Agent._GATE_EXT
+        changed = None
+        try:
+            cp = getattr(self, "checkpoint", None)
+            changed = cp.turn_written() if cp is not None else None
+        except Exception:  # noqa: BLE001 - without it, the time alone decides as before
+            changed = None
+        changed = {str(Path(root) / r) for r in changed} if changed is not None else None
         out = []
         try:
             for dp, dn, fn in os.walk(str(root)):
@@ -6295,8 +6306,8 @@ class Agent(GuardsMixin):
                     dn[:] = []
                 for f in fn:
                     q = os.path.join(dp, f)
-                    if f.lower().endswith(Agent._GATE_EXT) and not f.startswith("~$") and q not in known \
-                            and os.path.getmtime(q) >= t0 - 1:
+                    if f.lower().endswith(exts) and not f.startswith("~$") and q not in known \
+                            and os.path.getmtime(q) >= t0 - 1 and (changed is None or q in changed):
                         out.append(q)
                 if len(out) >= 6:
                     break

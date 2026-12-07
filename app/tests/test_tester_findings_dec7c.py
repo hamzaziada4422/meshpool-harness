@@ -359,3 +359,20 @@ def test_one_models_429_leaves_the_keys_shared_limit(monkeypatch):
     with pytest.raises(RuntimeError):
         GW.call(base, "k-12345678", "model-a", send_key)
     assert b.gate.limit < before or before == 1        # a key-wide 429 still lowers the shared limit
+
+
+# ---- The Changed line: a PDF a script made is listed; a file saved with the same bytes is not ----------------------
+
+def test_changed_lists_a_script_made_pdf_and_not_an_identical_rewrite(tmp_path, monkeypatch):
+    from meshpool_harness.checkpoints import Checkpoints
+    core, a = _agent(tmp_path, monkeypatch)
+    root = a.root
+    (root / "same.docx").write_bytes(b"PK same bytes")
+    cp = Checkpoints(str(root), tmp_path / "store")
+    a.checkpoint = cp
+    cp.begin_turn("make the memo")
+    a._turn_started = core.time.time() - 1
+    (root / "memo.pdf").write_bytes(b"%PDF-1.4 the memo")            # a script made it (no edit tool saw it)
+    (root / "same.docx").write_bytes(b"PK same bytes")               # a script saved it again, unchanged
+    line = a.receipt()
+    assert "memo.pdf" in line and "same.docx" not in line

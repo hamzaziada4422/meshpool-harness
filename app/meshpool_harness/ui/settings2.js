@@ -257,7 +257,7 @@ async function providerPage(b, close) {
   };
   const gate = () => { $("#pvSave", b).disabled = !(st.ok && (st.models?.length ? st.picked : st.typed)); };
   const touched = () => { st.ok = false; st.models = null; st.picked = ""; $("#pvModels", b).hidden = true; $("#pvRes", b).textContent = ""; gate(); };
-  $("#pvBase", b).oninput = e => { st.base = e.target.value.trim(); st.env = ""; st.seen = ""; st.wire = "auto"; touched(); syncKind(); };   // QA: a new address never keeps the old one's protocol (Anthropic to a generic provider failed 4/4)
+  $("#pvBase", b).oninput = e => { st.base = e.target.value.trim(); st.env = ""; st.seen = ""; st.wire = "auto"; touched(); syncKind(); };   // QA: a new address never keeps the old one's protocol (a Messages endpoint then a generic one failed 4/4)
   b.addEventListener("input", e => { if (e.target.id === "pvDep") { st.dep = e.target.value.trim(); touched(); } if (e.target.id === "pvVer") { st.version = e.target.value.trim(); touched(); } });
   syncKind();
   b.addEventListener("input", e => { if (e.target.id === "pvKey") touched(); if (e.target.id === "pvHeader") { st.header = e.target.value.trim(); touched(); } });
