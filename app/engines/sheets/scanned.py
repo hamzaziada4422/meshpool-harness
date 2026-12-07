@@ -2641,7 +2641,6 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
     for x in g["review"]:
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
-    from engines.sheets import builder as B
     # the gate's verdict at the top of the Checks tab, beside "All checks" (which proves the arithmetic), and on the
     # Cover: the file cannot read as ready while the gate says no (owner's choice: a banner, not a check row)
     from openpyxl.styles import Font as _Font

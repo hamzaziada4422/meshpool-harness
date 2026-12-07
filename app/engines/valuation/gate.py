@@ -44,7 +44,7 @@ REVIEW_PASS = 7
 def _year_n(p) -> dict:
     from engines.sheets import market_check as MC
     n = p.n
-    r, r0 = MC._rev(p, p.g, n), MC._rev(p, p.g, n - 1)
+    r = MC._rev(p, p.g, n)
     m, cx = p.m + p.dm, p.capex + p.dcx
     ebitda = r * m
     nopat = (ebitda - r * p.da) * (1 - p.tax)

@@ -461,7 +461,7 @@ def ev_excess_return(p: Params, ic0: float, w=None) -> float | None:
     ic, pv = ic0, 0.0
     for t in range(1, p.n + 1):
         s = (t - 1) / max(1, p.n - 1)
-        r, r0 = _rev(p, p.g, t), _rev(p, p.g, t - 1)
+        r = _rev(p, p.g, t)
         mt, cx = p.m + p.dm * s, p.capex + p.dcx * s
         nopat = r * mt - r * p.da - _tax(p, t) * max(0.0, r * (mt - p.da))
         pv += (nopat - w * ic) / (1 + w) ** t
