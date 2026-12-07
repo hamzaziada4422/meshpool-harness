@@ -287,6 +287,23 @@ def core_tools(h: Health):
     c, P = h.call, h.proj
     h.check("exec_command", lambda: expect(c("exec_command", {"cmd": "echo exec-$((6*7))"}), "exec-42",
                                            "Process exited with code 0"))
+
+    def session():                              # a command still running when its wait ends is collected by write_stdin
+        was = os.environ.get("MH_EXEC_MIN_S")
+        os.environ["MH_EXEC_MIN_S"] = "1"
+        try:
+            out = c("exec_command", {"cmd": "echo sess-start; sleep 3; echo sess-$((6*7))", "yield_time_ms": 500})
+        finally:
+            if was is None:
+                os.environ.pop("MH_EXEC_MIN_S", None)
+            else:
+                os.environ["MH_EXEC_MIN_S"] = was
+        sid = h.T.exec_session_id(out)
+        if sid is None:
+            raise Fail("exec_command did not leave a running session: " + out[:300])
+        return expect(c("write_stdin", {"session_id": sid, "yield_time_ms": 15000}), "sess-42",
+                      "Process exited with code 0")
+    h.check("write_stdin", session)
     h.check("shell", lambda: expect(c("shell", {"command": ["bash", "-lc", "echo shell-$((6*7))"]}), "shell-42"))
     h.check("bash", lambda: expect(c("bash", {"command": "echo bash-$((6*7))"}), "bash-42", "[exit 0]"))
     h.check("bash_many", lambda: expect(c("bash_many", {"commands": ["echo one-1", "echo two-2"]}), "one-1", "two-2"))
