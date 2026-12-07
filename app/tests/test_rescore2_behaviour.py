@@ -89,13 +89,15 @@ def _free_port() -> int:
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    # made before MESHPOOL_HOME names it: a turn still ending from an earlier test on this worker reads the variable as
+    # it writes, and made the folder first (FileExistsError at setup in a full parallel run)
+    (tmp_path / "mh").mkdir()
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "mh" / "meshpool.config"))
     for k in ("MH_GRADER", "MH_LOOK_REVIEW", "MH_LEARN", "MH_CLARITY"):
         monkeypatch.setenv(k, "0")
     for k in ("HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"):
         monkeypatch.delenv(k, raising=False)
-    (tmp_path / "mh").mkdir()
     C.write({"MESHPOOL_API_KEY": "mk-123456789", "MESHPOOL_BASE_URL": f"http://127.0.0.1:{_free_port()}/v1"})
     return tmp_path
 

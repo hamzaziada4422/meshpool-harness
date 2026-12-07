@@ -1,5 +1,6 @@
 """Retry-After handling of the engine client (W-10) and the reasoning_content refusal (W-22). No network."""
 import sys
+import threading
 import time
 from email.utils import formatdate
 from pathlib import Path
@@ -30,8 +31,14 @@ class FakeLedger:
 
 @pytest.fixture
 def sleeps(monkeypatch):
-    rec = []
-    monkeypatch.setattr(time, "sleep", rec.append)
+    rec, me, real = [], threading.get_ident(), time.sleep
+
+    def sleep(s):                     # only this test's own waits: a thread an earlier test on the worker left running
+        if threading.get_ident() == me:   # sleeps too (355 waits counted where 30 were made)
+            rec.append(s)
+        else:
+            real(s)
+    monkeypatch.setattr(time, "sleep", sleep)
     monkeypatch.delenv("MH_429_BACKOFF", raising=False)
     monkeypatch.delenv("MH_RATE_LIMIT_WAIT_S", raising=False)
     monkeypatch.delenv("MH_MODEL_ALLOW", raising=False)
