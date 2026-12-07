@@ -1126,7 +1126,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     pt, tx = h("pretax_income"), h("income_tax")
     has_tx = "tax_rate" in R and "tax_rate" not in (assumptions or {})
     link("Tax rate" + (", effective, last historical year" if has_tx else ""),
-         f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
+         f"=MAX(0,MIN({B.model_constant(book.ws.parent, 'tax_rate_cap', 'Highest effective tax rate read from the statements (%)', 0.4, 'pct')},ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
          "Historicals" if pt and tx else "assumption")
     book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
     if rbuild:                     # rev_growth comes from the volume x price build below

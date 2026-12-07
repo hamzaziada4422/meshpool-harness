@@ -33,7 +33,7 @@ ALWAYS_OK_ABS = 1e9               # a tolerance this large (in $m or $) cannot f
 
 _CHECKISH = re.compile(r"(?i)\b(check|checks|differ\w*|variance|imbalance|out of balance|proof|tie[- ]?out|"
                        r"balanced|reconcil\w*)\b")
-_INPUT_SHEET = re.compile(r"(?i)input|assumption|driver|source|raw|data|hist")
+_INPUT_SHEET = re.compile(r"(?i)input|assumption|driver|source|raw|data|hist|spread")   # a spread: figures as reported
 _COVERISH = re.compile(r"(?i)cover|readme|notes?$|about|index|toc|contents")
 _CHECK_SHEET = re.compile(r"(?i)\bchecks?\b|control|integrity")
 # a figure the model is meant to calculate, never to be typed
@@ -281,18 +281,28 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
             continue
         tv = fcf[-1] * (1 + g) / (wacc - g)
         ev = spv + tv / (1 + wacc) ** dp[-1]
-        extras = 0.0
+        # the bridge's other claims, then (as the scanned-report DCF does) a roll-forward of the equity value to the
+        # valuation date and what was paid out since: claims after the first "Equity value" row apply after the roll
+        extras, after, roll, seen_eq = 0.0, 0.0, 1.0, False
         for r in range(1, _mr(ws) + 1):
             lab = _label(ws, r).lower()
-            if re.match(r"(less|plus):", lab) and "total debt" not in lab and not lab.startswith("plus: cash"):
-                x = vals.get(sh, f"B{r}")
-                extras += x if _num(x) else 0.0
+            x = vals.get(sh, f"B{r}")
+            if seen_eq and lab.startswith("roll-forward") and _num(x):
+                roll = x
+            elif re.match(r"(less|plus):", lab) and "total debt" not in lab and not lab.startswith("plus: cash"):
+                if seen_eq:
+                    after += x if _num(x) else 0.0
+                else:
+                    extras += x if _num(x) else 0.0
+            elif lab.startswith("equity value") and r > fr:
+                seen_eq = True
         eq = ev - need["debt"] + need["cash"] + extras
+        eq_at_date = eq * roll + after
         cmp.add("%s!%s" % names[f"{p}ev"], "enterprise value", label, vals.get(*names[f"{p}ev"]), ev, "$")
         cmp.add("%s!%s" % names[f"{p}equity"], "equity value", label, vals.get(*names[f"{p}equity"]), eq, "$")
         if need["shares"]:
             cmp.add("%s!%s" % names[f"{p}per_share"], "value per share", label,
-                    vals.get(*names[f"{p}per_share"]), eq / need["shares"], "ps")
+                    vals.get(*names[f"{p}per_share"]), eq_at_date / need["shares"], "ps")
         em, er = inp("exit_multiple"), _find_row(ws, r"^ebitda \(\$m\)")
         if f"{p}ev_exit" in names and em is not None and er is not None:
             eb = vals.get(sh, f"{get_column_letter(cols[-1])}{er}")
@@ -723,7 +733,8 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
                 m = re.fullmatch(r"\s*(?:ABS\()?\s*([A-Za-z_'!$\d.:]+?)\s*[-=]\s*\1\s*\)?\s*", body)
                 same = bool(m)
                 if not same:
-                    ops = [t for t in toks if t.type in (Token.OPERAND, Token.OP_IN)]
+                    # every token but blanks: MIN(x)=MAX(x) has functions between x and x, and is no self-compare
+                    ops = [t for t in toks if t.type != Token.WSPACE]
                     for j in range(len(ops) - 2):
                         a, o, b = ops[j:j + 3]
                         if a.type == b.type == Token.OPERAND and o.value in ("-", "=", "<=", ">=") and \
