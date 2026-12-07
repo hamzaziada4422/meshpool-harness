@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import textwrap
+import threading
 import time
 
 import pytest
@@ -78,6 +79,11 @@ def _pi(p, idle_for: float) -> P.PiAgent:
 def _park_after(monkeypatch):
     monkeypatch.setenv("MH_HARNESS_PARK_S", "120")
     A._IDLE.clear()
+    # The park loop an earlier test on this worker started (watch_idle) wakes every 30 s and parks whatever is idle
+    # long enough: it once ended 12 of these 32 helpers right after they started, before the test counted them. Here
+    # only the test's own calls park.
+    real, me = A.park_idle, threading.current_thread()
+    monkeypatch.setattr(A, "park_idle", lambda *a, **k: real(*a, **k) if threading.current_thread() is me else 0)
     yield
     A._IDLE.clear()
 
