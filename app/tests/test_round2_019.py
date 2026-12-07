@@ -3,6 +3,7 @@ Chromium (the fixtures of tests/test_ux018.py) or calls the server code directly
 when no Chromium can start here (outside CI)."""
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 
@@ -124,7 +125,7 @@ def ckhome(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     yield tmp_path
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # monkeypatch.delenv after yield would record the value and put it back
 
 
 def test_totals_are_named_only_for_a_workbook_that_has_them(ckhome):

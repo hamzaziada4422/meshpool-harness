@@ -136,6 +136,18 @@ def _forget_learned():
 
 
 @pytest.fixture(autouse=True)
+def _env_guard():
+    """Every test leaves os.environ as it found it. Set up before monkeypatch, so torn down after it: a test that calls
+    monkeypatch.delenv on a variable the code under test set records that value, and monkeypatch's undo then puts it
+    back (MH_MODEL, MH_CHECK_RUN and MH_AGENT_PROFILE leaked that way and changed later tests on the same worker)."""
+    before = dict(os.environ)
+    yield
+    if os.environ != before:
+        os.environ.clear()
+        os.environ.update(before)
+
+
+@pytest.fixture(autouse=True)
 def _offline_gateway(monkeypatch, tmp_path):
     """No test probes the real endpoint, and no endpoint state leaks between tests."""
     from meshpool_harness.agent.core import Agent

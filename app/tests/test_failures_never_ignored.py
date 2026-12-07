@@ -38,7 +38,7 @@ def _env(tmp_path, monkeypatch):
     from meshpool_harness import config as C
     C.ensure_home()
     yield
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # a check run the test began: monkeypatch.delenv here would record it and put it back
 
 
 def _deck(path: Path) -> Path:

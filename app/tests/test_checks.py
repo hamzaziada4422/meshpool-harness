@@ -1,4 +1,5 @@
 """Visible quality checks: only checks that ran are listed; with no recorder nothing changes."""
+import os
 import sys
 import warnings
 from pathlib import Path
@@ -17,7 +18,7 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     yield tmp_path
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # monkeypatch.delenv after yield would record the value and put it back
 
 
 def test_no_recorder_means_nothing_is_written(home):
@@ -73,7 +74,7 @@ def test_the_same_deck_checked_again_counts_once(home):
 
 def test_a_child_process_finds_the_run_through_the_pointer_file(home, monkeypatch):
     K.begin("c6")
-    monkeypatch.delenv("MH_CHECK_RUN")                     # a tool server started before the turn has no env var
+    os.environ.pop("MH_CHECK_RUN")                         # a tool server started before the turn has no env var (not monkeypatch: it would put it back)
     assert K.current() == "c6" and K.passed("sources", "sources", 2)
     assert K.summary("c6")["line"] == "Checked 2 sources."
 

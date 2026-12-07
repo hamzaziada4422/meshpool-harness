@@ -2,6 +2,7 @@
 provider call after Stop). No network, no model."""
 from __future__ import annotations
 
+import os
 import sys
 import threading
 from pathlib import Path
@@ -22,7 +23,7 @@ def home(tmp_path, monkeypatch):
     (tmp_path / "home").mkdir()
     monkeypatch.delenv("MH_CHECK_RUN", raising=False)
     yield tmp_path
-    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    os.environ.pop("MH_CHECK_RUN", None)   # monkeypatch.delenv after yield would record the value and put it back
 
 
 def _book(path: Path, rows):
