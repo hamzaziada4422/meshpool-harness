@@ -186,6 +186,7 @@ def test_billing_about_and_model_names_in_the_app(page):
     labels = page.evaluate("""() => { const l = [{id: 'anthropic/claude-haiku-4.5', provider: 'Anthropic'}, {id: 'claude-haiku-4.5', provider: 'Acme'}, {id: 'deepseek-v4.1-flash'}];
         return l.map(m => modelLabel(m.id, l)); }""")
     assert labels == ["Claude Haiku 4.5 · Anthropic", "Claude Haiku 4.5 · Acme", "DeepSeek V4.1 Flash"], labels
+    page.wait_for_function("() => !!(S.models && Array.isArray(S.models.models))", timeout=30000)   # the app's own first model load has landed, so it cannot replace the list below
     page.evaluate("""() => { S.models = {models: [{id: 'anthropic/claude-haiku-4.5', provider: 'Anthropic'}, {id: 'openai/gpt-5.1', provider: 'OpenAI'}],
         favorites: [], default: 'anthropic/claude-haiku-4.5', base_url: 'https://llm.example/v1', groups: []}; openSettings('models'); }""")
     page.wait_for_selector("#sml li")

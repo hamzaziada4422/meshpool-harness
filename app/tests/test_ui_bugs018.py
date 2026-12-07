@@ -383,6 +383,7 @@ def test_copy_and_edit_of_a_message_with_a_picture_leave_out_its_file_name(page)
 def test_models_settings_says_why_make_default_was_refused(page):
     """UI-12: Settings > Models > Make default (and the star) had no error handling: a refusal from the server was an
     unhandled promise rejection and nothing on screen changed or explained it."""
+    page.wait_for_function("() => !!(S.models && Array.isArray(S.models.models))", timeout=30000)   # the app's own first model load has landed, so it cannot replace the list below
     page.evaluate("""() => { S.models = {models: [{id: "m-one", provider: "Mock"}, {id: "m-two", provider: "Mock"}],
         favorites: [], default: "m-one", base_url: "http://127.0.0.1:9/v1", groups: []}; }""")
     page.route(re.compile(r"^https?://[^/]+/api/models/(default|favorite)$"),
