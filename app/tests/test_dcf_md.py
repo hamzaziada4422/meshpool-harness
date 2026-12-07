@@ -407,3 +407,24 @@ def test_the_builder_is_told_the_rubric_and_the_lessons_up_front(monkeypatch):
     monkeypatch.setattr(MEM, "lessons_block", lambda kind: "- Fade growth to the terminal rate by year 10")
     b = dcf_md.brief()
     assert "built from drivers" in b and "Fade growth to the terminal rate" in b
+
+
+def test_the_md_answers_a_mid_build_question_with_the_whole_engagement_in_view(monkeypatch, tmp_path):
+    from engines.review import engagement as EG
+    from engines.valuation import consult as CS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    proj = tmp_path / "job"
+    proj.mkdir()
+    EG.note(proj, "plan", "Acme DCF: WACC 9.1%, exit multiple 12x", "Acme")
+    seen = []
+
+    class Fake:
+        def chat(self, model, messages, max_tokens, task_id, **kw):
+            seen.append(messages[1]["content"])
+            return {"choices": [{"message": {"content": "Use 11x: peers trade at 10-12x."}}]}
+    assert CS.ask(Fake(), "m", "Is a 12x exit fair?", "terminal", project=proj) == "Use 11x: peers trade at 10-12x."
+    assert "WACC 9.1%" in seen[0] and "Is a 12x exit fair?" in seen[0]
+    again = EG.view(proj)
+    assert "Is a 12x exit fair?" in again and "Use 11x" in again          # the next question sees this one
+    monkeypatch.setenv("MH_MD_ENGAGEMENT", "0")
+    assert EG.view(proj) == "" and CS.ask(None, "m", "q") == ""

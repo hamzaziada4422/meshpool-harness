@@ -1039,11 +1039,23 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
         from engines.valuation import consult as _CS
         from meshpool_harness.core.models import reviewer_models
         client = _SN._review_client()
-        res = _CS.consult(client, reviewer_models()[0], {"financials": financials, "revenue_build": revenue_build,
-                                                          "answers": answers or {}}, company or "")
+        ask = str(getattr(_CALL, "asked", "") or "")[:3000]
+        res = _CS.consult(client, reviewer_models()[0], {"user_request": ask, "financials": financials,
+                                                          "revenue_build": revenue_build, "answers": answers or {}},
+                          company or "")
+        if client is not None and len(ask.strip()) >= 12:      # what the user says feeds the lessons too
+            from engines.review import memory as _MEM2
+            threading.Thread(target=_MEM2.learn_from_comment, args=("excel", ask, client, reviewer_models()[0],
+                             str(company or "")), daemon=True, name="dcf-user-lesson").start()
     except Exception as e:  # noqa: BLE001 - advice only
         swallowed(e, "office_mcp_server.dcf_consult")
         return ""
+    try:
+        from engines.review import engagement as _EG
+        _EG.note(_project(), "plan", f"{company}: the builder's DCF plan; MD verdict {res.get('verdict')}: "
+                 + (_CS.reply(res) or "no objections"), str(company or ""))
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "office_mcp_server.dcf_consult.note")
     if res.get("verdict") != "rethink":
         return ""
     try:                                         # what the MD pushed back on becomes a lasting rule for later builds
@@ -1086,6 +1098,12 @@ def _dcf_md_pass(path: str) -> str:
     except Exception as e:  # noqa: BLE001 - lessons are best effort
         swallowed(e, "office_mcp_server.dcf_md_pass.learn")
     block = [i for i in rv.get("issues") or [] if i.get("severity") == "blocking"]
+    try:
+        from engines.review import engagement as _EG
+        _EG.note(Path(path).parent, "review", f"{Path(path).name}: MD review {float(rv['overall']):g}/10; "
+                 + ("; ".join(f"{i.get('issue', '')}" for i in block[:4]) or "no blocking issues"), Path(path).name)
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "office_mcp_server.dcf_md_pass.note")
     ok = float(rv["overall"]) >= 8 and not block
     head = f" MD review of the model: {float(rv['overall']):g}/10" + (", signed off." if ok else ", not yet signed off.")
     if ok:
@@ -1151,6 +1169,18 @@ def read_financials(path: str, pages: str | None = None):
 
 def spread_from_scanned(path: str, filename: str | None = None, pages: str | None = None, company: str | None = None):
     return _slow("spread_from_scanned", _spread_from_scanned_now, path, filename=filename, pages=pages, company=company)
+
+
+def ask_md(question: str, about: str | None = None):
+    """Ask the managing director a question in the middle of a build; it has the whole engagement in view."""
+    from engines.sheets import scanned as _SN
+    from engines.valuation import consult as _CS
+    from meshpool_harness.core.models import reviewer_models
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return "The MD is not available offline.", True
+    client = _SN._review_client()
+    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project()) if client else ""
+    return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
 
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
@@ -2049,13 +2079,13 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 TOOLS = {
     "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
                    "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 2 to 5 minutes.",
+                   "instead. Never hand-write slides with python-pptx. 2-5 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
-                      "asks (fix the funnel, no gray text, numbers that don't add up): the engine rebuilds them in "
-                      "the same layout family, reruns its checks and saves the deck in place. For any change beyond "
-                      "a typo; never patch shapes with python-pptx. slides: slide numbers (optional). 2 to 5 minutes.",
+                      "asks: the engine rebuilds them in the same layout family, reruns its checks and saves in "
+                      "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
+                      "(optional). 2 to 5 minutes.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
@@ -2082,13 +2112,15 @@ TOOLS = {
                       "`ocr` (auto, always, never) are optional.",
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
     "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as "
-                        "numbers by year with checks; an unsure number shows both readings. pages (\"3-5\") is optional. "
-                        "To look only: for Excel call spread_from_scanned, for a DCF dcf_from_scanned.",
+                        "numbers by year with checks. pages (\"3-5\") optional. To build: Excel spread_from_scanned, "
+                        "DCF dcf_from_scanned.",
                         {"path": S, "pages": S}, ["path"]),
     "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into "
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
+    "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
+               {"question": S, "about": S}, ["question"]),
     "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
                          "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
@@ -2099,7 +2131,7 @@ TOOLS = {
                           "consensus_pe": {"type": "number"}, "market_file": S,
                           "revenue_build": {"type": "object"}, "financials": {"type": "object"},
                           "answers": {"type": "object"}}, []),
-    "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
+    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
                          "Word: replace_text, "
                          "tracked_replace{find,replace}, tracked_delete, tracked_insert_after, add_comment. Excel: "
@@ -2107,10 +2139,10 @@ TOOLS = {
                          "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF. Saved as `filename`. Charts: a fenced "
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced "
                  "```chart block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], "
-                 "\"values\": [...]} (or \"series\": {name: [...]}) is drawn as a real chart; ![caption](file.png) "
-                 "embeds an image. Never draw a chart with text characters.",
+                 "\"values\": [...]} (or \"series\": {name: [...]}) is drawn as a chart; ![caption](file.png) "
+                 "embeds an image. Never draw charts with text.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",

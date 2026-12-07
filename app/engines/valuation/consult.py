@@ -22,6 +22,9 @@ capital paths that contradict the history, a WACC or terminal assumption that ca
 multiple that does not fit, scenarios that do not differ in the drivers. Be specific: quote the figure. Give the change
 that fixes each. Raise at most 6 points, most important first; raise nothing that is fine. If the plan is sound, say so.
 
+The user's own request (user_request in the plan) overrides the rubric and your taste wherever it is specific: if they
+asked for a method, a horizon, a rate or a format, do not object to it; only say what it costs.
+
 Return JSON only: {"verdict": "proceed" | "rethink", "objections": [{"point": "...", "why": "...", "change": "..."}],
 "to_research": ["what the builder should look up before building, if anything"]}.
 "rethink" only when a blocking point stands (it would fail the rubric); otherwise "proceed" with the objections as notes."""
@@ -65,3 +68,32 @@ def reply(res: dict) -> str:
                    + (f" Change: {o['change']}" if o.get("change") else "") for i, o in enumerate(res["objections"], 1))
     res_ = (" Look up first: " + "; ".join(res["to_research"]) + ".") if res.get("to_research") else ""
     return re.sub(r"\s+", " ", pts + res_)
+
+
+ANSWER = """The builder is mid-build and asks you a question. You have the whole engagement in view (below): what it assumed,
+what you already told it, what other documents in the project say. Answer as the MD would across the table: the
+direct answer first, then the figure or the rule behind it, then what to change. Short (under 150 words). If the
+answer depends on something you cannot see, say what to look up. Never invent a figure."""
+
+
+def ask(client, model: str, question: str, about: str = "", project=None, task_id: str = "md-ask") -> str:
+    """A mid-build question to the MD, answered with the whole engagement in view. "" when no model is configured."""
+    if client is None or not model or not str(question).strip():
+        return ""
+    try:
+        from engines.review import engagement as EG
+        from engines.review import personas as P
+        from engines.review.memory import lessons_block
+        lessons, seen = lessons_block("excel"), EG.view(project)
+        msgs = [{"role": "system", "content": P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + ANSWER},
+                {"role": "user", "content": f"RUBRIC:\n{_rubric()}\n\n"
+                 + (f"LESSONS FROM EARLIER REVIEWS:\n{lessons}\n\n" if lessons else "")
+                 + (f"THE ENGAGEMENT SO FAR:\n{seen}\n\n" if seen else "")
+                 + (f"ABOUT: {about}\n" if about else "") + f"QUESTION: {question}"[:4000]}]
+        r = client.chat(model=model, messages=msgs, max_tokens=700, temperature=0.2, task_id=task_id, role="worker")
+        ans = (r["choices"][0]["message"].get("content") or "").strip()
+        EG.note(project, "question", question, about)
+        EG.note(project, "answer", ans, about)
+        return ans
+    except Exception:  # noqa: BLE001 - advice only
+        return ""
