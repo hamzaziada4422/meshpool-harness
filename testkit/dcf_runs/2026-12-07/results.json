@@ -1,0 +1,134 @@
+{
+ "build_usd": 12.1,
+ "runs": [
+  {
+   "company": "Autodesk",
+   "ticker": "ADSK",
+   "seconds": 2307,
+   "state": "idle",
+   "error": null,
+   "build_usd": 3.506,
+   "workbook": "adsk/ADSK_DCF_Valuation.xlsx",
+   "deck": "adsk/ADSK_DCF_Valuation_Deck.pptx",
+   "rubric_score": 7.2,
+   "rubric_blocking": 4,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M9 beta_source",
+    "M16 sens_wacc_g",
+    "M18 live_formulas",
+    "M20 scenarios",
+    "M21 errors"
+   ],
+   "md_workbook": {
+    "overall": 4.55,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Every NWC-change factor cell returns #VALUE!: =Working Capital!D17/Assumptions!$B$9. The dividend is a bad reference or the Working Capital row is not populated in the columns being pulled, so the whole top sensitivity block and every downstream check (Sensitivity!D28, F41, B67:F74) collapse to #VALUE!.",
+     "The Checks tab reports '5 checks, 5 not OK' with 12 #VALUE! results: Checks!C4 =Revenue Build!B5-Assumptions!$B$9, C5, C6, C7, C9, C13, C14, C16, C17, C22, C23 all error. A check tab that itself errors is worse than no check tab \u2014 it cannot gate anything.",
+     "The discount period is typed as the constant 5.5 instead of being built from the mid-year flag on WACC!A30 and the number of forecast years. Change the forecast length and the terminal value stays discounted at 5.5 periods \u2014 a silent, material error. Terminal Value!B27:F30 and B29:F30 also hard-code WACC (0.075, 0.08, 0.08184, 0.085) and g (0.02-0.04) inside the Gordon formula rather than referencing the input cells.",
+     "M1: revenue is last year's grown off one rate. B5 =Assumptions!$B$9 (8,368) and H5 =G5*(1+Assumptions!$B$103) (13,875.31); the row shows five different patterns across C5:H5 \u2014 the growth-rate chain is inconsistent period to period. There are no operating drivers (seats, ARPU, product families) even though the Assumptions tab carries AECO 4,262 and AutoCAD 2,040 as product-family inputs that are never used in the build.",
+     "M16: the WACC \u00d7 terminal-growth table is not live. Sensitivity!D80 =FORECAST(0,OFFSET(B22:B29,0,2),A22:A29,Assumptions!$B$109) returns #VALUE!, and B67:F74 divide by $D$22 which is itself erroring. A sensitivity that cannot recalculate is not a sensitivity.",
+     "The probability-weighted value per share on the cover is #VALUE!, so the first number a client sees is an error. Scenario!B18:D18 (=B16/Assumptions!$B$109-1) also error on a bad reference ($B$109 is the share price, not a revenue base), which cascades into C24."
+    ]
+   },
+   "md_deck": {
+    "overall": 4.3,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The WACC x terminal growth table is typed numbers or a data table that does not recalculate; it is the main sensitivity the deck leans on (Slide 8, 'Grid (a) shows WACC 7.5%\u2212 10.5% vs terminal growth 2.0%\u2212 4.0%'). A sensitivity that does not live is not a sensitivity.",
+     "64 error cells remain after recalculation, including the Cover and the spine of the Sensitivity tab. Any one of these can carry through to a client page.",
+     "A hard-coded constant sits inside a live formula in the DCF. Hard-coded plugs are precisely what a client diligence team finds first.",
+     "Revenue is last year's figure grown at one rate. No operating drivers, so the value output cannot be interrogated by driver, yet the deck claims a 'driver build' (Slides 3 and 4).",
+     "Slide 4 states revenue CAGR +14.5% in the chart tag, while its own title says '15.0% a year'. The base case also claims to be priced off FY2027E guidance 'for reference only', but the model's own M1 failure and guidance-only figures make this unverifiable. Two growth rates on one page.",
+     "Slide 3 says the 17.5x EV/EBITDA cross-check 'holds the same rate' as Gordon growth; Slide 7 footnote admits the multiple 'is not benchmarked against comparables on this page'. If the exit multiple is unbenchmarked, it cannot corroborate the terminal rate."
+    ]
+   }
+  },
+  {
+   "company": "Deere & Company",
+   "ticker": "DE",
+   "seconds": 2702,
+   "state": "working",
+   "error": null,
+   "build_usd": 2.5,
+   "workbook": "de/Deere_DCF_Valuation (2).xlsx",
+   "deck": "de/Deere_DCF_Valuation_Deck.pptx",
+   "rubric_score": null,
+   "rubric_blocking": 0,
+   "rubric_passed": null,
+   "rubric_failed": [],
+   "md_workbook": {
+    "overall": 3.05,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "`=total_debt-financial_services_debt` returns #VALUE!. This is the equipment-debt input that feeds `debt_cap` (Inputs!B94), the D/E ratio (Inputs!B95), unlevered and relevered beta (Inputs!B96, B97), the equity and debt weights (Inputs!B99, B100) and the WACC (Inputs!B101). Every downstream cell is poisoned.",
+     "WACC = #VALUE! feeds Model!B23:F23 (discount factors), Model!B24:F24 (PV of UFCF), Model!B29 (Gordon TV), Model!B30/B32 (PV of TVs), Model!B36 (implied growth), Model!B42 (sum of PVs), Bridge!B6 and Sensitivity!B8:F36. There is no live valuation path in the workbook.",
+     "`=1/(1+Inputs!$B$101)^B22` returns #VALUE! across all five forecast years, which cascades to Model!B24:F24 (PV of UFCF), Model!B42 (sum of PVs, #VALUE!) and Model!B43/B44 (both #VALUE!).",
+     "The entire terminal-value block is #VALUE!. Gordon TV, exit TV, PV of both, the 10%-agreement test, the blended EV, and the implied EV/EBITDA and EV/Sales are all blank. Cross-checks M12 (implied exit multiple vs. Gordon; implied growth vs. exit) and M19 (TV share of EV, implied exit multiple within 50% of exit multiple) cannot be read.",
+     "Equity value (B12), implied value per share (B14), upside/(downside) (B16) and every implied multiple (B19\u2013B22) are #VALUE!. The bridge does not produce a value per share.",
+     "All three sensitivity grids \u2014 WACC \u00d7 terminal growth, WACC \u00d7 exit multiple, and the third table \u2014 return #VALUE! across every cell because they reference Model!$B$42 and Inputs!$B$101. There is no live sensitivity output."
+    ]
+   },
+   "md_deck": {
+    "overall": 5.3,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The bridge does not tie to its own output. EV 117,901 \u2212 6,841 + 6,904 + 12,000 \u2212 57 \u2212 1,710 = 128,197, not the 125,197 shown. The $464.04 per share is 125,197 / 269.8m; at 128,197 it would be $475.16. The equity value line, the per-share value it supports, and the '\u221229.8%' implied downside are all internally inconsistent.",
+     "The second-largest positive item in the bridge after EV, $12,000m, is an estimate with no source, no method, no multiple and no range. Because it is additive and outside the unlevered DCF, it moves the value per share roughly $44 (12,000 / 269.8m) \u2014 larger than the entire gap the exit multiple analysis on slide 7 ($123.90 swing) is designed to resolve. The deck itself concedes on slide 8 that it is not reported. A client cannot underwrite a stub one-third the size of the operating value on 'estimated'.",
+     "The exit multiple is one of only two terminal methods and drives half the averaged EV of 117,901, yet the deck confirms on three slides that it is unbenchmarked. With terminal value at 84% of EV (slide 5), an unsourced exit multiple is the single largest unsourced input in the valuation. It is not an MD-acceptable terminal assumption.",
+     "Three data slides carry an un-reconciled number (0.95/0.98) that the deck's own footnote says is not from any source given. Whatever these are, they are printed next to sourced figures with no explanation, and a reader cannot tell what 0.95 or 0.98 refers to or why it is on the page.",
+     "This is a deck with no recommendation. The final page is an open work plan whose own title concedes the analysis is incomplete. An investment committee cannot act on 'hold'; a board book opens on a thesis and closes on a recommendation with a decision. The deck states the gap to market but never says what to do with it."
+    ]
+   }
+  },
+  {
+   "company": "Oriental Weavers",
+   "ticker": "ORWE.CA",
+   "seconds": 2701,
+   "state": "working",
+   "error": null,
+   "build_usd": 6.098,
+   "workbook": "orwe/Oriental_Weavers_DCF.xlsx",
+   "deck": "orwe/Oriental_Weavers_DCF_Deck.pptx",
+   "rubric_score": null,
+   "rubric_blocking": 0,
+   "rubric_passed": null,
+   "rubric_failed": [],
+   "md_workbook": {
+    "overall": 2.05,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "WACC!C19 is #VALUE!; with it, every discount factor (Terminal Value!B8:K8 [=1/(1+WACC!C19)^B7]), every PV (Terminal Value!B9), the sum (B10), the TV, the bridge (Valuation!C6:D8) and the entire Summary/Sensitivity are #VALUE!. The model produces no number at all.",
+     "The checks tab itself fails. The single most important one: Revenue Build!B12 'Check: segments less total revenue' = -10,440.87 in FY2026E but 0 by FY2035E (B11 18,100.13 vs B6 28,541). The segment build does not tie to total revenue in the first forecast year.",
+     "The sensitivity equations contain hard-coded constants: '9' as the D/E ratio, '15' as the pre-tax cost of debt (%), both typed inside the formula instead of referencing debt_weight/equity_weight and cost_of_debt. These are stale plugs; the WACC sensitivity will not move with the inputs.",
+     "The ERP is set at the mature-market 4.2% while the cell's own note says Egypt's country risk premium is 9.28%. Either the CRP is added (ERP then ~13.5%) or this is an error; it cannot be both 4.2% and 'already in'. This materially drives the cost of equity and the answer.",
+     "The label cells are broken formulas (='lab', stale '=Total revenue (EGP m)' etc.) instead of text, producing 60+ error cells. The workbook is unreadable and no one can audit a row whose name is #NAME?.",
+     "The Summary references Valuation!C17 and Sensitivity!B14/B6, all #VALUE!, so the output page shows errors: Summary!B16 [=MIN(B14:B15)] and C16 [=MAX(C14:C15)] are #VALUE!, and Sensitivity!B16 'Centre cell \u2014 must' = #VALUE!. There is nothing to show a client."
+    ]
+   },
+   "md_deck": {
+    "overall": 4.7,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "One figure is given two values on two slides: the price implies a 6.0x exit (slide 1, and again slide 8 'the exit multiple exceeds 6.0x'), but the deck elsewhere treats 6.4x as the relevant exit threshold ('6.4x' appears in slide 3's case table context and the FY2025 dividend line quotes 6.4%). A reader cannot tell whether the hurdle exit multiple is 6.0x or 6.4x; the two pages that set up the recommendation disagree on the single most load-bearing number.",
+     "The headline and the body do not agree on what the chart shows. The page's own table shows Egypt woven volume fell 15.5% while ASP rose 16.6%, i.e. price is up but volume is down; a revenue build to EGP 63,503m that 'rests on price holding' is a claim the page's own numbers do not prove, and the 63,503m figure has no bridge to the 29,257m FY2026E line or to any volume/price split. This is the headline-vs-chart contradiction the rubric calls blocking, and it is the same page whose numbers drive the whole DCF.",
+     "The terminal value share does not reconcile with the two terminal values on the page. Slide 2 says the Gordon TV is 33% of EV while the exit-multiple TV is 40%, but the exit value (EGP 21.28) is the higher of the two; a higher terminal value alongside a higher TV share would normally mean the exit method's terminal is dominant, and a 33% share on a value of EGP 18.88 against a 40% share on EGP 21.28 implies a Gordon EV/EBITDA near the 3.7x stated, which is roughly a quarter of the 5.0x exit multiple. That is a 26% gap, at or over the 25% cross-check threshold, and the deck reports it as a footnote rather than a red flag. The EV figures behind 33% and 40% are not shown, so no reader can reproduce the percentages."
+    ]
+   }
+  }
+ ]
+}

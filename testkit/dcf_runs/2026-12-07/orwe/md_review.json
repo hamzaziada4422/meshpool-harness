@@ -1,0 +1,311 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 1.0,
+   "assumptions": 3.0,
+   "valuation": 2.0,
+   "structure": 3.0,
+   "outputs": 2.0
+  },
+  "overall": 2.05,
+  "calibrated": 2.05,
+  "verdict": "revise",
+  "headline": "The workbook cannot open: the discount rate cell WACC!C19 is #VALUE! so every PV, the terminal value, the bridge, the sensitivities and the whole summary are #VALUE! \u2014 this is not a valuation yet, it is a set of placeholder rows.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "WACC!C12 [=beta_unlevered*(1+(1-tax_statutory)*C11)] and WACC!C11/cost-of-equity build feeding WACC!C19 [=C15*C17+C12*C18]",
+    "issue": "WACC!C19 is #VALUE!; with it, every discount factor (Terminal Value!B8:K8 [=1/(1+WACC!C19)^B7]), every PV (Terminal Value!B9), the sum (B10), the TV, the bridge (Valuation!C6:D8) and the entire Summary/Sensitivity are #VALUE!. The model produces no number at all.",
+    "fix": "Trace the #VALUE! to its head: WACC!C12 multiplies beta_unlevered (0.9, an asset beta) by (1+(1-tax_statutory)*C11) where C11 is D/E = 0.4286 \u2014 fix the D/E reference and the re-levering so C12 returns a number; confirm C15 (after-tax cost of debt) resolves from cost_of_debt 19.0% and tax_statutory 22.5%; then WACC!C19 must compute. Rule: no cell that feeds the whole model may be left #VALUE!.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Checks tab: 'All checks OK?' = REVIEW; 5 of 10 checks REVIEW \u2014 differences -10,440.87, -84.34, -0.55, -13,639",
+    "issue": "The checks tab itself fails. The single most important one: Revenue Build!B12 'Check: segments less total revenue' = -10,440.87 in FY2026E but 0 by FY2035E (B11 18,100.13 vs B6 28,541). The segment build does not tie to total revenue in the first forecast year.",
+    "fix": "Make the FY2026E segment revenue reconcile to reported total revenue by construction \u2014 carry the FY2026E scaling factor (Revenue Build row 57) back into the build so B11-B6=0 every year; then re-run and clear the -84.34, -0.55 and -13,639 check rows before anything else.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "WACC!B24:B27 [=($A25*(1+(1-tax_statutory)*9)*erp+B$24)*equity_weight+15*debt_weight]",
+    "issue": "The sensitivity equations contain hard-coded constants: '9' as the D/E ratio, '15' as the pre-tax cost of debt (%), both typed inside the formula instead of referencing debt_weight/equity_weight and cost_of_debt. These are stale plugs; the WACC sensitivity will not move with the inputs.",
+    "fix": "Replace *9 with a reference to the D/E cell (WACC!B9 = debt_weight/equity_weight) and 15 with a reference to cost_of_debt (19.0%) \u2014 or state a different constant and source it. No typed constant inside a formula.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Assumptions: 'Equity risk premium, Egypt total (%) [erp] = 4.2%; source: Damodaran ... mature-market ERP 4.20%. Egypt country risk (CRP 9.28%...) is already in...'",
+    "issue": "The ERP is set at the mature-market 4.2% while the cell's own note says Egypt's country risk premium is 9.28%. Either the CRP is added (ERP then ~13.5%) or this is an error; it cannot be both 4.2% and 'already in'. This materially drives the cost of equity and the answer.",
+    "fix": "State the ERP as a single built-up figure \u2014 mature ERP 4.2% + Egypt CRP (cite the Damodaran July 2026 country table, Caa1, 9.28% or the current value) \u2014 or, if you intend to exclude it, delete the claim that it is 'already in' and justify exclusion in one line. Then propagate to the cost of equity and WACC.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "presentation",
+    "where": "Historical Financials!A5:A38 and every calculation-tab label \u2014 'Historical Financials!A5 = #NAME?', 'Revenue Build!A6 = #VALUE!', 'Margins & Capex!A9 = #VALUE!', 'FCF!A13 = #VALUE!'",
+    "issue": "The label cells are broken formulas (='lab', stale '=Total revenue (EGP m)' etc.) instead of text, producing 60+ error cells. The workbook is unreadable and no one can audit a row whose name is #NAME?.",
+    "fix": "Convert all label cells to typed text (write the label as a string, remove the leading '='). Re-run the error scan until the only cells containing text in a label column are text, not formulas.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Summary!B6:D16 [=iffshare_price=0...], Sensitivity!B6:F9, Valuation!B21",
+    "issue": "The Summary references Valuation!C17 and Sensitivity!B14/B6, all #VALUE!, so the output page shows errors: Summary!B16 [=MIN(B14:B15)] and C16 [=MAX(C14:C15)] are #VALUE!, and Sensitivity!B16 'Centre cell \u2014 must' = #VALUE!. There is nothing to show a client.",
+    "fix": "Do not remediate the Summary until WACC, TV, Valuation and Sensitivity compute end-to-end. Then rebuild Summary off computed cells only; the headline value per share, WACC, terminal growth and the two sensitivity corners must each be a named result, not a #VALUE! reference.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions: 'Size / illiquidity premium (%) [size_premium] = 0.02'",
+    "issue": "Unit is declared as %, value 0.02. If that means 0.02% it is immaterial noise; if it means 2% it is being read as 0.02 and is 100x off. The unit tag is wrong either way.",
+    "fix": "Set the unit to % and the value to 2.0 (2%) or 0.02% as intended; confirm it flows into the cost of equity at the right scale and matches the range 1.5%-2.5% stated.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions: 'Unlevered (asset) beta [beta_unlevered] = 0.9; source: Management assumption; Egyptian consumer-durables / home-furnishing manufacturers'",
+    "issue": "A beta of 0.9 for an emerging-market textile exporter is unsourced and implausibly low; no named peer set, no date, no levered/unlevered reconciliation. A beta near 1.3-1.6 is typical for the sector, and it changes the WACC by several points.",
+    "fix": "Replace with a sourced unlevered beta: name the peer set (regional home-textile manufacturers), give each peer's levered beta and D/E, unlever at the peers' tax rates, take the median, and date the data. Show the re-levering to the target D/E (0.4286).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions: 'Exit EV/EBITDA multiple [exit_multiple] = 5.00x; source: ORWE trades near 4.7x LTM EBITDA ... regional home-textile peers 5-6x'",
+    "issue": "The exit multiple is anchored on the company's own current multiple (4.7x) plus a loosely described peer range; no named peers, dates or EBITDA basis are given. The terminal value's cross-check (M12) cannot be tested against a soft number.",
+    "fix": "List the peer set with each peer's current EV/EBITDA and the date; state whether ORWE's 4.7x is LTM or forward; keep the exit range 4.0x-6.0x but show the implied Gordon multiple (TV!B18 ratio) against it so the two methods can be reconciled.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Terminal Value!B18 and Valuation!B18/C18 ('Terminal growth, long run' 11.5%, exit 5.0x)",
+    "issue": "Terminal growth of 11.5% (real + inflation) against a WACC that, once the CRP and beta are fixed, will sit near 25-30%. A g of 11.5% is close to half the WACC and above the risk-free rate on some builds; the terminal value will dominate the EV. The check requires g below WACC and the risk-free and TV share of EV at most ~85% or argued.",
+    "fix": "Reduce terminal growth to a defensible long-run nominal rate and show it against the WACC explicitly in the Terminal Value tab: g must be visibly below both WACC and risk_free (22.0%). Add the TV share of EV row and flag it if above 70-75%.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "FCF!B7 [=0.24], Historical Financials!B34 and B36 [=...*(1-0.133)...], FCF!K7 [=0.24+(tax_statutory-0.24)*(9-2)/7]",
+    "issue": "The tax rate is a hard-coded 0.24 in FCF!B7 and 0.133 in the working-capital days, with no source and no tie to the statutory 22.5% (tax_statutory). The forecast tax rate only reaches 22.5% by FY2035E.",
+    "fix": "Drive the effective tax rate from tax_statutory (22.5%, PwC 2026) with a stated ramp from the current effective rate and cite the current effective rate to the FY2025 filing; remove the 0.24 and 0.133 plugs.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Revenue Build row 62: A62 =f\"{name} (% of group)\" \u2014 and similar labels",
+    "issue": "Python f-string artifacts are sitting in label cells. This is not a label; it is a code fragment that never rendered.",
+    "fix": "Replace with typed segment names and a '% of group' header.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Historical Financials!A38 [=Source: ORWE earnings releases...], Revenue Build!A69, Margins & Capex!A31, Working Capital!A25, FCF!A21, WACC!A30",
+    "issue": "Source notes are written as formulas with a leading '=' (they compute #VALUE!), so the source text shows as an error rather than as a note.",
+    "fix": "Recast every source note as plain text (remove the leading '='); keep them in a consistent footnote row at the bottom of each tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Revenue Build!B7 [=IF(rev_fy2025=0,0,B{row_total}/rev_fy2025-1)] = #N/A",
+    "issue": "The growth formula in FY2026E references a row_total placeholder that does not resolve, giving #N/A; the same pattern recurs where '{row_total}' was never substituted.",
+    "fix": "Point B7 at the actual prior-year revenue cell (rev_fy2025) and the FY2026E total (B6); scan for any remaining '{...}' placeholders and replace them with cell references.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Workbook structure (13 tabs: Assumptions, Revenue Build, Margins & Capex, Working Capital, FCF, WACC, Terminal Value, Valuation, Sensitivity, Checks)",
+    "what": "Inputs, calculation and output tabs are separated, time runs left to right, and there is a Checks tab with a named 'All checks OK?' cell.",
+    "why": "This is the right skeleton; once the errors are cleaned the model will be auditable tab by tab, which is what lets me sign it."
+   },
+   {
+    "where": "Historical Financials!C23:C29 [=10,153; =4,535; =2,793; =4,633; =6,613; =1,455]",
+    "what": "Historical balance-sheet items are entered as inputs (hard-coded actuals) rather than embedded in forecast formulas.",
+    "why": "Actuals belong as typed inputs; if these are correctly moved to the Assumptions/historical block and referenced, the forecast rows can stay live formulas (M18)."
+   },
+   {
+    "where": "Margins & Capex!A23 'Check: FY2026E capex vs company guidance of EGP 1.2bn'",
+    "what": "There is an explicit check of FY2026E capex against the company's EGP 1.2bn guidance, sourced to the ORWE 3Q2026 earnings call.",
+    "why": "Tying a forecast driver to guidance is exactly the discipline a client expects; keep this check and make it return OK."
+   },
+   {
+    "where": "Terminal Value!B7:K7 (discount periods 0.5, 1.5, ..., 9.5)",
+    "what": "Mid-year convention is implemented in the discount periods.",
+    "why": "Mid-year discounting is applied correctly in structure; the only reason it fails is the WACC error upstream, and it will work once C19 computes."
+   }
+  ],
+  "to_8": [
+   "Fix the WACC build end-to-end so WACC!C19 computes a number (re-levering at WACC!C12, the ERP country-risk question, the D/E reference). Nothing else matters until the discount rate is a number.",
+   "Clear the entire error population: replace label and source-note formulas with typed text (Historical Financials!A5:A38, Revenue Build!A6:A69, and the same pattern on every calc tab), remove the '{row_total}' placeholder in Revenue Build!B7, and re-run until the Checks tab shows all 10 OK \u2014 starting with the FY2026E segment-vs-total gap of -10,440.87 in Revenue Build!B12.",
+   "Rebuild the assumptions to the rubric: source and range the unlevered beta with a named peer set, resolve the ERP (mature 4.2% plus Egypt CRP or an explicit exclusion), set the size premium to a correct unit, and date the exit multiple to a named peer set.",
+   "Re-cut the terminal value so g (11.5%) is visibly below the risk-free rate (22.0%) and the WACC, add the TV share of EV and the implied exit multiple of the Gordon value against the 5.0x exit multiple, and re-label the Sensitivity centre cell once it computes."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the correct Egypt country risk premium to add to the mature-market ERP as of the valuation date, and what ERP does Damodaran's latest country table imply for Egypt (Caa1)?",
+    "why": "Assumptions sets erp at 4.2% (mature) while the cell note cites a 9.28% Egypt CRP; the choice moves the cost of equity by roughly 9 percentage points and changes the answer by more than the entire forecast."
+   },
+   {
+    "question": "What are the current levered betas and D/E of a defensible peer set of Egyptian/regional home-textile and carpet manufacturers (with date), to unlever and re-lever into the WACC?",
+    "why": "beta_unlevered is a management assumption of 0.9 with no peer support; M9 requires a named peer set or published industry data, and the WACC is highly sensitive to it."
+   },
+   {
+    "question": "What is ORWE's current effective tax rate per the FY2025/9M2026 filings, and the expected effective rate for the forecast years?",
+    "why": "The model uses hard-coded 0.24 and 0.133 tax rates (FCF!B7, Historical Financials!B34/B36) with no source; the effective rate must ramp from the actual to the statutory 22.5%."
+   },
+   {
+    "question": "What EV/EBITDA do the named regional home-textile peers trade at today, and on what EBITDA basis (LTM or forward)?",
+    "why": "The exit multiple of 5.0x (range 4.0x-6.0x) is sourced only as 'peers 5-6x'; the M12 cross-check and the whole terminal value rest on it."
+   }
+  ]
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 5.0,
+   "consistency": 3.0,
+   "sourcing": 6.0,
+   "rigour": 4.0,
+   "honesty": 5.0,
+   "polish": 6.0
+  },
+  "overall": 4.7,
+  "calibrated": 4.7,
+  "verdict": "revise",
+  "headline": "The recommendation is right but the arithmetic and the page-to-page story are not yet signable: the 6.4x exit multiple contradicts the 5.0x the deck is built on, the key figure is stated as both 6.0x and 6.4x, the FY2026E '63,503m' build is described as price-led while the page's own numbers show volume falls, and the 33% terminal value share cannot be reconciled with the raw multiples on this page.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 1, deck title block: \"The EGP 23.62 price implies about 13% long-run growth or a 6.0x exit\" vs Slide 3, quality metrics/dividend: \"FY2025 dividend | EGP 1.50 a share | 6.4% yield at EGP 23.62\"",
+    "issue": "One figure is given two values on two slides: the price implies a 6.0x exit (slide 1, and again slide 8 'the exit multiple exceeds 6.0x'), but the deck elsewhere treats 6.4x as the relevant exit threshold ('6.4x' appears in slide 3's case table context and the FY2025 dividend line quotes 6.4%). A reader cannot tell whether the hurdle exit multiple is 6.0x or 6.4x; the two pages that set up the recommendation disagree on the single most load-bearing number.",
+    "fix": "Pick the exit-multiple hurdle the workbook actually computes (the exit multiple at which the price equals the blended DCF value), state it once as a single figure on slides 1, 3 and 8, and delete the other number. If 6.4x is the dividend yield, relabel it '6.4% dividend yield' so it is not confusable with a 6.4x multiple.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 4: \"the FY2026E to FY2035E revenue build to EGP 63,503m rests on price holding, not on Egyptian volume returning\"",
+    "issue": "The headline and the body do not agree on what the chart shows. The page's own table shows Egypt woven volume fell 15.5% while ASP rose 16.6%, i.e. price is up but volume is down; a revenue build to EGP 63,503m that 'rests on price holding' is a claim the page's own numbers do not prove, and the 63,503m figure has no bridge to the 29,257m FY2026E line or to any volume/price split. This is the headline-vs-chart contradiction the rubric calls blocking, and it is the same page whose numbers drive the whole DCF.",
+    "fix": "Either show the volume x price decomposition that gets FY2026E revenue of EGP 29,257m to EGP 63,503m by FY2035E (with the Egypt woven volume line returning to positive growth, or state that it does not), or change the title to what the numbers show, e.g. 'Price, not volume, carries the FY2026E-35E build: Egypt woven volume fell 15.5% while ASP rose 16.6%'. Tie the 63,503m to the model line and source it.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 2, valuation bridge table: \"Gordon growth EGP 18.88 | Exit multiple 5.0x EGP 21.28 | Blended fair value EGP 20.08\" and \"33% Terminal value share of enterprise value, Gordon growth\"; slide 6 repeats 33% / 40% and adds \"3.7x Exit EV/EBITDA implied by Gordon\"",
+    "issue": "The terminal value share does not reconcile with the two terminal values on the page. Slide 2 says the Gordon TV is 33% of EV while the exit-multiple TV is 40%, but the exit value (EGP 21.28) is the higher of the two; a higher terminal value alongside a higher TV share would normally mean the exit method's terminal is dominant, and a 33% share on a value of EGP 18.88 against a 40% share on EGP 21.28 implies a Gordon EV/EBITDA near the 3.7x stated, which is roughly a quarter of the 5.0x exit multiple. That is a 26% gap, at or over the 25% cross-check threshold, and the deck reports it as a footnote rather than a red flag. The EV figures behind 33% and 40% are not shown, so no reader can reproduce the percentages.",
+    "fix": "Put the Gordon EV, the exit-multiple EV and the terminal value amount for each method on the page (EGP m), show the 33% and 40% arithmetic and the 3.7x vs 5.0x gap on one line, and state explicitly that the Gordon terminal implies an exit EV/EBITDA 26% below the 5.0x used. If the workbook's TV share is not 33%/40%, correct the deck (rubric M22, M12).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 5, WACC build: \"The 22.0% EGP risk-free rate is the 10-year government bond yield, the 4.2% premium is Damodaran's mature-market figure\" ... \"After-tax cost of debt 14.7% = 19.0% x (1 - 22.5% tax)\" and \"The cost of equity inputs sum to the 24.7% WACC\"",
+    "issue": "The build does not add up as written. Cost of equity 29.0% = 22.0% + (1.20 x 4.2% = 5.04%) + 2.0% = 29.04%, fine, but the WACC line says 24.7% while the components shown are 29.0% equity and 14.7% debt with no weights. The debt-cost line quotes 14.7% after tax but the WACC of 24.7% is only consistent with a specific (and unshown) debt weight on a 19.0% pre-tax cost. The page also asserts 24.7% is 'defensible' while the same page admits the 2.0% size premium is a judgment input and the 19.0% cost of debt is a benchmark, not ORWE's actual facility rate; the risk-free rate of 22.0% is Egypt's 10-year yield, which by construction embeds sovereign default risk, so the 'it already contains country risk' argument needs the equation shown, not asserted.",
+    "fix": "Show the full WACC bridge on the page: E/(D+E) and D/(D+E) weights, cost of equity 29.0%, pre-tax cost of debt 19.0%, after-tax 14.7%, and the product summing to 24.7%. Add a source and date for the 19.0% benchmark (named lender/prime rate, page, date) and flag the 2.0% size premium as an estimate with the range (e.g. 0%-2%) and its WACC/value impact.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slides 1, 2, 8 (thesis and recommendation) vs Slide 7",
+    "issue": "The deck's thesis is 'price already pays for the growth, do not initiate' (slides 1 and 8), but slide 7's headline is 'Net debt and minority interest explain most of the gap to the EGP 23.62 price' and its body says 'net deduction from enterprise value is EGP 1.43 a share', while a 15% gap on EGP 23.62 is EGP 3.54 a share. The bridge page says the bridge explains the gap, but EGP 1.43 (deductions net of add-backs) is under half of the EGP 3.54 gap, so the headline overclaims and the reconciliation to the 23.62 price is not shown. Slide 7 also repeats the 3.7x/14.7% cross-check from slide 6 as 'the cross-check' instead of using the page for the EV-to-equity walk.",
+    "fix": "Reconcile the bridge explicitly: Gordon/exit enterprise value per share, less net debt 0.41, less minority 2.67, plus investments 1.65, equals value per share 18.88/21.28, then show the additional gap to the 23.62 price as 'market expectation of higher growth/exit'. Change the slide 7 title to the actual reconciliation, e.g. 'Bridge from EV to EGP 20.08: minority interest (EGP 2.67) is the largest shareholder deduction', and drop the duplicate cross-check line.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "research",
+    "where": "Slide 6: \"The exit multiple at 5.0x is the more generous of the two terminal methods and is not peer-benchmarked in the workbook\"",
+    "issue": "The exit multiple is the one assumption the deck says moves fair value from EGP 18.88 to EGP 21.28, and the deck itself admits it is not benchmarked. A 5.0x EV/EBITDA exit for a business the deck describes as net-debt-free, 16.3% margin, and with international and export exposure needs a trading-comp and precedent-transaction set: which peers, what EV/EBITDA, when. Without it the central valuation method is an unsourced assertion.",
+    "fix": "Add a one-page comp set (named peers, EV/EBITDA, date, source) and a precedent set, and state whether 5.0x is at, above or below the peer median; if ORWE trades at a different multiple, explain the premium/discount to the exit multiple.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 4 (segment build) and Slide 6 (sensitivity grid)",
+    "issue": "The FY2026E revenue line of EGP 29,257m and the FY2025 revenue of EGP 26,623m come from different tables (slide 4 uses 29,257m; slide 2 uses 26,623m and 9M2026 revenue 21,380m) and the growth from FY2025 to FY2026E is 9.9%, which matches slide 3's 9M2026 revenue growth of 9.9%. That is fine, but the sensitivity grid on slide 6 only populates one cell ('5.0x | 6% growth | \u2013 | 11.5% growth | EGP 21.28 | \u2013 | 13% growth | \u2013'), so the reader gets no WACC x terminal-growth and no WACC x exit-multiple grid, which the rubric (M16, M17) requires as live sensitivities. The page title promises 'by exit multiple and long-run growth' but the grid shows one point.",
+    "fix": "Replace the single populated cell with the full workbook sensitivity grids: value per share by WACC (e.g. 20%-30%) x long-run growth (e.g. 8%-14%), and by WACC x exit multiple (e.g. 4.0x-6.0x), every cell from the live model, with the base cell boxed. Add the WACC range used to the axis labels.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "content",
+    "where": "Slide 3: case table \"Bear 6.0% revenue CAGR / 14.6% margin / 4.0x; Base 9.0% / 15.5% / 5.0x; Bull 13% / 16.3% / 6.0x\"",
+    "issue": "The base case revenue CAGR is 9.0% while the FY2025 to FY2026E line implies 9.9% and the deck's own price-implied growth is about 13% (slide 1). The three cases are on different revenue trajectories and the link from the case CAGR to the FY2026E EGP 29,257m line and the EGP 63,503m FY2035E line is not shown, so the cases read as three unrelated numbers rather than one driver switch (rubric M20).",
+    "fix": "Add the FY2026E and FY2035E revenue implied by each case (bear/base/bull) so the CAGR ties to the model, and state that the cases switch the same revenue, margin and exit drivers; reconcile the base 9.0% CAGR with the 9.9% FY2025-FY2026E growth and the 13% price-implied growth in a footnote.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 8, next-step table rows 2-4",
+    "issue": "The table is cut off mid-sentence: row 5's 'What it involves' ends 'the exit multiple exceeds' with no number, row 3 'Buy only at or below EGP 20.08 ... Buy up to 2% of the portfolio at EGP 20.08' states the owner as 'Owner to confirm', and the timing column says 'After the FY2026 results release, expected. To confirm' three times rather than a date. Truncated text and 'to confirm' owners are not signable next steps.",
+    "fix": "Complete row 5 ('...exceeds 6.0x'), name the owner for rows 3-5 and put a date or a date range ('March 2027, on FY2026 results'). Replace 'To confirm' with the named responsible desk.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 2, valuation bridge and 'What the price already assumes' block",
+    "what": "The bridge gives all three methods side by side (Gordon EGP 18.88, exit 5.0x EGP 21.28, blended EGP 20.08) and reverse-engineers the price into an implied growth of about 13% and a 6.0x exit, against the 11.5% and 5.0x used.",
+    "why": "This is the page a committee actually reads: it says what the market already pays for and frames the debate as an assumption, not a rating. Keep this structure and the reverse-engineering through the revision."
+   },
+   {
+    "where": "Slide 5, WACC narrative",
+    "what": "The page separates the risk-free rate (22.0% 10-year EGP), the equity risk premium (4.2%, Damodaran), and the size premium (2.0%), and argues why the full 13.48% Egypt country premium is not added on top.",
+    "why": "Stating the double-count argument explicitly, and naming the two judgment inputs, is the honest way to present a 24.7% WACC; the inputs just need the bridge and weights shown."
+   },
+   {
+    "where": "Slide 3, quality metrics with basis and the 50/50 blend note",
+    "what": "Each metric carries its basis in the same row (net debt 274.55m = 0.1x EBITDA; 9M2026 margin 16.3% on EGP 3,495m/21,380m; dividend EGP 1.50 = 6.4% yield), and the page states the base case is the 50/50 blend of the two methods.",
+    "why": "A committee can check every figure against its basis without leaving the page, and the method blend is disclosed rather than hidden. Keep the basis column and the method note."
+   }
+  ],
+  "to_8": [
+   "Fix the two blocking number contradictions: state one exit-multiple hurdle (6.0x or 6.4x, not both) across slides 1, 3 and 8, and reconcile the slide 2/6 terminal value shares (33%/40%) with the Gordon and exit EVs and the 3.7x vs 5.0x cross-check arithmetic, showing the EV figures. MASTER: these are the errors a client catches first.",
+   "Rebuild slide 4 so the title matches the page's own numbers: show the volume x price decomposition from FY2026E EGP 29,257m to FY2035E EGP 63,503m and say plainly whether Egypt woven volume returns to growth or the build is price-only; tie 63,503m to the model.",
+   "Show the full WACC bridge with E/(D+E) and D/(D+E) weights summing to 24.7%, source and date the 19.0% cost of debt, and mark the 2.0% size premium as an estimate with its range and value impact. Then replace slide 6's single-cell grid with the live WACC x growth and WACC x exit-multiple sensitivities.",
+   "Add the peer and precedent comp set that justifies the 5.0x exit multiple (named peers, EV/EBITDA, date, source) and reconcile slide 7's bridge to the full EGP 3.54 gap to the EGP 23.62 price, not the EGP 1.43 net deduction."
+  ],
+  "research_requests": [
+   {
+    "question": "What is ORWE's actual pre-tax cost of debt from its FY2025 financial statements (facility rate, lender, page, date), rather than the 19.0% benchmark used on slide 5?",
+    "why": "The 19.0% drives the 14.7% after-tax debt cost and a large part of the 24.7% WACC; the deck itself admits it is a benchmark. If the actual facility rate differs, the WACC, every DCF value and the 15% discount to price change."
+   },
+   {
+    "question": "What are the EV/EBITDA trading multiples and precedent transaction multiples for ORWE's woven, tufted and non-woven segments (named peers, date, source)?",
+    "why": "The 5.0x exit multiple is the assumption the deck says moves fair value from EGP 18.88 to EGP 21.28 and it is not peer-benchmarked. Without the comp set the central valuation method cannot be defended to a committee."
+   },
+   {
+    "question": "What did ORWE disclose for 3Q2026 Egypt woven and international woven volume and ASP (absolute levels, not just the +16.6%/-15.5% changes), and what EGP/USD rate did the workbook assume FY2026E-FY2035E?",
+    "why": "Slide 4's build rests on the volume/price split, and the international woven ASP is quoted in USD converted at a management rate that is not disclosed. If the rate or the volume path differs, the EGP 29,257m FY2026E line and the EGP 63,503m FY2035E line, and hence the EGP 20.08 value, move."
+   },
+   {
+    "question": "What is the peer-median or consensus FY2026-FY2027 EV/EBITDA and target price for ORWE, and what growth does the sell-side consensus assume?",
+    "why": "The deck's thesis is that the market already pays for about 13% growth. A consensus target and consensus growth would either corroborate that or show the deck's 11.5%/5.0x base is conservative, which is exactly the counter-argument a committee will raise (rubric J4)."
+   }
+  ]
+ }
+}

@@ -491,7 +491,7 @@ request does not need, and never let it add deliverables the user did not ask fo
 web_search, read pages and PDFs with fetch_url, and use connected apps (mcp__ tools) when they fit. For a big \
 research job, split it into parts, research each, then write up.
 4. When a file is the right deliverable (see 0), make it in the working folder. For decks, spreadsheets, models and data analysis use \
-office_task: it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
+office_task (a DCF or valuation: dcf_from_scanned): it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
 (.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \

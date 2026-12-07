@@ -1,0 +1,16 @@
+# ORWE DCF - driver base, LTM Sep-2026 (EGP m unless stated)
+REV_9M26=21380.0; REV_9M25=19462.0
+REV_FY25=26623.0; REV_FY24=24289.0
+# quarterly revenue to derive LTM
+Q4_25=REV_FY25-19462.0   # 7161
+Q4_24=7087.0
+LTM=REV_9M26+Q4_25
+print('Q4 2025 rev',Q4_25,'LTM Sep-26 rev',LTM)
+EBITDA_9M26=3495.0; EBITDA_9M25=2731.0
+EBITDA_FY25=3576.0; EBIT_9M26=None
+print('9M26 EBITDA margin',EBITDA_9M26/REV_9M26)
+print('FY25 EBITDA margin',EBITDA_FY25/REV_FY25)
+print('9M25 rev growth',REV_9M26/REV_9M25-1)
+print('FY25 rev growth',REV_FY25/REV_FY24-1)
+print('Q4_25 rev',Q4_25,'Q4_24 rev',Q4_24,'Q4 growth',Q4_25/Q4_24-1)
+print('LTM growth vs FY25',LTM/REV_FY25-1)
