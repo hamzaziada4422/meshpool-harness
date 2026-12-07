@@ -1257,7 +1257,8 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
     return rows, errors
 
 
-_PRIORITY_HOSTS = ("sec.gov", "fred.stlouisfed.org", "api.worldbank.org", "open.er-api.com")   # a company's filings, the data
+_PRIORITY_HOSTS = ("sec.gov", "markets.newyorkfed.org", "api.bls.gov", "fred.stlouisfed.org", "api.worldbank.org",
+                   "open.er-api.com")   # a company's filings, the data
 
 
 def research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",

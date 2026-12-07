@@ -103,6 +103,17 @@ _FRED = (                                                       # pattern in the
     (r"\bbrent\b", "DCOILBRENTEU", "", "Brent crude oil, US$ per barrel"),
     (r"s&p ?500", "SP500", "", "S&P 500 index"),
 )
+_US_OFFICIAL = (                                                # pattern, feed URL, what it is
+    (r"fed(eral)? funds|policy rate|fed rate|interest rate|\beffr\b",
+     "https://markets.newyorkfed.org/api/rates/unsecured/effr/last/8.json",
+     "New York Fed: effective federal funds rate, latest days (percentRate, targetRateFrom/To)"),
+    (r"\bcpi\b|inflation|consumer prices",
+     "https://api.bls.gov/publicAPI/v1/timeseries/data/CUUR0000SA0",
+     "BLS: CPI-U all items index, monthly (inflation is the change from the same month a year earlier)"),
+    (r"unemployment|jobless",
+     "https://api.bls.gov/publicAPI/v1/timeseries/data/LNS14000000",
+     "BLS: US unemployment rate, monthly, percent"),
+)
 _WB = (
     (r"inflation|\bcpi\b|consumer prices", "FP.CPI.TOTL.ZG", "inflation, consumer prices (annual %)"),
     (r"gdp growth|economic growth|\bgdp\b", "NY.GDP.MKTP.KD.ZG", "GDP growth (annual %)"),
@@ -139,6 +150,9 @@ def macro(question: str, n: int = 4) -> list[dict]:
     us = bool(re.search(r"\bus\b|u\.s\.|united states|american|fed(eral)?\b|treasury|wall street|\bfomc\b", q))
     named = [(name, iso) for name, iso in _countries() if re.search(r"\b" + re.escape(name.lower()) + r"\b", q)
              or (name == "Egypt, Arab Rep." and "egypt" in q) or (name == "Korea, Rep." and "korea" in q)]
+    for pat, url, label in _US_OFFICIAL:                    # the issuing agencies' own feeds, before FRED
+        if (us or not named) and re.search(pat, q):
+            rows.append({"title": label, "url": url, "snippet": "official US source, free data feed", "date": ""})
     for pat, sid, tr, label in _FRED:
         if (us or not named) and re.search(pat, q):
             url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}&cosd={since}" + (f"&transformation={tr}" if tr else "")

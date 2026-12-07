@@ -368,3 +368,13 @@ def test_calls_to_one_engine_are_spaced(monkeypatch):
     W._pace("bing.com")
     W._pace("bing.com")
     assert time.time() - t >= W._PACE["bing.com"] - 0.05
+
+
+def test_macro_questions_get_the_data_series_from_the_official_sources(monkeypatch):
+    monkeypatch.setattr(open_data, "_countries", lambda: [("Egypt, Arab Rep.", "EGY"), ("United States", "USA")])
+    us = [r["url"] for r in open_data.macro("What is the current US federal funds rate and the latest CPI inflation?")]
+    assert any("markets.newyorkfed.org" in u for u in us) and any("api.bls.gov" in u for u in us)
+    eg = [r["url"] for r in open_data.macro("What is Egypt's inflation rate and the Egyptian pound to dollar rate?")]
+    assert any("api.worldbank.org/v2/country/EGY/indicator/FP.CPI.TOTL.ZG" in u for u in eg)
+    assert any("open.er-api.com" in u for u in eg) and not any("bls.gov" in u for u in eg)
+    assert open_data.macro("How do hummingbirds hover?") == []
