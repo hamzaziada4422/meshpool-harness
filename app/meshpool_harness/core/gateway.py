@@ -568,6 +568,24 @@ _REG: dict[str, Health] = {}
 _REG_LOCK = threading.Lock()
 
 
+_SCOPE_429 = re.compile(r"\b(?:for|on) (?:the )?(?:model|deployment)\b|\b(?:model|deployment)[- ](?:specific|level)\b|"
+                        r"\bper[- ]model\b|\bthis (?:model|deployment)\b", re.I)
+
+
+def model_scoped_429(text: str, model: str = "") -> bool:
+    """QA report (MP-00C): a 429 for one model halved the key's shared limit, so eight chats on a healthy model ran one
+    request at a time. A 429 whose words scope it to a model or deployment ("Rate limit reached for gpt-x in
+    organization...", "for model", "this deployment") limits that model only: the key's shared limit stays. A 429
+    that says nothing of scope still lowers the shared limit, which is right when the limit covers the whole key."""
+    t = str(text or "")
+    if _SCOPE_429.search(t):
+        return True
+    bare = (model or "").split(":", 1)[-1].split("/")[-1].strip()
+    if len(bare) >= 3 and re.search(r"rate limit\w*(?: reached| exceeded)?\s+for\s+" + re.escape(bare), t, re.I):
+        return True
+    return False
+
+
 def health(base: str, key: str, model: str = "") -> Health:
     """The Health of one model on one endpoint and key; every model on the key shares one Gate."""
     k = (base or "").rstrip("/") + "|" + (key or "")[-8:]
@@ -651,7 +669,8 @@ def call(base: str, key: str, model: str, send, *, probe=None, check_stop=None, 
             text = str(e)
             from meshpool_harness.core.client import classify_error
             kind = classify_error(text)
-            if kind != "quota" and ("HTTP 429" in text or re.search(r"too many concurrent", text, re.I)):
+            if kind != "quota" and ("HTTP 429" in text or re.search(r"too many concurrent", text, re.I)) \
+                    and not model_scoped_429(text, h.model):
                 h.gate.throttled()
             h.release(False, slot)
             if kind == "transient" and probe is not None:

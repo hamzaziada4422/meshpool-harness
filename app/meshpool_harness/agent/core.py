@@ -7137,8 +7137,8 @@ class Agent(GuardsMixin):
                         continue
                     raise                                  # nothing to fix: a resend would fail the same way (W-04)
                 if kind == "rate_limit":
-                    if wire == "chat":                     # the provider says too many: fewer calls at once (P-12)
-                        GW.health(base, key, body["model"]).gate.throttled()
+                    if wire == "chat" and not GW.model_scoped_429(msg, body["model"]):   # fewer calls at once (P-12),
+                        GW.health(base, key, body["model"]).gate.throttled()                # unless only this model is limited
                     left = rl_budget - rl_waited
                     if left <= 0:                          # waited the whole budget: end the turn, resumable
                         raise RuntimeError(msg + f" [rate limited for {_dur(rl_waited)}]")

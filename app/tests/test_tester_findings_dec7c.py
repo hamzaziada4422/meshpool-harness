@@ -322,3 +322,40 @@ def test_an_unreadable_source_is_said_and_never_all_good(tmp_path, monkeypatch):
     assert note
     line = CK.summary("unread1")["line"]
     assert "could not read brief.docx" in line and "all good" not in line.lower()
+
+
+# ---- MP-00C: one model's 429 does not slow other models on the same key ------------------------------------------------
+
+@pytest.mark.parametrize("text,scoped", [
+    ("HTTP 429: Rate limit reached for model-a in organization org-1 on tokens per min (TPM)", True),
+    ("HTTP 429: Requests to this deployment have exceeded the rate limit", True),
+    ("HTTP 429: per-model limit exceeded, try again later", True),
+    ("HTTP 429: Too many requests", False),
+    ("HTTP 429: too many concurrent requests for this key", False),
+])
+def test_a_429_scoped_to_one_model_is_read_as_such(text, scoped):
+    from meshpool_harness.core import gateway as GW
+    assert GW.model_scoped_429(text, "model-a") is scoped
+
+
+def test_one_models_429_leaves_the_keys_shared_limit(monkeypatch):
+    from meshpool_harness.core import gateway as GW
+    monkeypatch.setattr(GW, "_GATES", {})                # this test's own registry, gone after it
+    monkeypatch.setattr(GW, "_REG", {})
+    base = "https://scope429.example.com/v1"
+    a, b = GW.health(base, "k-12345678", "model-a"), GW.health(base, "k-12345678", "model-b")
+    assert a.gate is b.gate
+    before = b.gate.limit
+
+    def send():
+        raise RuntimeError("HTTP 429: Rate limit reached for model-a in organization org-1 on requests per min")
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            GW.call(base, "k-12345678", "model-a", send)
+    assert b.gate.limit == before                      # model-b's chats keep every slot
+
+    def send_key():
+        raise RuntimeError("HTTP 429: Too many requests")
+    with pytest.raises(RuntimeError):
+        GW.call(base, "k-12345678", "model-a", send_key)
+    assert b.gate.limit < before or before == 1        # a key-wide 429 still lowers the shared limit
