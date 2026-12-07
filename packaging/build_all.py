@@ -139,6 +139,21 @@ def in_ci() -> bool:
     return any(os.environ.get(v, "").lower() in ("1", "true", "yes") for v in ("CI", "GITHUB_ACTIONS"))
 
 
+def hide_lo_from_dock(dest: Path) -> bool:
+    """macOS gives every process started from a normal .app bundle a Dock icon, and --headless does not change that
+    (measured on macOS 15: every bundled soffice registered as a Foreground "LibreOffice" app; SAL_USE_VCLPLUGIN had no
+    effect). LSUIElement=true in the bundled LibreOffice.app's Info.plist makes it a UIElement: no Dock icon, no Cmd-Tab
+    entry, and conversion works the same. The pruned bundle has no signature left; sign.sh / repack.sh sign it after."""
+    import plistlib
+    pl = dest / "LibreOffice.app" / "Contents" / "Info.plist"
+    if not pl.is_file():
+        sys.exit(f"build_all: {pl} is missing: cannot keep LibreOffice out of the Dock")
+    d = plistlib.loads(pl.read_bytes())
+    d["LSUIElement"] = True
+    pl.write_bytes(plistlib.dumps(d))
+    return True
+
+
 def libreoffice(app_dir: Path, plat: str):
     """The pinned LibreOffice for this platform, verified, unpacked and pruned to headless conversion
     (packaging/lo_prune.py) into <app>/vendor/libreoffice: the app uses only this copy. macOS: LibreOffice.app copied
@@ -161,6 +176,8 @@ def libreoffice(app_dir: Path, plat: str):
         if bad:
             sys.exit("build_all: LibreOffice for Windows needs DLLs that are neither in the app nor in Windows: "
                      + ", ".join(sorted({d for _f, d in bad})) + f" (first: {bad[0][0]})")
+    if plat != "win" and plat != "linux":
+        hide_lo_from_dock(dest)
     mb = sum(f.stat().st_size for f in dest.rglob("*") if f.is_file() and not f.is_symlink()) // 1_000_000
     print(f"build_all: LibreOffice {bt.LO_VERSION} for {plat}: {full} MB unpacked, {mb} MB after pruning")
 
