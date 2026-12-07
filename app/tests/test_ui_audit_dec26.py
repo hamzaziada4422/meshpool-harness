@@ -3,7 +3,7 @@ skill names read as titles, and the Arabic strings cover the sidebar and the hom
 import json
 from pathlib import Path
 
-from meshpool_harness.ui import settings_v2, workbench
+from meshpool_harness.ui import account_api, workbench
 
 UI = Path(workbench.__file__).parent
 
@@ -21,7 +21,7 @@ def test_github_refusals_never_show_githubs_json():
 def test_browser_use_missing_names_no_command(monkeypatch):
     import importlib.util
     monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a, **k: None)
-    why = settings_v2.unavailable_reason("browser")
+    why = account_api.unavailable_reason("browser")
     assert why and "pip" not in why and "run:" not in why
 
 
