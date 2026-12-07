@@ -20,6 +20,7 @@ HEAVY = {"image", "media", "font", "stylesheet"}
 
 
 def enabled() -> bool:
+    # MH_BROWSER_FETCH: 0 stops fetch_url from rendering a page it cannot read in the app's own headless Chromium.
     if os.environ.get("MH_BROWSER_FETCH", "1").strip().lower() in ("0", "off", "no", "false"):
         return False
     from meshpool_harness import offline
