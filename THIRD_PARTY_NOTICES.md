@@ -27,6 +27,7 @@ meshpool desktop bundles the open-source software below. Each component stays un
 | OpenAI Codex CLI (commit 097558c1bdfc6318cb0ce80a64816ca4d61c7814): base instructions, apply_patch format description and grammar, update_plan tool definition, and the apply_patch parser and matching rules re-implemented in Python for meshpool's "codex" engine style (`app/defaults/engines/codex`, notice and licence in that folder), Copyright 2025 OpenAI; modified by meshpool (see the NOTICE comment in `prompt.md`); `prompt-core.md`, `prompt-core-readfirst.md` and `prompt-core-verify.md` are adapted from the base instructions at commit e351ffa4 | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI 0.171.0 (openai/codex), Copyright 2025 OpenAI: its base instructions and its `exec_command` tool definition and result format, as captured from one of its requests (`docs/results/codex171-request`), used by meshpool's "c171" harness profile, the default for code chats (`app/defaults/engines/codex/prompt-171.md`, `app/meshpool_harness/core/tools.py`); modified by meshpool (see the NOTICE comment in `prompt-171.md`) | Apache-2.0 | https://github.com/openai/codex |
 | OpenAI Codex CLI (openai/codex), Copyright 2025 OpenAI: the idea of its macOS Seatbelt sandbox (writable folders listed, network off by a switch; meshpool's profile allows by default and denies writes, while Codex's denies by default) and its `shell_environment_policy` default excludes (drop variables named like KEY, SECRET, TOKEN unless allowed) were followed in `app/meshpool_harness/core/sandbox.py` and `config.py` (`scrub_env`); the code is written anew in Python, no Codex source is copied | Apache-2.0 | https://github.com/openai/codex |
+| sharp-search 1.2.1, commit 980a0d1 (Belluxx): its way of loading pages behind bot checks (a Safari-impersonating session, the refusal and bot-check marks, the Slack and iMessage preview user agents, pinning curl to a checked address), adapted in `app/meshpool_harness/sharp_fetch.py`; its SearXNG search and JavaScript challenge solver are not included | MIT, Copyright (c) 2026 Belluxx | https://github.com/Belluxx/sharp-search |
 
 ## Agents downloaded on first use
 
@@ -112,6 +113,7 @@ names them and how they were worked out; `app/tests/test_fix_pass2_open_engines.
 | concurrent-log-handler | 0.9.29 | Apache-2.0 |
 | croniter | 6.0.0 | MIT License |
 | cryptography | 50.0.0 | Apache-2.0 OR BSD-3-Clause |
+| curl_cffi (with libcurl-impersonate, BoringSSL, nghttp2 and other libraries inside its wheel) | 0.17.0 | MIT, with MIT curl and BoringSSL's OpenSSL/ISC-style licences |
 | cssselect2 | 0.10.1 | BSD License |
 | defusedxml | 0.7.1 | Python Software Foundation License |
 | distro | 1.9.0 | Apache Software License |

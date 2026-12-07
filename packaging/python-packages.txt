@@ -36,6 +36,7 @@ concurrent-log-handler                  # Windows only
 contourpy
 croniter
 cryptography
+curl-cffi
 cssselect2
 ctranslate2
 cycler
