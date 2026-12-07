@@ -2947,6 +2947,14 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                                                               budget_),
                                      brief, facts, findings, task_id)
         calls += syn_log.get("calls", 0)
+        try:                          # what the MD objected to teaches the next deck (the team's lasting rules)
+            _md = (syn_log.get("consult") or {})
+            if _md and not _md.get("accept") and _md.get("objections"):
+                from engines.review import memory as _MEM2
+                _MEM2.record("slides", [f"Before building, the MD pushed back on an analysis: {o}"
+                                        for o in _md["objections"][:3]], "md one-on-one")
+        except Exception as _swx:  # noqa: BLE001 - lessons are best effort
+            swallowed(_swx, "forge.build.consult_lessons")
         (out / "synthesis.json").write_text(json.dumps({"analysis": syn, "log": syn_log}, indent=1))
     elif start and (out / "synthesis.json").exists():
         try:
@@ -2969,7 +2977,7 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 {CONSULTING}
 {VISUALS}
 {VG.menu(viz_cons)}
-{layout_catalogue()}
+{layout_catalogue()}{SY.rubric_block("storyboard")}
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
@@ -3171,7 +3179,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{SY.WRITER_RULES if syn_txt else ""}
+{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
 {help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
                 + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)

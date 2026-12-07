@@ -130,3 +130,45 @@ def test_block_carries_the_whole_argument_to_the_planner():
         assert frag in txt, frag
     assert SY.block({}) == ""
     assert len(SY.block(GOOD, limit=200)) <= 200 or json.dumps(GOOD)
+
+
+def test_rubric_goes_into_the_builders_prompt_up_front(monkeypatch):
+    seen = []
+
+    def call(system, user, tid, budget):
+        seen.append((tid, system))
+        if tid.endswith("-consult"):
+            return {"accept": True, "objections": [], "change": ""}
+        return GOOD
+
+    SY.synthesize(call, "brief", FACTS)
+    assert "THE REVIEWERS' CHECKLIST" in seen[0][1] and "governing thought" in seen[0][1].lower()
+    monkeypatch.setenv("MH_RUBRIC_UP_FRONT", "0")
+    assert SY.rubric_block("deck") == ""
+
+
+def test_md_one_on_one_sends_a_weak_analysis_back_once(monkeypatch):
+    calls = []
+
+    def call(system, user, tid, budget):
+        calls.append(tid)
+        if tid.endswith("-consult"):
+            return {"accept": False, "objections": ["The 40% figure is not in the facts"], "change": "drop it"}
+        return GOOD
+
+    syn, log = SY.synthesize(call, "brief", FACTS, task_id="t")
+    assert log["consult"]["accept"] is False and "t-synthesis3" in calls and log["revised_after_md"] is True
+    calls.clear()
+    monkeypatch.setenv("MH_CONSULT", "0")
+    SY.synthesize(call, "brief", FACTS, task_id="t")
+    assert "t-consult" not in calls
+
+
+def test_consult_that_cannot_run_changes_nothing():
+    def call(system, user, tid, budget):
+        if tid.endswith("-consult"):
+            raise RuntimeError("down")
+        return GOOD
+
+    syn, log = SY.synthesize(call, "brief", FACTS)
+    assert syn == GOOD and log["consult"] == {}

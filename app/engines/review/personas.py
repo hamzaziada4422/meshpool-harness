@@ -177,6 +177,22 @@ BAR = {"overall": 8.0, "floor": 7, "blocking": 0}      # sign-off: overall >= 8.
 WHO_REVIEWS = {"storyboard": ("partner", "md"), "deck": ("partner", "md"), "workbook": ("md", "partner")}
 
 
+def rubric_text(target: str, who: tuple[str, ...] | None = None, limit: int = 3500) -> str:
+    """The reviewers' own checklist as plain text for the BUILDER: what each reviewer looks for and dislikes. The
+    builder plans against it before the first draft instead of learning it from a rejection (Hamza, Dec 2026: the
+    rounds must not be what makes a deck good). Same lines the reviewer is given, so the two never drift apart."""
+    out = []
+    for persona in who or WHO_REVIEWS[target]:
+        p = PERSONAS.get(persona)
+        if not p or target not in p["looks_for"]:
+            continue
+        out.append(f"The {persona.replace('md', 'MD')} who will review this looks for:\n"
+                   + "\n".join("- " + x for x in p["looks_for"][target])
+                   + f"\nand dislikes: {', '.join(p['red_flags'])}.")
+    txt = "\n\n".join(out)
+    return txt if len(txt) <= limit else txt[:limit].rsplit("\n", 1)[0]
+
+
 def dimensions(persona: str, target: str) -> list[tuple[str, str, float]]:
     return PERSONAS[persona]["dimensions"][target]
 
