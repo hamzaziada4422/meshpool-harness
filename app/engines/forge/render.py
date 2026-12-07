@@ -2023,7 +2023,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     except Exception as _swx:
         swallowed(_swx, "forge.render._chart")
     hl = {str(v) for v in c.get("highlight_categories") or []}
-    palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
+    palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_6]   # navy, the accent, light and dark grey: never
+    # three blues (accent 4 is a mid blue in the stock palette: a fourth line in it read as the accent's twin)
     if kind == "waterfall":
         _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
@@ -2076,6 +2077,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if len(vals) > 12:                            # long series: label the points the story needs, not all
                 nums = [(j, v) for j, v in enumerate(vals) if isinstance(v, (int, float))]
                 keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
+                if multi:                                 # several long lines (a share price page): each line's
+                    keep = {nums[-1][0]}                  # latest value only, as a banker labels them
                 keep |= {j for j, cat in enumerate(cats) if cat in hl}
                 s.data_labels.show_value = False
                 for j in sorted(keep):
