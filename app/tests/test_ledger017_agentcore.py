@@ -88,26 +88,29 @@ def _money_close(shown: str, value: float) -> bool:
     return abs(float(s) - value) <= 0.5 * 10 ** -places + 1e-9
 
 
-# README "How it compares with Codex": suite -> (meshpool arm, meshpool raw files, codex raw files or None for the same
-# files, the row's name in docs/RELEASE_HISTORY.md's 0.0.16 table). The code rows pair the c171 run with the codex rows
-# of the same round's core run, and SpreadsheetBench pairs its re-run (sb_f70ea3ca) with office_final6's codex rows, as
-# the 0.0.16 release notes do.
-_R16 = "docs/results/release016"
-_OF6 = f"{_R16}/office_final6"
+# README "How it compares with Codex": suite -> (version, meshpool arm, meshpool raw files, codex raw files or None for
+# the same files). The 0.0.16 code rows pair the c171 run with the codex rows of the same round's core run, as
+# docs/results/release016/verify.md does.
+_R16, _R18 = "docs/results/release016", "docs/results/release018"
 _README_SUITES = {
-    "SWE-bench Verified (SymPy)": ("MP", [f"{_R16}/swe_sympy/results.jsonl"], None, "SWE-bench Verified, SymPy"),
-    "Coding tasks, dev set": ("MP", [f"{_R16}/v2_dev_c171/results.jsonl"], [f"{_R16}/v2_dev_core/results.jsonl"],
-                              "v2_dev code"),
-    "Coding tasks, eval set and harder sets": ("MP", [f"{_R16}/final22_c171/results.jsonl"],
-                                               [f"{_R16}/final22_core/results.jsonl"], "v2_eval + build"),
-    "Data analysis (DABench and data tasks)": ("MP", [f"{_R16}/work/results.jsonl"], None, "Work: DABench"),
-    "Office-7: Word, Excel, PowerPoint, PDF": ("mp-work", [f"{_OF6}/O7/mp-work.results.jsonl"],
-                                              [f"{_OF6}/O7/codex.results.jsonl"], "Office-7 (decks"),
-    "SpreadsheetBench (public sample)": ("mp-work", [f"{_R16}/sb_f70ea3ca/mp-work.results.jsonl"],
-                                         [f"{_OF6}/spreadsheetbench/codex.results.jsonl"], "SpreadsheetBench"),
-    "OfficeBench (public sample)": ("mp-work", [f"{_OF6}/officebench/mp-work.results.jsonl"],
-                                    [f"{_OF6}/officebench/codex.results.jsonl"], "OfficeBench"),
+    "SWE-bench Verified (SymPy)": ("0.0.16", "MP", [f"{_R16}/swe_sympy/results.jsonl"], None),
+    "Coding tasks, dev set": ("0.0.16", "MP", [f"{_R16}/v2_dev_c171/results.jsonl"],
+                              [f"{_R16}/v2_dev_core/results.jsonl"]),
+    "Coding tasks, eval set": ("0.0.16", "MP", [f"{_R16}/final22_c171/results.jsonl"],
+                               [f"{_R16}/final22_core/results.jsonl"]),
+    "Data analysis (DABench)": ("0.0.16", "MP", [f"{_R16}/work/results.jsonl"], None),
+    "Office-7: Word, Excel, PowerPoint, PDF": ("0.0.16", "mp-work", [f"{_R16}/office_final6/O7/mp-work.results.jsonl"],
+                                              [f"{_R16}/office_final6/O7/codex.results.jsonl"]),
+    "Decks: read, edit, add, reorder": ("0.0.18", "mp-work", [f"{_R18}/decks018/results.jsonl"], None),
+    "SpreadsheetBench (public sample)": ("0.0.18", "mp-work", [f"{_R18}/sb018/results.jsonl"], None),
+    "OfficeBench (public sample)": ("0.0.18", "mp-work", [f"{_R18}/ob018/results.jsonl"], None),
 }
+# the same suite's row in docs/RELEASE_HISTORY.md's 0.0.16 table, and in docs/results/release018/README.md
+_NOTES16 = {"SWE-bench Verified (SymPy)": "SWE-bench Verified, SymPy", "Coding tasks, dev set": "v2_dev code",
+            "Coding tasks, eval set": "v2_eval + build", "Data analysis (DABench)": "Work: DABench",
+            "Office-7: Word, Excel, PowerPoint, PDF": "Office-7 (decks"}
+_NOTES18 = {"SpreadsheetBench (public sample)": "SpreadsheetBench (sb018",
+            "OfficeBench (public sample)": "OfficeBench (ob018"}
 
 
 def _raw_point(arm, a_files, b_files):
@@ -131,38 +134,44 @@ def _raw_point(arm, a_files, b_files):
 
 
 def _readme_codex_table_matches_the_raw_rows(readme):
-    """The README's Codex table, its totals and its "where Codex is ahead" line, recomputed from the raw rows."""
+    """The README's Codex table, its headline and its "where Codex is ahead" line, recomputed from the raw rows."""
     sec = readme.split("## How it compares with Codex", 1)[1].split("\n## ", 1)[0]
     shown = {}
     for line in sec.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
         if len(cells) == 5 and " vs " in cells[2] and cells[2][0].isdigit():
-            shown[cells[0]] = cells[1:]
+            shown[cells[1]] = cells[2:]
     assert set(shown) == set(_README_SUITES), shown
     notes16 = (REPO / "docs" / "RELEASE_HISTORY.md").read_text(encoding="utf-8").split("**New in 0.0.16**", 1)[1]
+    r18 = (REPO / _R18 / "README.md").read_text(encoding="utf-8")
     sum_a = sum_b = total = 0
     costs, losses, slower = [], [], []
-    for suite, (arm, a_files, b_files, notes_name) in _README_SUITES.items():
-        size, solved, cost_cell, time_cell = shown[suite]
+    for suite, (version, arm, a_files, b_files) in _README_SUITES.items():
+        solved, cost_cell, time_cell = shown[suite]
         sa, sb, n, cps, tr = _raw_point(arm, a_files, b_files)
-        tasks, reps = (int(x) for x in size.split(" x "))
-        assert tasks * reps == n, (suite, size, n)
-        assert solved == f"{sa} vs {sb}", (suite, solved, sa, sb)
-        assert cost_cell == cps and time_cell == tr, (suite, cost_cell, cps, time_cell, tr)
-        row = next(ln for ln in notes16.splitlines() if ln.strip().startswith(f"| {notes_name}"))
-        assert f"| {size} | {sa} vs {sb} |" in row and f"| {cps} (" in row and f"| {tr} |" in row, (suite, row)
+        assert solved == f"{sa} vs {sb} of {n}", (suite, solved, sa, sb, n)
+        assert cost_cell == f"**{cps}**", (suite, cost_cell, cps)
+        assert time_cell == tr, (suite, time_cell, tr)
+        if version == "0.0.16":                    # the README row is the 0.0.16 release notes' row
+            row = next(ln for ln in notes16.splitlines() if ln.strip().startswith(f"| {_NOTES16[suite]}"))
+            assert f"| {sa} vs {sb} |" in row and f"| {cps} (" in row and f"| {tr} |" in row, (suite, row)
+        elif suite in _NOTES18:                    # and the 0.0.18 results page says the same
+            row = next(ln for ln in r18.splitlines() if ln.strip().startswith(f"| {_NOTES18[suite]}"))
+            assert [c.strip() for c in row.split("|")[2:6]] == [f"{sa}/{n}", f"{sb}/{n}", cps, tr], (suite, row)
+        else:                                      # decks: the 0.0.18 page gives the solved counts
+            assert f"| meshpool 0.0.18 (decks018) | {sa}/{n} |" in r18, suite
+            assert f"| Codex 0.171 (decks018) | {sb}/{n} |" in r18, suite
         sum_a, sum_b, total = sum_a + sa, sum_b + sb, total + n
         costs.append(float(cps[:-1]))
         if sa < sb:
             losses.append((suite, sa, sb))
         if float(tr[:-1]) > 1.0:
             slower.append((suite, tr))
-    totals = (f"meshpool solved {sum_a} and Codex {sum_b} of {total} task runs, at {min(costs):.2f}x to "
-              f"{max(costs):.2f}x of Codex's cost per solved task")
-    assert totals in sec, totals
-    assert "cost less per solved task on every suite" not in sec or max(costs) < 1.0
-    assert "solves more tasks" not in sec and "solves as many tasks" not in sec or sum_a >= sum_b
-    ahead = next(ln for ln in sec.splitlines() if ln.startswith("**Where Codex is ahead.**"))
+    head = f"**{sum_a} vs {sum_b} of {total} tasks solved, at {min(costs):.2f}x to {max(costs):.2f}x of Codex's cost**"
+    assert head in sec, head
+    assert "costs less per solved task on every suite" not in sec or max(costs) < 1.0
+    assert "solves as many tasks as Codex" not in sec or sum_a >= sum_b
+    ahead = next(ln for ln in sec.splitlines() if ln.startswith("- **Where Codex is ahead.**"))
     for suite, sa, sb in losses:                   # every loss is named with its numbers, not only the wins
         assert f"({sb} vs {sa})" in ahead, (suite, ahead)
     for suite, tr in slower:                       # and so is every suite where meshpool was slower

@@ -134,7 +134,7 @@ def test_setup_and_model_picker_offer_the_meshpool_key_only(app):  # noqa: F811
         pg.wait_for_selector("#oKey")
         assert pg.eval_on_selector_all("[data-prov]", "xs => xs.map(x => x.dataset.prov)") == ["meshpool", "custom"]
         assert "Choose what meshpool runs on" in pg.inner_text("#onbKey h1")
-        assert "Get a key at meshpool.ai" in pg.inner_text("#oCredit")
+        assert "Sign up at meshpool.ai" in pg.inner_text("#oCredit")
         pg.evaluate("() => { $('#onb').remove(); modelPop($('#mPill')); }")
         pg.wait_for_selector("#ml")
         assert pg.eval_on_selector_all("#mtabs [data-tab]", "xs => xs.length") == 0

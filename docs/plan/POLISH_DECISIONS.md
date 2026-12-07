@@ -143,10 +143,12 @@ project, Put in a project, the meshpool folder entry, the own API key in onboard
 
 Two choices are main's and need your call:
 
-1. README. main's README keeps its comparison with Codex and its claims about being the best harness. This
-   branch's Phase 1 rewrite took those out because they could not be checked from the repo. I kept main's
-   version so as not to overwrite someone else's copy. If you want the Phase 1 version, it is in commit history
-   on this branch.
+1. README. main's README leads with "the same models and the same results, for less" and "the best memory,
+   long-task and coding layers", with its 0.0.18 Codex table. This branch's Phase 1 rewrite led with what the
+   app does instead, because "the best" cannot be checked from the repo. I kept main's headline, claims and
+   table, and kept only this branch's plain additions: two FAQ answers (where files go, whether you need a
+   meshpool account), the download sizes and the think-cell boundary. The Phase 1 headline is in this
+   branch's history if you want it.
 2. First run. main shows one Try it on a sample card that runs at once. This branch had three starters that each
    put a sentence in the message box and waited for Send. I kept main's card and dropped the three starters, so
    there are not two first-run designs on one screen. The difference is that main's card sends a paid request on

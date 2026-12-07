@@ -251,7 +251,7 @@ function renderSel() {
   else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
-  const showPerm = code || (c.mode || defaultMode()) !== defaultMode() || c.mode === "auto";
+  const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || c.mode === "auto";   // the teams profile keeps its access chip
   const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat || tier ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {

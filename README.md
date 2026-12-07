@@ -9,7 +9,7 @@
 
 <h1 align="center">meshpool: the best coding and office agent harness</h1>
 
-<p align="center"><strong>An agent for code and office work that runs on your own computer, with the model you choose.</strong></p>
+<p align="center"><strong>The same models and the same results, for less. The best memory, long-task and coding layers from open-source agents, combined into one agent.</strong></p>
 
 <p align="center">
   <a href="https://github.com/hamzaziada4422/meshpool-harness/releases"><img alt="Latest version (beta)" src="https://img.shields.io/github/v/release/hamzaziada4422/meshpool-harness?include_prereleases&label=version%20(beta)&color=1670E8"></a>
@@ -18,7 +18,7 @@
   <a href="LICENSE"><img alt="License: Apache 2.0" src="https://img.shields.io/badge/license-Apache%202.0-16181D"></a>
 </p>
 
-meshpool writes code and makes real Word, Excel, PowerPoint and PDF files, then checks them before you get them. It is good at four things:
+meshpool is a cheaper way to run the models you already use. On the same model it solved 326 of 357 benchmark tasks against Codex CLI's 322, at 0.51x to 0.94x of Codex's cost per solved task, and it was faster on five of the eight suites ([how it compares](#how-it-compares-with-codex)). The best harness is the one that is good on quality, price and speed at once, and meshpool is built for all three.
 
 It gets there by combining the strongest layer of each open-source agent into one agent: the memory layer of Hermes Agent, the long-task layer of OpenHands, the coding and debugging engine of Codex CLI, and Hermes' sub-agents, with Pi, Hermes, Codex and OpenCode in the app as well ([what it takes from each project](docs/OPEN_SOURCE.md)). The one agent codes, researches with sources, and writes real Word, Excel (with live formulas), PowerPoint and PDF files that are checked before you get them. It runs on your own computer, with any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. Your chats, files, memory and keys are stored on your computer. What the model needs to answer is sent to it through meshpool ([exactly what goes where](docs/DATA.md)). It asks before anything risky.
 
@@ -84,17 +84,18 @@ irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/insta
 
 ## How it compares with Codex
 
-On the same model, meshpool and Codex CLI solve about the same number of tasks, and meshpool cost less per solved task on every suite. In all, meshpool solved 344 and Codex 349 of 378 task runs, at 0.51x to 0.94x of Codex's cost per solved task. The table is from meshpool 0.0.16 against Codex CLI 0.171, both on DeepSeek V4.1 Flash, on the same gateway and graders. Later releases have not been measured again.
+Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 0.171: **326 vs 322 of 357 tasks solved, at 0.51x to 0.94x of Codex's cost**.
 
-| Suite | Tasks x runs | Solved, meshpool vs Codex | Cost per solved task vs Codex | Time vs Codex |
+| Area | Suite | Solved, meshpool vs Codex | Cost per solved task vs Codex | Time vs Codex |
 |---|---|---|---|---|
-| SWE-bench Verified (SymPy) | 12 x 2 | 22 vs 22 | 0.76x | 0.93x |
-| Coding tasks, dev set | 21 x 2 | 39 vs 38 | 0.79x | 0.99x |
-| Coding tasks, eval set and harder sets | 78 x 2 | 144 vs 145 | 0.71x | 1.03x |
-| Data analysis (DABench and data tasks) | 27 x 2 | 45 vs 44 | 0.51x | 0.81x |
-| Office-7: Word, Excel, PowerPoint, PDF | 7 x 6 | 42 vs 41 | 0.94x | 0.76x |
-| SpreadsheetBench (public sample) | 6 x 6 | 31 vs 35 | 0.90x | 1.07x |
-| OfficeBench (public sample) | 4 x 6 | 21 vs 24 | 0.83x | 0.87x |
+| Coding | SWE-bench Verified (SymPy) | 22 vs 22 of 24 | **0.76x** | 0.93x |
+| Coding | Coding tasks, dev set | 39 vs 38 of 42 | **0.79x** | 0.99x |
+| Coding | Coding tasks, eval set | 144 vs 145 of 156 | **0.71x** | 1.03x |
+| Data | Data analysis (DABench) | 45 vs 44 of 54 | **0.51x** | 0.81x |
+| Office | Office-7: Word, Excel, PowerPoint, PDF | 42 vs 41 of 42 | **0.94x** | 0.76x |
+| Office | Decks: read, edit, add, reorder | 13 vs 11 of 15 | **0.77x** | 1.31x |
+| Office | SpreadsheetBench (public sample) | 10 vs 9 of 12 | **0.76x** | 0.98x |
+| Office | OfficeBench (public sample) | 11 vs 12 of 12 | **0.84x** | 1.20x |
 
 - **Where Codex is ahead.** Codex solved one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144), and was faster on decks (1.31x), OfficeBench (1.20x) and the eval set (1.03x).
 - **Scope.** These results come from one model (DeepSeek V4.1 Flash) and, for some suites, public samples. They show how the two harnesses compare on that model, not on every model.
@@ -144,5 +145,5 @@ No. A meshpool key gives you every model on one key, but your own OpenAI-compati
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 - **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).
-- **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.
 - **The built-in slide library is not open source.** The think-cell slide layouts, chart styles and icons in `app/engines/forge/data/slide-library` are included with think-cell's permission. They are not covered by the Apache 2.0 license and may not be reused outside meshpool. If you fork or redistribute meshpool, remove that folder or get think-cell's permission.
+- **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.

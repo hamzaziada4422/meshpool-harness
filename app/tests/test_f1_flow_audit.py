@@ -39,8 +39,7 @@ def test_the_default_path_reads_plainly_from_first_run_to_a_revision(app):
         shot(pg, "audit-1-first-run")
         _clean(pg, "first run")
         starters = pg.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent)")
-        assert len(starters) == 3, starters               # a first launch: three starters on bundled sample files
-        # after the first launch: four example buttons (polish 2026-12, test_firstrun*)
+        assert sum(1 for s in starters if "deck" in s or "Excel" in s or "DCF" in s or "Summarize" in s) == 4, starters
         pg.evaluate("() => store('firstrun_done', true)")
         pg.click("#newThread")
         pg.wait_for_selector(".starters button[data-s*='pitch deck']", timeout=10000)
