@@ -477,7 +477,9 @@ def catalog() -> list[dict]:
 
 def save(base_url: str, api_key=None, wire: str = "auto", default_model: str = "", allow_custom: bool = False,
          env: str = "", confirm_env: bool = False, api_version: str = "", kind: str = "",
-         auth_header: str | None = None, auth_scheme: str | None = None) -> dict:
+         auth_header: str | None = None, auth_scheme: str | None = None, check: bool = False) -> dict:
+    """Save an endpoint, key and default model. check (the Settings page's Save): then also one tiny chat call with
+    the model, so the page never says it works before a chat went through (_check_model)."""
     if auth_header is not None:
         auth_header = auth_header.strip()
         if auth_header and not PV._HEADER_NAME.match(auth_header):
@@ -546,7 +548,29 @@ def save(base_url: str, api_key=None, wire: str = "auto", default_model: str = "
     with _LOCK:
         for k in [k for k in _TESTS if k[0] != base.rstrip("/").lower() or k[1] != _fp(key)]:
             _TESTS.pop(k, None)
-    return current()
+    return {**current(), **(_check_model(model) if check else {})}
+
+
+def _check_model(model: str) -> dict:
+    """QA report: Settings showed Connected, and the first chat was then rejected. Reading the model list proves the
+    address and key, not that a chat with this model goes through. After Save, one tiny chat call with the chosen
+    model, sent exactly as a chat would be (the settings just saved): {"verified": True} when it answered; when the
+    provider refused it, {"verified": False, "refused": why}. A check that could not tell (no network, a busy
+    server) is {"verified": False}, never shown as connected."""
+    try:
+        base, key = PV.key_base(), PV.key()
+        if not key and not is_local(base):
+            return {"verified": False}
+        st, data, err = probe_chat(base, key, model, PV.key_wire(), PV._ecfg("MH_AUTH_HEADER"),
+                                   PV._ecfg("MH_AUTH_SCHEME"), PV._ecfg("MH_API_VERSION"), PV._ecfg("MH_API_KIND"))
+    except Exception:  # noqa: BLE001 - the save itself is done; only the check failed
+        return {"verified": False}
+    if err:
+        return {"verified": False}
+    if st in (401, 403) or EP.missing_model(st, data, model) or (st in (400, 404, 422) and "model" in str(data).lower()):
+        return {"verified": False, "refused": EP.explain(st, data, kind=PV._ecfg("MH_API_KIND") or "generic",
+                                                         host=PV.host(base), model=model, key=key)}
+    return {"verified": st == 429 or (st == 200 and _is_reply(PV.key_wire(), data))}
 
 
 # ---------- logins found on this computer (read-only, no network) -----------------------------------------------------

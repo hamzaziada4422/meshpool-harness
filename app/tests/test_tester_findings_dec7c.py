@@ -173,3 +173,39 @@ def test_with_no_retries_left_the_cut_reply_reads_as_a_dropped_connection(monkey
     msg = ("meshpool HTTP 0: the reply was cut off before it ended (40 bytes of JSON that does not parse); "
            "the connection dropped mid-reply")
     assert classify_error(msg) not in ("auth", "quota", "context", "tls")
+
+
+# ---- Settings: never "works" before a chat with the model went through -------------------------------------------------
+
+@pytest.mark.parametrize("reply,want", [
+    ((200, {"choices": [{"message": {"role": "assistant", "content": "pong"}}]}, ""), {"verified": True}),
+    ((429, {"error": {"message": "slow down"}}, ""), {"verified": True}),
+    ((0, None, "timeout"), {"verified": False}),
+    ((200, {"ok": True}, ""), {"verified": False}),                     # a 200 that is no model reply
+])
+def test_save_says_whether_the_model_answered(monkeypatch, reply, want):
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness import providers as PV
+    monkeypatch.setattr(PV, "key_base", lambda: "https://api.example.com/v1")
+    monkeypatch.setattr(PV, "key", lambda: "sk-test-123456")
+    monkeypatch.setattr(PS, "probe_chat", lambda *a, **k: reply)
+    assert PS._check_model("m") == want
+
+
+def test_a_refused_model_is_said_after_save(monkeypatch):
+    from meshpool_harness import provider_setup as PS
+    from meshpool_harness import providers as PV
+    monkeypatch.setattr(PV, "key_base", lambda: "https://api.example.com/v1")
+    monkeypatch.setattr(PV, "key", lambda: "sk-test-123456")
+    monkeypatch.setattr(PS, "probe_chat", lambda *a, **k: (404, {"error": {"message": "The model `m` does not exist"}}, ""))
+    got = PS._check_model("m")
+    assert got["verified"] is False and got["refused"]
+    monkeypatch.setattr(PS, "probe_chat", lambda *a, **k: (401, {"error": {"message": "bad key"}}, ""))
+    assert PS._check_model("m")["refused"]
+
+
+def test_the_settings_page_shows_the_check(monkeypatch):
+    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    assert "sv.refused" in js and "sv.verified" in js
+    src = (UI / "server.py").read_text(encoding="utf-8")
+    assert 'auth_scheme=j.get("auth_scheme"), check=True)' in src

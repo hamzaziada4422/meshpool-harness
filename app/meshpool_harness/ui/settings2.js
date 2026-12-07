@@ -291,9 +291,11 @@ async function providerPage(b, close) {
     if (st.env) { if (!await ask({title: `Use ${st.env} from your environment?`, text: `meshpool saves this key in its settings on this computer, and sends it only to ${PV_host(st.base)}.`, ok: "Use this key"})) return; confirm_env = true; }
     const btn = $("#pvSave", b); btn.disabled = true; say("pvSaveRes", "", "Saving…");
     try {
-      await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
+      const sv = await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
       await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
-      toast("Saved. New chats use " + modelName(model) + "."); providerPage(b, close);
+      if (sv && sv.refused) { say("pvSaveRes", "bad", "Saved, but the provider refused a test message: " + sv.refused); btn.disabled = false; return; }
+      toast(sv && sv.verified ? "Saved. " + modelName(model) + " answered a test message; new chats use it."   // QA: never Connected before a chat went through
+            : "Saved. New chats use " + modelName(model) + ". It has not answered a test message yet, so the first chat shows whether it works.", 7000); providerPage(b, close);
     } catch (err) { say("pvSaveRes", "bad", err.message); btn.disabled = false; }
   };
   // The meshpool key: paste it and press Save. One request checks it and, only when it works, saves it with meshpool's
