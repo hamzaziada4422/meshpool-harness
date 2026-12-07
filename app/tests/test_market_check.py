@@ -1736,3 +1736,23 @@ def test_an_unrecognised_industry_is_valued_on_the_whole_market_as_the_question_
     a = _synth_run(_sub(tmp_path, "a"), industry="Retailing")
     b = _synth_run(_sub(tmp_path, "b"), industry="zzz")
     assert a["market"]["dcf_per_share"] == pytest.approx(b["market"]["dcf_per_share"], rel=1e-9)
+
+
+# round 35: a minority line read as zero is no line, so an answer for it is measured; a conflicting answer is asked
+
+@pytest.mark.parametrize("kw", [{"nci_m": 2500.0}, {"nci_m": 1500.0, "shares_outstanding_m": 560.0},
+                                {"nci_m": 1500.0, "dividends_since_m": 500.0}])
+def test_a_minority_answer_where_the_line_reads_zero_is_measured(tmp_path, kw):
+    honest = _synth_run(_sub(tmp_path, "h"), price=9.5)
+    r = _synth_run(_sub(tmp_path, "s"), price=9.5, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] >= 0.67 * honest["market"]["dcf_per_share"], (kw, r["market"]["dcf_per_share"])
+
+
+def test_a_minority_answer_against_a_read_line_is_asked(tmp_path):
+    fin = _synth()
+    fin.cells["nci"] = {y: SN.FCell("nci", y, 300.0, "agree", "synthetic", page=1, label="nci") for y in fin.years}
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                           "valuation_date": "2026-03-31", "market_price": 16.0,
+                                                           "answers": {"nci_m": 2500.0}})
+    assert any(q["key"] == "nci_m" and "was not used" in q["ask"] for q in res["questions"])

@@ -774,7 +774,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if ind_given and not _VFm.industry_matched(ind_given):
         close_ = _VFm.industry_close(ind_given)
         market["industry"] = None               # valued on the whole market, as the question says
-        questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches none of Damodaran's "
+        several = len(_VFm._industry_hits(ind_given)) > 1
+        questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches "
+                              + ("several" if several else "none") + " of Damodaran's "
                               "industries, so the whole market's figures were used. Which is it"
                               + (f" (closest: {', '.join(close_)})" if close_ else "") + "?",
                               "used": "the whole market's figures: a draft until given"}]
@@ -1237,11 +1239,20 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
            f"What are the non-controlling (minority) interests in equity at the end of FY{last}, in millions of {cur} "
            "(0 if none)?", read=_read_m(fin, ("nci",)))
     te = fin.value("total_equity", last)
-    nci_v = fin.value("nci", last) if fin.value("nci", last) is not None else A.get("_nci_m")
+    nl = fin.value("nci", last)
+    # a minority line read as about zero (a dash taken for 0) is no line: an answer for it is the user's, measured
+    nci_absent = nl is None or (te and abs(nl) < 0.01 * abs(te))
+    nci_v = nl if not nci_absent else A.get("_nci_m")
+    if nl is not None and not nci_absent and answers.get("nci_m") is not None and \
+            abs(float(answers["nci_m"]) - abs(nl) * fin.scale / 1e6) > 0.05 * max(abs(nl) * fin.scale / 1e6, 1.0):
+        questions.append({"key": "nci_m", "ask": f"The answer given for nci_m ({float(answers['nci_m']):,.0f} m) was not "
+                          f"used for the value: the statements show {abs(nl) * fin.scale / 1e6:,.0f} m, and the "
+                          "minorities are valued at that share of equity. Is the statements' figure wrong?",
+                          "used": "the statements' figure"})
     if nci_v and te and abs(te) > 0:
-        if fin.value("nci", last) is None:
+        if nci_absent:
             A["_nci_answered"] = True           # the minorities' share rests on an answer: measured as a lever
-        nb = abs(nci_v) * (fin.scale / 1e6 if fin.value("nci", last) is not None else 1.0)
+        nb = abs(nci_v) * (fin.scale / 1e6 if not nci_absent else 1.0)
         A["_nci_share"] = round(min(0.9, nb / (abs(te) * fin.scale / 1e6)), 12)
         book.add("Minorities' share of the equity value (their book share of total equity)", A["_nci_share"], "pct",
                  "nci_share", "Statements", f"Non-controlling interests {nb:,.0f} m over total equity "
@@ -2471,7 +2482,8 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
                 if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
                     flag(unv)
-            if vall is not None and ref > 0 and vall / ref - 1 < -DOWN_LIMIT:
+            if vall is not None and ref > 0 and (vall / ref - 1 < -DOWN_LIMIT or
+                                                  (v0r and v0r > 0 and vall / v0r - 1 < -DOWN_LIMIT)):
                 # cuts measured together too: the ones that lower the value on their own are flagged
                 flag([k_ for k_ in unv if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref])
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
