@@ -164,3 +164,32 @@ def test_recalc_xlsx_outside_workspace(tmp_path):
     assert tmp_path not in rp.parents
     assert openpyxl.load_workbook(rp, data_only=True).active["A3"].value == 6
     assert gk.tree_digest(tmp_path) == before
+
+
+def test_run_returns_output_and_code():
+    rc, out = gk.run([sys.executable, "-c", "import sys; print('hi'); sys.exit(3)"], timeout=30)
+    assert rc == 3 and "hi" in out
+    assert gk.run(["no-such-program-anywhere-xyz"])[0] == -1
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_a_timeout_ends_what_the_command_started(tmp_path):
+    """A harness run that times out used to leave its children (node, a test server) running."""
+    import time
+    pidf = tmp_path / "child"
+    code = (f"import subprocess, sys, time; c = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)']); "
+            f"open({str(pidf)!r}, 'w').write(str(c.pid)); print('started', flush=True); time.sleep(60)")
+    rc, out = gk.run([sys.executable, "-c", code], timeout=2)
+    assert rc == -9 and "started" in out and "[timeout after 2s]" in out
+    child = int(pidf.read_text())
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        stat = Path(f"/proc/{child}/stat")
+        if stat.exists() and stat.read_text().split()[2] == "Z":
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("the command's child outlived the timeout")

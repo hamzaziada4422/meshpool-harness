@@ -70,18 +70,43 @@ def tree_digest(path) -> str:
 
 
 def run(cmd, cwd=None, timeout=300, env=None):
-    """Run a command; return (returncode, combined stdout+stderr). rc -9 on timeout, -1 if not found."""
+    """Run a command; return (returncode, combined stdout+stderr). rc -9 on timeout, -1 if not found. The command
+    gets its own process group, and a timeout ends the whole group (a harness's node, its tools, a test server), not
+    only the first process."""
     e = dict(os.environ)
     e.update(env or {})
+    kw = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True})
     try:
-        p = subprocess.run(cmd, cwd=cwd, env=e, capture_output=True, text=True,
-                           errors="replace", timeout=timeout)
-        return p.returncode, (p.stdout or "") + (p.stderr or "")
-    except subprocess.TimeoutExpired as ex:
-        out = ex.stdout if isinstance(ex.stdout, str) else (ex.stdout or b"").decode("utf-8", "replace")
-        return -9, (out or "") + f"\n[timeout after {timeout}s]"
+        p = subprocess.Popen(cmd, cwd=cwd, env=e, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                             errors="replace", **kw)
     except FileNotFoundError as ex:
         return -1, f"[not found: {ex}]"
+    try:
+        out, err = p.communicate(timeout=timeout)
+        return p.returncode, (out or "") + (err or "")
+    except subprocess.TimeoutExpired:
+        _kill_group(p)
+        try:
+            out, err = p.communicate(timeout=10)
+        except subprocess.TimeoutExpired:            # a stray still holds the pipes: give up on the rest of the output
+            out, err = "", ""
+        return -9, (out or "") + (err or "") + f"\n[timeout after {timeout}s]"
+
+
+def _kill_group(p) -> None:
+    """End p and everything it started: its process group (POSIX, even when p itself has exited) or tree (Windows)."""
+    if os.name == "nt":
+        subprocess.run(["taskkill", "/F", "/T", "/PID", str(p.pid)], capture_output=True)
+    else:
+        import signal
+        try:
+            os.killpg(p.pid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
+    try:
+        p.kill()
+    except OSError:
+        pass
 
 
 # --------------------------------------------------------------------------- test counting
