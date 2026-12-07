@@ -94,12 +94,19 @@ def test_it_closes_when_idle_and_starts_again_on_the_next_call(lo, tmp_path, mon
     assert LS.convert(lo, str(_docx(tmp_path / "a.docx", "a")), "pdf", str(tmp_path / "o")) is not None
     s = LS._SESSIONS[lo]
     assert s.alive() and _soffice_children()
+    import psutil
+    kept = psutil.Process(s.office.pid)
+    mine = [kept] + kept.children(recursive=True)            # this session's LibreOffice and what it started
     end = time.time() + 30
     while s.office is not None and time.time() < end:
         time.sleep(0.5)
     assert s.office is None and not s.alive()                # closed, with its profile folder
-    time.sleep(1)
-    assert not [p for p in _soffice_children() if p.is_running() and p.status() != "zombie"]
+    # only this session's processes are looked at: under xdist another test on the worker may have a LibreOffice of
+    # its own running (a soffice.bin started by another test was seen here)
+    deadline = time.time() + 5
+    while time.time() < deadline and [p for p in mine if p.is_running() and p.status() != "zombie"]:
+        time.sleep(0.1)
+    assert not [p for p in mine if p.is_running() and p.status() != "zombie"]
     assert LS.convert(lo, str(_docx(tmp_path / "b.docx", "b")), "pdf", str(tmp_path / "o")) is not None
     assert s.starts == 2
 
