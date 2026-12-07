@@ -108,6 +108,14 @@ def run_thread(app: App, wd: Path, prompt: str, limit_s: int) -> dict:
     return {"id": sid, "seconds": round(time.time() - t0), "state": v.get("state"), "events": v.get("events", [])}
 
 
+def scrub(text: str) -> str:
+    """No personal paths in committed results: the home folder becomes /Users/user (the repo's own test checks this)."""
+    import re
+    home = str(Path.home())
+    text = text.replace(home, "/Users/user")
+    return re.sub(r"/(?:Users|home)/(?!user\b)[A-Za-z0-9._-]+", "/Users/user", text)
+
+
 def deck_text(pptx: Path) -> str:
     from engines.valuation.dcf_md import deck_text as DT
     return "\n\n".join(f"--- Slide {n} ---\n{t}" for n, t in DT(str(pptx)))
@@ -172,7 +180,7 @@ def main(argv=None) -> int:
                 u1 = cost(app.call("/api/usage"))
                 rec.update(seconds=tr.get("seconds"), state=tr.get("state"), error=tr.get("error"),
                            build_usd=round(u1 - u0, 3))
-                (wd / "transcript.json").write_text(json.dumps(tr.get("events", []), indent=1, default=str))
+                (wd / "transcript.json").write_text(scrub(json.dumps(tr.get("events", []), indent=1, default=str)))
                 spent += max(0.0, u1 - u0)
             xlsx, pptx = newest(wd, ".xlsx"), newest(wd, ".pptx")
             rec.update(workbook=str(xlsx.relative_to(out)) if xlsx else None,
@@ -180,7 +188,7 @@ def main(argv=None) -> int:
             if xlsx:
                 g = dcf_md.grade(str(xlsx), deck=str(pptx) if pptx else None)
                 txt = dcf_md.report(g)
-                (wd / "rubric.txt").write_text(txt)
+                (wd / "rubric.txt").write_text(scrub(txt))
                 rec.update(rubric_score=g.get("score"), rubric_blocking=g.get("blocking"), rubric_passed=g.get("passed"),
                            rubric_failed=[f"{i['id']} {i['key']}" for i in g.get("items", []) if i["status"] == "fail"])
             else:
@@ -189,14 +197,14 @@ def main(argv=None) -> int:
                 mr = md_review(xlsx, pptx, txt)
             except Exception as e:  # noqa: BLE001 - a reviewer that cannot run is a result, said plainly
                 mr = {"error": f"{type(e).__name__}: {e}"}
-            (wd / "md_review.json").write_text(json.dumps(mr, indent=1, default=str))
+            (wd / "md_review.json").write_text(scrub(json.dumps(mr, indent=1, default=str)))
             for t in ("workbook", "deck"):
                 r = mr.get(t) or {}
                 rec[f"md_{t}"] = {"overall": r.get("overall"), "verdict": r.get("verdict"), "status": r.get("status"), "error": r.get("error") or mr.get("error"),
                                   "blocking": [i.get("issue") for i in r.get("issues", [])
                                                if i.get("severity") == "blocking"][:6]}
             results.append(rec)
-            (out / "results.json").write_text(json.dumps({"build_usd": round(spent, 2), "runs": results}, indent=1))
+            (out / "results.json").write_text(scrub(json.dumps({"build_usd": round(spent, 2), "runs": results}, indent=1)))
             print(json.dumps(rec, default=str)[:600], flush=True)
     finally:
         if app is not None:
@@ -209,7 +217,7 @@ def main(argv=None) -> int:
                      f" | {(r.get('md_deck') or {}).get('overall')} {(r.get('md_deck') or {}).get('verdict') or ''}"
                      f" | {r.get('seconds', '-')}s | ${r.get('build_usd', 0)} |")
     lines.append(f"\nBuild spend (app usage): ${spent:.2f}; reviewer calls not included.")
-    (out / "results.md").write_text("\n".join(lines) + "\n")
+    (out / "results.md").write_text(scrub("\n".join(lines) + "\n"))
     print("\n".join(lines))
     return 0
 

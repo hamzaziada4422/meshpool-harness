@@ -867,6 +867,25 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
                         "annual report or its financial statements.")
 
 
+SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool can find. Do not build the DCF in "
+            "make_spreadsheet or by hand: research the last two or three fiscal years from the annual report (10-K, "
+            "annual report or the company's results release) and the revenue drivers it reports, each with its "
+            "source, then call dcf_from_scanned again with company, ticker, country, industry, revenue_build and "
+            "financials. The engine builds every tab (forecast, WACC, both terminal values, bridge, scenarios, "
+            "sensitivities, checks) with live formulas. Format: " + "{fmt}")
+
+
+def _local_filings(country, ticker) -> bool:
+    """Whether the filings finder covers the company: Egypt and the Gulf exchanges it knows (engines/valuation/
+    filings.py). Elsewhere (a US 10-K) the agent researches the statements and passes them as financials."""
+    c = str(country or "").strip().lower()
+    t = str(ticker or "").upper()
+    if t.endswith((".CA", ".SR", ".AD", ".DU", ".KW", ".QA")):
+        return True
+    return not c or c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
+                          "qa", "qatar")
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -875,24 +894,41 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                           industry: str | None = None, shares_outstanding_m: float | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
                           market_file: str | None = None, revenue_mix: dict | None = None,
-                          revenue_build: dict | None = None, answers: dict | None = None):
+                          revenue_build: dict | None = None, answers: dict | None = None,
+                          financials: dict | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
     statements_url = src_url = ""
-    if not (path or "").strip():
+    from engines.sheets import scanned as _SN
+    if financials is not None:                   # statements the agent researched: the same engine, no scan to read
+        if not (revenue_build or revenue_mix):
+            from engines.valuation import dcf_md as _MD
+            return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
+                    + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
+                                                               "call dcf_from_scanned with financials and"), True)
+        name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
+        p = _project() / name
+        fin_spec, probs = _SN.financials_from_spec(financials, p)
+        if fin_spec is None:
+            return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
+        p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
+    elif not (path or "").strip():
         if not (company or "").strip():
             return "Give the report's path, or the company's name so its financial statements can be found.", True
+        if not _local_filings(country, ticker):
+            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
         found, statements_url, why = _find_filing(company, ticker, country, year)
         if found is None:
-            return why, True
+            return why + " " + SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
         path = str(found)
         src_url = statements_url.split(" ")[0]
-    p = _resolve(path)
-    if not p.exists():
-        return f"File not found: {p}", True
-    if not _readable(p):
-        return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
+    if financials is None:
+        p = _resolve(path)
+        if not p.exists():
+            return f"File not found: {p}", True
+        if not _readable(p):
+            return f"{p} is outside the project. Ask the user to attach it and read it from there.", True
     given = {k: v for k, v in locals().items() if k in _MARKET_ARGS and v not in (None, "")}
     mf = None
     if market_file:
@@ -903,7 +939,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             return f"{mf} is outside the project. Ask the user to attach it and read it from there.", True
     try:
         from engines.sheets import scanned
-        fin = scanned.read_financials(p, pages=pages)
+        fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
         dest = _dest(filename, "dcf.xlsx", ".xlsx")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
@@ -975,8 +1011,44 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             out += " " + note
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
+    out += _dcf_md_pass(res["path"])
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
+
+
+def _dcf_md_pass(path: str) -> str:
+    """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
+    reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
+    back to the model as the next build's work, so the user gets the reworked model, not the reviewer's list.
+    MH_DCF_MD_REVIEW=0 off; no model configured: nothing added."""
+    # 0 turns off the MD reviewer pass that reads each DCF workbook the engine builds
+    if os.environ.get("MH_DCF_MD_REVIEW", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+        return ""
+    try:
+        from engines.review import personas as P
+        from engines.sheets import scanned as _SN
+        from engines.sheets.review_digest import digest
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        if client is None:
+            return ""
+        rv = P.review(client, "md", "workbook", digest(str(path), budget=24000), reviewer_models()[0],
+                      task_id="dcf-md", max_tokens=4000)
+    except Exception as e:  # noqa: BLE001 - the model stands without the review; the reply says nothing of it
+        swallowed(e, "office_mcp_server.dcf_md_pass")
+        return ""
+    if rv.get("status") == "not_run" or rv.get("overall") is None:
+        return ""
+    block = [i for i in rv.get("issues") or [] if i.get("severity") == "blocking"]
+    ok = float(rv["overall"]) >= 8 and not block
+    head = f" MD review of the model: {float(rv['overall']):g}/10" + (", signed off." if ok else ", not yet signed off.")
+    if ok:
+        return head
+    fixes = "; ".join(f"{i.get('issue', '')} -> {i.get('fix', '')}".strip(" ->") for i in block[:5]) or \
+        (rv.get("headline") or "")
+    return (head + f" Fix these now, before you reply: {fixes}. Rework through dcf_from_scanned with the same arguments "
+            "plus what fixes each (answers={key: value} with a source, a revenue_build, market data, financials), at "
+            "most twice; never by editing the engine's cells. Then tell the user what changed and what still stands.")
 
 
 _SLOW: dict = {}                                 # a scanned-report job that is still running, by what it was asked
@@ -1037,7 +1109,7 @@ def spread_from_scanned(path: str, filename: str | None = None, pages: str | Non
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
-    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers") and v not in (None, "")}
+    extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
     if year:
         extra["year"] = int(year)
     if brief:
@@ -2104,12 +2176,12 @@ TOOLS = {
                    "sources": S, "brief_ok": {"type": "boolean", "description": "Build with the recommendations"},
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
-    "make_spreadsheet": (make_spreadsheet, "Build a new .xlsx with live formulas (model, budget, tracker). Not for "
-                         "changing a file that exists: use edit_office_file. 2 to 6 minutes.",
+    "make_spreadsheet": (make_spreadsheet, "New .xlsx with live formulas (model, budget, tracker); a DCF goes to "
+                         "dcf_from_scanned. Existing file: edit_office_file. 2 to 6 minutes.",
                          {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename` in the project folder. `brand`: "
+    "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename`. `brand`: "
                       "the colours, fonts and footer the user asked for, in their words (e.g. \"navy #14304F, "
                       "Georgia headings, footer 'Firm | Confidential'\"); the footer goes in the page footer, not "
                       "the text.",
@@ -2126,15 +2198,15 @@ TOOLS = {
                             "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
                             "hard-to-read numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Sourced DCF .xlsx from path or company (finds filings); "
-                         "optional market data, revenue_build, answers.",
+    "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
+                         "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
                           "price_date": S, "consensus_target": {"type": "number"}, "consensus_date": S,
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
-                          "revenue_build": {"type": "object"},
+                          "revenue_build": {"type": "object"}, "financials": {"type": "object"},
                           "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "
@@ -2144,7 +2216,7 @@ TOOLS = {
                          "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF. Saved as `filename` in the project folder. Charts: a fenced "
+    "make_pdf": (make_pdf, "Save Markdown as a PDF. Saved as `filename`. Charts: a fenced "
                  "```chart block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], "
                  "\"values\": [...]} (or \"series\": {name: [...]}) is drawn as a real chart; ![caption](file.png) "
                  "embeds an image. Never draw a chart with text characters.",
