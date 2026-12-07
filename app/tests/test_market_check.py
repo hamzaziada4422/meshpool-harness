@@ -1803,3 +1803,32 @@ def test_missing_revenue_is_refused_with_a_reason(tmp_path):
     fin.cells.pop("revenue")
     with pytest.raises(ValueError, match="revenue was not read"):
         SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt"})
+
+
+# round 38: the working capital answer for a missing line is today's level too; missing-line answers are held together
+
+def test_the_honest_working_capital_for_a_missing_line_restores_the_honest_value(tmp_path):
+    honest = _synth_run(_sub(tmp_path, "h"))
+    fin = _synth()
+    fin.cells.pop("inventory")
+    r = _synth_run(_sub(tmp_path, "s"), fin=fin, nwc_long_run=0.15)
+    assert r["market"]["dcf_per_share"] == pytest.approx(honest["market"]["dcf_per_share"], rel=0.02)
+    assert r["gate"]["status"] == "ready", [x["code"] for x in r["gate"]["review"]]
+
+
+def test_a_low_working_capital_for_a_missing_line_needs_its_confirmation(tmp_path):
+    fin = _synth()
+    fin.cells.pop("inventory")
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={
+        "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-03-31", "market_price": 16.0,
+        "answers": {"nwc_long_run": 0.0, "local_yield": 0.21, "shares_outstanding_m": 500.0}})
+    assert res["gate"]["status"] != "ready"
+    assert "nwc_long_run" in next(q for q in res["questions"] if q["key"] == "confirm")["ask"]
+
+
+def test_answers_for_several_missing_lines_do_not_stack(tmp_path):
+    fin = _synth()
+    for k in ("inventory", "long_debt", "short_debt"):
+        fin.cells.pop(k)
+    r = _synth_run(tmp_path, fin=fin, price=14.0, nwc_long_run=0.0, debt_m=0.0)
+    assert r["gate"]["status"] != "ready"

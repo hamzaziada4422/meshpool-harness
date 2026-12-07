@@ -934,7 +934,8 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
         return None
     g, m, da = aset["terminal_growth"].at(0), aset["ebitda_margin"].path[-1], aset["da_pct_revenue"].at(0)
     t, nwc = aset["tax_rate"].at(0), aset["nwc_pct_revenue"].at(0)
-    nwc = getattr(aset["nwc_pct_revenue"], "_end", None) or nwc     # the long-run level the user gave, if any
+    nwc_e = getattr(aset["nwc_pct_revenue"], "_end", None)
+    nwc = nwc_e if nwc_e is not None else nwc                     # the long-run level the user gave, if any (0 too)
     nopat = (m - da) * (1 - t)
     if nopat <= 0 or w <= g:
         return None

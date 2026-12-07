@@ -308,8 +308,7 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
                                "EPS, the share line) can check it: a draft until it is checked or found with a source.")
     if ex.get("fixed_unread"):
         R("fixed_unread", "Property, plant and equipment was not read, so the capex floor covers worn assets only, not "
-                          "the fixed capital growth needs: check last-year capex against the fixed assets per unit of "
-                          "revenue.")
+                          "the fixed capital growth needs: give fixed_long_run (fixed assets / revenue) to clear it.")
     if ex.get("listed_no_price"):
         R("market_price_open", "A listed company with no market price: the value has no market cross-check. Give the "
                                "share price (market_price) to make it final.")

@@ -944,6 +944,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             aset.checks["analyst"] = dict(seen, reverted=True, applied=[])
         if getattr(aset, "_yardsticks", None) is not None:
             RU.recheck(aset, aset._yardsticks)
+    from engines.valuation import derive as _DVs
     npts = _nwc_points(fin)
     if isinstance(answers.get("nwc_long_run"), (int, float)) and npts and answers["nwc_long_run"] < 0.6 * min(npts) - 1e-9:
         questions.append({"key": "nwc_long_run", "ask": f"The answer given for nwc_long_run ({answers['nwc_long_run']:.0%})"
@@ -952,6 +953,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         answers.pop("nwc_long_run")
     if isinstance(answers.get("nwc_long_run"), (int, float)) and aset.get("nwc_pct_revenue") is not None:
         aset["nwc_pct_revenue"]._end = float(answers["nwc_long_run"])     # steady state reinvests at that level
+        if [k for k in ("receivables", "inventory", "payables") if fin.value(k, fin.years[-1]) is None]:
+            # with a working capital line unread, today's level was the industry's: the answer is today's level too,
+            # so no build-up or release between the two is invented
+            w_a = aset["nwc_pct_revenue"]
+            A["_nwc_industry"] = w_a.at(0) if w_a.value is not None else None
+            w_a.value = float(answers["nwc_long_run"])
+            w_a.low = w_a.high = w_a.value
+            w_a.status = _DVs.Status.USER
+            w_a.reason += f" The company's level, given by the user: {w_a.value:.1%} of revenue."
     from engines.valuation import derive as _DV
     em_a, em_v = aset.get("ebitda_margin"), answers.get("ebitda_margin_end")
     if isinstance(em_v, float) and em_a is not None:     # the user's long-run margin: within what the company or its
@@ -1192,6 +1202,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if read is not None and abs(A["_debt_m"] - read) > 0.05 * max(read, 1.0):
             A.setdefault("_overrides", []).append(("debt_m", read, A["_debt_m"]))
         elif read is None:
+            A["_debt_line_missing"] = True
             est_d, _how_d = _debt_workaround(fin, R)
             if est_d and abs(A["_debt_m"] - est_d) > 0.05 * max(est_d, 1.0):
                 # debt away from what the finance costs imply, either way: measured against that estimate
@@ -1702,6 +1713,7 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 
 REVIEW_KEYS = ("tax_rate", "terminal_growth", "da_pct_revenue", "nwc_pct_revenue")
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
+MISSING_LIMIT = 0.15   # answers for lines the statements lack, raising the value over the estimates, together
 DOWN_LIMIT = 0.25      # an unverified claim cutting the value by more than this is measured like one raising it
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
@@ -1765,7 +1777,7 @@ def _lever_value(p, A, ans, applied: set):
     if q.gtf is not None and (g != p.gt):
         q.gtf = g                               # the growth fade moves with the terminal growth it fades to
     f_user, f0 = A.get("_fixed"), A.get("_fixed0")
-    f = f_user if "fixed_long_run" in applied else (f0 if f0 is not None else f_user)
+    f = f_user if "fixed_long_run" in applied else f0     # unread PP&E: no fixed capital, as without the answer
     cur = p.capex + p.dcx
     at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4     # capex actually at its floor, however it got there
     if pre and "analyst" not in applied and pre.get("capex_end") is not None and not at_floor:
@@ -1774,6 +1786,8 @@ def _lever_value(p, A, ans, applied: set):
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
         q.nwc_end = None
+        if A.get("_nwc_industry") is not None:
+            q.nwc = A["_nwc_industry"]          # the industry level the build used before the answer
     if "revenue_mix" not in applied and A.get("_crp_shift"):
         q.rf += A["_crp_shift"]                 # the whole home-country premium, as without the split
         if q.rft is not None:
@@ -2358,7 +2372,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if A.get("_yield_low") and "local_yield" not in confirmed:
         to_confirm.append("local_yield")       # a yield under the long-run rate plus default risk: where and when
     nw0 = p.nwc                                         # working capital today; the long-run level well under it frees
-    if p.nwc_end is not None and (p.nwc_end < nw0 - 0.05 or A.get("_nwc_far")) and "nwc_long_run" not in confirmed:
+    if p.nwc_end is not None and (p.nwc_end < nw0 - 0.05 or A.get("_nwc_far") or
+                                  (A.get("_nwc_industry") is not None and p.nwc_end < A["_nwc_industry"] - 0.005)) \
+            and "nwc_long_run" not in confirmed:
         to_confirm.append("nwc_long_run")
     if A.get("_margin_was") is not None and ans_.get("ebitda_margin_end", 0) > A["_margin_was"] + 0.005 \
             and "ebitda_margin_end" not in confirmed:
@@ -2459,6 +2475,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         if vi_ is not None and v0_ is not None and vi_ <= v0_:
             base_set = {"industry"}
             lev.remove("industry")
+    # a missing line's estimate is no researched figure: answers that raise the value over the estimates are held
+    # together to a tighter limit (cuts are measured like any other)
+    miss_lev = [k_ for k_ in lev if (k_ == "nwc_long_run" and A.get("_nwc_industry") is not None)
+                or (k_ == "override_debt_m" and A.get("_debt_line_missing"))]
+    A["_miss_lev"] = miss_lev
     user_lev = [k_ for k_ in lev if k_ != "industry"]
     if base_ps and lev:
         unv = [k_ for k_ in lev if facts.get(k_, {}).get(((conf_d.get(k_) or {}) if isinstance(conf_d.get(k_), dict)
@@ -2502,6 +2523,11 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                                   (v0r and v0r > 0 and vall / v0r - 1 < -DOWN_LIMIT)):
                 # cuts measured together too: the ones that lower the value on their own are flagged
                 flag([k_ for k_ in unv if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref])
+            ml = [k_ for k_ in (A.get("_miss_lev") or []) if k_ in unv]
+            if ml and ref > 0:
+                vm = fin_(_lever_value(p, A, ans_, set(ml) | base_set | ver))
+                if vm is not None and vm / ref - 1 > MISSING_LIMIT:
+                    flag(ml)                    # answers for missing lines that raise the value: a tighter limit
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
                 flag(unv)                       # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
@@ -2602,7 +2628,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
                                     "given_keys": A.get("_given_keys") or [],
                                     "levers_close_gap": A.get("_levers_close_gap"),
                                     "levers_close_gap_open": bool(A.get("_levers_close_gap_open")),
-                                    "fixed_unread": A.get("_fixed0") is None,
+                                    "fixed_unread": A.get("_fixed0") is None and not isinstance(ans_.get("fixed_long_run"), float),
                                     "accepted": sorted(accepted)})
     if any(b["code"] in ("ronic", "terminal_fcf") for b in g["block"]):
         for q in [q for q in lever_q if q["key"] not in {x["key"] for x in questions}]:
