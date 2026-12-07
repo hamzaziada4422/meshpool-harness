@@ -130,7 +130,7 @@ def test_run_exit_cleanup_is_bounded_when_a_handler_hangs():
         atexit.register(lambda: time.sleep(60))
         t0 = time.monotonic()
         ok = U.run_exit_cleanup(0.5)
-        print("took", round(time.monotonic() - t0, 2), ok)
+        print("took", round(time.monotonic() - t0, 2), ok, flush=True)   # os._exit skips the stdout flush
         os._exit(0)
     """)
     took, ok = r.stdout.split()[1:3]
