@@ -368,10 +368,10 @@ def _bing_url(href: str) -> str:
 
 
 def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
-    params = {"q": q, "setlang": "en", "count": str(min(n + 5, 30))}
+    params = {"q": q, "setlang": "en", "count": str(min(n + 5, 30)), "mkt": "en-US", "cc": "US"}
     if recency in RECENCY and RECENCY[recency][1]:
         params["filters"] = RECENCY[recency][1]
-    if region:
+    if region:                                     # without a market Bing localises to the caller's country (Egypt: junk)
         params["cc"] = region.split("-")[0]
     url = "https://www.bing.com/search?" + urllib.parse.urlencode(params)
     from meshpool_harness import sharp_fetch

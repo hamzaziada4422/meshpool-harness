@@ -307,3 +307,15 @@ def test_relevance_keeps_results_from_the_site_named_in_the_query():
     assert web._relevant(rows, "autodesk fiscal 2026 revenue growth") == rows
     junk = [{"title": "HP Inc", "snippet": "printers", "url": "https://en.wikipedia.org/wiki/HP_Inc."}]
     assert web._relevant(junk, "autodesk fiscal 2026 revenue growth") == []
+
+
+def test_bing_asks_for_the_us_english_market_by_default(monkeypatch):
+    seen = {}
+
+    def get(url, **k):
+        seen["url"] = url
+        return 200, {"content-type": "text/html"}, b'<li class="b_algo"><h2><a href="https://example.com/x">Autodesk revenue</a></h2><p>x</p></li>', ""
+    monkeypatch.setattr(W, "_engine_get", get)
+    monkeypatch.setattr("meshpool_harness.sharp_fetch.mode", lambda: "off")
+    W._bing("autodesk revenue", 5)
+    assert "mkt=en-US" in seen["url"] and "cc=US" in seen["url"]
