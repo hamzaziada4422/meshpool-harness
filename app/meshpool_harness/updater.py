@@ -662,11 +662,28 @@ def install(auto: bool = False) -> dict:
         return {"ok": False, "busy": True, "error": str(e)}
 
 
+def mac_launcher() -> str:
+    """Meshpool.app/Contents/MacOS/Meshpool when this process runs from inside the app bundle, else ""."""
+    for cand in (os.environ.get("MESHPOOL_PYTHON") or "", sys.executable or ""):
+        parts = Path(cand).resolve().parts if cand else ()
+        if "Resources" in parts:
+            lo = Path(*parts[:parts.index("Resources")]) / "MacOS" / "Meshpool"
+            if lo.is_file():
+                return str(lo)
+    return ""
+
+
 def _relaunch_cmd() -> list:
     """The command that starts this app again. It runs in the user's folder, so the folder must not go on sys.path:
     a json.py or argparse.py there would be imported in place of Python's own. -P keeps it off (Python 3.11 and
     later); on 3.10 a tiny bootstrap removes it before anything is imported."""
     exe = sys.executable
+    if sys.platform == "darwin" and sys.argv[1:2] == ["app"]:
+        # The app runs on the bundled python3, but a relaunch on that binary is a bare "python3" app with its own Dock
+        # icon and none of Meshpool's permissions. The launcher (Contents/MacOS/Meshpool) with no arguments starts the app.
+        launcher = mac_launcher()
+        if launcher:
+            return [launcher]
     if os.name == "nt" and sys.argv[1:2] == ["app"]:     # the Windows app runs windowless: back under pythonw.exe
         w = Path(exe).with_name("pythonw.exe")
         exe = str(w) if w.exists() else exe
