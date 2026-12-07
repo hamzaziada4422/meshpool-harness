@@ -80,11 +80,21 @@ def test_known_wordings(label, role):
     assert SC.role_of(label) == role
 
 
-@pytest.mark.parametrize("label", ["مصاريف متنوعة أخرى", "Other gains", "الحصة في نتائج شركات زميلة", "ملاحظات", "Share of results of associates"])
+@pytest.mark.parametrize("label", ["مصاريف متنوعة أخرى", "ملاحظات"])
 def test_an_unfamiliar_line_is_left_unmapped_not_forced(label):
     assert SC.role_of(label) == ""
 
 
+# owner-approved change (PR #58): the DCF keeps finance income, associates and other gains out of EBIT, so these
+# lines now map to their own roles instead of being left unmapped; they are still never revenue
+@pytest.mark.parametrize("label,role", [("Other gains", "other_income"), ("Share of results of associates", "associates_income"),
+                                        ("الحصة في نتائج شركات زميلة", "associates_income"),
+                                        ("حصة في نتائج الشركات الزميلة", "associates_income"),
+                                        ("Interest income", "finance_income")])
+def test_non_operating_lines_map_to_their_own_roles(label, role):
+    assert SC.role_of(label) == role
+
+
 @pytest.mark.parametrize("label", ["إيرادات أخرى", "إيرادات أخرى غير تشغيلية", "Other revenue", "Interest income", "Non-operating revenue"])
 def test_other_income_is_never_mistaken_for_revenue(label):
-    assert SC.role_of(label) in ("other_income", "")          # never "revenue"
+    assert SC.role_of(label) in ("other_income", "finance_income", "")     # never "revenue"

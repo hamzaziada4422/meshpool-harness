@@ -182,7 +182,8 @@ ROLES: list[tuple[str, str]] = [
     ("fx_differences", r"(^(net )?foreign (exchange|currency) (differences?|gains?|loss(es)?|translation)|^exchange "
                        r"(differences?|gains?|loss(es)?)|^فروق (تقييم )?(العمله|عمله|العملات|صرف)|^فروق ترجمه)"),
     ("associates_income", r"(share of (profits?|results?|losses?) (of|from) (associates?|joint ventures?|investees)|"
-                          r"^نصيب (الشركه|المجموعه)? ?في (ارباح|نتائج) شركات (شقيقه|زميله))"),
+                          r"^نصيب (الشركه|المجموعه)? ?في (ارباح|نتائج) شركات (شقيقه|زميله)|"
+                          r"^(ال)?حصه (الشركه |المجموعه )?في (ارباح|نتائج|خسائر) (ال)?شركات (ال)?(شقيقه|زميله))"),
     ("finance_income", r"(^finance income|^interest income|^investment income|^income from (investments|deposits)|"
                        r"^(ايرادات|إيرادات) (تمويل|التمويل|الفوائد|فوائد|استثمار)|^فوائد دائنه|^عوائد (استثمار|الودائع|ودائع))"),
     ("interest_expense", r"(finance (costs?|expenses?|charges?)|interest expense|تكاليف التمويل|تكلفه التمويل|مصروفات? (الفوائد|التمويل)|"
