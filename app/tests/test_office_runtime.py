@@ -622,3 +622,32 @@ def test_a_writable_home_keeps_its_office_folder(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setattr(profile, "_ROOTS", {})
     assert profile.root() == tmp_path / "home" / "office" and CA.folder() == tmp_path / "home" / "office" / "cache"
+
+
+def test_libreoffice_does_not_get_another_python_s_library_folder(tmp_path, monkeypatch):
+    """CI runners (actions/setup-python) and packaged apps put their own libpython folder in LD_LIBRARY_PATH; LibreOffice's
+    Python would load that libpython instead of its own. Other library folders are kept."""
+    from meshpool_harness.office_runtime import proc
+    py = tmp_path / "py" / "lib"
+    py.mkdir(parents=True)
+    (py / "libpython3.12.so.1.0").write_bytes(b"")
+    other = tmp_path / "other"
+    other.mkdir()
+    env = proc.soffice_env({"LD_LIBRARY_PATH": f"{py}{os.pathsep}{other}", "PATH": "/usr/bin"})
+    assert env["LD_LIBRARY_PATH"] == str(other)
+    assert "LD_LIBRARY_PATH" not in proc.soffice_env({"LD_LIBRARY_PATH": str(py)})
+
+
+def test_the_uno_worker_python_matches_the_one_pyuno_was_built_for(tmp_path):
+    """Ubuntu's /usr/bin/python3 can be 3.13 while pyuno links libpython3.12: uno still imports, with two Python
+    versions in one process. The matching python3.12 is asked first."""
+    from meshpool_harness.office_runtime import session as S
+    (tmp_path / "libpyuno.so").write_bytes(b"\x7fELF....libpython3.12.so.1.0\x00....")
+    assert S.pyuno_python_version(tmp_path) == "3.12"
+    assert S.pyuno_python_version(tmp_path / "missing") == ""
+    exe = OR.find_soffice()
+    if exe and S.real_office(exe):
+        want = S.pyuno_python_version(Path(exe).resolve().parent)
+        got = S.lo_python(exe)
+        if want and got and Path(f"/usr/bin/python{want}").exists():
+            assert Path(got).name == f"python{want}"

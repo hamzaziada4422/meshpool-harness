@@ -29,15 +29,30 @@ _DROP_PREFIXES = ("DYLD_",)
 _DROP = ("LD_PRELOAD",)
 
 
+def _has_libpython(d: str) -> bool:
+    """A library folder with a libpython in it (a CI runner's setup-python, a packaged app's own Python): left in
+    LD_LIBRARY_PATH it makes LibreOffice's Python load that libpython instead of its own."""
+    try:
+        return any(n.startswith("libpython") for n in os.listdir(d))
+    except OSError:
+        return False
+
+
 def soffice_env(base: dict | None = None) -> dict:
     """The environment for LibreOffice and its Python: this process's, without what points at meshpool's own Python
-    (PYTHONHOME, PYTHONPATH ...) or loads other libraries (DYLD_*, LD_PRELOAD). LibreOffice's Python never writes
-    bytecode (its folder is inside the signed app), and on a Mac started from Finder, with no locale set at all,
-    file names are read as UTF-8."""
+    (PYTHONHOME, PYTHONPATH ..., an LD_LIBRARY_PATH folder with a libpython in it) or loads other libraries
+    (DYLD_*, LD_PRELOAD). LibreOffice's Python never writes bytecode (its folder is inside the signed app), and on a
+    Mac started from Finder, with no locale set at all, file names are read as UTF-8."""
     env = dict(os.environ if base is None else base)
     for k in list(env):
         if k in _PY_VARS or k in _DROP or k.startswith(_DROP_PREFIXES):
             env.pop(k, None)
+    if env.get("LD_LIBRARY_PATH"):
+        keep = [d for d in env["LD_LIBRARY_PATH"].split(os.pathsep) if d and not _has_libpython(d)]
+        if keep:
+            env["LD_LIBRARY_PATH"] = os.pathsep.join(keep)
+        else:
+            env.pop("LD_LIBRARY_PATH")
     env["PYTHONDONTWRITEBYTECODE"] = "1"
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"

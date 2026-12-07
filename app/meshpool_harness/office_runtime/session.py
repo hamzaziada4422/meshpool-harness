@@ -84,6 +84,23 @@ def real_office(exe: str) -> bool:
             or (here.name == "MacOS" and (here.parent / "Resources").is_dir() and (here.parent / "Info.plist").is_file()))
 
 
+def pyuno_python_version(program: Path) -> str:
+    """'3.12' when LibreOffice's pyuno (in its program folder) is linked against libpython3.12, else ''. A Python of
+    another version can still import uno (pyuno then runs on that interpreter's symbols with a 3.12 build), which
+    works by luck at best; the matching one is asked first."""
+    import re
+    for name in ("libpyuno.so", "libpyuno.dylib"):
+        f = Path(program) / name
+        try:
+            with open(f, "rb") as fh:
+                m = re.search(rb"libpython(3\.\d+)", fh.read(4 << 20))
+        except OSError:
+            continue
+        if m:
+            return m.group(1).decode()
+    return ""
+
+
 def lo_python(exe: str) -> str | None:
     """A Python that can import uno and drive this LibreOffice: its own (program/python, python.exe, or the Mac app's
     Resources/python), MH_LO_PYTHON, or for a system LibreOffice the system python3. Checked once per program."""
@@ -99,6 +116,9 @@ def lo_python(exe: str) -> str | None:
     cands = [os.environ.get("MH_LO_PYTHON", ""), str(here / "python.exe"), str(here / "python"),
              str(here.parent / "Resources" / "python")]
     if not str(here).startswith(str(Path(__file__).resolve().parents[2])):   # a system copy, not the bundled one
+        want = pyuno_python_version(here)
+        if want:                     # Linux: the Python pyuno was built for first, so one runtime is in the process
+            cands += [f"/usr/bin/python{want}", shutil.which(f"python{want}") or ""]
         cands += ["/usr/bin/python3", shutil.which("python3") or "", sys.executable]   # Linux: python3-uno
     found, slow = None, False
     for c in dict.fromkeys(x for x in cands if x):
