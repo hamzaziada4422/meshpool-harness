@@ -59,7 +59,7 @@ jobs:
   pytest:
     if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux')
     runs-on: ubuntu-latest
-    timeout-minutes: 90                       # the whole suite took 50 to 60 minutes on 3 December and passed 60 on 5 December
+    timeout-minutes: 120                      # the whole suite took 71 to 76 minutes on Python 3.10 by 7 December (90 cancelled a slow runner)
     strategy:
       fail-fast: false
       matrix:
