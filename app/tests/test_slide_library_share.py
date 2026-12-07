@@ -118,6 +118,11 @@ def test_export_never_holds_built_in_files(tmp_path, monkeypatch):
     assert any(o == kb.BUILTIN for o, _ in kb.roots())
     built_in = {hashlib.sha256(p.read_bytes()).hexdigest() for p in kb.BUILTIN_DIR.rglob("*")
                 if p.is_file() and p.stat().st_size < 5_000_000}
+    # Files every new library starts with (kb.create: the empty components.db) are not built-in material. The built-in
+    # components.db is that empty table too, byte for byte when this computer's SQLite is the version that wrote it.
+    blank = kb.create(tmp_path / "blank")
+    built_in -= {hashlib.sha256(p.read_bytes()).hexdigest() for p in Path(blank).rglob("*") if p.is_file()}
+    assert built_in, "the built-in library holds files of its own"
     out = tmp_path / "lib.zip"
     SH.export_library(out)
     z = zipfile.ZipFile(out)

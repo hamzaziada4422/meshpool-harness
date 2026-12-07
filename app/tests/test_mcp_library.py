@@ -102,7 +102,14 @@ def test_connector_and_oauth_entries(home, monkeypatch):
     from meshpool_harness import mcp_apps as CN, mcp_library as L
     assert L.add("notion") == {"connector": "notion"}
     monkeypatch.setattr(CN, "_discover", lambda url: {"as": {}, "resource": url, "scopes": []})
+    asked = []
+
+    def server_wants_sign_in(spec, timeout=30):      # stands in for the real server, which answers 401 until signed in
+        asked.append(spec["url"])
+        return {"ok": False, "tools": [], "error": "HTTP 401: sign in first", "status": 401}
+    monkeypatch.setattr(CN, "test_server", server_wants_sign_in)   # no network: the test runs offline
     cid = L.add("financial-datasets")["connector"]
+    assert asked == ["https://mcp.financialdatasets.ai/"] and CN.get(cid)["auth"] == "oauth"
     assert cid.startswith("x-") and CN.get(cid)["url"] == "https://mcp.financialdatasets.ai/"
     assert L.add("financial-datasets")["connector"] == cid               # not added twice
     with pytest.raises(ValueError):
