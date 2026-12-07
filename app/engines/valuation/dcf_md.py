@@ -724,6 +724,15 @@ HOUSE_RULES = (
     "and the share count (diluted), each sourced.")
 
 
+def masterclass() -> str:
+    """The MD's masterclass for an analyst (masterclass_dcf.md): how a banker-grade DCF is built and checked."""
+    try:
+        from pathlib import Path
+        return (Path(__file__).with_name("masterclass_dcf.md")).read_text(encoding="utf-8")
+    except OSError:
+        return ""
+
+
 def brief() -> str:
     """What the builder is told before it starts: the rubric in one paragraph, plus the lessons earlier reviews left."""
     try:
