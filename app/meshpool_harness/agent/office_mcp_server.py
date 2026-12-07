@@ -1054,8 +1054,8 @@ _MASTER_SEEN: set = set()
 def _masterclass_once(MD) -> str:
     """The MD's masterclass in full the first time in a project (a DCF builder reads it before it researches), the short
     brief with the house rules after that, so the prompt budget is spent once. MH_DCF_MASTERCLASS=0 sends the brief only."""
-    # 0 sends the short DCF brief instead of the MD's full masterclass on a builder's first DCF call
     key = str(_project())
+    # 0 sends the short DCF brief instead of the MD's full masterclass on a builder's first DCF call
     if os.environ.get("MH_DCF_MASTERCLASS", "1") == "0" or key in _MASTER_SEEN:
         return MD.brief()
     _MASTER_SEEN.add(key)
