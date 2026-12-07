@@ -155,7 +155,8 @@ def _segments(text: str, numbers: bool, base: str = "plain"):
             whole = numbers and re.search(r"\d|[¼½¾]", inner)    # a bold phrase carrying a number is an emphasis
             out += _segments(inner, False, "num" if whole else "bold")
             continue
-        for chunk in re.split(r"(\^\d{1,2}\b|\^[a-z]\b)", part):     # footnote marks only (^1, ^a), not ^TNX
+        for chunk in re.split(r"(\^\d{1,2}(?:,\d{1,2})*\b|\^[a-z]\b)", part):   # footnote marks only (^1, ^1,2,
+            # ^a), not ^TNX
             if not chunk:
                 continue
             if chunk.startswith("^"):
@@ -1078,6 +1079,52 @@ def _note_paras(notes, marked) -> list[dict]:
     return [{"text": t, "size": T["note"], "numbers": False, "space_before": 1 if i else 0} for i, t in enumerate(lab)]
 
 
+def _src_text(v) -> str:
+    return str((v.get("text") if isinstance(v, dict) else v) or "").strip().strip(" .;")
+
+
+def _src_key(t: str) -> str:
+    return re.sub(r"\W+", " ", t).strip().lower()
+
+
+def cite_parts(s: dict, parts: list) -> list:
+    """Per-exhibit sources, as Hebbia and the banks set them: a part may carry its own `source`; when the slide draws
+    on more than one source, each such part's heading gets a superscript number and the source line lists the
+    sources in that order, "Sources: (1) Form 10-K; (2) market data", any source no exhibit names last and unnumbered.
+    One source in all: no marks, the plain line. Returns the parts without their source key."""
+    s.pop("_cited_source", None)
+    out, order = [], []
+    for p in parts:
+        p = dict(p)
+        raw = p.pop("source", None)
+        if isinstance(p.get("chart"), dict):
+            p["chart"] = {k: v for k, v in p["chart"].items() if k != "source"}
+            raw = raw or (parts[len(out)].get("chart") or {}).get("source")
+        names = [t for t in ([_src_text(r) for r in raw] if isinstance(raw, list) else [_src_text(raw)]) if t]
+        marks = []
+        for t in names:
+            k = next((i for i, o in enumerate(order) if _src_key(o) == _src_key(t)), None)
+            if k is None:
+                order.append(t)
+                k = len(order) - 1
+            marks.append(k + 1)
+        if marks:
+            p["_cite"] = sorted(set(marks))
+        out.append(p)
+    whole = re.sub(r"(?i)^\s*sources?\s*:\s*", "", _src_text(s.get("source")))
+    rest = [c.strip() for c in re.split(r";(?![^()]*\))", whole) if c.strip()]
+    named = {_src_key(c) for o in order for c in [o] + re.split(r";(?![^()]*\))", o)}   # a cited source of two clauses
+    rest = [c for c in rest if _src_key(c) not in named]                                # covers both
+    if not order or len(order) + len(rest) < 2:            # one source for the page: nothing to tell apart
+        for p in out:
+            p.pop("_cite", None)
+        if order and not whole:
+            s["_cited_source"] = order[0]
+        return out
+    s["_cited_source"] = "Sources: " + "; ".join([f"({i + 1}) {t}" for i, t in enumerate(order)] + rest)
+    return out
+
+
 def _footer(ctx, s, sl, n):
     notes = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)]
     meta = [x for x in notes if _META_NOTE.search(x)]     # notes about what the sources lack are for the presenter
@@ -1106,6 +1153,8 @@ def _footer(ctx, s, sl, n):
             paras = paras[:-1]
         _write(_box(sl, LEFT, top, RIGHT - LEFT, avail, "Footnotes", MSO_ANCHOR.BOTTOM), paras)
     src = s.get("source") or {}
+    if s.get("_cited_source"):                        # exhibits that carry their own source: the line numbers them
+        src = {"text": s["_cited_source"]}
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
@@ -1764,7 +1813,15 @@ WF_LABEL_MIN = 0.27   # a bar shorter than this (inches) carries its label outsi
                       # crossed both its edges (p3 battery waterfall)
 
 
-def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> list:
+def wf_label(v, num, total, money=False) -> str:
+    """A bridge bar's label: a total as its value, a step signed (+4 / \u22128). On a money bridge a fall is in
+    parentheses, the banker's way: (310), and a rise carries no plus sign."""
+    if money:
+        return f"({num})" if v < 0 else num
+    return ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
+
+
+def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=False) -> list:
     """Steps (and totals) too short or too narrow for their label inside: the label sits just above a rise and just below a fall, in text
     colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
     from .chartforms import _txt_w
@@ -1774,7 +1831,7 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> lis
     for j, v in enumerate(vals):
         lo, hi = spans[j]
         num = f"{abs(v):,.{dec}f}{usfx}"
-        txt = ("\u2212" + num if v < 0 else num) if j in totals else ("+" if v >= 0 else "\u2212") + num
+        txt = wf_label(v, num, j in totals, money)
         short = (hi - lo) / G["M"] * G["ph"] < WF_LABEL_MIN
         narrow = _txt_w(txt, T["label"]) + 0.08 > 2 * G["half"]   # wider than its bar: cut at both edges
         if not (short or narrow):
@@ -1850,7 +1907,7 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
-def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
+def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
     """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value."""
     base, above, below = plot.series
     base.format.fill.background()
@@ -1866,7 +1923,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
             f.fill.solid()
             f.fill.fore_color.theme_color = colr
         num = f"{abs(v):,.{dec}f}{usfx}"
-        txt = ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
+        txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
         dl = lab_se.points[j].data_label
         dl.has_text_frame = True
@@ -1875,6 +1932,47 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
         for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):   # the rich text run carries its own font
             f.size = Pt(T["label"])
             f.color.theme_color = TC.TEXT_1 if colr in (TC.ACCENT_2, TC.ACCENT_6) else TC.BACKGROUND_1   # dark on light
+
+
+def _line_events(s, k, series, cats, c, size) -> None:
+    """Events on a line chart (`annotations` [{category, text, series?}]: "Investor day", "Q3 results"): the event's
+    name as the label of its point on the line it names (the first line when it names none), above the point, in
+    the accent. A native data label, so it moves with the point; the schema's annotations were dropped before."""
+    names = [str(se.get("name", "")) for se in series]
+    for a in c.get("annotations") or []:
+        if not isinstance(a, dict) or not str(a.get("text") or "").strip() or a.get("category") is None:
+            continue
+        who = str(a.get("series") or names[0])
+        if (names.index(who) if who in names else 0) != k:
+            continue
+        j = next((i for i, cv in enumerate(cats) if str(cv) == str(a["category"])), None)
+        if j is None:
+            continue
+        dl = s.points[j].data_label
+        for e in dl._get_or_add_dLbl().findall(qn("c:delete")):   # a label the crowding pass took off comes back
+            e.getparent().remove(e)
+        dl.has_text_frame = True
+        dl.text_frame.text = str(a["text"]).strip()[:40]
+        dl.position = XL_LABEL_POSITION.BELOW if _lowest_at(series, k, j) else XL_LABEL_POSITION.ABOVE
+        for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):
+            f.size = Pt(size)
+            f.bold = True
+            f.color.theme_color = TC.ACCENT_1
+        _no_wrap(dl)
+
+
+def _lowest_at(series, k, j) -> bool:
+    """True when line k sits below every other line at point j, so an event label under it lands in clear space
+    instead of across the lines above."""
+    def val(se):
+        try:
+            v = (se.get("values") or [])[j]
+            return float(v) if v is not None else None
+        except (IndexError, TypeError, ValueError):
+            return None
+    mine = val(series[k])
+    others = [v for i, se in enumerate(series) if i != k for v in [val(se)] if v is not None]
+    return mine is not None and bool(others) and mine < min(others)
 
 
 def _no_wrap(dl) -> None:
@@ -2026,12 +2124,13 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_6]   # navy, the accent, light and dark grey: never
     # three blues (accent 4 is a mid blue in the stock palette: a fourth line in it read as the accent's twin)
     if kind == "waterfall":
-        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
+        money = bool(re.match(r"\s*[$\u20ac\u00a3]", u))       # a cash or value bridge: falls in parentheses
+        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money)
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
             prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]
-            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov)
+            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money)
             if want_delta:
                 _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, placed, prov)
         _alt(gf, c.get("alt") or f"waterfall chart of {series[0]['name']} ({c.get('unit', '')})")
@@ -2097,6 +2196,7 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     elif pos:
                         _point_label_pos(s.points[j], fmt, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
                                          else XL_LABEL_POSITION.BELOW)
+            _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
@@ -4692,6 +4792,8 @@ def a_chart_takeaway(ctx, s, sl, n):
         return
     # band under a full-width chart: the takeaway on the left, the bullets beside it in one or two columns
     lx, lw = LEFT + PANEL_PAD, span(0, 3)[1] - PANEL_PAD
+    if not bl:                                          # the takeaway alone: it runs the band's width, never
+        lw = RIGHT - LEFT - 2 * PANEL_PAD               # wrapped in a third of it beside an empty two thirds
     cols = [bl] if len(bl) < 3 else [bl[: (len(bl) + 1) // 2], bl[(len(bl) + 1) // 2:]]
     cx0 = colx(4)
     cw = (RIGHT - PANEL_PAD - cx0 - GUT * (len(cols) - 1)) / len(cols)
@@ -5681,6 +5783,9 @@ def plan_forms(slides: list) -> list:
             name = re.sub(r"\s+", " ", str(s["section"]).strip())
             secs.setdefault(name.lower(), len(secs) + 1)
             slides[k_] = dict(s, _section=f"{secs[name.lower()]:02d} | {name[:1].upper() + name[1:]}")
+    if len(secs) == 1:                                    # one section for the whole deck: "01" on every page
+        slides[:] = [{k: v for k, v in s.items() if k != "_section"} if isinstance(s, dict) else s
+                     for s in slides]                     # numbers nothing (benchmark: a valuation deck)
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):

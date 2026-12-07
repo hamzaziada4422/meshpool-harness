@@ -222,6 +222,8 @@ def _frame(ctx, sl, n, part, box, look, i, s):
     if L["inset"]:                                   # vertical air only: a narrower part would end off the grid (P7)
         h = h - L["inset"]
     head = _plain(part.get("heading") or "").strip()
+    if head and part.get("_cite"):                       # the exhibit's source, numbered as in the source line
+        head += "^" + ",".join(str(k) for k in part["_cite"])
     used = 0.0
     style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
     if head:
@@ -1254,6 +1256,8 @@ def _overhead(part, w, look) -> tuple[float, float]:
         return 0.0, 0.0
     card = L["card"] and part.get("type") not in NOCARD
     head = _plain(part.get("heading") or "").strip()
+    if head and part.get("_cite"):                       # the exhibit's source, numbered as in the source line
+        head += "^" + ",".join(str(k) for k in part["_cite"])
     used = 0.0
     ww = w                                           # the minimal look's inset is vertical only (_frame)
     style = "rule" if L["heading"] == "tab" and card is None else L["heading"]   # no card: no band over nothing
@@ -1657,6 +1661,7 @@ def a_grid(ctx, s, sl, n):
         return R.a_argument_only(ctx, s, sl, n)
     R._header(ctx, s, sl, n)
     parts = [matrix_as_table(p) for p in s.get("parts") or [] if isinstance(p, dict)]
+    parts = R.cite_parts(s, parts)                      # each exhibit's source: a numbered mark on its heading
     _share_scale(parts)
     look = s.get("look") or DEFAULT_LOOK
     if look not in LOOKS:
