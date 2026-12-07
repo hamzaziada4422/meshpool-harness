@@ -5390,6 +5390,7 @@ class Agent:
                             and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
                             and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
                             and os.environ.get("MH_REPRO_FIRST", "1") != "0"
+                            and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
                             and _CRITIC.is_bug_report(getattr(self, "_asked_text", ""))
                             and not self._look_only(g) and self._nudge_ok(g, "repro")):
                         # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
