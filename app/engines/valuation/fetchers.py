@@ -143,16 +143,47 @@ def country_name(country: str) -> str:
     return COUNTRY_NAMES.get(c, (country or "").strip().title())
 
 
+INDUSTRY_SYNONYMS = {"furniture": "Furn/Home Furnishings", "carpet": "Furn/Home Furnishings",
+                     "carpets": "Furn/Home Furnishings", "rugs": "Furn/Home Furnishings",
+                     "textile": "Apparel", "textiles": "Apparel", "garments": "Apparel", "cement": "Building Materials",
+                     "steel": "Steel", "telecom": "Telecom. Services", "banking": "Bank (Money Center)"}
+
+
+def _industry_hits(industry: str) -> list:
+    rows = damodaran()["em_industries"]["rows"]
+    names = [n for n in rows if not n.startswith("Total Market")]
+    low = (industry or "").strip().lower()
+    if not low:
+        return []
+    exact = [n for n in names if n.lower() == low]
+    if exact:
+        return exact
+    return [n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())]
+
+
 def industry_matched(industry: str) -> bool:
-    """Whether a free-text industry matches one of Damodaran's industries (not the Total Market fallback)."""
+    """Whether a free-text industry names exactly one of Damodaran's industries: not the Total Market fallback, and
+    not a word several industries share ("Retail", "Real Estate"), which is asked instead of taking the first."""
     name, _ = industry_row(industry)
-    return bool((industry or "").strip()) and not name.startswith("Total Market")
+    if not (industry or "").strip() or name.startswith("Total Market"):
+        return False
+    return len(_industry_hits(industry)) <= 1
 
 
 def industry_close(industry: str, n: int = 3) -> list:
+    """The names to offer for an industry that matched none, or several: the rows sharing its words, a synonym,
+    then the nearest spellings."""
     rows = damodaran()["em_industries"]["rows"]
     names = [x for x in rows if not x.startswith("Total Market")]
-    return difflib.get_close_matches(industry or "", names, n=n, cutoff=0.3)
+    out = list(_industry_hits(industry))
+    toks = [t for t in re.findall(r"[a-z]+", (industry or "").lower()) if len(t) >= 3]
+    for t in toks:
+        syn = INDUSTRY_SYNONYMS.get(t)
+        if syn and syn in rows and syn not in out:
+            out.append(syn)
+        out += [x for x in names if x not in out and any(w.startswith(t[:4]) for w in re.findall(r"[a-z]+", x.lower()))]
+    out += [x for x in difflib.get_close_matches(industry or "", names, n=n, cutoff=0.3) if x not in out]
+    return out[:max(n, len(_industry_hits(industry)))]
 
 
 def industry_row(industry: str) -> tuple:

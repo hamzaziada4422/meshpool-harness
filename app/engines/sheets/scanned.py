@@ -766,8 +766,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         else:
             market["valuation_date"] = vd_ok.isoformat()
     A["_answers"] = answers
-    ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
     from engines.valuation import fetchers as _VFm
+    if isinstance(answers.get("industry"), str) and _VFm.industry_matched(answers["industry"]) and \
+            not _VFm.industry_matched(str(market.get("industry") or "")):
+        market["industry"] = answers["industry"]          # the answer to the industry question
+    ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
     if ind_given and not _VFm.industry_matched(ind_given):
         close_ = _VFm.industry_close(ind_given)
         questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches none of Damodaran's "
@@ -1690,8 +1693,8 @@ def _forecast_points(assumptions: dict, years: int) -> dict:
     g0, _ = ends("revenue_growth")
     m0, m1 = ends("ebitda_margin")
     w0, _ = ends("nwc_pct_revenue")
-    c0, _ = ends("capex_pct_revenue")
-    return {"g": g0, "m0": m0, "m1": m1, "nwc": w0, "capex": c0, "n": years}
+    c0, c1 = ends("capex_pct_revenue")
+    return {"g": g0, "m0": m0, "m1": m1, "nwc": w0, "capex": c0, "capex_end": c1, "n": years}
 
 
 def _lever_value(p, A, ans, applied: set):
@@ -1734,6 +1737,8 @@ def _lever_value(p, A, ans, applied: set):
     f = f_user if "fixed_long_run" in applied else (f0 if f0 is not None else f_user)
     cur = p.capex + p.dcx
     at_floor = abs(cur - _floor_at(p.da, f_user, p.gt)) < 1e-4     # capex actually at its floor, however it got there
+    if pre and "analyst" not in applied and pre.get("capex_end") is not None and not at_floor:
+        cur = pre["capex_end"]                  # the last-year capex before the analyst, not its top-up
     new = _floor_at(q.da, f, g)
     q.dcx = (new if at_floor else max(cur, new)) - q.capex
     if "nwc_long_run" not in applied:
@@ -2448,11 +2453,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
                 flag(unv)                       # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
-        fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and base_ps and abs(px0 - v0) > 1e-9 and \
-            abs(v0 / px0 - 1) > 0.25 else None  # the signed share of the gap to the price closed, overshoot included
-        if fr is not None and fr > 0.5:
+        fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and v0 > 0 and base_ps and \
+            abs(px0 - v0) > 0.02 * px0 else None   # the signed share of the gap to the price closed, overshoot included
+        moved = base_ps / v0 - 1 if v0 and v0 > 0 and base_ps else 0.0
+        if fr is not None and fr > 0.5 and moved > 0.05:
             A["_levers_close_gap"] = (v0, base_ps, px0)
-            if unv and fr > 0.75:
+            if unv and fr > 0.75 and moved > 0.15:
                 A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:

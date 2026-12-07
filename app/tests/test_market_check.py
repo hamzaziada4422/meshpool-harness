@@ -1646,3 +1646,23 @@ def test_the_reviewers_growth_cut_is_undone_when_measured(tmp_path, monkeypatch)
 def test_pushing_harder_past_the_price_does_not_escape_the_gap_test(tmp_path, inv):
     r = _synth_run(tmp_path, fin=_synth(drift=0.1), investments_m=inv)
     assert r["gate"]["status"] != "ready"
+
+
+# round 32: the gap test has no cliff; an industry answer resolves the question; ambiguous names are asked
+
+def test_overshooting_the_price_from_near_it_is_still_caught(tmp_path):
+    r = _synth_run(tmp_path, fin=_synth(drift=0.1), price=15.6, investments_m=2600.0)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_an_industry_answer_resolves_an_unrecognised_argument(tmp_path):
+    m = {"country": "Egypt", "industry": "Carpets", "valuation_date": "2026-03-31", "market_price": 16.0,
+         "answers": {"industry": "Furn/Home Furnishings", "local_yield": 0.21, "shares_outstanding_m": 500.0}}
+    res = SN.build_dcf(_synth(), tmp_path / "dcf.xlsx", market=m)
+    assert not any(q["key"] == "industry" for q in res["questions"])
+
+
+@pytest.mark.parametrize("ind", ["Retail", "Real Estate"])
+def test_an_industry_word_several_industries_share_is_asked(tmp_path, ind):
+    r = _synth_run(tmp_path, industry=ind)
+    assert any(q["key"] == "industry" for q in r["questions"])
