@@ -33,7 +33,7 @@ echo "== diagnostic"
 "$PY" -P "$BASE/code/testkit/deck_bench/diag.py" "$OUT/diag.json" > "$OUT/diag.log" 2>&1; tail -c 1500 "$OUT/diag.log"; echo
 # a round without research or without the review render measures the bench, not the app: stop before spending
 "$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); ok=d["allowed"][0] and (d.get("soffice") or [None])[0]; print("preflight:", "ok" if ok else "FAILED", d["allowed"], d.get("soffice")); sys.exit(0 if ok else 1)' "$OUT/diag.json" || { echo "preflight failed; not running decks"; exit 6; }
-for k in a b c d e; do
+for k in ${DECKS:-a b c d e}; do
   echo "== deck $k"
   mkdir -p "$OUT/$k"
   MH_LLM_TRACE="$OUT/$k/trace.jsonl" "$PY" -P "$BASE/code/testkit/deck_bench/run_deck.py" "$k" "$OUT/$k" "$BUDGET" > "$OUT/$k/stdout.log" 2> "$OUT/$k/stderr.log"
@@ -53,7 +53,7 @@ done
 cd "$BASE"; rm -rf push; git clone -q --branch "$DECK" --single-branch "$REPO" push || exit 4
 DEST="push/testkit/deck_runs/$ROUND"; mkdir -p "$DEST"
 cp "$OUT/code.json" "$OUT/diag.json" "$DEST/" 2>/dev/null
-for k in a b c d e; do
+for k in ${DECKS:-a b c d e}; do
   mkdir -p "$DEST/$k"
   for f in run.json qa.json review.json slides.json storyline.json synthesis.json frame.json dossier.json dossier.md \
            deck.pptx deck.pdf stdout.log stderr.log; do
@@ -62,7 +62,7 @@ for k in a b c d e; do
 done
 # no personal paths in the repo (tests/test_fix_packaging_skills.py): the home folder becomes ~
 grep -rIl -- "$HOME" "$DEST" 2>/dev/null | while read -r f; do H="$HOME" perl -pi -e 's#\Q$ENV{H}\E#~#g' "$f"; done
-for k in a b c d e; do                                # every prompt and reply of the run, compressed
+for k in ${DECKS:-a b c d e}; do                                # every prompt and reply of the run, compressed
   [ -f "$OUT/$k/trace.jsonl" ] && H="$HOME" perl -pe 's#\Q$ENV{H}\E#~#g' "$OUT/$k/trace.jsonl" | gzip -9 > "$DEST/$k/trace.jsonl.gz"
 done
 if grep -rIl -E "sk-[A-Za-z0-9]{16,}|Bearer [A-Za-z0-9._-]{20,}" "$DEST" >/dev/null 2>&1; then
