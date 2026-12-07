@@ -1,0 +1,220 @@
+"""The keyless search chain: no single engine is a point of failure (DuckDuckGo was unreachable on a customer's Mac and
+research was skipped), the Yahoo and Wikipedia engines, and research()'s second path through Wikipedia and SEC EDGAR.
+No network: every engine and page is replaced."""
+import json
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness import web as W  # noqa: E402
+
+NAMES = ("_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia")
+
+
+def rows(tag, n=4, q="nvidia data center revenue"):
+    return [{"title": f"{tag} {q} {i}", "url": f"https://{tag.lower()}-{i}.example.com/nvidia", "snippet": q}
+            for i in range(n)]
+
+
+@pytest.fixture
+def engines(monkeypatch):
+    """Every engine fails unless a test sets it; calls are recorded."""
+    calls = []
+
+    def fail(name):
+        def f(*a, **k):
+            calls.append(name)
+            raise W.WebError(f"HTTP 429 from {name}")
+        return f
+    for n in NAMES:
+        monkeypatch.setattr(W, n, fail(n))
+    monkeypatch.setattr(W, "_api_backends", lambda: [])
+    monkeypatch.setattr(W, "_COOL", {})
+
+    def set_(name, result=None, fn=None):
+        def ok(*a, **k):
+            calls.append(name)
+            return result
+        monkeypatch.setattr(W, name, fn or ok)
+    set_.calls = calls
+    return set_
+
+
+def test_duckduckgo_is_not_needed(engines):
+    engines("_bing", rows("Bing"))
+    engines("_yahoo", rows("Yahoo"))
+    out = W.search("nvidia data center revenue", 8)
+    assert len(out) == 8 and {r["title"].split()[0] for r in out} == {"Bing", "Yahoo"}
+    assert "_ddg" not in engines.calls and "_brave_html" not in engines.calls   # tier 1 was enough
+    assert out[0]["title"].startswith("Bing") and out[1]["title"].startswith("Yahoo")   # interleaved
+
+
+def test_a_hanging_engine_does_not_hold_the_search(engines, monkeypatch):
+    """An unreachable host makes its engine wait for the connect timeout; the chain moves on without it."""
+    release = threading.Event()
+    engines("_ddg", fn=lambda *a, **k: release.wait(30) and [])
+    engines("_wikipedia", rows("Wikipedia", 3))
+    monkeypatch.setenv("MH_SEARCH_S", "0.5")
+    t = time.monotonic()
+    try:
+        out = W.search("nvidia data center revenue", 8)
+    finally:
+        release.set()
+    assert time.monotonic() - t < 5
+    assert [r["title"].split()[0] for r in out] == ["Wikipedia"] * 3
+
+
+def test_every_engine_failing_still_explains_why(engines):
+    with pytest.raises(W.WebError) as e:
+        W.search("nvidia data center revenue", 8)
+    msg = str(e.value)
+    for name in ("Bing", "Yahoo", "Brave", "DuckDuckGo", "Wikipedia", "metasearch"):
+        assert name in msg, (name, msg)
+    assert "Add a search key" in msg
+
+
+def test_unrelated_results_are_dropped_but_wikipedia_is_kept_as_it_comes(engines):
+    engines("_bing", [{"title": "Cleopatra", "url": "https://x.example.com/", "snippet": "queen"}] * 3)
+    engines("_wikipedia", [{"title": "Nvidia", "url": "https://en.wikipedia.org/wiki/Nvidia", "snippet": ""}])
+    out = W.search("nvidia data center revenue", 8)
+    assert [r["title"] for r in out] == ["Nvidia"]
+
+
+YAHOO = """<html><body><ol>
+<li><div class="dd algo algo-sr relsrch Sr"><div class="compTitle options-toggle"><a class="d-ib" href="https://r.search.yahoo.com/_ylt=A;_ylu=B/RV=2/RE=1/RO=10/RU=https%3a%2f%2fexample.com%2fnvidia%2fdata-center-revenue%2f/RK=2/RS=x-"><div><span>Example</span>https://example.com</div><h3 class="title"><span>Nvidia Data Center Revenue &mdash; Breakdown</span></h3></a></div><div class="compText aAbs"><p><span class="fc-smoke">Mar 3, 2026 · </span> Explore <b>Nvidia</b>'s <b>data</b> center revenue.</p></div></div></li>
+<li><div class="dd algo algo-sr relsrch Sr"><div class="compTitle"><a href="https://r.search.yahoo.com/_ylt=C/RV=2/RE=1/RO=10/RU=https%3a%2f%2fourworldindata.org%2fnvidia/RK=2/RS=y-"><h3><span>Nvidia revenue from data centers</span></h3></a></div><div class="compText"><p>Grew 1300-fold.</p></div></div></li>
+</ol></body></html>"""
+
+
+def test_yahoo_results_are_read_and_unwrapped(monkeypatch):
+    monkeypatch.setenv("MH_SHARP_FETCH", "off")
+    seen = {}
+
+    def get(url, **k):
+        seen["url"] = url
+        return 200, {"content-type": "text/html; charset=utf-8"}, YAHOO.encode(), url
+    monkeypatch.setattr(W, "_get", get)
+    out = W._yahoo("nvidia data center revenue", 8)
+    assert "search.yahoo.com/search?" in seen["url"] and "p=nvidia" in seen["url"]
+    assert [r["url"] for r in out] == ["https://example.com/nvidia/data-center-revenue/", "https://ourworldindata.org/nvidia"]
+    assert out[0]["title"] == "Nvidia Data Center Revenue — Breakdown"
+    assert out[0]["snippet"].startswith("Explore Nvidia") and "Mar 3" not in out[0]["snippet"]
+
+
+def test_yahoo_with_no_results_is_an_error(monkeypatch):
+    monkeypatch.setenv("MH_SHARP_FETCH", "off")
+    monkeypatch.setattr(W, "_get", lambda url, **k: (500, {}, b"", url))
+    with pytest.raises(W.WebError, match="Yahoo answered 500"):
+        W._yahoo("x", 5)
+
+
+def test_wikipedia_names_itself_and_builds_article_links(monkeypatch):
+    seen = {}
+
+    def get(url, headers=None, **k):
+        seen.update(url=url, ua=(headers or {}).get("User-Agent", ""))
+        body = {"query": {"search": [{"title": "Nvidia", "snippet": "<span>American</span> company",
+                                      "timestamp": "2026-12-01T00:00:00Z"},
+                                     {"title": "Data center", "snippet": "a building"}]}}
+        return 200, {}, json.dumps(body).encode(), url
+    monkeypatch.setattr(W, "_get", get)
+    out = W._wikipedia("nvidia data center site:example.com", 5)
+    assert seen["ua"].startswith("meshpool/") and "site%3A" not in seen["url"]
+    assert out[0] == {"title": "Nvidia", "url": "https://en.wikipedia.org/wiki/Nvidia", "snippet": "American company",
+                      "date": "2026-12-01"}
+    assert out[1]["url"] == "https://en.wikipedia.org/wiki/Data_center"
+
+
+def test_sec_and_wikipedia_pages_are_fetched_with_a_named_user_agent(monkeypatch):
+    monkeypatch.delenv("SEC_USER_AGENT", raising=False)
+    assert "@" in W._site_headers("https://www.sec.gov/Archives/edgar/data/1/2/a.htm")["User-Agent"]
+    assert W._site_headers("https://en.wikipedia.org/wiki/Nvidia")["User-Agent"] == W.WIKI_UA
+    assert W._site_headers("https://example.com/") is None
+    monkeypatch.setenv("SEC_USER_AGENT", "Acme Research analyst@acme.example")
+    assert W._site_headers("https://efts.sec.gov/x")["User-Agent"] == "Acme Research analyst@acme.example"
+
+
+def test_edgar_finds_the_named_company_and_lists_its_latest_reports(monkeypatch):
+    W._TICKERS.clear()
+    seen = []
+    tickers = {"0": {"cik_str": 769397, "ticker": "ADSK", "title": "AUTODESK, INC."},
+               "1": {"cik_str": 852437, "ticker": "AVAT", "title": "AVATECH SOLUTIONS INC"}}
+    subs = {"filings": {"recent": {"form": ["8-K", "10-K", "4", "10-Q"],
+                                   "accessionNumber": ["0-26-1", "0000769397-26-000012", "0-26-3", "0-26-4"],
+                                   "primaryDocument": ["a.htm", "adsk-20260131.htm", "x.xml", "q.htm"],
+                                   "filingDate": ["2026-05-01", "2026-03-10", "2026-03-01", "2026-06-01"],
+                                   "primaryDocDescription": ["Earnings", "Annual report", "", "Quarterly"]}}}
+
+    def get(url, headers=None, **k):
+        seen.append((url, (headers or {}).get("User-Agent", "")))
+        return 200, {}, json.dumps(tickers if "company_tickers" in url else subs).encode(), url
+    monkeypatch.setattr(W, "_get", get)
+    out = W._edgar("Autodesk", 3)
+    assert all("@" in ua for _u, ua in seen) and "CIK0000769397.json" in seen[-1][0]
+    assert [r["title"].split()[-3] for r in out] == ["10-K", "10-Q", "8-K"]       # annual and quarterly first
+    assert out[0]["url"] == "https://www.sec.gov/Archives/edgar/data/769397/000076939726000012/adsk-20260131.htm"
+    assert W._edgar("ADSK", 1)[0]["title"].startswith("AUTODESK")                  # a ticker works too
+    assert W._edgar("Nonexistent Corp", 3) == []
+
+
+def _page(url, refresh=False):
+    return {"url": url, "title": url.rsplit("/", 1)[-1], "date": "",
+            "text": "Autodesk total revenue grew 12 percent in fiscal 2026 to 6.9 billion dollars. " * 8}
+
+
+def test_research_uses_wikipedia_and_edgar_when_the_engines_fail(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda *a, **k: (_ for _ in ()).throw(W.WebError("search failed: all engines")))
+    asked = {}
+    monkeypatch.setattr(W, "_wikipedia", lambda q, n, *a: asked.setdefault("wiki", q) and
+                        [{"title": "Autodesk", "url": "https://en.wikipedia.org/wiki/Autodesk", "snippet": ""}])
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: asked.setdefault("edgar", q) and
+                        [{"title": "AUTODESK 10-K", "url": "https://www.sec.gov/Archives/edgar/data/769397/1/a.htm",
+                          "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", _page)
+    monkeypatch.setattr(W, "_COOL", {})
+    out = W.research("What did Autodesk report for fiscal 2026 total revenue?")
+    assert asked["edgar"] == "Autodesk" and "autodesk" in asked["wiki"]
+    assert "Read 2 sources" in out and "wikipedia.org/wiki/Autodesk" in out and "sec.gov/Archives" in out
+    assert out.index("sec.gov/Archives") < out.index("wikipedia.org/wiki/Autodesk")      # the filing comes first
+
+
+def test_research_skips_edgar_for_a_question_not_about_company_numbers(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda *a, **k: [])
+    called = []
+    monkeypatch.setattr(W, "_wikipedia", lambda q, n, *a: called.append("wiki") or [])
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: called.append("edgar") or [])
+    monkeypatch.setattr(W, "_COOL", {})
+    out = W.research("How do hummingbirds hover?")
+    assert called == ["wiki"] and out.startswith("No results")
+
+
+def test_research_with_enough_engine_results_does_not_add_the_extras(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, *a, **k: rows("Bing", 8, q))
+    monkeypatch.setattr(W, "_extra_sources", lambda *a: pytest.fail("not needed"))
+    monkeypatch.setattr(W, "fetch", _page)
+    assert "Read 6 sources" in W.research("how do hummingbirds hover in autodesk")
+
+
+def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, *a, **k: rows("Bing", 8, q))
+    monkeypatch.setattr(W, "_wikipedia", lambda *a: pytest.fail("engines answered: no Wikipedia"))
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: [{"title": "AUTODESK 10-K", "snippet": "", "url":
+                                                     "https://www.sec.gov/Archives/edgar/data/769397/1/a.htm"}])
+    monkeypatch.setattr(W, "fetch", _page)
+    monkeypatch.setattr(W, "_COOL", {})
+    out = W.research("What did Autodesk report for fiscal 2026 revenue?")
+    assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")
+
+
+def test_a_possessive_company_name_still_finds_its_filings(monkeypatch):
+    asked = []
+    monkeypatch.setattr(W, "_edgar", lambda q, n=4: asked.append(q) or [])
+    monkeypatch.setattr(W, "_wikipedia", lambda *a: [])
+    W._extra_sources("How did Nvidia's data center revenue change in its most recent quarter?", ["x"], few=False)
+    W._extra_sources("How did Nvidia\u2019s data center revenue change?", ["x"], few=False)
+    assert asked == ["Nvidia", "Nvidia"]
