@@ -1666,3 +1666,30 @@ def test_an_industry_answer_resolves_an_unrecognised_argument(tmp_path):
 def test_an_industry_word_several_industries_share_is_asked(tmp_path, ind):
     r = _synth_run(tmp_path, industry=ind)
     assert any(q["key"] == "industry" for q in r["questions"])
+
+
+# round 33: no industry widens the stack past the market value; no dead band near the price; cuts are measured
+
+def test_a_raising_recognised_industry_does_not_multiply_with_the_lever_allowance(tmp_path):
+    r = _synth_run(tmp_path, fin=_synth(drift=0.05), price=11.5, industry="Household Products", cash_m=1000.0,
+                   investments_m=1000.0, other_income_operating=True, terminal_growth=0.07)
+    honest = _synth_run(_sub(tmp_path, "h"), fin=_synth(drift=0.05), price=11.5)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] <= 1.5 * honest["market"]["dcf_per_share"]
+
+
+@pytest.mark.parametrize("price", [10.8, 11.0, 11.2])
+def test_a_walk_from_near_the_price_is_caught_with_no_dead_band(tmp_path, price):
+    r = _synth_run(tmp_path, price=price, nwc_long_run=0.10, investments_m=1500.0)
+    assert r["gate"]["status"] != "ready"
+
+
+def test_claims_that_cut_the_value_are_measured_too(tmp_path):
+    r = _synth_run(tmp_path, price=10.0, debt_m=2500.0, cash_m=200.0)
+    assert r["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("ind", ["Retailing", "Chemicals", "Banking"])
+def test_an_industry_matched_only_by_spelling_or_against_its_synonym_is_asked(ind):
+    from engines.valuation import fetchers as F
+    assert not F.industry_matched(ind)

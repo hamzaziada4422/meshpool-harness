@@ -1672,6 +1672,7 @@ def _lever_questions(p, aset, A, ans, base) -> list:
 
 REVIEW_KEYS = ("tax_rate", "terminal_growth", "da_pct_revenue", "nwc_pct_revenue")
 LEVER_LIMIT = 0.50     # a long-run lever adding more than this to the value needs a ground the model can verify
+DOWN_LIMIT = 0.25      # an unverified claim cutting the value by more than this is measured like one raising it
 INDUSTRY_LIMIT = 0.25  # the industry argument has no ground the model can check: a tighter limit
 YIELD_PREMIUM = 0.03   # today's local yield over the long-run rate plus default risk, as a reference when none is read
 
@@ -2434,6 +2435,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         # an unverified industry that raises the value is measured from the market's value, which can itself sit above
         # the honest label's: the stack is then held to the market value less the industry's own limit
         ref_stack = ref / (1 + INDUSTRY_LIMIT) if "industry" in unv else ref
+        if A.get("_beta_market") is not None:     # no industry, base or lever, widens the yardstick past the market
+            v_mkt = fin_(_lever_value(p, A, ans_, ver))  # value less the industry's own limit
+            if v_mkt and v_mkt > 0:
+                ref_stack = min(ref_stack, v_mkt / (1 + INDUSTRY_LIMIT))
         flagged = set()
 
         def flag(keys):
@@ -2445,6 +2450,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             vk = fin_(_lever_value(p, A, ans_, {k_} | base_set | ver))
             if vk is not None and ref > 0 and vk / ref - 1 > (INDUSTRY_LIMIT if k_ == "industry" else LEVER_LIMIT):
                 flag([k_])
+            elif vk is not None and ref > 0 and vk / ref - 1 < -DOWN_LIMIT and \
+                    (k_.startswith(("override_", "answer_")) or k_ == "shares_outstanding_m"):
+                flag([k_])                      # a claim the gate cannot check that cuts the value: measured too
         if unv:
             vall = fin_(_lever_value(p, A, ans_, set(lev) | base_set))
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
@@ -2460,6 +2468,12 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             A["_levers_close_gap"] = (v0, base_ps, px0)
             if unv and fr > 0.75 and moved > 0.15:
                 A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
+        if user_lev and unv and px0 and v0 and v0 > 0 and base_ps:
+            # from at or near the price, crossing it by more than 15% either way on unverified answers is a draft too
+            if (moved > 0.15 and base_ps >= px0 and v0 <= 1.02 * px0) or \
+                    (moved < -0.15 and base_ps < px0 and v0 >= 0.98 * px0):
+                A["_levers_close_gap"] = (v0, base_ps, px0)
+                A["_levers_close_gap_open"] = True
     for k_, read_, v_ in A.get("_overrides") or []:      # an answer that overrides the statements: confirmed, argued
         if f"override_{k_}" not in confirmed:
             to_confirm.append(f"override_{k_}")

@@ -167,7 +167,11 @@ def industry_matched(industry: str) -> bool:
     name, _ = industry_row(industry)
     if not (industry or "").strip() or name.startswith("Total Market"):
         return False
-    return len(_industry_hits(industry)) <= 1
+    # a name matched only by spelling (no row shares its words) is asked: "Retailing" is not "Restaurant/Dining";
+    # and so is one whose synonym points elsewhere ("Banking" is not "Brokerage & Investment Banking")
+    hits = _industry_hits(industry)
+    syn = INDUSTRY_SYNONYMS.get((industry or "").strip().lower())
+    return len(hits) == 1 and (syn is None or syn == hits[0])
 
 
 def industry_close(industry: str, n: int = 3) -> list:
@@ -182,7 +186,7 @@ def industry_close(industry: str, n: int = 3) -> list:
         if syn and syn in rows and syn not in out:
             out.append(syn)
         out += [x for x in names if x not in out and any(w.startswith(t[:4]) for w in re.findall(r"[a-z]+", x.lower()))]
-    out += [x for x in difflib.get_close_matches(industry or "", names, n=n, cutoff=0.3) if x not in out]
+    out += [x for x in difflib.get_close_matches(industry or "", names, n=n, cutoff=0.5) if x not in out]
     return out[:max(n, len(_industry_hits(industry)))]
 
 
