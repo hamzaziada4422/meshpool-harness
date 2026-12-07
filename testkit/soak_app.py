@@ -56,7 +56,11 @@ env = dict(os.environ, MH_UI_OPEN_PAGE="1", MESHPOOL_HOME=str(home), MESHPOOL_PR
            HOME=str(home / "user"), MH_BROWSER_HEADLESS="1", MH_LEARN="0", MH_ALLOW_SYSTEM_SOFFICE="1",
            MH_LO_IDLE_S="600")
 log = open(f"/tmp/soak-app-{PORT}.log", "w")
-app = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "ui", "--port", str(PORT), "--no-browser"],
+# SOAK_WRAP=script.py: run the app through a wrapper (e.g. one that traces allocations and dumps them on SIGUSR1,
+# which this script sends after the first minute and again at the end)
+wrap = os.environ.get("SOAK_WRAP")
+app = subprocess.Popen([sys.executable, *([wrap] if wrap else ["-m", "meshpool_harness"]), "ui", "--port", str(PORT),
+                        "--no-browser"],
                        cwd=str(APP), env=env, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
 sys.path.insert(0, str(here))
 for _ in range(120):
@@ -148,8 +152,12 @@ def office_procs():
     return out
 
 
+marked = False
 while time.time() - t0 < SECS:
     time.sleep(SAMPLE_S)
+    if wrap and not marked and time.time() - t0 > 60:
+        os.kill(app.pid, 10)                             # SIGUSR1: the wrapper's baseline
+        marked = True
     if app.poll() is not None:
         stats["app_died"] = app.returncode
         break
@@ -169,6 +177,9 @@ while time.time() - t0 < SECS:
         break
 stop.set()
 time.sleep(1)
+if wrap and app.poll() is None:
+    os.kill(app.pid, 10)
+    time.sleep(20)
 app.terminate()
 try:
     app.wait(20)
