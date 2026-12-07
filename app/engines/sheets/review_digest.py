@@ -28,8 +28,8 @@ KEY_OUTPUT = re.compile(r"_ev$|^dcf_|equity|offer|premium|eps|irr|valuation|_val
                         r"synerg|purchase|check|median", re.I)
 KEY_ROW = re.compile(r"revenue|ebitda|ebit\b|free cash|fcf|net income|enterprise|equity value|per share|wacc|terminal|"
                      r"discount|capex|working capital|tax|eps|accretion|dilution|debt|cash", re.I)
-SHARES = {"tabs": 0.07, "outputs": 0.15, "checks": 0.09, "validation": 0.09, "errors": 0.04, "assumptions": 0.23,
-          "literals": 0.05, "formulas": 0.28}
+SHARES = {"tabs": 0.07, "outputs": 0.15, "checks": 0.09, "validation": 0.09, "errors": 0.04, "assumptions": 0.20,
+          "literals": 0.05, "formulas": 0.25, "rubric": 0.06}
 DEFAULT_ALLOWED = {0, 1, 2, 4, 12, 52, 100, 365, 1000, 1000000, 1000000000}
 
 
@@ -376,6 +376,20 @@ def _fit(lines: list[str], budget: int) -> tuple[str, int]:
     return "\n".join(text), used
 
 
+def rubric_section(path: str, wv) -> list[str]:
+    """The DCF MD rubric's result: every item with its status and cell, failures first."""
+    from engines.valuation import dcf_md
+    res = dcf_md.grade(path, values=wv)
+    if not res.get("applicable"):
+        return ["- no DCF in this workbook"]
+    rank = {"fail": 0, "review": 1, "pass": 2, "n/a": 3}
+    lines = [f"- score {res['score']}/10, {res['blocking']} blocking failed"]
+    for it in sorted(res["items"], key=lambda x: rank[x["status"]]):
+        lines.append(f"- {it['id']} {it['status'].upper()} [{it['severity']}] {it['key']}: {it['detail']}"
+                     + (f" ({it['where']})" if it["where"] else ""))
+    return lines
+
+
 def digest(path: str, report: dict | None = None, budget: int = 25000, title: str = "") -> str:
     """The reviewer's view of the workbook at `path`, within `budget` characters. `report` is the finish gate's
     forge rule report ({"rules": {...}, "warnings": [...], "failures": [...]}), optional."""
@@ -389,6 +403,8 @@ def digest(path: str, report: dict | None = None, budget: int = 25000, title: st
              ("tabs", "TABS AND PURPOSE", lambda: tabs_section(wf)),
              ("assumptions", "ASSUMPTION BOOK (name = value; unit; range; source)",
               lambda: assumptions_section(wf, wv, names)),
+             ("rubric", "DCF MD RUBRIC (docs/dcf/MD_RUBRIC.md; items a program checks, judge the rest yourself)",
+              lambda: rubric_section(path, wv)),
              ("literals", "HARD-CODED NUMBERS INSIDE FORMULAS (outside the input tabs)", lambda: literals_section(wf)),
              ("formulas", "FORMULA SAMPLES PER CALCULATION TAB (first | last formula column of each row)", None)]
     head = (f"WORKBOOK DIGEST: {title or Path(path).name}; {len(wf.sheetnames)} tabs; {len(names)} named cells; "
@@ -404,6 +420,8 @@ def digest(path: str, report: dict | None = None, budget: int = 25000, title: st
         txt, used = _fit(lines, max(200, cap))
         parts[key] = f"## {label}\n{txt}"
         spare = max(0, cap - used)
-    show = ["tabs", "outputs", "checks", "validation", "errors", "assumptions", "literals", "formulas"]
+    show = ["tabs", "outputs", "checks", "validation", "errors", "rubric", "assumptions", "literals", "formulas"]
+    if parts.get("rubric", "").rstrip().endswith("- no DCF in this workbook"):
+        show.remove("rubric")
     text = head + "\n\n".join(parts[k] for k in show)
     return text[:budget]

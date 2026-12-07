@@ -332,8 +332,9 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
             lab[c] = _num(bk.name(f"{prefix}{nm}"))   # the named output when the label differs
     steps = [("Sum of PV of free cash flow ($m)", "PV of free cash flow"), ("PV of terminal value ($m)",
              "PV of terminal value"), ("Less: total debt ($m)", "Debt"), ("Plus: cash ($m)", "Cash")]
-    steps += [(k, k.split(": ", 1)[1].replace(" ($m)", "").capitalize()) for k in lab
-              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Plus: equity inv"))]
+    steps += [(k, re.sub(r"\s*\([^()]*\)\s*$", "", k.split(": ", 1)[1]).capitalize()) for k in lab
+              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Plus: equity inv"))
+              and abs(_num(lab.get(k)) or 0) > 1e-9]          # a zero claim is a "+0" bar a reader asks about
     cats = [c_ for k, c_ in steps if lab.get(k) is not None] + ["Equity value"]
     vals = [lab[k] for k, _ in steps if lab.get(k) is not None] + [lab.get("Equity value ($m)")]
     wacc = f"{_a(_pct(g['wacc']))} {_pct(g['wacc'])} WACC"
@@ -396,6 +397,243 @@ def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
     return {"archetype": "grid", "layout": "halves", "look": "editorial",
             "parts": [{"type": "table", "heading": "Perpetuity growth method, $ per share", "table": grow},
                       {"type": "table", "heading": "Exit multiple method, $ per share", "table": exit_}], **page}
+
+
+# ---- the DCF the way a banker shows it (MD rubric J5): the UFCF build, the WACC build, terminal value both ways ----
+def _stem(s: str) -> str:
+    """A label without its trailing unit notes: "Tax on EBIT ($m, negative; none on losses)" -> "tax on ebit",
+    "(Increase) / decrease in working capital ($m)" -> "(increase) / decrease in working capital"."""
+    t = str(s).strip()
+    while True:
+        u = re.sub(r"\s*\([^()]*\)\s*$", "", t)
+        if u == t:
+            break
+        t = u
+    return t.lower()
+
+
+def _dcf_rows(bk: Book, prefix: str = "dcf_"):
+    """(values sheet, formula sheet, {label stem: row}, header row, currency) of the DCF tab, or None."""
+    loc = bk.names.get(f"{prefix}per_share")
+    if not loc or loc[0] not in bk.v.sheetnames:
+        return None
+    ws, wf = bk.v[loc[0]], bk.f[loc[0]]
+    rows, hdr, cur = {}, None, "$"
+    for r in range(1, ws.max_row + 1):
+        lab = ws.cell(row=r, column=1).value
+        if not isinstance(lab, str):
+            continue
+        if lab == "Line item" and hdr is None:
+            hdr = r
+        m = re.search(r"\(([A-Z]{3}) m\b", lab)
+        if m:
+            cur = "$" if m.group(1) == "USD" else m.group(1)
+        rows.setdefault(_stem(lab), r)
+    return (ws, wf, rows, hdr, cur) if hdr else None
+
+
+def _row(rows: dict, key: str):
+    """The row whose label stem is key, or starts with it followed by a unit or a colon ("terminal wacc (%): ...")."""
+    if key in rows:
+        return rows[key]
+    return next((r for st, r in rows.items() if st.startswith((key + " (", key + ":", key + ","))), None)
+
+
+def _money(v, cur: str, d: int = 0) -> str:
+    cur = "$" if cur in ("USD", "US$") else cur
+    v = _num(v)
+    if v is None:
+        return "NM"
+    body = f"{abs(v):,.{d}f}"
+    body = ("$" + body) if cur == "$" else f"{cur} {body}"
+    return f"({body})" if v < 0 else body
+
+
+def _per_share(v, cur):
+    return _money(v, cur, 2)
+
+
+def dcf_fcf_build(bk: Book, prefix: str = "dcf_") -> dict | None:
+    """The forecast an MD reads first: revenue (and its drivers) to unlevered free cash flow, year by year."""
+    got = _dcf_rows(bk, prefix)
+    if not got:
+        return None
+    ws, wf, rows, hdr, cur = got
+    years = []
+    for c in range(2, ws.max_column + 1):
+        y = ws.cell(row=hdr, column=c).value
+        if y in (None, "") or not re.search(r"(19|20)\d\d", str(y)):
+            if years:
+                break
+            continue
+        years.append((c, str(y)))
+    if len(years) < 2:
+        return None
+    unit = "$m" if cur == "$" else f"{cur} m"   # noqa: F841 - also the subtitle
+    want = []
+    rev_r = rows.get("revenue")
+    for st, r in sorted(rows.items(), key=lambda kv: kv[1]):      # the drivers above revenue, in their order
+        if rev_r and hdr < r < rev_r and st not in ("period", "forecast year", "revenue growth") and \
+                not st.startswith(("revenue growth", "period")):
+            lab = ws.cell(row=r, column=1).value
+            want.append((st, r, "pct" if "growth" in st else "num",
+                         re.sub(r"\s*\((?:%|x)\)$", "", re.sub(r"\s*\([^()]*\)(?=:)", "", lab)).strip()))
+    for st, short, kind in (("revenue", "Revenue", "m"), ("revenue growth", "Growth", "pct"),
+                            ("revenue growth (%)", "Growth", "pct"), ("ebitda", "EBITDA", "m"),
+                            ("ebitda margin", "EBITDA margin", "pct"),
+                            ("depreciation and amortisation", "D&A", "m"), ("tax on ebit", "Tax on EBIT", "m"),
+                            ("capex", "Capex", "m"), ("capital expenditure", "Capex", "m"),
+                            ("investment in working capital", "Change in working capital", "m"),
+                            ("(increase) / decrease in working capital", "Change in working capital", "m"),
+                            ("unlevered free cash flow", "Unlevered free cash flow", "m"),
+                            ("discount factor", "Discount factor", "df"),
+                            ("pv of free cash flow", "PV of free cash flow", "m")):
+        r_ = rows.get(st) or (_row(rows, st) if st not in ("revenue", "ebitda") else None)
+        if r_ and all(r_ != w[1] for w in want) and all(short != w[3] for w in want):
+            want.append((st, r_, kind, short))
+    if not any(w[3] == "Unlevered free cash flow" for w in want):
+        return None
+    table = []
+    for st, r, kind, short in want:
+        vals = [ws.cell(row=r, column=c).value for c, _ in years]
+        fmtd = [_pct(v) if kind == "pct" else (f"{_num(v):.3f}" if kind == "df" and _num(v) is not None else
+                ("" if _num(v) is None else (_usd(v) if kind == "m" else f"{_num(v):,.2f}"))) for v in vals]
+        table.append([short] + fmtd)
+    fr = rows["unlevered free cash flow"]
+    f0, f1 = _num(ws.cell(row=fr, column=years[0][0]).value), _num(ws.cell(row=fr, column=years[-1][0]).value)
+    mr = rows.get("ebitda margin")
+    m0 = _num(ws.cell(row=mr, column=years[0][0]).value) if mr else None
+    m1 = _num(ws.cell(row=mr, column=years[-1][0]).value) if mr else None
+    title = (f"Unlevered free cash flow rises from {_money(f0, cur)}m to {_money(f1, cur)}m by {years[-1][1]}"
+             if f0 is not None and f1 is not None and f1 > f0 else
+             f"Unlevered free cash flow of {_money(f0, cur)}m to {_money(f1, cur)}m a year over the forecast")
+    if m0 is not None and m1 is not None and abs(m1 - m0) >= 0.005:
+        title += f" as the EBITDA margin moves from {_pct(m0)} to {_pct(m1)}"
+    prov = [bk.fact(f"Unlevered free cash flow {_money(f0, cur)}m in {years[0][1]} and {_money(f1, cur)}m in "
+                    f"{years[-1][1]}", f"{ws.title}!A{fr}")]
+    return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
+            "subtitle": f"Revenue build to unlevered free cash flow, {unit}",
+            "table": {"columns": [unit] + [y for _, y in years], "rows": table,
+                      "highlight_rows": [i for i, w in enumerate(want) if w[3] == "Unlevered free cash flow"]},
+            "takeaway": {"text": "UFCF = EBITDA - tax on EBIT - capex - change in working capital; mid-year discounting"},
+            "source": {"text": f"{bk.src} ({ws.title} tab); historical base from company filings", "prov": prov}}
+
+
+def _input_source(bk: Book, name: str) -> str:
+    loc = bk.names.get(name.lower())
+    if not loc or loc[0] not in bk.f.sheetnames:
+        return ""
+    ws = bk.f[loc[0]]
+    r = int(re.sub(r"\D", "", loc[1]) or 0)
+    col = None
+    for hr in range(r - 1, 0, -1):                            # the table's own Source column (assumption book: C;
+        for c in range(1, min(ws.max_column, 12) + 1):        # scenario book: after the cases)
+            v = ws.cell(row=hr, column=c).value
+            if isinstance(v, str) and v.strip().lower().startswith("source"):
+                col = c
+                break
+        if col:
+            break
+    v = ws.cell(row=r, column=col or 3).value
+    return v.strip()[:70] if isinstance(v, str) and v.strip() and not v.startswith("=") else ""
+
+
+def dcf_wacc_build(bk: Book, prefix: str = "dcf_") -> dict | None:
+    got = _dcf_rows(bk, prefix)
+    if not got:
+        return None
+    ws, wf, rows, hdr, cur = got
+    spec = [("risk-free rate", "Risk-free rate", "pct", "risk_free"),
+            ("unlevered beta", "Unlevered beta", "x2", "beta_unlevered"),
+            ("target debt / total capital", "Debt / total capital", "pct", "debt_weight"),
+            ("relevered beta", "Relevered beta", "x2", ""),
+            ("equity risk premium", "Equity risk premium", "pct", "equity_risk_premium"),
+            ("size premium", "Size premium", "pct", "size_premium"),
+            ("cost of equity", "Cost of equity (CAPM)", "pct", ""),
+            ("pre-tax cost of debt", "Pre-tax cost of debt", "pct", "cost_of_debt"),
+            ("after-tax cost of debt", "After-tax cost of debt", "pct", ""),
+            ("wacc", "WACC", "pct", ""),
+            ("terminal wacc", "Terminal WACC", "pct", "")]
+    table, hl = [], []
+    for st, short, kind, nm in spec:
+        r = _row(rows, st)
+        if r is None:
+            continue
+        v = _num(ws.cell(row=r, column=2).value)
+        src = _input_source(bk, nm) if nm else "Calculated"
+        table.append([short, _pct(v) if kind == "pct" else (f"{v:.2f}" if v is not None else "NM"), src])
+        if short == "WACC":
+            hl.append(len(table) - 1)
+    if len(table) < 6 or not hl:
+        return None
+    w = bk.name(f"{prefix}wacc")
+    ke, bl = (_num(ws.cell(row=_row(rows, k), column=2).value) if _row(rows, k) else None
+              for k in ("cost of equity", "relevered beta"))
+    title = f"{_a(_pct(w)).capitalize()} {_pct(w)} WACC: {_pct(ke)} cost of equity on a relevered beta of " \
+            f"{bl:.2f}" if ke is not None and bl is not None else f"The DCF discounts at {_a(_pct(w))} {_pct(w)} WACC"
+    prov = [bk.fact(f"WACC {_pct(w)}, cost of equity {_pct(ke)}", f"{ws.title}!B{_row(rows, 'wacc')}")]
+    rf = _num(ws.cell(row=_row(rows, "risk-free rate"), column=2).value) if _row(rows, "risk-free rate") else None
+    kd = _num(ws.cell(row=_row(rows, "after-tax cost of debt"), column=2).value) \
+        if _row(rows, "after-tax cost of debt") else None
+    dw = _num(ws.cell(row=_row(rows, "target debt / total capital"), column=2).value) \
+        if _row(rows, "target debt / total capital") else None
+    parts = []
+    if None not in (rf, ke, kd, dw, w):
+        # cost of equity built up, then the blend with debt: each step in percentage points, summing to the WACC
+        cats = ["Risk-free", "Beta x ERP", "Cost of equity", "Debt blend", "WACC"]
+        vals = [round(rf * 100, 2), round((ke - rf) * 100, 2), None, round((w - ke) * 100, 2), None]
+        parts.append({"type": "chart", "heading": "From the risk-free rate to the WACC, %",
+                      "chart": {"kind": "waterfall", "categories": cats, "unit": "%", "decimals": 1,
+                                "series": [{"name": "%", "values": [vals[0], vals[1], round(ke * 100, 2), vals[3],
+                                                                    round(w * 100, 2)]}]}})
+    parts.append({"type": "table", "heading": "WACC build-up and sources",
+                  "table": {"columns": ["Component", "Value", "Source"], "rows": table, "highlight_rows": hl}})
+    return {"archetype": "grid", "fixed": True, "layout": "halves" if len(parts) == 2 else "full",
+            "title": title, "title_prov": prov, "parts": parts,
+            "footnotes": ["Beta relevered at the target capital structure; cost of debt after tax"],
+            "source": {"text": f"{bk.src} ({ws.title} tab, WACC build-up; sources as listed)", "prov": prov}}
+
+
+def dcf_terminal(bk: Book, prefix: str = "dcf_") -> dict | None:
+    got = _dcf_rows(bk, prefix)
+    if not got:
+        return None
+    ws, wf, rows, hdr, cur = got
+    val = lambda st: _num(ws.cell(row=_row(rows, st), column=2).value) if _row(rows, st) else None  # noqa: E731
+    tv_g = next((val(st) for st in rows if st.startswith("terminal value") and ("gordon" in st or "value driver" in st)),
+                None)
+    tv_x = next((val(st) for st in rows if st.startswith("terminal value") and "exit" in st), None)
+    ev, evx = _num(bk.name(f"{prefix}ev")), _num(bk.name(f"{prefix}ev_exit"))
+    ps, psx = _num(bk.name(f"{prefix}per_share")), _num(bk.name(f"{prefix}per_share_exit"))
+    if None in (ev, evx, ps, psx):
+        return None
+    im, ig, g = val("implied exit multiple from gordon value"), val("implied growth from exit-multiple value"), \
+        val("terminal growth rate")
+    em = val("exit multiple")
+    rr_ = _row(rows, "reading the gap between the two terminal values")
+    read = ws.cell(row=rr_, column=2).value if rr_ else ""
+    tvs = _num(bk.name(f"{prefix}tv_share"))
+    table = [["Terminal value", _usd(tv_g), _usd(tv_x)],
+             ["Enterprise value", _usd(ev), _usd(evx)],
+             [f"Value per share", _per_share(ps, cur), _per_share(psx, cur)],
+             ["Key input", f"{_pct(g)} growth", f"{_x(em)} EV / EBITDA"],
+             ["Cross-check", f"implies {_x(im)} EBITDA", f"implies {_pct(ig)} growth"]]
+    spv = val("sum of pv of free cash flow")
+    if tvs is not None and spv is not None and evx:
+        table.append(["Terminal value share of EV", _pct(tvs), _pct((evx - spv) / evx)])
+    gap = evx / ev - 1 if ev else 0
+    title = (f"Both terminal values put the shares at {_per_share(min(ps, psx), cur)}-{_per_share(max(ps, psx), cur)}"
+             if abs(gap) <= 0.25 else
+             f"The exit multiple values the business {abs(gap):.0%} {'above' if gap > 0 else 'below'} the "
+             f"Gordon growth method")
+    prov = [bk.fact(f"Gordon growth {_per_share(ps, cur)} vs exit multiple {_per_share(psx, cur)} per share; "
+                    f"implied multiple {_x(im)}, implied growth {_pct(ig)}", f"{ws.title} terminal value rows")]
+    return {"archetype": "table_focus", "fixed": True, "title": title, "title_prov": prov,
+            "subtitle": f"Terminal value by both methods, {'$m' if cur == '$' else cur + ' m'} unless stated",
+            "table": {"columns": ["", "Gordon growth", "Exit multiple"], "rows": table, "highlight_rows": [2]},
+            "takeaway": {"text": str(read)[:200] if isinstance(read, str) and read else
+                         "Each method cross-checked by what it implies for the other"},
+            "source": {"text": f"{bk.src} ({ws.title} tab, terminal value and cross-check)", "prov": prov}}
 
 
 SUMMARY_LINES = [("Revenue ($m)", "Revenue", "usd"), ("Revenue growth (%)", "Growth", "pct"),
@@ -746,6 +984,31 @@ def market_check_page(bk: Book) -> dict | None:
             "source": {"text": f"{bk.src} (Market check tab); price and consensus as given, dated in the workbook", "prov": prov}}
 
 
+def _currency_of(bk: Book) -> str:
+    got = None
+    try:
+        got = _dcf_rows(bk)
+    except Exception:                                          # noqa: BLE001
+        got = None
+    return got[4] if got else "$"
+
+
+def _recurrency(obj, cur: str):
+    """Every "$" amount in a page written in the model's own currency (EGP 12.30, EGP 1,178m), so an Egyptian
+    company's deck never shows dollars (MD review: a currency the company does not report in)."""
+    if isinstance(obj, str):
+        t = re.sub(r"\$\s?(?=[\d(])", f"{cur} ", obj)
+        t = re.sub(r"\$m\b", f"{cur} m", t)
+        t = re.sub(r"\$(?=\s?(per|/)\s?share)", cur, t)
+        return t.replace("($ per share)", f"({cur} per share)").replace("$ per share", f"{cur} per share")
+    if isinstance(obj, list):
+        return [_recurrency(x, cur) for x in obj]
+    if isinstance(obj, dict):
+        return {k: (_recurrency(v, cur) if k not in ("archetype", "kind", "layout", "look", "node") else v)
+                for k, v in obj.items()}
+    return obj
+
+
 def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     """Banker pages in deck order (financial summary, football field, weighting, DCF outputs, DCF sensitivity,
     scenarios, comps, precedents)
@@ -753,7 +1016,8 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
     bk = Book(path)
     pages = []
     # rank: which pages stay when the deck is too short for all of them (1 = keep first)
-    for rank, fn in ((4, financial_summary), (1, football_field), (7, weighting_table), (2, dcf_outputs),
+    for rank, fn in ((4, financial_summary), (1, football_field), (13, dcf_fcf_build), (14, dcf_wacc_build),
+                     (15, dcf_terminal), (2, dcf_outputs), (7, weighting_table),
                      (5, dcf_sensitivity), (8, scenario_chart), (3, comps),
                      (6, lambda b: comps(b, "prec_", "Precedent transactions")), (9, lbo_page), (10, returns_grid),
                      (11, merger_page), (12, market_check_page)):
@@ -766,6 +1030,10 @@ def pages_from_workbook(path: str) -> tuple[list[dict], list[dict]]:
             p.setdefault("node", f"W{len(pages) + 1}")
             p.setdefault("section", "Valuation")
             pages.append(p)
+    cur = _currency_of(bk)
+    if cur != "$":
+        pages = [_recurrency(p, cur) for p in pages]
+        bk.facts[:] = [_recurrency(f, cur) for f in bk.facts]
     return pages, bk.facts
 
 

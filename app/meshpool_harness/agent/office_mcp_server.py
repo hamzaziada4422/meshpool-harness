@@ -807,7 +807,8 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
 
 
 _MARKET_ARGS = ("market_price", "price_date", "consensus_target", "consensus_date", "consensus_source", "ticker", "country",
-                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix")
+                "industry", "shares_outstanding_m", "consensus_ev_ebitda", "consensus_pe", "revenue_mix",
+                "revenue_build")
 _DCF_REPLY = ("\nWhat to tell the user: {note} Then the market check: {market} Your whole reply is at most five short plain "
               "sentences: where the file is, how many numbers to check, and the market check (the gap to the market and the "
               "input behind it, said plainly when it is wide; the assumptions were not changed to match the market, and the "
@@ -874,7 +875,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                           industry: str | None = None, shares_outstanding_m: float | None = None,
                           consensus_ev_ebitda: float | None = None, consensus_pe: float | None = None,
                           market_file: str | None = None, revenue_mix: dict | None = None,
-                          answers: dict | None = None):
+                          revenue_build: dict | None = None, answers: dict | None = None):
     """A DCF workbook whose historicals come from a scanned annual report, with a market check against the market price
     and the analyst consensus when they are given (or the price looked up for a public ticker). With no report and a
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
@@ -910,7 +911,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
 
         def _build(ans):
             return scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
-                                     "lookup": bool(set(given) - {"revenue_mix"} or mf), "answers": ans,
+                                     "lookup": bool(set(given) - {"revenue_mix", "revenue_build"} or mf), "answers": ans,
                                      "guidance_docs": gdocs},
                                      statements_url=src_url if statements_url else "",
                                      brief=brief or str(getattr(_CALL, "asked", "") or "")[:3000])   # the user's own words
@@ -964,6 +965,16 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     if d and d.get("per_share") is not None:
         out += (f" Interest coverage implies a {d['probability']:.0%} chance of distress within ten years, so the value "
                 f"per share weighted for it is {d['per_share']:,.2f} (going concern {d['going_concern_per_share']:,.2f}).")
+    rb = res.get("revenue_build") or {}
+    if rb.get("why"):
+        out += f" The revenue_build was not used: {rb['why']}."
+    try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
+        from engines.valuation import dcf_md as _MD
+        note = _MD.tool_note(_MD.grade(res["path"]), _MD.SCANNED_FIX)
+        if note:
+            out += " " + note
+    except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
+        swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
@@ -1968,6 +1979,7 @@ TOOLS = {
                           "consensus_source": S, "ticker": S, "country": S, "industry": S,
                           "shares_outstanding_m": {"type": "number"}, "consensus_ev_ebitda": {"type": "number"},
                           "consensus_pe": {"type": "number"}, "market_file": S,
+                          "revenue_build": {"type": "object"},
                           "answers": {"type": "object"}}, []),
     "edit_office_file": (edit_office_file, "Change an existing .docx, .xlsx or .pptx, keeping its formats. "
                          "in_place=false: a copy. operations: [{op,...}]. "

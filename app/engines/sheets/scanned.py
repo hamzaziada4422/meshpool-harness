@@ -363,7 +363,8 @@ def read_financials(path: str | Path, pages: str | None = None) -> Financials:
 
 # ---------- the workbook --------------------------------------------------------------------------------------------------
 INPUT_ASSUMPTIONS = {"risk_free": 0.045, "equity_risk_premium": 0.05, "beta_unlevered": 0.9, "cost_of_debt": 0.06,
-                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005}
+                     "debt_weight": 0.3, "terminal_growth": 0.025, "exit_multiple": 8.0, "wacc_step": 0.005, "g_step": 0.005,
+                     "exit_step": 1.0}
 
 
 def _runs(idx: list) -> list:
@@ -703,7 +704,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     price it says so and asks for one. The result carries res["market"], the same numbers in Python."""
     from engines.sheets import builder as B
     A = {**INPUT_ASSUMPTIONS, **{k: v for k, v in (assumptions or {}).items() if not str(k).startswith("_")}}
-    A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step"))
+    A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step", "exit_step"))
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
     if not fin.value("revenue", fin.years[-1]):
@@ -711,6 +712,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                          "income statement page")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
+    rbuild, rbuild_why = _revenue_build_spec(market.pop("revenue_build", None))   # volume x price (MD rubric M1)
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
         market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
@@ -1127,7 +1129,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
          f"=MAX(0,MIN(0.4,ABS({tx})/{pt}))" if pt and tx else "=0.2", "pct", "tax_rate_hist" if has_tx else "tax_rate",
          "Historicals" if pt and tx else "assumption")
     book.section("Forecast drivers (researched: source and reasoning in each comment and on the Assumption research tab)")
-    if "revenue_growth" in R:
+    if rbuild:                     # rev_growth comes from the volume x price build below
+        book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
+                 "Volume growth fades so that volume and price growth together reach terminal growth by the last "
+                 "forecast year, a steady state.")
+    elif "revenue_growth" in R:
         path = R["revenue_growth"]
         researched("revenue_growth", "Revenue growth, first forecast year", "rev_growth", value=path[0])
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 1, "int", "growth_fade", "method",
@@ -1140,6 +1146,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         book.add("Growth fades to terminal growth by the last year (1 = yes)", 0, "int", "growth_fade", "method",
                  "Off: the growth placeholder is held flat.")
     book.add("Forecast years", forecast_years, "int", "forecast_years", "convention")
+    if rbuild:                     # revenue = volume x price: total growth is the two together, fading the same way
+        _revenue_build_inputs(book, link, rbuild, last, cur, aset, fc)
     link("Revenue, first forecast year (millions)", "=revenue_base*(1+rev_growth)", "usd", "rev_start", "Computed")
     if has_m:
         mp = R["ebitda_margin"]
@@ -1321,6 +1329,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
              "num", "diluted_shares", "Historicals (weighted average shares)" if sh else "not read",
              "Give shares_outstanding_m (period-end, less treasury shares, plus options and convertibles in the money) "
              "to replace it." if sh else "")
+    _scenario_cases(book, aset, fc, rbuild)            # base / bull / bear behind one switch (MD rubric M20)
     book.section("Cost of capital and terminal value (researched unless marked placeholder)")
     for name, lab, fmt in (("risk_free", "Risk-free rate (country risk premium included)", "pct"),
                            ("risk_free_terminal", "Terminal risk-free rate (long-run inflation, country risk included)",
@@ -1330,6 +1339,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                            ("debt_weight", "Debt weight in the capital structure", "pct"), ("terminal_growth", "Terminal growth", "pct"),
                            ("exit_multiple", "Exit multiple, EV / EBITDA (x)", "x"), ("wacc_step", "WACC step in the grid", "pct"),
                            ("g_step", "Growth step in the grid", "pct"),
+                           ("exit_step", "Exit multiple step in the grid (x)", "x"),
                            ("ronic_spread", "Return on new capital in perpetuity, less the terminal WACC", "pct")):
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
@@ -1341,7 +1351,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
             book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
                      else "convention", srcs[name])
-        elif name in ("wacc_step", "g_step"):
+        elif name in ("wacc_step", "g_step", "exit_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         elif name == "ronic_spread":
             book.add(lab, A[name], fmt, name, "Given by the user",
@@ -1373,10 +1383,21 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     years = [last + i for i in range(1, forecast_years + 1)]
     gform = ("=EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*({t}-1)"
              "/MAX(1,forecast_years-1))-1")
-    out = B.dcf_block(dcf, 3, years, [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
-                                      {"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "{g}",
-                                       "fmt": "usd"}],
-                      revenue="{rev}", margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
+    if rbuild:   # volume growth fades so that volume x price growth reaches terminal growth by the last year: the
+        # total path is the same closed form as one growth rate, so the reverse DCF and the market check still tie
+        vform = ("=EXP(LN(1+vol_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+price_growth)-LN(1+vol_growth))*({t}-1)"
+                 "/MAX(1,forecast_years-1))-1")
+        drivers = [{"key": "gv", "label": f"{rbuild['volume_label']}: growth (%)", "formula": vform, "fmt": "pct"},
+                   {"key": "vol", "label": rbuild["volume_label"], "start": "vol_start", "growth": "{gv}", "fmt": "num"},
+                   {"key": "price", "label": rbuild["price_label"], "start": "price_start", "growth": "price_growth",
+                    "fmt": "usd2"}]
+        rev_expr = "{vol}*{price}"
+    else:
+        drivers = [{"key": "g", "label": "Revenue growth (driver)", "formula": gform, "fmt": "pct"},
+                   {"key": "rev", "label": "Revenue (driver)", "start": "rev_start", "growth": "{g}", "fmt": "usd"}]
+        rev_expr = "{rev}"
+    out = B.dcf_block(dcf, 3, years, drivers,
+                      revenue=rev_expr, margin=("ebitda_margin", "ebitda_margin_end"), title_text="DCF",
                       capex=("capex_pct", "capex_pct_end"),
                       names={"minorities": "nci_claims", "investments": "non_op_investments",
                              **({"nci_share": "nci_share"} if A.get("_nci_share") else {}),
@@ -1458,7 +1479,95 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,
-            "broker_targets": targets, "gate": gate, "questions": questions}
+            "broker_targets": targets, "gate": gate, "questions": questions,
+            "revenue_build": {"used": bool(rbuild), "why": rbuild_why}}
+
+
+def _scenario_cases(book, aset, fc, rbuild) -> None:
+    """Bull and bear on the drivers the value turns on: revenue growth (volume growth when revenue is built from
+    volume x price) and the EBITDA margin path, each at the ends of its researched range (or base +/- a standard step
+    when research gave no range). The base stays the researched case, selected by default, so every tie (market
+    check, reverse DCF) holds on the base."""
+    def rng(key, base, step):
+        a = aset.get(key) if aset is not None else None
+        lo, hi = getattr(a, "low", None), getattr(a, "high", None)
+        ok = isinstance(lo, (int, float)) and isinstance(hi, (int, float)) and lo < base < hi
+        return (hi, lo, "Research range (Assumption research tab)") if ok else \
+            (base + step, base - step, f"Base {'+/-'} {step:.0%} (no researched range)")
+    cases = []
+    if rbuild:
+        b = rbuild["volume_growth"]
+        hi, lo, src = b + 0.03, b - 0.03, "Base +/- 3% (volume growth)"
+        cases.append({"name": "vol_growth", "label": "Volume growth, first forecast year", "bull": round(hi, 6),
+                      "bear": round(lo, 6), "fmt": "pct", "source": src})
+    else:
+        b = fc.get("g", 0.05)
+        hi, lo, src = rng("revenue_growth", b, 0.03)
+        cases.append({"name": "rev_growth", "label": "Revenue growth, first forecast year", "bull": round(hi, 6),
+                      "bear": round(lo, 6), "fmt": "pct", "source": src})
+    if "m" in fc:
+        m0, m1 = fc["m"], fc.get("m_end", fc["m"])
+        hi, lo, src = rng("ebitda_margin", m0, 0.02)
+        for nm, lab, v in (("ebitda_margin", "EBITDA margin, first forecast year", m0),
+                           ("ebitda_margin_end", "EBITDA margin, last forecast year", m1)):
+            cases.append({"name": nm, "label": lab, "bull": round(v + (hi - m0), 6), "bear": round(v - (m0 - lo), 6),
+                          "fmt": "pct", "source": src})
+    book.scenarios(cases)
+
+
+def _revenue_build_spec(spec) -> tuple[dict | None, str]:
+    """The revenue build the caller gave (dcf_from_scanned revenue_build), checked: ({...}, "") or (None, why). Shape:
+    {"volume_label": "Subscriptions (m)", "volume": 4.1, "volume_growth": 0.06, "price_label": "Revenue per
+    subscription", "price_growth": 0.04, "source": "10-K FY2025 p.38", "rationale": "..."} with the last actual year's
+    volume; the price is revenue / volume, so the build ties to the reported revenue. volume_source / price_source
+    override source per driver."""
+    if not spec:
+        return None, ""
+    if not isinstance(spec, dict):
+        return None, "revenue_build must be an object"
+    def num(k):
+        v = spec.get(k)
+        try:
+            return float(str(v).replace(",", "").rstrip("%")) / (100 if str(v).strip().endswith("%") else 1)
+        except (TypeError, ValueError):
+            return None
+    vol, gv, gp = num("volume"), num("volume_growth"), num("price_growth")
+    if not vol or vol <= 0:
+        return None, "revenue_build needs volume: the last actual year's volume (units, customers, subscribers)"
+    if gv is None or gp is None or not -0.5 < gv < 1.0 or not -0.3 < gp < 0.5:
+        return None, "revenue_build needs volume_growth and price_growth as rates (0.06 for 6%)"
+    src = str(spec.get("source") or "").strip()
+    vs, ps = str(spec.get("volume_source") or src).strip(), str(spec.get("price_source") or src).strip()
+    if not vs or not ps:
+        return None, "revenue_build needs a source for the volume and the price growth (document, page, date)"
+    return {"volume": vol, "volume_growth": gv, "price_growth": gp,
+            "volume_label": str(spec.get("volume_label") or "Volume (units)")[:60],
+            "price_label": str(spec.get("price_label") or "Revenue per unit")[:60],
+            "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400]}, ""
+
+
+def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:
+    """The volume x price inputs on the Inputs tab, and rev_growth as their product (replacing the researched rate,
+    which stays on the Assumption research tab as the cross-check)."""
+    a = aset.get("revenue_growth") if aset is not None else None
+    researched = getattr(a, "value", None)
+    researched = researched[0] if isinstance(researched, (list, tuple)) and researched else researched
+    book.section("Revenue build: volume x price (each driver sourced)")
+    book.add(f"{rb['volume_label']}, FY{last}", rb["volume"], "num", "vol_base", rb["volume_source"],
+             rb["rationale"] or "The volume the company reports, last actual year.")
+    link(f"{rb['price_label']} (revenue in {cur} m / volume), FY{last}", "=revenue_base/vol_base",
+         "num2", "price_base", "Computed", "Revenue / volume, so the build ties to the reported revenue.")
+    book.add(f"{rb['volume_label']}: growth, first forecast year", rb["volume_growth"], "pct", "vol_growth",
+             rb["volume_source"], "Fades so that volume and price growth together reach terminal growth by the last year.")
+    book.add(f"{rb['price_label']}: growth per year", rb["price_growth"], "pct", "price_growth", rb["price_source"],
+             "Held flat: pricing, mix and inflation.")
+    link("Revenue growth, first forecast year: (1 + volume growth) x (1 + price growth) - 1",
+         "=(1+vol_growth)*(1+price_growth)-1", "pct", "rev_growth", "Computed",
+         "From the build." + (f" The researched total growth was {researched:.1%} (Assumption research tab): the "
+                              "cross-check." if isinstance(researched, (int, float)) else ""))
+    link(f"{rb['volume_label']}, first forecast year", "=vol_base*(1+vol_growth)", "num", "vol_start", "Computed")
+    link(f"{rb['price_label']}, first forecast year", "=price_base*(1+price_growth)", "num2", "price_start", "Computed")
+    fc.update(g=(1 + rb["volume_growth"]) * (1 + rb["price_growth"]) - 1, fade=1)
 
 
 def _effective_tax(fin):

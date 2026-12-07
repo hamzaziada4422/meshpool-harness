@@ -487,6 +487,32 @@ class AssumptionBook:
         return name or _abs(ws, f"B{r}")
 
 
+    def scenarios(self, cases: list[dict], switch: str = "scenario", default: int = 1) -> str:
+        """Base / bull / bear on inputs already in the book, behind one switch, without touching the formulas that
+        read them: each input's name moves to <name>_base and <name> becomes CHOOSE(switch, base, bull, bear).
+        cases: [{"name", "label", "bull", "bear", "fmt", "source", "rationale"}]. Returns the switch name."""
+        wb = self.ws.parent
+        self.section("Scenarios: one switch picks the case for every judgement driver below (1 base, 2 bull, 3 bear)")
+        if switch not in wb.defined_names:
+            self.add("Scenario selected (1 = base, 2 = bull, 3 = bear)", default, "int", switch, "Scenario switch",
+                     "Base is the researched case; bull and bear are the ends of each driver's researched range.")
+        for c in cases:
+            nm = c["name"]
+            if nm not in wb.defined_names:
+                continue
+            dest = str(wb.defined_names[nm].attr_text)
+            del wb.defined_names[nm]
+            define_name(wb, f"{nm}_base", dest)
+            fmt = c.get("fmt")
+            self.add(f"{c['label']}: bull case", c["bull"], fmt, f"{nm}_bull", c.get("source") or "Research range",
+                     c.get("rationale") or "The favourable end of the researched range.")
+            self.add(f"{c['label']}: bear case", c["bear"], fmt, f"{nm}_bear", c.get("source") or "Research range",
+                     c.get("rationale") or "The unfavourable end of the researched range.")
+            self.link(f"{c['label']}: selected case", f"=CHOOSE({switch},{nm}_base,{nm}_bull,{nm}_bear)", fmt, nm,
+                      "Scenario switch", "The case the switch picks; every formula reads this cell.")
+        return switch
+
+
 def assumption_book(ws, row: int = 3) -> AssumptionBook:
     return AssumptionBook(ws, row)
 
@@ -736,8 +762,9 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
     else:
         line("df", "Discount factor (x)", f"=1/(1+{P('wacc')})^{{dp}}", None, "0.0000;(0.0000)")
     line("pv", "PV of free cash flow ($m)", "={fcf}*{df}")
-
-    return _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text)
+    if N.get("exit_step") is None and "exit_step" in _names_in(ws.parent):
+        N["exit_step"] = "exit_step"           # a named exit step adds the WACC x exit multiple grid (MD rubric M17)
+    return _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=bool(N.get("exit_step")))
 
 
 BRIDGE_ITEMS = [("other_claims", "Less: minorities and preferred ($m)", -1),
@@ -847,6 +874,22 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     else:
         single("impl_g", "Implied growth from exit-multiple value (%)",
                f'=IF({tvx}+{fcfn}=0,"NM",({tvx}*{TW}-{fcfn})/({tvx}+{fcfn}))', "pct")
+    # the cross-check read out (MD rubric M12): how far apart the two methods are, and what the gap says, live
+    gap = single("tv_gap", "Gap: exit-multiple EV vs Gordon EV (%)", f"=IF({ev}=0,0,{evx}/{ev}-1)", "pct",
+                 name="tv_gap")
+    ig_ref, im_ref = f"B{rows['impl_g']}", f"B{rows['impl_mult']}"
+    tol = (model_constant(wb, "tv_gap_tolerance", "Terminal values agree within (%)", 0.25, "pct")
+           if "Checks" in wb.sheetnames else "0.25")
+    rows["tv_gap_read"] = r
+    ws.cell(row=r, column=1, value="Reading the gap between the two terminal values (text)")
+    _f(ws, f"B{r}", f'=IF(ABS({gap})<={tol},"Within "&TEXT({tol},"0%")&": the two methods agree",'
+                   f'IF({gap}>0,"Exit multiple is "&TEXT({gap},"0%")&" above: it prices growth of "&'
+                   f'IFERROR(TEXT({ig_ref},"0.0%"),"n/a")&" a year in perpetuity against "&TEXT({g},"0.0%")&'
+                   f'" assumed; the multiple carries growth or returns the forecast does not show",'
+                   f'"Exit multiple is "&TEXT(-{gap},"0%")&" below: the Gordon value implies "&'
+                   f'IFERROR(TEXT({im_ref},"0.0")&"x","n/a")&" EBITDA against "&TEXT({em},"0.0")&'
+                   f'"x; growth or returns in perpetuity are richer than peers trade at"))', "text")
+    r += 1
 
     r += 1
     section(ws, r, "Enterprise value to equity value", width)
