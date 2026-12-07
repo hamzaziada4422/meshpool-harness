@@ -2058,6 +2058,12 @@ class Workspace:
             raise ToolError(f"{path or '.'} is a directory; give a file path")
         fmt = ("\n", False)                           # a new file: plain \\n endings on every platform
         same = False
+        if not append and p.is_file() and str(p) in self.seen:
+            # MP-02: someone changed the file after the agent last read or wrote it (a human edit, or a chat recovered
+            # after a crash that still holds the old text). A whole-file write would silently throw that edit away.
+            if self.seen[str(p)] != self._hash(read_src(p)[0]):
+                raise ToolError(f"{path} changed since you last read it (someone else edited it). Nothing was "
+                                "written. Read it again, then write it, keeping their changes.")
         if not p.exists():
             self.created.add(str(p))
             self.turn_new.add(str(p))

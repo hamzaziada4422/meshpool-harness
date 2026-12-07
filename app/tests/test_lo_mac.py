@@ -137,7 +137,7 @@ def test_the_kept_session_starts_under_the_mac_launchers_environment(mac_lo, tmp
     # soffice runs beside the worker, so the conversion can finish before it has written its environment: wait for
     # the file, which appears whole (written aside, then moved)
     envf = mac_lo["state"] / "soffice-env.txt"
-    for _ in range(100):
+    for _ in range(200):
         if envf.exists():
             break
         time.sleep(0.05)

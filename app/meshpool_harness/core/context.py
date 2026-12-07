@@ -653,6 +653,23 @@ def _groups(messages: list, start: int) -> list[tuple[int, int]]:
     return out
 
 
+def user_text_cut(before: list, after: list) -> int:
+    """Characters of the user's own messages that fit() left out (0 when every user message went whole). Meshpool's own
+    notes ("[meshpool] ...", the "[N earlier messages were dropped ...]" line) do not count."""
+    def users(ms):
+        out = []
+        for m in ms:
+            t = _text(m.get("content"))
+            if m.get("role") == "user" and not t.lstrip("\u200b").startswith("[meshpool]") \
+                    and not re.match(r"\[\d+ earlier messages were dropped", t):
+                out.append(t)
+        return out
+    a, b = users(before), users(after)
+    if a == b:
+        return 0
+    return max(1, sum(map(len, a)) - sum(map(len, b)))
+
+
 def fit(messages: list, tools: list | None, win: int, max_tokens: int | None = None, tighten: float = 1.0):
     """(messages, tools, max_tokens) that fit `win`. Copies what it changes; the caller's list is left as it was.
     tighten < 1 trims harder (a retry after the server said the request was too long)."""

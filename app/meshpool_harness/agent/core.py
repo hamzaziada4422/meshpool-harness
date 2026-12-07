@@ -55,6 +55,14 @@ DEFAULT_MODEL = "deepseek-v4.1-flash"
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
              "get_capability", "save_tool", "report_blocker"}     # these two ask the user with their own card (capability_get, tools_store)
+# MP-01/02: after a crash a call without a saved result may well have run (the file is on disk, only its result was
+# lost). Saying "Not run" made the model do it again; this says what is known.
+RESUMED_UNKNOWN = ("Result lost: the app closed while this call was running, so it may or may not have finished. Do "
+                   "not assume either way: check the current state first (read the file again, list the folder, look "
+                   "at the ledger) and only repeat the action if it did not happen.")
+HELD_FOR_STEER = ("Not run: the user added a message after you asked for this action and before it started. It has "
+                  "NOT been done and nothing changed. Read the user's new message below first; if the action still "
+                  "fits what they want now, ask for it again, otherwise follow the new message.")
 # Run without asking, yet they write files into the chat's folder: the turn's checkpoint books them (office_task's
 # engine saves the finished deck or workbook there), so Undo of the turn takes those files back.
 WRITES_FILES = {"office_task"}
@@ -2251,6 +2259,12 @@ def _fails_of(c: dict) -> list:
 
 
 _FILE_WRITE_CMD = re.compile(r"\bsed\s+(?:-\w+\s+)*-\w*i|\btee\b|\bdd\b[^|;]*\bof=|\binstall\s+-m|\bcp\s|\bmv\s")
+
+
+def _changes_things(call: dict) -> bool:
+    """A tool call that may change files, run a command or reach out: anything not in READ_ONLY (office_task writes)."""
+    name = str((call.get("function") or {}).get("name") or "")
+    return name not in READ_ONLY or name in WRITES_FILES
 
 
 def _writes_a_file(name: str, args: dict) -> bool:
@@ -5479,6 +5493,7 @@ class Agent(GuardsMixin):
                 shots = []
                 step_out = []
                 edit_failed = False
+                held = False
                 for batch in _batches(calls):
                     self._check_stop()
                     if edit_failed:                  # an edit in this turn failed: what was meant to follow it is moot
@@ -5487,6 +5502,23 @@ class Agent(GuardsMixin):
                                 "Not run: an edit earlier in this turn failed, so this call was skipped. Fix the edit "
                                 "first, then run it again.")})
                         continue
+                    if held or (self.has_steers() and any(_changes_things(c) for c in batch)):
+                        # MP-00A: the user added a message ("inspect only", "don't touch output.csv") after this step
+                        # was asked for and before it started. In every mode, Full Access included, an action that
+                        # changes something waits: the model reads the message first and asks again if it still
+                        # should. A started action is never in this list (it already has its result).
+                        if not held:
+                            held = True
+                            self.emit({"type": "status", "text": "You added a message before the next action "
+                                                                 "started, so it was held: the model reads your "
+                                                                 "message first."})
+                        for c in batch:
+                            self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": HELD_FOR_STEER})
+                        continue
+                    mutating = any(_changes_things(c) for c in batch)
+                    if mutating:                     # MP-01: the call is on disk before it starts, so a crash
+                        self._running = True         # mid-call is recovered as "may have run", never silently lost
+                        self.save()
                     if len(batch) > 1:               # independent lookups: run together, answer in the asked order
                         from concurrent.futures import ThreadPoolExecutor
                         with ThreadPoolExecutor(max_workers=min(6, len(batch))) as ex:
@@ -5496,6 +5528,10 @@ class Agent(GuardsMixin):
                     step_out += outs
                     for c, out in zip(batch, outs):
                         self.messages.append({"role": "tool", "tool_call_id": c["id"], "content": clean(out)})
+                    if mutating:                     # MP-01: the receipt is saved at once, so a resumed chat knows the
+                        self._saved_at = time.time() # write happened and does not do it again
+                        self.save()
+                    for c, out in zip(batch, outs):
                         self._cap_signal(str(out), "tool", (c.get("function") or {}).get("name") or "")   # "command not found"
                         if _engine_tool((c.get("function") or {}).get("name") or ""):   # the file an office job made
                             made = _job_file(str(out), self.root)
@@ -6468,11 +6504,12 @@ class Agent(GuardsMixin):
                 swallowed(_swx, "agent.core.compact_now")
         return r
 
-    def _ctx_window(self) -> int:
-        """The model's context window in tokens (core/context.py): override, what the endpoint reports, or a default."""
+    def _ctx_window(self, model: str | None = None) -> int:
+        """The model's context window in tokens (core/context.py): override, what the endpoint reports, or a default.
+        model: the model a request went to, when that is not the chat's current pick (a switch while it ran)."""
         from meshpool_harness import providers as PV
         from meshpool_harness.core import context as CTX
-        model = self.current_model()
+        model = model or self.current_model()
         prov = PV.split(model)[0]
         base, key = PV.endpoint(prov) if prov != "chatgpt" else ("", "")
         probe = True
@@ -6501,6 +6538,16 @@ class Agent(GuardsMixin):
         key = "max_completion_tokens" if "max_completion_tokens" in body else "max_tokens"
         msgs, tools, out = CTX.fit(body["messages"], body.get("tools"), win, body.get(key),
                                    getattr(self, "_ctx_tighten", 1.0))
+        cut = CTX.user_text_cut(body["messages"], msgs)
+        if cut:                                    # MP-00: say plainly that the user's own words were cut, once each
+            told = self.__dict__.setdefault("_told_user_cut", set())
+            if (cut, win) not in told:
+                told.add((cut, win))
+                from meshpool_harness import providers as PV
+                self.emit({"type": "status", "text": (
+                    f"Your message is longer than {PV.split(self.current_model())[1]} can take ({win:,} tokens of "
+                    f"context), so part of it was cut before sending ({cut:,} characters left out). Pick a model "
+                    "with a larger context window, or split the message, if every line matters.")})
         body["messages"] = msgs
         if tools is not None:
             body["tools"] = tools
@@ -6510,6 +6557,7 @@ class Agent(GuardsMixin):
     def _body(self) -> dict:
         from meshpool_harness.profiles import apply, for_model
         model = self.current_model()
+        self._body_model = model                  # the model this request is for: what its errors teach is about it (MP-00)
         prof = for_model(model, os.environ.get("MH_PROFILE"))
         lim = int((prof.get("limits") or {}).get("max_output_tokens", 8192))
         c171 = self._c171()
@@ -6658,7 +6706,7 @@ class Agent(GuardsMixin):
         win = fix.get("context_window")
         if win:
             try:
-                CTX.learn(self.current_model(), int(win))
+                CTX.learn(getattr(self, "_body_model", None) or self.current_model(), int(win))
             except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                 pass
         return True
@@ -6753,6 +6801,10 @@ class Agent(GuardsMixin):
             if attempt >= 8:                               # every attempt waited or withheld: report the last error
                 raise last or RuntimeError("HTTP 0: the model call did not go through")
             self._check_stop()
+            if self._model_switched():                     # MP-00B: the user picked another model while this call
+                body, prov, base, key, wire, stream = self._switch_call()   # waited: the next request goes to it,
+                attempt, ctx_shrinks, rl_waited, fixed, cut_resent = 0, 0, 0.0, set(), False   # fresh limits
+                self._ctx_tighten, self._n429 = 1.0, 0
             res = None
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
@@ -6824,6 +6876,21 @@ class Agent(GuardsMixin):
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
+                if self._model_switched() and kind not in ("tls", "auth", "quota"):
+                    # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
+                    # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the
+                    # loop sends the request again, prepared afresh for the new model. A window the server named is
+                    # still true of the old model, so it is kept for that model only.
+                    if kind == "context":
+                        try:
+                            from meshpool_harness.core import context as CTX
+                            said = CTX.parse_limit(msg)
+                            if said:
+                                CTX.learn(self._body_model, said, explicit=True)
+                        except Exception as _lx:  # noqa: BLE001
+                            swallowed(_lx, "agent.core._chat_call.switch_learn")
+                    attempt -= 1
+                    continue
                 from meshpool_harness.core import errtext as _ETP
                 if kind == "fatal" and _ETP.permanent_200(msg):
                     raise                                  # a 200 error body naming an unknown model or a refused key:
@@ -6879,8 +6946,9 @@ class Agent(GuardsMixin):
                     try:
                         from meshpool_harness.core import context as CTX
                         said = CTX.parse_limit(msg)
-                        if said and said < self._ctx_window():
-                            CTX.learn(self.current_model(), said, explicit=True)       # the server named its real window
+                        sent_to = getattr(self, "_body_model", None) or self.current_model()
+                        if said and said < self._ctx_window(sent_to):
+                            CTX.learn(sent_to, said, explicit=True)       # the server named the window of the model it ran
                         self._ctx_tighten *= 0.7
                     except Exception:  # noqa: BLE001, S110 - best-effort, safe to skip
                         pass
@@ -6965,7 +7033,7 @@ class Agent(GuardsMixin):
                         self.emit({"type": "status", "text": f"Rate limited by the endpoint{so_far}. Waiting "
                                                              f"{_dur(wait)}, then carrying on where it stopped. "
                                                              "Press Stop to end."})
-                    self._sleep(wait)
+                    self._sleep_unless_switched(wait)        # a model pick ends the wait (MP-00B)
                     continue
                 if kind == "gateway_reject" and attempt >= 2:
                     if _withhold_latest_output(self.messages):   # content-tied gateway 400: drop the worst output
@@ -7078,7 +7146,7 @@ class Agent(GuardsMixin):
                 self.emit({"type": "status", "text": _retry_text(msg, attempt)})
                 if streamed:
                     self.emit({"type": "stream_reset"})
-                self._sleep(min(20, 2 ** attempt))
+                self._sleep_unless_switched(min(20, 2 ** attempt))
             finally:
                 if res is not None:
                     res.close()                            # a failed attempt holds no part of the budget
@@ -7280,7 +7348,12 @@ class Agent(GuardsMixin):
         before = len(json.dumps(self.messages))
         quarter = max(50_000, int(os.environ.get("MH_IMAGE_MAX_BYTES", "1500000")) // 4)
         self.messages[:] = _CP.shrink_images(self.messages, quarter)
-        if len(json.dumps(self._body())) > lim:
+        sent = getattr(self, "_body_model", None)
+        try:
+            big = len(json.dumps(self._body())) > lim
+        finally:
+            self._body_model = sent                     # a size check is not a new request
+        if big:
             _drop_images(self.messages, keep=1)
         if len(json.dumps(self.messages)) >= before:
             return False
@@ -7290,12 +7363,12 @@ class Agent(GuardsMixin):
 
     def _size_with(self, messages: list) -> int:
         """How big the request would be with these messages (the body _post sends)."""
-        saved = self.messages
+        saved, sent = self.messages, getattr(self, "_body_model", None)
         self.messages = messages
         try:
             return len(json.dumps(self._body()))
         finally:
-            self.messages = saved
+            self.messages, self._body_model = saved, sent   # a size check is not a new request
 
     def route_id(self) -> str:
         """The id the endpoint sees for this chat (cache affinity, gateway session). Changes after a stuck route."""
@@ -7398,6 +7471,37 @@ class Agent(GuardsMixin):
                                    self._check_stop)
         finally:
             self._down_spent = spent + (time.time() - t0)
+
+    def _model_switched(self) -> bool:
+        """True when the chat's model is no longer the one the current request was prepared for (a pick mid-call)."""
+        sent = getattr(self, "_body_model", None)
+        return bool(sent) and self.current_model() != sent
+
+    def _switch_call(self):
+        """The request prepared again for the newly picked model: (body, prov, base, key, wire, stream)."""
+        from meshpool_harness import providers as PV
+        old = getattr(self, "_body_model", "") or ""
+        body = self._body()
+        prov, body["model"] = PV.split(body["model"])
+        base, key = PV.endpoint(prov)
+        wire = "chatgpt" if prov == "chatgpt" else (
+            "responses" if self._caps(self.current_model()).wire == "responses" else "chat")
+        stream = wire == "chat" and os.environ.get("MH_STREAM", "1") != "0"
+        self.emit({"type": "status", "text": f"Switched from {PV.split(old)[1] or 'the previous model'} to "
+                                             f"{body['model']}: this step is sent to {body['model']} now, with its "
+                                             "own limits."})
+        return body, prov, base, key, wire, stream
+
+    def _sleep_unless_switched(self, s: float):
+        """_sleep in short steps that ends early when the user picks another model (a rate-limit wait for model A
+        must not hold back model B)."""
+        steps = max(1, -int(-float(s) // 0.5))
+        left = float(s)
+        for _ in range(steps):
+            if self._model_switched() or left <= 0:
+                return
+            self._sleep(min(0.5, left))
+            left -= 0.5
 
     def _sleep(self, s: float):
         end = time.time() + s
@@ -9129,6 +9233,7 @@ class Agent(GuardsMixin):
                     return
                 msgs = self.messages[1:]
                 n = len(msgs)
+                seen = dict(list((getattr(getattr(self, "ws", None), "seen", None) or {}).items())[-300:])
                 meta = {"updated": time.time(), "model": self.current_model(), "model_choice": self.model,
                         "plan": self.plan, "title": self.title, "usage": self.usage,
                         "unfinished": bool(getattr(self, "unfinished", False) or getattr(self, "_running", False)),
@@ -9141,8 +9246,11 @@ class Agent(GuardsMixin):
                 need_full = (full or pn is None or not (self.dir / "session.json").exists() or n < pn
                              or (pn > 0 and fp(msgs[pn - 1]) != pfp)
                              or SS.journal_size(self.dir) > SS.JOURNAL_MAX_BYTES)
+                if seen != getattr(self, "_persist_seen", None):   # MP-02: what the agent last saw of each file,
+                    meta["seen"] = seen                             # so a recovered chat can tell a newer human edit
                 if need_full:
                     SS.write_snapshot(self.dir, {
+                        "seen": seen,
                         "id": self.id, "workdir": str(self.root), "title": self.title, "created": self.created,
                         "updated": meta["updated"], "model": meta["model"], "model_choice": self.model,
                         "plan": self.plan, "harness": "meshpool-work" if self.profile == "work" else "meshpool-code",
@@ -9152,7 +9260,7 @@ class Agent(GuardsMixin):
                         "messages": msgs})
                 else:
                     SS.append_journal(self.dir, pn, msgs[pn:], meta)
-                self._persist_n, self._persist_dir = n, str(self.dir)
+                self._persist_n, self._persist_dir, self._persist_seen = n, str(self.dir), seen
                 self._persist_fp = fp(msgs[-1]) if n else ""
         except OSError as e:
             # the previous files are intact (atomic writes); the next save tries again, and the user is told once
@@ -9201,7 +9309,7 @@ class Agent(GuardsMixin):
             except TypeError:
                 a.route = None
         saved = SS.resolve_refs(best_dir, best.get("messages", []))      # images back from their blob files
-        a.messages = [a.messages[0]] + repair_tool_pairs(saved, "Not run: the app closed before this call finished.")[0]
+        a.messages = [a.messages[0]] + repair_tool_pairs(saved, RESUMED_UNKNOWN)[0]
         a.usage = best.get("usage") or a.usage
         a.title = best.get("title", "")
         a.created = best.get("created", a.created)
@@ -9219,5 +9327,7 @@ class Agent(GuardsMixin):
                 pass
         if extra:
             a.ws.extra_roots = extra
-        a._repair("Not run: the app closed before this call finished.")
+        if isinstance(best.get("seen"), dict):        # MP-02: a write over a file changed since is refused after a crash
+            a.ws.seen.update({str(k): str(v) for k, v in best["seen"].items()})
+        a._repair(RESUMED_UNKNOWN)
         return a

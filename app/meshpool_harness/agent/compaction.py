@@ -55,6 +55,39 @@ def rolling(has_previous: bool = False) -> bool:
         return v == "1"
     return bool(has_previous)
 
+USER_MARK = "[What the user said after the task, word for word (newest last). These still apply:]"
+USER_END = "[End of the user's words]"
+
+
+def user_words(middle: list, previous: str = "", budget: int = 8000) -> str:
+    """The user's own messages from the steps being summarized (corrections, added requirements, "use revision R2"),
+    word for word, with those an earlier note kept. The newest are kept first when they do not all fit; one that alone
+    is too long keeps its head and tail. Meshpool's own notes are not the user's words (MP-03)."""
+    old = []
+    if previous and USER_MARK in previous:
+        blk = previous.split(USER_MARK, 1)[1].split(USER_END, 1)[0]
+        old = [x for x in ("\n" + blk.strip("\n")).split("\n- ") if x.strip()]
+    said = []
+    for m in middle:
+        if m.get("role") != "user":
+            continue
+        t = _text(m.get("content")).strip()
+        if not t or t.lstrip("\u200b").startswith(("[meshpool]", MARK)) or re.match(r"\[\d+ earlier messages", t):
+            continue
+        said.append(t.split("\n\n\u200b")[0].replace("\n", " "))
+    items, left = [], budget
+    for t in reversed(old + said):
+        if left <= 200:
+            break
+        if len(t) > left:
+            t = t[:left // 2 - 10] + " ... " + t[-(left // 2 - 10):]
+        items.append(t)
+        left -= len(t) + 3
+    if not items:
+        return ""
+    return USER_MARK + "\n" + "\n".join("- " + t for t in reversed(items)) + "\n" + USER_END
+
+
 _FACT_HEADS = ("Files changed: ", "Commands run: ", "Commands that failed: ", "Plan at that point: ")
 
 
@@ -103,7 +136,10 @@ def render(middle: list, max_log: int = MAX_LOG) -> str:
             continue
         t = _text(m.get("content")).replace("\n", " ").strip()
         if t:
-            lines.append(f"{role}: {t[:1200]}")
+            # MP-03: a user's correction is shown whole (up to 6,000 characters, head and tail beyond that); the
+            # model's own prose is cut at 1,200 as before
+            lim = 6000 if role == "user" else 1200
+            lines.append(f"{role}: " + (t if len(t) <= lim else t[:lim - 1500] + " ... " + t[-1500:]))
         for _id, name, args in _calls(m):
             lines.append(f"  call {name}: " + json.dumps(args, ensure_ascii=False)[:260])
     log = "\n".join(lines)
@@ -125,7 +161,7 @@ def note_parts(note: str) -> tuple[str, dict]:
     """(the written summary, {fact heading: line}) of an earlier note."""
     written, facts = [], {}
     for line in note.splitlines()[1:]:
-        if line.startswith("[The goal of this chat") or line.startswith("[End of summary"):
+        if line.startswith(("[The goal of this chat", "[End of summary", USER_MARK)):
             break
         head = next((h for h in _FACT_HEADS if line.startswith(h)), None)
         if head:
@@ -286,10 +322,12 @@ def compact_history(messages: list, client=None, model: str | None = None, keep_
     rules = rule_notes(middle, prev)
     if win and win < 100_000:
         rules = rules[:max(300, b["note"] // 2)]
+    words = user_words(middle, prev, 8000 if not win or win >= 100_000 else max(1000, b["note"]))
     note = ("[Earlier steps of this task were summarized to save space. The summary and the log facts below are "
             "accurate; the user's task above is unchanged.]\n"
             + (written + "\n\n" if written else "(The summary could not be written; the facts from the log follow.)\n")
             + (rules + "\n" if rules else "")
+            + (words + "\n" if words else "")
             + ("[The goal of this chat, kept word for word: it is unchanged and still the bar to meet]\n"
                + str(keep).strip()[:8000] + "\n" if str(keep or "").strip() else "")
             + "[End of summary. Continue from the messages below. Do not redo finished work.]")
