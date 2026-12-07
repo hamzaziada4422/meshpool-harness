@@ -1046,27 +1046,47 @@ _FINANCE = re.compile(r"\b(revenues?|earnings|10-?k|10-?q|8-?k|annual report|fil
                       r"fiscal|quarter(?:ly)?|eps|net income|cash flow|sec|shareholders?|acquisition|debt)\b", re.I)
 
 
-def _edgar(q: str, n: int = 4) -> list[dict]:
-    """SEC EDGAR full-text search: filings that contain all the words, newest first. Free, no key."""
-    p = {"q": q, "forms": "10-K,10-Q,8-K,20-F,6-K,S-1"}
-    st, hdr, body, _ = _get("https://efts.sec.gov/LATEST/search-index?" + urllib.parse.urlencode(p),
-                            headers={"User-Agent": _sec_ua(), "Accept": "application/json"}, timeout=12)
+_TICKERS: dict = {}
+
+
+def _sec_json(url: str):
+    st, hdr, body, _ = _get(url, headers={"User-Agent": _sec_ua(), "Accept": "application/json"}, timeout=12)
     if st != 200:
-        raise WebError(f"SEC EDGAR search answered {st}")
+        raise WebError(f"SEC answered {st}")
+    return json.loads(body or b"{}")
+
+
+def _edgar(q: str, n: int = 4) -> list[dict]:
+    """The latest annual, quarterly and current reports of the listed company a question names (SEC's company list
+    finds it by name or ticker, its submissions feed lists the filings). Free, no key. Full-text search is not used
+    here: a company's name matches every filing that mentions it, not its own."""
+    if not _TICKERS:
+        _TICKERS.update(_sec_json("https://www.sec.gov/files/company_tickers.json"))
+    words = [w.lower() for w in re.findall(r"[A-Za-z0-9&]+", q)]
+    if not words:
+        return []
+    want = " ".join(words)
+    best = None
+    for row in _TICKERS.values():
+        title = " ".join(re.findall(r"[a-z0-9&]+", str(row.get("title", "")).lower()))
+        tick = str(row.get("ticker", "")).lower()
+        score = 3 if want == tick else 2 if title == want or title.startswith(want + " ") else 0
+        if score and (best is None or score > best[0] or (score == best[0] and len(title) < len(best[2]))):
+            best = (score, row, title)
+    if not best:
+        return []
+    cik = int(best[1]["cik_str"])
+    recent = (_sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json").get("filings") or {}).get("recent") or {}
     out = []
-    for h in (json.loads(body or b"{}").get("hits") or {}).get("hits") or []:
-        src = h.get("_source") or {}
-        adsh, _, fname = str(h.get("_id", "")).partition(":")
-        ciks = src.get("ciks") or []
-        if not adsh or not fname or not ciks:
-            continue
-        company = re.sub(r"\s*\(CIK \d+\)\s*$", "", (src.get("display_names") or [""])[0]).strip()
-        out.append({"title": f"{company} {src.get('form', '')} filed {src.get('file_date', '')}".strip(),
-                    "url": f"https://www.sec.gov/Archives/edgar/data/{int(ciks[0])}/{adsh.replace('-', '')}/{fname}",
-                    "snippet": "", "date": src.get("file_date", "")})
-        if len(out) >= n:
-            break
-    return out
+    for form, adsh, doc, day, name in zip(recent.get("form", []), recent.get("accessionNumber", []),
+                                          recent.get("primaryDocument", []), recent.get("filingDate", []),
+                                          recent.get("primaryDocDescription", [])):
+        if form in ("10-K", "10-Q", "20-F", "6-K", "8-K") and doc:
+            out.append({"title": f"{best[1]['title']} {form} filed {day}",
+                        "url": f"https://www.sec.gov/Archives/edgar/data/{cik}/{adsh.replace('-', '')}/{doc}",
+                        "snippet": name or "", "date": day})
+    out.sort(key=lambda r: (r["title"].split()[-3] not in ("10-K", "10-Q"), ""), reverse=False)
+    return out[:n]
 
 
 def _extra_sources(question: str, qs: list[str]) -> tuple[list[dict], list[str]]:
@@ -1078,7 +1098,7 @@ def _extra_sources(question: str, qs: list[str]) -> tuple[list[dict], list[str]]
     if _FINANCE.search(question + " " + " ".join(qs)):
         names = [w for w in re.findall(r"\b[A-Z][\w&'.-]+", question) if w.lower() not in _STOP
                  and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]
-        jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:3]) or " ".join(words[:2]), 3)))
+        jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:2]) or " ".join(words[:1]), 4)))
     with ThreadPoolExecutor(len(jobs)) as ex:
         futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
         for name, f in futs:

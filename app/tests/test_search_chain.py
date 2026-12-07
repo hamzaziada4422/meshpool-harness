@@ -139,23 +139,27 @@ def test_sec_and_wikipedia_pages_are_fetched_with_a_named_user_agent(monkeypatch
     assert W._site_headers("https://efts.sec.gov/x")["User-Agent"] == "Acme Research analyst@acme.example"
 
 
-def test_edgar_full_text_hits_become_filing_links(monkeypatch):
-    body = {"hits": {"hits": [
-        {"_id": "0000769397-26-000012:adsk-20260131.htm",
-         "_source": {"ciks": ["0000769397"], "display_names": ["AUTODESK, INC.  (ADSK)  (CIK 0000769397)"],
-                     "form": "10-K", "file_date": "2026-03-10"}},
-        {"_id": "broken", "_source": {}}]}}
-    seen = {}
+def test_edgar_finds_the_named_company_and_lists_its_latest_reports(monkeypatch):
+    W._TICKERS.clear()
+    seen = []
+    tickers = {"0": {"cik_str": 769397, "ticker": "ADSK", "title": "AUTODESK, INC."},
+               "1": {"cik_str": 852437, "ticker": "AVAT", "title": "AVATECH SOLUTIONS INC"}}
+    subs = {"filings": {"recent": {"form": ["8-K", "10-K", "4", "10-Q"],
+                                   "accessionNumber": ["0-26-1", "0000769397-26-000012", "0-26-3", "0-26-4"],
+                                   "primaryDocument": ["a.htm", "adsk-20260131.htm", "x.xml", "q.htm"],
+                                   "filingDate": ["2026-05-01", "2026-03-10", "2026-03-01", "2026-06-01"],
+                                   "primaryDocDescription": ["Earnings", "Annual report", "", "Quarterly"]}}}
 
     def get(url, headers=None, **k):
-        seen.update(url=url, ua=(headers or {}).get("User-Agent", ""))
-        return 200, {}, json.dumps(body).encode(), url
+        seen.append((url, (headers or {}).get("User-Agent", "")))
+        return 200, {}, json.dumps(tickers if "company_tickers" in url else subs).encode(), url
     monkeypatch.setattr(W, "_get", get)
     out = W._edgar("Autodesk", 3)
-    assert "efts.sec.gov/LATEST/search-index" in seen["url"] and "@" in seen["ua"]
-    assert out == [{"title": "AUTODESK, INC.  (ADSK) 10-K filed 2026-03-10",
-                    "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000012/adsk-20260131.htm",
-                    "snippet": "", "date": "2026-03-10"}]
+    assert all("@" in ua for _u, ua in seen) and "CIK0000769397.json" in seen[-1][0]
+    assert [r["title"].split()[-3] for r in out] == ["10-K", "10-Q", "8-K"]       # annual and quarterly first
+    assert out[0]["url"] == "https://www.sec.gov/Archives/edgar/data/769397/000076939726000012/adsk-20260131.htm"
+    assert W._edgar("ADSK", 1)[0]["title"].startswith("AUTODESK")                  # a ticker works too
+    assert W._edgar("Nonexistent Corp", 3) == []
 
 
 def _page(url, refresh=False):
