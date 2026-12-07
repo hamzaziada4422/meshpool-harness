@@ -615,6 +615,7 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
         got = {}
         try:
             try:
+                # MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6).
                 for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "6"))):
                     try:
                         rows = f.result()

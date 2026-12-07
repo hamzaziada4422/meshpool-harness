@@ -383,7 +383,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SCRATCH_RM` | `1` | `agent/core.py` | 0: every recursive delete counts as destructive, even one that only clears scratch files or caches. |
 | `MH_SCREEN_MAX_W` | `1366` | `agent/computer_mcp_server.py` | Width in pixels computer use screenshots are scaled down to (default 1366). |
 | `MH_SEARCH_IGNORED` |  | `core/tools.py` | 1: search also looks in files git ignores. |
-| `MH_SEARCH_S` | `6` | `web.py` | Not described yet. |
+| `MH_SEARCH_S` | `6` | `web.py` | MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6). |
 | `MH_SESSION_HEADERS` |  | `core/wire.py` | 1 adds a session_id header, from the task id, to model requests. |
 | `MH_SESSION_ID` |  | `agent/core.py`, `cli.py` | Set by meshpool from --session-id: the id of the new session. |
 | `MH_SESSION_NAME` |  | `agent/core.py`, `cli.py` | Set by meshpool from --name: the session's title. |
