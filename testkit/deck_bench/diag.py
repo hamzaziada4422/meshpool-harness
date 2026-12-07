@@ -22,6 +22,11 @@ def main() -> int:
     client = LiveClient("deckbench-diag")
     out["internet_off"] = OFF.blocked()
     out["network_ok"] = RS.network_ok()
+    try:
+        from meshpool_harness import office_runtime as OR
+        out["soffice"] = OR.resolve() if hasattr(OR, "resolve") else "?"
+    except Exception as e:  # noqa: BLE001
+        out["soffice"] = f"error {e}"
     out["allowed"] = RS.allowed(client, rules, "deck on autodesk for our IC, should we own it", None)
     models = CR.text_models(CR.settings(rules)) or [MODEL]
     out["models"] = models

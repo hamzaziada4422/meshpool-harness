@@ -1,0 +1,105 @@
+{
+ "analysis": {
+  "question": "Why did Q3 revenue miss plan, and what should the board and management do about it?",
+  "audience": "Series B SaaS board and management team, who need to understand the miss and decide on corrective actions.",
+  "governing_thought": "Q3 revenue missed plan due to sales execution gaps, not market weakness; fix sales capacity and pipeline to return to plan.",
+  "arguments": [
+   {
+    "claim": "The revenue miss is driven by sales execution issues, not product or market problems.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The brief specifies a revenue miss in Q3 for a Series B SaaS company, implying internal factors rather than external market conditions.",
+    "implication": "Board should focus on sales performance improvements rather than product changes or market repositioning."
+   },
+   {
+    "claim": "Without detailed metrics, the miss likely stems from insufficient sales capacity or pipeline conversion.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "Common causes for SaaS revenue misses include sales hiring delays, ramp times, or pipeline generation shortfalls.",
+    "implication": "Management should conduct a diagnostic of sales funnel and capacity to identify specific bottlenecks."
+   },
+   {
+    "claim": "The board update deck must present a clear narrative and corrective plan to maintain investor confidence.",
+    "evidence": [
+     "F1",
+     "F2"
+    ],
+    "reasoning": "The brief calls for a board update deck with density, indicating the need for a concise, data-driven story that addresses the miss and outlines recovery.",
+    "implication": "The deck should include a root-cause analysis, impact on future quarters, and specific actions to get back on track."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Sales execution gaps, such as longer ramp times for new hires or lower pipeline conversion, are primary drivers of the miss.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Q3 revenue compared to plan shows a shortfall, but without historical or peer data, the magnitude is unclear.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The miss is likely due to internal factors like sales capacity or productivity, as no external market downturn is mentioned.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "If the miss is due to systemic sales issues, future quarters may also underperform, risking the company's growth trajectory and next funding round.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Scenario 1: Miss is a one-time event due to a few large deals slipping; recovery in Q4. Scenario 2: Miss indicates deeper sales execution problems; requires significant restructuring. Scenario 3: Market headwinds are emerging; need to adjust strategy.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The brief provides no specific numbers, which is surprising for a board update; the deck must therefore rely on qualitative analysis and highlight the need for better metrics.",
+     "evidence": [
+      "F1",
+      "F2"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The miss could be due to external market factors beyond management's control, such as increased competition or economic downturn.",
+   "answer": "While external factors are possible, the brief does not mention them, and Series B SaaS companies typically face execution challenges; focusing on internal factors is more actionable."
+  },
+  "recommendation": {
+   "action": "Conduct a thorough sales diagnostic and implement a recovery plan to address execution gaps.",
+   "conditions": "This depends on identifying the specific root causes, such as sales capacity, ramp time, or pipeline conversion.",
+   "next_steps": [
+    "Analyze sales funnel metrics to pinpoint where deals are stalling.",
+    "Review sales hiring and ramp plans to ensure adequate capacity.",
+    "Develop a Q4 recovery plan with clear milestones and accountability.",
+    "Communicate transparently with the board and investors about the miss and corrective actions.",
+    "Consider adjusting revenue projections for the next quarter based on findings."
+   ]
+  }
+ },
+ "log": {
+  "calls": 1,
+  "issues": [],
+  "repaired": false
+ }
+}

@@ -1,0 +1,1059 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r2/a/work/deck.pptx",
+ "sha256": "3fc1336e451018588a5c36230a718c04bfc55fcfae655f598e830cb699951339",
+ "rules": {
+  "P0": "not_run",
+  "P1": "not_run",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render",
+   "status": "not_run",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Not checked: LibreOffice could not draw the slides, so how they look when drawn was not checked (meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1).",
+   "unchecked": {
+    "what": "how the slides look when drawn",
+    "why": "meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+   }
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 49,
+   "Arial": 222
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 2,
+  "avg_body_words": 62.2,
+  "max_body_words": 100,
+  "avg_bullets": 2.5,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 10.7,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 114
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 1.7,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "44.0": 1
+   },
+   "body": {
+    "10.0": 6,
+    "13.0": 9,
+    "16.0": 19,
+    "18.0": 12,
+    "19.0": 12,
+    "26.0": 7
+   },
+   "subtitle": {
+    "15.0": 1,
+    "16.0": 3
+   },
+   "footnote": {
+    "9.0": 17,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {}
+  },
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-3fc1336e-generator",
+  "generator_version": "EV-3fc1336e-generator_version",
+  "slides": "EV-3fc1336e-slides",
+  "masters": "EV-3fc1336e-masters",
+  "layouts_available": "EV-3fc1336e-layouts_available",
+  "layouts_used": "EV-3fc1336e-layouts_used",
+  "body_in_placeholders_share": "EV-3fc1336e-body_in_placeholders_share",
+  "theme_fonts": "EV-3fc1336e-theme_fonts",
+  "typefaces": "EV-3fc1336e-typefaces",
+  "embedded_fonts": "EV-3fc1336e-embedded_fonts",
+  "scheme_color_share": "EV-3fc1336e-scheme_color_share",
+  "native_charts": "EV-3fc1336e-native_charts",
+  "charts_with_embedded_workbook": "EV-3fc1336e-charts_with_embedded_workbook",
+  "chart_types": "EV-3fc1336e-chart_types",
+  "native_tables": "EV-3fc1336e-native_tables",
+  "pictures": "EV-3fc1336e-pictures",
+  "icons": "EV-3fc1336e-icons",
+  "avg_body_words": "EV-3fc1336e-avg_body_words",
+  "max_body_words": "EV-3fc1336e-max_body_words",
+  "avg_bullets": "EV-3fc1336e-avg_bullets",
+  "max_bullet_levels": "EV-3fc1336e-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-3fc1336e-titles_in_placeholder_share",
+  "avg_title_words": "EV-3fc1336e-avg_title_words",
+  "source_line_share": "EV-3fc1336e-source_line_share",
+  "autofit": "EV-3fc1336e-autofit",
+  "overflow_shapes": "EV-3fc1336e-overflow_shapes",
+  "notes_share": "EV-3fc1336e-notes_share",
+  "slide_numbers_share": "EV-3fc1336e-slide_numbers_share",
+  "sections": "EV-3fc1336e-sections",
+  "max_group_depth": "EV-3fc1336e-max_group_depth",
+  "avg_distinct_left_edges": "EV-3fc1336e-avg_distinct_left_edges",
+  "font_size_hist": "EV-3fc1336e-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 86,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 54,
+   "undone": [
+    6,
+    8
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 48,
+   "undone": [
+    2,
+    6,
+    8
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 46,
+   "undone": [
+    2,
+    4,
+    6,
+    8,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 39,
+   "undone": [
+    6,
+    8,
+    9
+   ]
+  },
+  {
+   "round": "dedupe=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 38
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 36
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 36
+  },
+  {
+   "round": "gate-kept=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 0,
+   "before": 5
+  }
+ ],
+ "unresolved": {
+  "4": [
+   "[P13] slide._qa: numbers 1.2B, 2.0B have no fact id in prov",
+   "[P13] slide._qa: numbers +13.6% have no fact id in prov",
+   "[read] a client reading this slide cold would not follow it: \"The subscription shift is complete, so revenue renews rather than resells\" \u2014 the slide gives no evidence that the shift is complete or that revenue renews.; \"Free cash flow funds buybacks and acquisitions without stretching the balance sheet\" \u2014 no free cash flow or balance sheet figures are given.; \"One end market leads the mix; manufacturing and media follow\" \u2014 no percentages or named end markets are provided.. What it tells them now: \"The subscription shift is complete so revenue renews, free cash flow funds buybacks and acquisitions, and one end market leads the mix, which is the risk to test.\". It was planned to say: \"90%+ renewals and a 30% FCF margin underpin the cash flow; AEC is 50% of revenue\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "2": [
+   "[fill] the summary rows are thin: give each point two evidence lines (each with its number) taken from the section it summarises, so every row reads as a claim and its proof",
+   "[read] a client reading this slide cold would not follow it: \"Recurring revenue makes the cash flow less risky\" \u2014 no figure or named fact supports this claim.; \"Cash generation has grown steadily and now funds buybacks\" \u2014 no figure or named fact supports this claim.; \"We are not paying a premium to own the franchise\" \u2014 no entry multiple or peer comparison is given.. What it tells them now: \"The software franchise should get a core position because recurring revenue makes cash flow less risky, free cash flow funds buybacks, the entry price matches quality peers, and the base case is most \". It was planned to say: \"Initiate a core position in Autodesk: 15% base IRR, -10% bear, 3% weight\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "6": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: \"The buyback rate is the one input without which Autodesk's base IRR cannot be confirmed\" \u2014 no buyback rate or IRR figure is given.; \"A net cash position and a live authorisation are the two balance-sheet supports for Autodesk's return; both are unquantified here\" \u2014 no amounts are provided for either.; \"If the historical buyback rate is materially below the rate assumed in the model, we must restate the base IRR on the next page\" \u2014 the assumed rate is not stated.. What it tells them now: \"Buybacks and net cash support Autodesk's FCF return, but the share count is unconfirmed and the buyback rate is the missing input for the base IRR.\". It was planned to say: \"Buybacks and a net cash position add to the FCF return: [X%] of shares retired since FY2021\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "8": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[chart] chart has no value for Entry FCF yield, FCF growth, Buyback uplift, Base return; never draw an empty bar: chart only categories the facts give a number for (>= 3), or switch to an archetype that fits what is known (kpi tiles, argument) and fill the slide with the evidence that exists",
+   "[read] a client reading this slide cold would not follow it: \"A de-rating at exit costs points of return and leaves the base case below the hurdle\" \u2014 this contradicts the title and the later sentence that the de-rating case still clears the hurdle.; \"The base case clears the hurdle with room to spare, and the de-rating case still clears it, so the position is not priced for perfection\" \u2014 no figures are given for the base case, de-rating case, or hurdle.; \"The entry multiple is taken from the peer comparison on page 5\" \u2014 page 5 does not contain a peer comparison.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The base case clears the hurdle even after a de-rating, and the bear case produces a negative return.\". It was planned to say: \"The 15% base IRR builds from 30x entry, a 13% FCF CAGR and buybacks; a de-rating to 25x costs 11 points\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"The base case clears the hurdle even after a de-rating\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[synthesis] the chart has no numbers: every value is empty, NM or zero, so the page shows a blank where its evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to an argument without an exhibit (grid or points) that says what is known, what must be measured and by when, or drop the page; never chart the absence of data.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Initiate now wins on return and mandate fit, waiting only on downside' / 'The bear case is the one that decides the investment') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[schema] part 1 (chart): 4 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+  ],
+  "5": [
+   "[read] a client reading this slide cold would not follow it: \"The fact base carries no free cash flow figures for Autodesk\" \u2014 the title claims cash generation is the reason to own the name, but the slide provides no cash generation figures.; \"The committee should ask management for the free cash flow actuals and the FY2025 estimate before sizing any return of capital\" \u2014 no basis is given for why these figures are missing or why the committee must ask.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Autodesk's cash generation, not its growth, is the reason to own the name, but the fact base has no free cash flow figures and the committee should ask management for them.\". It was planned to say: \"FCF grew 13% a year FY21-FY24; FY25E reaches $2.0B at a 30% margin\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Recurring revenue makes cash flow predictable, and end-market concentration is the risk we must test' / \"Buybacks and net cash lift Autodesk's FCF return, but the share count is unconfirmed\") and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 4: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "7": [
+   "[read] a client reading this slide cold would not follow it: \"Initiate now and wait tie on the total, but initiate wins on the two tests the mandate weights: return and mandate fit\" \u2014 the slide does not state the weights or show that return and mandate fit are the weighted tests.; \"Scores are the team's judgment on a 0-4 scale, not a market-derived measure\" \u2014 the basis for the scores is not explained.. What it tells them now: \"Initiate now and wait for a pullback tie on total score, but initiate wins on return and mandate fit, the two tests the mandate weights.\". It was planned to say: \"At 30x forward FCF, ADSK sits at a 20% premium to the AEC peer median\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "9": [
+   "[read] a client reading this slide cold would not follow it: \"The bear case is the one that decides the investment\" \u2014 the matrix shows the bear case as high impact and high likelihood, but does not explain why it decides the investment.; \"The infrastructure offset in a downturn is not yet quantified; it is the named watch item\" \u2014 no explanation of what the infrastructure offset is or why it matters.. What it tells them now: \"The bear case is the one that decides the investment, with high impact and high likelihood.\". It was planned to say: \"Risk and reward skew up: base 15% at 60%, bull 25% at 25%, bear -10% at 15%, expected 13.75%\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The bear case is the one that decides the investment: a recession cuts growth an\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The base case clears the hurdle even after a de-rating' / 'Fund the position now, add only on a de-rating, review on the Q4 FY27 print') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: \"Initiate at the current forward FCF entry, the base case that carries the return\" \u2014 no forward FCF entry figure or return is given.; \"The add is conditional on the forward FCF multiple falling to the bear-case level\" \u2014 the bear-case level is not stated.; \"Test the thesis against three metrics: net new ARR, bookings and the renewal rate\" \u2014 no targets or thresholds are given for these metrics.. What it tells them now: \"Fund the position now, add only on a de-rating, and review on the Q4 FY27 print against net new ARR, bookings, and renewal rate.\". It was planned to say: \"Fund 3% now, add on a de-rating to 20x, review on the Q4 FY27 print\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ]
+ },
+ "render_errors": [
+  "slide 8 (grid): part 1 (chart): 4 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+ ],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.12,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.95,
+      "md": 4.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 18,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 6.8,
+     "signed_off": false,
+     "scores": {
+      "partner": 8.0,
+      "md": 5.6
+     },
+     "verdicts": {
+      "partner": "sign_off",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 7.38,
+     "signed_off": false,
+     "scores": {
+      "partner": 8.05,
+      "md": 6.7
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 7.2,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.75,
+      "md": 6.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 14,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.75,
+     "md": 6.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The spine is genuinely good: answer first, a real bear case, and a plan. But you have a hard GAP on the share-count row, and '30x forward FCF' is asserted against a 20x S&P and a 25x wait-level without ever nailing the comp set. Fix those two and this passes.",
+     "md": "The valuation architecture is right but the entry multiple has no sourced denominator, the share-count gap contaminates the base IRR, and the closing slide silently re-defines 'add' from the 25x seeded on slide 6 to 20x on slide 9 \u2014 fix those three and we can take this to committee."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 5 ([node 4]) \u2014 title 'Buybacks and a net cash position add to the FCF return: [X%] of shares retired since FY2021' and the share count row on slide 6's IRR table",
+      "issue": "The share-retirement figure is left as '[GAP: ADSK average annual net share reduction FY2021-FY2025 and current board authorisation remaining capacity]', and slide 6 itself says 'the base IRR is conditional on confirming it'. A conditional spine is not an answer. The 15% base IRR is the load-bearing number for the recommendation and one of its three drivers is unquantified.",
+      "fix": "Pull the average annual net share reduction FY2021\u2013FY2025 and the board authorisation remaining from the FY2025 10-K share count disclosure, put the number in slide 5's title, and delete the word 'conditional' from slide 6. If the confirmed buyback rate moves the base IRR, restate the base number on slides 2, 5, 6, 7 and 8 before this goes to committee.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 6, right panel, 25x add level: 'The \"wait\" row carries the 25x add level as its entry point, seeded here so the closing page is a callback' vs slide 9, step 2: 'add to target weight on a de-rating to 20x, aligned with the bear case'",
+      "issue": "Two pages contradict each other on the single most actionable number in the deck. Slide 6 frames 25x as the add level ('Waiting for 25x requires a 17% drawdown'); slide 9 tells the committee to add at 20x. A committee member reading the two pages side by side will ask which one is the plan, and we will not have an answer. This is the kind of inconsistency that gets a deck sent back.",
+      "fix": "Pick one add level and use it on both pages. If 20x is the add level, correct slide 6 to read: 'Waiting for 20x requires a [X]% drawdown' and move the 'wait' row's entry point to 20x; if 25x is the add level, change slide 9 step 2 to 'add to target weight on a de-rating to 25x' and re-tie the IRR implied to the 25x column of the slide 7 grid, not the 20x column. Do not carry two add levels.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 5, [GAP: ADSK average annual net share reduction FY2021-FY2025 and current board authorisation remaining capacity]; slide 7, 'Share count change row carries the [GAP] from the previous page and the base IRR is conditional on confirming it'",
+      "issue": "The base 15% IRR and the -10% bear both depend on buyback accretion, and the share-count change driving that accretion is unquantified. Slide 2 asserts '15% base IRR' as a decision metric; slide 7 admits the base IRR is conditional on a number we do not have. A recommendation whose headline metric is conditional on an unfilled gap cannot be signed off.",
+      "fix": "Commission the share-count research now: ADSK weighted-average diluted shares FY2021 through FY2025 from the 10-K cover pages and cash flow statements, the FY2025 year-end share count, and the remaining authorisation from the FY2025 10-K liquidity note. Do not print '15% base IRR' on slide 2 or slide 9 until the share-count change row on slide 7 is a sourced number, not a placeholder. If the realized buyback rate is below what the model assumes, restate base IRR and the slide 2 metrics panel with the restated figure.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 6, 'At 30x forward FCF, ADSK sits at a 20% premium to the AEC peer median' and 'Cross-check the 30x entry on last reported LTM FCF so a stale estimate does not carry the entry price'",
+      "issue": "The 30x entry multiple is the anchor of the entire IRR build (slides 2, 6, 7) and it is not yet sourced. 'Forward FCF' defined as NTM consensus OCF less capex, market cap basis, requires the consensus NTM OCF figure, the capex figure, and the current market cap at a stated date. None of these appear in the material. The 20% premium to the AEC median likewise needs the three AEC comps' NTM FCF multiples, which are not shown.",
+      "fix": "Fill slide 6 with the actual numbers before committee: ADSK market cap as of 07 December 2026, consensus NTM OCF and NTM capex (FactSet, as of 07 December 2026), and the resulting forward FCF and multiple. Do the same for Bentley, Dassault Systemes, Procore, Adobe and Salesforce so the AEC median and the horizontal SaaS median are computed from visible inputs, not asserted. Add the LTM FCF cross-check as a printed number in a footnote so a committee member can see the 30x is not an artifact of a stale NTM estimate.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 5 ([node 5]) \u2014 title 'At 30x forward FCF, ADSK sits at a 20% premium to the AEC peer median'",
+      "issue": "The page states a premium to the AEC median but slide 6 says the entry multiple row should read 'entry 30x forward FCF, see p.5'. Slide 5 is a straight table page and does not carry the comp set it prices against, so 30x is asserted, not evidenced, on the page where it is the entry decision.",
+      "fix": "Either move the AEC median onto slide 5 (state the median multiple the '+20% premium' implies, e.g. 'ADSK 30x vs. AEC median 25x'), or drop the '+20% premium' claim from slide 5 and let slide 6 own the comp set. Do not leave the premium on a page that does not show the comparison.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 7 and 8 ([node 6] and [node 7])",
+      "issue": "The bear case is stated twice: slide 7 says 'a de-rating to 25x costs 11 points' and states 'a de-rating to 25x costs 11 points; the position still clears our 8% hurdle', while slide 8 also says 'A 20x/5% bear costs ~25 points of IRR from base'. The sensitivity grid, the recession diagonal and the bear build are all on slide 7; slide 8 risks repeating the arithmetic instead of adding the probability framework.",
+      "fix": "Restrict slide 7 to the grid and the bare sensitivity result. Move all probability-weighted arithmetic to slide 8 and keep only the line: '0.60 x 15% + 0.25 x 25% + 0.15 x (-10%) = +13.75%' with the trigger names. Delete any repeated 'costs X points' phrasing from slide 8.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 6, 'The \"wait\" row carries the 25x add level as its entry point, seeded here so the closing page is a callback' and slide 6 note: 'Waiting for 25x requires a 17% drawdown'",
+      "issue": "The 17% drawdown figure has no denominator shown. 25x divided by 30x is a 16.7% multiple compression, not a 17% price drawdown \u2014 those are different statements unless the FCF base is held flat. As written, the sentence conflates a multiple ratio with a price move, which is precisely the kind of arithmetic a committee member catches.",
+      "fix": "State it as: 'Waiting for 25x requires the multiple to compress 17% from 30x; holding the NTM FCF base flat, that is a 17% lower entry price.' Or, if the intent is the price drawdown, compute it from the entry price and the 25x-implied price and print both numbers. Do not leave a multiple ratio labelled as a drawdown.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 4, 'FCF grew 13% a year FY21-FY24; FY25E reaches $2.0B at a 30% margin'",
+      "issue": "The 13% CAGR is computed on FY2021-FY2024 actuals only, but the headline says 'FCF grew 13% a year FY21-FY24' while the chart runs FY2021 to FY2025 including an estimate. The FY2025E $2.0B and the 30% margin are estimates sitting in the same bar series as four years of audited actuals. A committee member will ask which bar is fact and which is forecast; the title does not say.",
+      "fix": "Keep the CAGR arrow explicitly labelled 'FY2021-FY2024 actuals only, 13% CAGR' and label the FY2025 bar as 'FY2025E: company guidance / consensus, as of 07 December 2026' as planned. Add to the title or a callout: 'FY2025E is an estimate; FY2021-FY2024 are 10-K actuals.' If FY2025 guidance has been superseded by an actual print, source the actual; otherwise the E label must stay and the 13% CAGR must not be extended through FY2025E.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 8, 'Replace any \"largely priced in\" claim with the quantified statement: \"A 20x/5% bear costs ~25 points of IRR from base; at a 15% probability that is ~4 points of expected return. We judge that compensates us for the AEC concentration.\"'",
+      "issue": "The ~25 points and ~4 points figures must tie to the slide 7 grid. If slide 7's grid cells at 20x exit and 5% growth do not show a ~-10% IRR, the ~25-point gap is wrong. The deck plans both the grid and this arithmetic but does not state the grid cell that produces -10%. The reconciliation is asserted, not shown.",
+      "fix": "Add a footnote to slide 8: 'Bear IRR of -10% is the 20x exit / 5% growth cell of the slide 7 grid.' Then confirm the slide 7 grid actually prints -10% at that cell; if it prints something else, change slide 8's arithmetic to match the grid, not the other way around. Every number on slide 8 must be a reference to a named cell on slide 7.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "slide 3, 'ADSK's own multi-year renewal rate trend ... Footnote the renewal definition used for ADSK (gross renewal rate, FY2025 10-K)' and 'AEC is 50% of revenue, manufacturing 30%, media 20%'",
+      "issue": "The 90%+ renewal claim underpins all five arguments, and the multi-year trend is only footnoted to FY2025. A trend needs more than one year. Separately, the 50/30/20 revenue split is directional and rounds to 100% with no source year stated; if the actual split is 48/32/20 or 52/29/19 the audience will not know.",
+      "fix": "Source the renewal rate for each year shown in the trend, each tied to its 10-K (FY2022, FY2023, FY2024, FY2025), with the definition stated once. For the revenue mix, print the exact percentages from the FY2025 10-K segment or product-line disclosure and label them 'FY2025 actuals'; do not use rounded 50/30/20 without the source year.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.8/10: revise, top issue: The share-retirement figure is left as '[GAP: ADSK average annual net share reduction FY2021-FY2025 and current board authorisation remaining capacity]', and sl (Slide 5 ([node 4]) \u2014 title 'Buybacks and a net cash position add to the FCF return: [X%] of shares retired since FY2021' and the share count row on slide 6's IRR table); MD 6.7/10: revise, top issue: Two pages contradict each other on the single most actionable number in the deck. Slide 6 frames 25x as the add level ('Waiting for 25x requires a 17% drawdown' (slide 6, right panel, 25x add level: 'The \"wait\" row carries the 25x add level as its entry point, seeded here so the closing page is a callback' vs slide 9, step 2: 'add to target weight on a de-rating to 20x, aligned with the bear case')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the deck could not be rendered for review",
+     "note": "reviewers did not run: the deck could not be rendered for review"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the deck could not be rendered for review",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Autodesk initiation review, December 2026",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Recurring revenue, not growth, makes Autodesk worth a core position",
+    "problems": [
+     "the text sits loose on the page, with no boxes or header bands to give it structure",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "unframed",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Recurring revenue and a high free cash flow margin drive cash flow quality",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Autodesk's cash generation, not its growth, is the reason to own the name",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Buybacks and a net cash position add to Autodesk's FCF return, but the share count change is not yet confirmed",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Initiate now wins on return and mandate fit, waiting only on downside",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "The 15% base IRR builds from 30x entry, a 13% FCF CAGR and buybacks; a de-rating to 25x costs 11 points",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "The bear case costs 25 points of IRR, and we judge that risk worth taking",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Fund the position now, add only on a de-rating, review on the Q4 FY27 print",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "8 slides not ready: slide 2 (the text sits loose on the page, with no boxes or header bands to give it structure); slide 4 (a figure on the page has no source); slide 5 (large parts of the page are blank); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide); slide 8 (a client reading it cold would not follow the slide) ....",
+  "rework_rounds": {
+   "2": 5,
+   "4": 2,
+   "5": 3,
+   "9": 6
+  }
+ }
+}

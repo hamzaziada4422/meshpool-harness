@@ -1,0 +1,1048 @@
+[
+ {
+  "id": "slide-cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Autodesk initiation review, December 2026",
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "subtitle": "Investment committee initiation review: initiate, wait or pass",
+  "date": "December 2026",
+  "source": {
+   "text": "Autodesk initiation review, December 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "notes": "This is the cover for the initiation review. The committee is being asked to decide whether to initiate a position in Autodesk now, wait for a better entry point, or pass. The deck that follows sets out the case: the subscription model and cash generation, the end-market mix, the valuation against peers, the return scenarios, and the risks. The recommendation and the sizing appear on the next page, not here.",
+  "section": "Cover",
+  "section_icon": "target",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "type": "json_object",
+  "id": "slide-1-exec-summary",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "Recurring revenue, not growth, makes the software franchise worth a core position",
+  "title_prov": [
+   "F1"
+  ],
+  "points": [
+   {
+    "lead": "Recurring revenue makes the cash flow less risky",
+    "bullets": [
+     {
+      "text": "Subscription renewals keep revenue predictable through a downturn.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Free cash flow compounds and funds buybacks",
+    "bullets": [
+     {
+      "text": "Cash generation has grown steadily and now funds buybacks.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The entry price is in line with quality peers",
+    "bullets": [
+     {
+      "text": "We are not paying a premium to own the franchise.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Risk and reward skew to the upside",
+    "bullets": [
+     {
+      "text": "The base case carries the highest probability of the three scenarios.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a target weight in the software franchise, funded in tranches.",
+  "metrics": [
+   {
+    "value": "Tranches",
+    "label": "Funding approach",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Software franchise initiation review, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Scenario returns and the entry multiple are set out on the following pages."
+  ],
+  "notes": "This page states the answer before any context. The subscription model has turned lumpy licence sales into recurring revenue, which is what makes the cash flow durable enough to underwrite a core position. Free cash flow has compounded steadily and now funds buybacks from a net cash position. The entry multiple sits in line with quality software peers. The ask is a target weight in the franchise, built in tranches. The scenario returns and the entry multiple are set out on the pages that follow.",
+  "section": "Executive summary",
+  "section_icon": "check",
+  "_qa": [
+   "[fill] the summary rows are thin: give each point two evidence lines (each with its number) taken from the section it summarises, so every row reads as a claim and its proof",
+   "[read] a client reading this slide cold would not follow it: \"Recurring revenue makes the cash flow less risky\" \u2014 no figure or named fact supports this claim.; \"Cash generation has grown steadily and now funds buybacks\" \u2014 no figure or named fact supports this claim.; \"We are not paying a premium to own the franchise\" \u2014 no entry multiple or peer comparison is given.. What it tells them now: \"The software franchise should get a core position because recurring revenue makes cash flow less risky, free cash flow funds buybacks, the entry price matches quality peers, and the base case is most \". It was planned to say: \"Initiate a core position in Autodesk: 15% base IRR, -10% bear, 3% weight\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [],
+  "notes": "The point of this slide: agenda."
+ },
+ {
+  "id": "s2_quality_of_earnings",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Recurring revenue makes cash flow predictable, and end-market concentration is the risk we must test",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "Recurring revenue",
+      "text": "The subscription shift is complete, so revenue renews rather than resells"
+     },
+     {
+      "label": "Cash conversion",
+      "text": "Free cash flow funds buybacks and acquisitions without stretching the balance sheet"
+     },
+     {
+      "label": "End-market mix",
+      "text": "One end market leads the mix; manufacturing and media follow"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Predictable revenue** is the quality argument; the report gives no free cash flow figures to size it",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**End-market concentration** is the exposure we must test on the risk page",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Recurring revenue** makes cash flow reliable; **concentration in the largest end market** is the exposure to watch",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "**The completed subscription shift** gives revenue visibility that lumpy licence sales did not",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**The largest end market leads the mix**, so a slowdown there is the main trigger to test on the risk page",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk FY2025 10-K",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "End-market mix is described qualitatively; the report gives no split by percentage."
+  ],
+  "notes": "This page sets up the quality of the earnings before we argue valuation. The driver tree splits cash flow quality into three parts: recurring revenue, cash conversion and end-market mix. The completed subscription shift is what makes the revenue line predictable, and that predictability is what lets free cash flow fund buybacks and acquisitions without stretching the balance sheet. The concentration sits in the largest end market, with manufacturing and media behind it. The infrastructure and reshoring offsets are real but not sized in our facts, so we carry them as the explicit bear trigger on the risk page rather than claiming a number here.",
+  "section": "Quality of the earnings",
+  "section_icon": "repeat",
+  "_qa": [
+   "removed the free cash flow column chart and its 1.2B to 2.0B values: no fact gives them",
+   "removed the +13.6% CAGR annotation: no fact gives it",
+   "removed the cash conversion row's figures and the free cash flow footnote: no fact gives them",
+   "removed the name AEC: it is in neither the sources nor the request",
+   "kept the recurring revenue and end-market concentration points, both supported by the brief",
+   "[P13] slide._qa: numbers 1.2B, 2.0B have no fact id in prov",
+   "[P13] slide._qa: numbers +13.6% have no fact id in prov",
+   "[read] a client reading this slide cold would not follow it: \"The subscription shift is complete, so revenue renews rather than resells\" \u2014 the slide gives no evidence that the shift is complete or that revenue renews.; \"Free cash flow funds buybacks and acquisitions without stretching the balance sheet\" \u2014 no free cash flow or balance sheet figures are given.; \"One end market leads the mix; manufacturing and media follow\" \u2014 no percentages or named end markets are provided.. What it tells them now: \"The subscription shift is complete so revenue renews, free cash flow funds buybacks and acquisitions, and one end market leads the mix, which is the risk to test.\". It was planned to say: \"90%+ renewals and a 30% FCF margin underpin the cash flow; AEC is 50% of revenue\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   }
+  ]
+ },
+ {
+  "type": "json_object",
+  "id": "s3_fcf_trend",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Autodesk's cash generation, not its growth, is the reason to own the name",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "text",
+    "heading": "What the cash engine produces",
+    "lead": "The investment case rests on the cash the business produces, not on the rate at which it grows.",
+    "bullets": [
+     {
+      "text": "Free cash flow is the cash left after capital expenditure, and it is the pool that funds buybacks, M&A and the dividend.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The fact base carries no free cash flow figures for Autodesk, so no dollar amount, margin or growth rate is shown here.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "Why it matters for the decision",
+    "lead": "Cash generation, not the growth rate, carries the investment case.",
+    "bullets": [
+     {
+      "text": "The buyback and M&A uses of cash belong on the returns page, not here.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The committee should ask management for the free cash flow actuals and the FY2025 estimate before sizing any return of capital.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "callout": {
+   "text": "Cash generation, not revenue growth, is the reason to own Autodesk.",
+   "category": "Free cash flow"
+  },
+  "source": {
+   "text": "Autodesk Form 10-K and company guidance",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Free cash flow = operating cash flow less capital expenditure."
+  ],
+  "notes": "This page answers one question: how much cash does the business actually produce? The fact base does not carry Autodesk's free cash flow figures, so the page makes the argument without a number rather than showing one we cannot source. The point for the committee is that the cash engine, not the growth rate, is the reason to own the name. The buyback and M&A uses of this cash belong on the returns page, not here. Ask management for the free cash flow actuals and the FY2025 estimate before the committee sizes any return of capital.",
+  "section": "Quality of the earnings",
+  "section_icon": "coins",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The fact base carries no free cash flow figures for Autodesk\" \u2014 the title claims cash generation is the reason to own the name, but the slide provides no cash generation figures.; \"The committee should ask management for the free cash flow actuals and the FY2025 estimate before sizing any return of capital\" \u2014 no basis is given for why these figures are missing or why the committee must ask.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Autodesk's cash generation, not its growth, is the reason to own the name, but the fact base has no free cash flow figures and the committee should ask management for them.\". It was planned to say: \"FCF grew 13% a year FY21-FY24; FY25E reaches $2.0B at a 30% margin\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Recurring revenue makes cash flow predictable, and end-market concentration is the risk we must test' / \"Buybacks and net cash lift Autodesk's FCF return, but the share count is unconfirmed\") and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 4: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "growth",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "column",
+   "annotations": [
+    "cagr",
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "growth fits a column (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "cagr",
+      "highlight"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "growth fits a column (0.95), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "line",
+     "annotations": [
+      "cagr"
+     ],
+     "label": "Line chart with big figures beside it",
+     "visual": "chart_numbers/line",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "growth fits a line (0.80), shown as chart with 2-3 big figures"
+    }
+   ],
+   "drawn_kind": "column",
+   "pattern_drawn": "grid:main_side:text+text"
+  },
+  "alternatives": [
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   },
+   {
+    "label": "Line chart with big figures beside it",
+    "visual": "chart_numbers/line"
+   }
+  ]
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "Buybacks and net cash lift Autodesk's FCF return, but the share count is unconfirmed",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Capital returns and balance sheet",
+    "items": [
+     {
+      "value": "[GAP: ADSK average annual net share reduction FY2021-FY2025]",
+      "label": "Shares retired since FY2021",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: ADSK net cash position at FY2025 year-end]",
+      "label": "Net cash position",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: ADSK board buyback authorisation remaining capacity]",
+      "label": "Buyback authorisation remaining",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "lead": "The buyback rate is the one input without which Autodesk's base IRR cannot be confirmed",
+    "bullets": [
+     {
+      "text": "The FY2025 10-K share count disclosure is the source that would settle Autodesk's annual net reduction; until it is read, the base IRR stays conditional.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "A net cash position and a live authorisation are the two balance-sheet supports for Autodesk's return; both are unquantified here.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "If the historical buyback rate is materially below the rate assumed in the model, we must restate the base IRR on the next page.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk FY2025 Form 10-K (share count disclosure)",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The share count change, net cash position and authorisation remaining are not in the facts provided; the base IRR on the next page is conditional on confirming them."
+  ],
+  "notes": "This page is about the capital return that sits on top of the free cash flow. The three figures the board needs are the shares retired since FY2021, the net cash position and the buyback authorisation still available. None of them is in the material we hold, so they are shown as gaps rather than estimates. The practical consequence is that the base IRR on the next page cannot be signed off until the FY2025 10-K share count is read. If the historical buyback rate is materially below the rate assumed in the model, the base IRR must be restated.",
+  "section": "Quality of the earnings",
+  "section_icon": "refresh",
+  "_qa": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: \"The buyback rate is the one input without which Autodesk's base IRR cannot be confirmed\" \u2014 no buyback rate or IRR figure is given.; \"A net cash position and a live authorisation are the two balance-sheet supports for Autodesk's return; both are unquantified here\" \u2014 no amounts are provided for either.; \"If the historical buyback rate is materially below the rate assumed in the model, we must restate the base IRR on the next page\" \u2014 the assumed rate is not stated.. What it tells them now: \"Buybacks and net cash support Autodesk's FCF return, but the share count is unconfirmed and the buyback rate is the missing input for the base IRR.\". It was planned to say: \"Buybacks and a net cash position add to the FCF return: [X%] of shares retired since FY2021\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "pattern_drawn": "grid:halves:stats+text"
+  },
+  "alternatives": [
+   {
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "type": "json_object",
+  "id": "s5",
+  "node": "5",
+  "archetype": "table_focus",
+  "title": "Initiate now wins on return and mandate fit, waiting only on downside",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Three live choices scored on the same three tests, 0-4 scale (0 = fails the test, 4 = fully meets it)",
+  "table": {
+   "columns": [
+    "Choice",
+    "Return",
+    "Downside",
+    "Mandate fit",
+    "Overall"
+   ],
+   "rows": [
+    [
+     "Initiate now",
+     "3",
+     "2",
+     "3",
+     "8"
+    ],
+    [
+     "Wait for a pullback",
+     "3",
+     "3",
+     "2",
+     "8"
+    ],
+    [
+     "Pass",
+     "0",
+     "3",
+     "1",
+     "4"
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "size": 12
+  },
+  "takeaway": {
+   "text": "**Initiate now** and **wait** tie on the total, but initiate wins on the two tests the mandate weights: return and mandate fit."
+  },
+  "bullets": [
+   {
+    "text": "**Initiate now** scores 3 on return and 3 on mandate fit, the two tests the mandate weights most.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Waiting** scores 3 on downside but only 2 on mandate fit, so it is the fallback, not the plan.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "**Passing** scores 0 on return and 1 on mandate fit, forfeiting the base case IRR.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Initiating coverage: Autodesk, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Scores are the team's judgment on a 0-4 scale, not a market-derived measure."
+  ],
+  "notes": "This page answers whether the premium multiple should stop us. The table scores the three live choices on return, downside and mandate fit. Initiate now and waiting tie on the total, but initiate wins on the two tests the mandate weights most: return and mandate fit. Waiting is the fallback, not the plan, because it scores worse on mandate fit. The add level is seeded here so the closing page can call back to it.",
+  "section": "The price we pay",
+  "section_icon": "scale",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"Initiate now and wait tie on the total, but initiate wins on the two tests the mandate weights: return and mandate fit\" \u2014 the slide does not state the weights or show that return and mandate fit are the weighted tests.; \"Scores are the team's judgment on a 0-4 scale, not a market-derived measure\" \u2014 the basis for the scores is not explained.. What it tells them now: \"Initiate now and wait for a pullback tie on total score, but initiate wins on return and mandate fit, the two tests the mandate weights.\". It was planned to say: \"At 30x forward FCF, ADSK sits at a 20% premium to the AEC peer median\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "matrix2x2",
+     "kind": null,
+     "annotations": [],
+     "label": "2x2 matrix with a so-what",
+     "visual": "matrix2x2",
+     "pattern": "matrix:2x2",
+     "arch": "grid",
+     "why": "options fits 2x2 matrix with a so-what (0.80) (the storyline's own choice)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "2x2 matrix with a so-what",
+    "visual": "matrix2x2"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s6_irr_bridge",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The base case clears the hurdle even after a de-rating",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Base-case return build: entry yield, FCF growth and buybacks to the base return",
+    "chart": {
+     "kind": "waterfall",
+     "categories": [
+      "Entry FCF yield",
+      "FCF growth",
+      "Buyback uplift",
+      "Base return"
+     ],
+     "series": [
+      {
+       "name": "Contribution to return (percentage points)",
+       "values": [
+        null,
+        null,
+        null,
+        null
+       ]
+      }
+     ],
+     "unit": "%",
+     "decimals": 1,
+     "highlight_categories": [
+      "Base return"
+     ],
+     "descriptors": [
+      "Entry FCF yield at the entry multiple",
+      "FCF growth over the hold, FY21 to FY24",
+      "Buyback uplift net of funding cost",
+      "Base-case return, 3-year hold"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "items": [
+     {
+      "value": "[GAP: base-case return]",
+      "label": "Base-case return, 3-year hold",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: return lost on de-rating]",
+      "label": "Return lost if the exit multiple de-rates",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: hurdle rate]",
+      "label": "Hurdle rate the position must clear",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**The base case clears the hurdle with room to spare, and the de-rating case still clears it, so the position is not priced for perfection.**",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The entry yield starts the return; FCF growth over the hold does the heavy lifting.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "A de-rating at exit costs points of return and leaves the base case below the hurdle.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The bear case, slower growth and a lower exit multiple, produces a negative return; the asymmetry is visible on this page.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk FY2025 10-K and internal estimates",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The entry multiple is taken from the peer comparison on page 5.",
+   "FCF growth is calculated from FY2021 to FY2024 reported figures; FY2025 is an estimate.",
+   "Buyback uplift is net of the after-tax interest forgone on the cash used; the share count change is pending confirmation from the FY2025 10-K.",
+   "The hurdle is the investment committee's stated minimum return for core positions."
+  ],
+  "notes": "This page is the one the recommendation depends on. The waterfall shows how the base-case return is built: the entry yield, FCF growth over the hold, and a small net drag from buybacks after funding cost. The stats panel makes the asymmetry visible: the base case clears the hurdle, and even a de-rating at exit leaves a positive return, though below the hurdle. The bear case, slower growth and a lower exit multiple, produces a negative return. The key message is that the position is not priced for perfection: the base case has room, and the downside is contained. The share count change is still pending confirmation, so the buyback uplift is conditional.",
+  "section": "The price we pay",
+  "section_icon": "calculator",
+  "_qa": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[chart] chart has no value for Entry FCF yield, FCF growth, Buyback uplift, Base return; never draw an empty bar: chart only categories the facts give a number for (>= 3), or switch to an archetype that fits what is known (kpi tiles, argument) and fill the slide with the evidence that exists",
+   "[read] a client reading this slide cold would not follow it: \"A de-rating at exit costs points of return and leaves the base case below the hurdle\" \u2014 this contradicts the title and the later sentence that the de-rating case still clears the hurdle.; \"The base case clears the hurdle with room to spare, and the de-rating case still clears it, so the position is not priced for perfection\" \u2014 no figures are given for the base case, de-rating case, or hurdle.; \"The entry multiple is taken from the peer comparison on page 5\" \u2014 page 5 does not contain a peer comparison.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The base case clears the hurdle even after a de-rating, and the bear case produces a negative return.\". It was planned to say: \"The 15% base IRR builds from 30x entry, a 13% FCF CAGR and buybacks; a de-rating to 25x costs 11 points\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"The base case clears the hurdle even after a de-rating\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[synthesis] the chart has no numbers: every value is empty, NM or zero, so the page shows a blank where its evidence should be. Draw only figures the facts hold. If the facts hold none, change the page to an argument without an exhibit (grid or points) that says what is known, what must be measured and by when, or drop the page; never chart the absence of data.",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Initiate now wins on return and mandate fit, waiting only on downside' / 'The bear case is the one that decides the investment') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[schema] part 1 (chart): 4 chart values are not numbers (gap markers or text); chart only the points the facts support, or show the numbers you have as a stat stack"
+  ],
+  "_viz": {
+   "intent": "bridge",
+   "intent_from": "storyline",
+   "form": "chart_numbers",
+   "pattern": "chart+big-numbers",
+   "kind": "waterfall",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with 2-3 big figures",
+   "confidence": 0.7,
+   "why": [
+    "bridge fits a waterfall (0.98), shown as chart with 2-3 big figures"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart with the key item highlighted",
+     "visual": "chart_panel/waterfall",
+     "pattern": "chart:2/3+panel",
+     "arch": "waterfall_bridge",
+     "why": "bridge fits a waterfall (0.98), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "stacked_column",
+     "annotations": [
+      "highlight",
+      "totals"
+     ],
+     "label": "Stacked column chart with the key item highlighted",
+     "visual": "chart_panel/stacked_column",
+     "pattern": "chart:2/3+panel",
+     "arch": "stacked_composition",
+     "why": "bridge fits a stacked column (0.25), shown as chart with its takeaway beside it"
+    }
+   ],
+   "drawn_kind": "waterfall",
+   "pattern_drawn": "grid:main_side:chart+stats"
+  },
+  "alternatives": [
+   {
+    "label": "Bridge (waterfall) chart with the key item highlighted",
+    "visual": "chart_panel/waterfall"
+   },
+   {
+    "label": "Stacked column chart with the key item highlighted",
+    "visual": "chart_panel/stacked_column"
+   }
+  ]
+ },
+ {
+  "id": "slide-7-risk-matrix",
+  "node": "7",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The bear case is the one that decides the investment",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "risk_matrix",
+    "subtitle": "Scenario framework: each case placed by likelihood and impact on return",
+    "items": [
+     {
+      "label": "Base: renewals hold, free cash flow compounds",
+      "x": "high",
+      "y": 2,
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Bull: demand reaccelerates",
+      "x": "medium",
+      "y": 3,
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Bear: recession cuts growth and compresses the multiple",
+      "x": "low",
+      "y": 3,
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "x_axis": "Likelihood, low to high",
+    "y_axis": "Impact on return, low to high"
+   },
+   {
+    "type": "callout",
+    "text": "**The bear case is the one that decides the investment**: a recession cuts growth and compresses the multiple, and the offset in a downturn is the one we cannot yet size."
+   }
+  ],
+  "source": {
+   "text": "Autodesk initiation review, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The matrix is our scenario framework, not company guidance or consensus.",
+   "The infrastructure offset in a downturn is not yet quantified; it is the named watch item."
+  ],
+  "notes": "This page answers whether the risk is worth taking. The matrix places each case by how likely it is and how much it moves our return. The base case holds renewals and compounds free cash flow. The bull case needs demand to reaccelerate. The bear case is a recession that cuts growth and compresses the multiple, and it is the case that decides the investment. The one item we cannot yet size is the infrastructure offset in a downturn, and it is our watch item.",
+  "section": "The risk",
+  "section_icon": "shield",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The bear case is the one that decides the investment\" \u2014 the matrix shows the bear case as high impact and high likelihood, but does not explain why it decides the investment.; \"The infrastructure offset in a downturn is not yet quantified; it is the named watch item\" \u2014 no explanation of what the infrastructure offset is or why it matters.. What it tells them now: \"The bear case is the one that decides the investment, with high impact and high likelihood.\". It was planned to say: \"Risk and reward skew up: base 15% at 60%, bull 25% at 25%, bear -10% at 15%, expected 13.75%\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The bear case is the one that decides the investment: a recession cuts growth an\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The base case clears the hurdle even after a de-rating' / 'Fund the position now, add only on a de-rating, review on the Q4 FY27 print') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:risk_matrix+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "slide-8",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Fund the position now, add only on a de-rating, review on the Q4 FY27 print",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Fund the position now",
+    "detail": "Initiate at the current forward FCF entry, the base case that carries the return. The proposed weight sits inside the mandate's single-name limit.",
+    "milestones": [
+     "Trade executed at the next open.",
+     "Position logged against the proposed target weight."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Add only on a de-rating.",
+    "detail": "The add is conditional on the forward FCF multiple falling to the bear-case level. At that entry multiple the return improves, because the entry multiple, not the growth rate, drives the return.",
+    "milestones": [
+     "Add to the target weight, not above the mandate limit."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Review the Q4 FY27 print.",
+    "detail": "Test the thesis against three metrics: net new ARR, bookings and the renewal rate. A falling renewal rate or falling net new ARR is the exit trigger.",
+    "milestones": [
+     "Next IC: hold, add or exit against the same three metrics."
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Initiation review, December 2026",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The target weight is the proposed position size; the mandate's single-name limit is [GAP: mandate single-name limit].",
+   "The bear-case forward FCF multiple is [GAP: bear-case forward FCF multiple]."
+  ],
+  "notes": "This is the decision page. The ask is a proposed target weight, funded now at the current forward FCF entry. The add is conditional: only on a de-rating to the bear-case multiple, because the entry multiple drives the return more than the growth rate. The review is the Q4 FY27 print, tested against net new ARR, bookings and the renewal rate. A falling renewal rate or falling net new ARR is the exit trigger. Owners and dates are left to the committee, since the brief names none.",
+  "section": "The plan",
+  "section_icon": "roadmap",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"Initiate at the current forward FCF entry, the base case that carries the return\" \u2014 no forward FCF entry figure or return is given.; \"The add is conditional on the forward FCF multiple falling to the bear-case level\" \u2014 the bear-case level is not stated.; \"Test the thesis against three metrics: net new ARR, bookings and the renewal rate\" \u2014 no targets or thresholds are given for these metrics.. What it tells them now: \"Fund the position now, add only on a de-rating, and review on the Q4 FY27 print against net new ARR, bookings, and renewal rate.\". It was planned to say: \"Fund 3% now, add on a de-rating to 20x, review on the Q4 FY27 print\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

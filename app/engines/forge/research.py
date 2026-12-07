@@ -34,6 +34,7 @@ DEFAULTS = {"enabled": True, "max_questions": 6, "max_sources_per_question": 3, 
             "facts_per_question": 3, "max_research_steps": 3}
 
 _NET: dict = {}
+NET_HOSTS = ("html.duckduckgo.com", "www.sec.gov", "query1.finance.yahoo.com", "www.bing.com", "www.google.com")
 
 
 def caps(rules: dict | None) -> dict:
@@ -42,20 +43,25 @@ def caps(rules: dict | None) -> dict:
 
 def network_ok(timeout: float = 3.0) -> bool:
     """Can this machine reach the web? Through the HTTPS proxy when one is set (the proxy resolves names), else a
-    direct connection to the search host. Cached for the process."""
+    direct connection to any of the hosts research uses. One host is not enough: DuckDuckGo alone was unreachable from
+    a Mac whose SEC, Yahoo and search calls all worked, and every cold deck there was built with no research at all
+    ("no network", deck bench Dec 2026). Cached for the process."""
     if "ok" in _NET:
         return _NET["ok"]
     proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or ""
-    try:
-        if proxy:
-            u = urllib.parse.urlparse(proxy if "://" in proxy else "http://" + proxy)
-            host, port = u.hostname, u.port or 80
-        else:
-            host, port = "html.duckduckgo.com", 443
-        socket.create_connection((host, port), timeout=timeout).close()
-        _NET["ok"] = True
-    except OSError:
-        _NET["ok"] = False
+    if proxy:
+        u = urllib.parse.urlparse(proxy if "://" in proxy else "http://" + proxy)
+        targets = [(u.hostname, u.port or 80)]
+    else:
+        targets = [(h, 443) for h in NET_HOSTS]
+    _NET["ok"] = False
+    for host, port in targets:
+        try:
+            socket.create_connection((host, port), timeout=timeout).close()
+            _NET["ok"] = True
+            break
+        except OSError:
+            continue
     return _NET["ok"]
 
 

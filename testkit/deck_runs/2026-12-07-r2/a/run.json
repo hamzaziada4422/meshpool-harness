@@ -1,0 +1,69 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked, but how the slides look when drawn was not checked (slide pictures could not be made on this computer). All checks that ran passed. Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. The senior partner and MD reviews could not run (the deck could not be rendered for review), so the deck has no review score; it passed the automatic checks only. Not ready to send: 8 slides not ready: slide 2 (the text sits loose on the page, with no boxes or header bands to give it structure); slide 4 (a figure on the page has no source); slide 5 (large parts of the page are blank); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide); slide 8 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r2/a/work/deck.pptx"
+ ],
+ "seconds": 403,
+ "spend_usd": 0.1116,
+ "calls": 49,
+ "tokens": {
+  "in": 281164,
+  "cached": 108032,
+  "cache_write": 0,
+  "out": 57374,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1116,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 49,
+   "cost": 0.1116,
+   "in": 281164,
+   "out": 57374
+  }
+ },
+ "totals_raw": {
+  "in": 281164,
+  "cached": 108032,
+  "cache_write": 0,
+  "out": 57374,
+  "reasoning": 0,
+  "calls": 49,
+  "cost": 0.11162642400000002,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.04831536000000001,
+  "list_calls": 49,
+  "budget_cost": 0.11162642400000002
+ },
+ "review_rounds": 1,
+ "status": "not_run",
+ "verdict": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+ "scores": [
+  null
+ ],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r2/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  2,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}

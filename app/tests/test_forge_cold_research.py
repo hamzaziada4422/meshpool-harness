@@ -104,3 +104,30 @@ def test_word_stats_are_drawn_as_points_with_icons(tmp_path):
     R.render([s], str(p), carry=False)
     names = [sh.name for sh in Presentation(str(p)).slides[0].shapes]
     assert sum(1 for x in names if "Icon" in x) >= 2, names
+
+
+def test_network_ok_tries_every_research_host(monkeypatch):
+    import socket
+
+    from engines.forge import research as RS
+    tried = []
+
+    class Conn:
+        def close(self):
+            pass
+
+    def connect(addr, timeout=None):
+        tried.append(addr[0])
+        if addr[0] == "www.sec.gov":
+            return Conn()
+        raise OSError("unreachable")
+
+    monkeypatch.delenv("HTTPS_PROXY", raising=False)
+    monkeypatch.delenv("https_proxy", raising=False)
+    monkeypatch.setattr(RS, "_NET", {})
+    monkeypatch.setattr(socket, "create_connection", connect)
+    assert RS.network_ok() is True                 # DuckDuckGo blocked, the SEC reachable: research runs
+    assert tried[:2] == ["html.duckduckgo.com", "www.sec.gov"]
+    monkeypatch.setattr(RS, "_NET", {})
+    monkeypatch.setattr(socket, "create_connection", lambda addr, timeout=None: (_ for _ in ()).throw(OSError()))
+    assert RS.network_ok() is False

@@ -1,0 +1,69 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked, but how the slides look when drawn was not checked (slide pictures could not be made on this computer). Checks that did not fully pass: slides vary in form; plain language; no empty boxes; no single word left on a line of its own; source lines are complete (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. The senior partner and MD reviews could not run (the deck could not be rendered for review), so the deck has no review score; it passed the automatic checks only. Not ready to send: 8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (large parts of the page are blank); slide 5 (a client reading it cold would not follow the slide); slide 6 (large parts of the page are blank); slide 7 (large parts of the page are blank); slide 8 (the page shows only a couple of figures, which is too little evidence to stand on its own) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r2/b/work/deck.pptx"
+ ],
+ "seconds": 280,
+ "spend_usd": 0.0746,
+ "calls": 35,
+ "tokens": {
+  "in": 193294,
+  "cached": 61184,
+  "cache_write": 0,
+  "out": 34515,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.0746,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 35,
+   "cost": 0.0746,
+   "in": 193294,
+   "out": 34515
+  }
+ },
+ "totals_raw": {
+  "in": 193294,
+  "cached": 61184,
+  "cache_write": 0,
+  "out": 34515,
+  "reasoning": 0,
+  "calls": 35,
+  "cost": 0.074597868,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.0324204,
+  "list_calls": 35,
+  "budget_cost": 0.074597868
+ },
+ "review_rounds": 1,
+ "status": "not_run",
+ "verdict": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+ "scores": [
+  null
+ ],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r2/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  1,
+  0,
+  5,
+  0,
+  0,
+  3,
+  4,
+  0
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}

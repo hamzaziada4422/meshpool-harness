@@ -1,0 +1,66 @@
+{
+ "key": "c",
+ "prompt": "board update deck for a series B saas company, q3, revenue missed plan",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, in the company look (colours, fonts, logo), checked, but how the slides look when drawn was not checked (slide pictures could not be made on this computer). Checks that did not fully pass: slides vary in form; the slide count matches the brief; source lines are complete (4 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. The senior partner and MD reviews could not run (the deck could not be rendered for review), so the deck has no review score; it passed the automatic checks only. Not ready to send: 6 slides not ready: slide 2 (large parts of the page are blank); slide 3 (large parts of the page are blank); slide 4 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (a client reading it cold would not follow the slide).",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r2/c/work/deck.pptx"
+ ],
+ "seconds": 278,
+ "spend_usd": 0.0465,
+ "calls": 32,
+ "tokens": {
+  "in": 129855,
+  "cached": 41728,
+  "cache_write": 0,
+  "out": 19939,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.0465,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 32,
+   "cost": 0.0465,
+   "in": 129855,
+   "out": 19939
+  }
+ },
+ "totals_raw": {
+  "in": 129855,
+  "cached": 41728,
+  "cache_write": 0,
+  "out": 19939,
+  "reasoning": 0,
+  "calls": 32,
+  "cost": 0.04645506600000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.020145960000000004,
+  "list_calls": 32,
+  "budget_cost": 0.04645506600000001
+ },
+ "review_rounds": 1,
+ "status": "not_run",
+ "verdict": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+ "scores": [
+  null
+ ],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r2/c/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}

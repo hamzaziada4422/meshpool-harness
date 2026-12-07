@@ -1,0 +1,795 @@
+[
+ {
+  "id": "slide-0-cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Q3 revenue missed plan; this deck sizes the gap and tests the cause",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Board materials, Q3, December 2026",
+  "date": "December 2026",
+  "source": {
+   "text": "Board update deck, Series B SaaS, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This is the cover for the Q3 board update. The headline is that revenue missed plan. The deck does not assert a cause on this page; it sizes the gap on the next page and then tests the cause against the funnel, prior quarter and benchmarks. The audience is the board and management team of a Series B SaaS company. The date is December 2026. The next page sizes the gap; the pages after that test whether the miss is execution or market.",
+  "section": "Cover",
+  "section_icon": "calendar",
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "Q3 revenue missed plan; the deck sizes the gap and tests the cause",
+  "title_prov": [
+   "F1"
+  ],
+  "points": [
+   {
+    "lead": "The miss is sized against plan and prior quarter",
+    "bullets": [
+     {
+      "text": "The brief gives no Q3 plan, actual or gap figures",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The funnel localises the miss to one stage",
+    "bullets": [
+     {
+      "text": "Five funnel stages, each read against plan",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "Three tests separate a one-time slip from a structural problem",
+    "bullets": [
+     {
+      "text": "Plan, prior quarter and Series B SaaS benchmarks, read together",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "metrics": [
+   {
+    "value": "Q3",
+    "label": "Quarter reported",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "3",
+    "label": "Tests to run on the miss",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "3",
+    "label": "Actions in the Q4 recovery plan",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck brief",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "footnotes": [
+   "The brief gives no Q3 plan, actual or gap figures; the deck sizes the gap once the numbers are supplied."
+  ],
+  "notes": "Q3 revenue missed plan. This page states the miss and the question the deck answers: how big is the gap, and is the cause a one-time slip or something structural. The next pages size the gap, localise it in the funnel, test it against plan, prior quarter and Series B SaaS benchmarks, then set out the Q4 recovery plan with a dated sequence. The brief gives no Q3 plan, actual or gap figures, so the metrics panel carries the quarter and the shape of the work, with the values marked as gaps to be filled.",
+  "section": "The headline: results against plan",
+  "section_icon": "target",
+  "_qa": [
+   "[chart] big number 'Q3' is a date, not a figure: a year in a stat tile reads as a quantity. Put the amount it refers to in the tile (and the year in its label), or move the date to the text",
+   "[read] a client reading this slide cold would not follow it: \"The brief gives no Q3 plan\" \u2014 this is a limitation, not a claim the deck can prove; the title says the deck sizes the gap, but the body says the brief has no plan figures, so the sizing cannot yet be done.; \"Plan, prior quarter and Series B SaaS benchmarks\" \u2014 'Series B SaaS benchmarks' is not defined; a general business reader would not know which benchmark set or what it measures.. What it tells them now: \"The deck will size the Q3 revenue gap against plan and prior quarter, localise the miss to one of five funnel stages, and run three tests to separate a one-time slip from a structural problem.\". It was planned to say: \"Q3 revenue missed plan; the gap is sized here and the cause is tested on the next pages\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Q3 revenue missed plan; the deck sizes the gap and tests the cause\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan; this deck sizes the gap and tests the cause' / 'Five funnel stages could carry the Q3 miss; the diagnostic names the one that does') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s2_funnel_frame",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Five funnel stages could carry the Q3 miss; the diagnostic names the one that does",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "The five stages where the Q3 revenue gap can sit",
+    "steps": [
+     {
+      "title": "Quota-carrying capacity",
+      "text": "Plan and actual quota-carrying headcount, split into hiring and attrition."
+     },
+     {
+      "title": "Ramp",
+      "text": "Plan and actual ramp time for new hires, to first deal and to full quota."
+     },
+     {
+      "title": "Pipeline generation",
+      "text": "Plan and actual new pipeline created, and coverage against target."
+     },
+     {
+      "title": "Conversion",
+      "text": "Plan and actual stage-to-stage conversion, and win rate on late-stage deals."
+     },
+     {
+      "title": "Renewals and expansion",
+      "text": "Plan and actual gross renewal rate, and expansion against plan."
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     "Each stage has one metric that confirms or rules it out as the cause.",
+     "The stage with the largest plan-to-actual gap is where the recovery plan focuses.",
+     "Until the diagnostic reports, every cause is a hypothesis, not a finding."
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck brief, Series B SaaS, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The brief gives no plan or actual figures by funnel stage; the diagnostic will fill each stage."
+  ],
+  "notes": "This page sets the frame the rest of the diagnostic fills. We break the revenue miss into the five stages where it can sit: quota-carrying capacity, ramp, pipeline generation, conversion, and renewals and expansion. For each stage we name the single metric that would confirm or kill it as the cause. The stage values are not in the brief, so the diagnostic will fill them. The point for the board is discipline: we do not name a cause until a stage shows a plan-to-actual gap large enough to explain the miss.",
+  "section": "Where the miss sits",
+  "section_icon": "funnel",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The brief gives no plan or actual figures by funnel stage; the diagnostic will fill each stage\" \u2014 the title says the diagnostic names the one stage that carries the miss, but the body gives no figures and says the diagn; \"Quota-carrying capacity\" \u2014 a general business reader may not know what 'quota-carrying' means without a definition.. What it tells them now: \"Five funnel stages \u2014 quota-carrying capacity, ramp, pipeline generation, conversion, and renewals/expansion \u2014 each have one metric that can confirm or rule out that stage as the source of the Q3 reven\". It was planned to say: \"The funnel frame: plan against actual by stage, with the gap to be localised\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 4 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the text sits loose on the page, with no boxes or header bands to give it structure. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan; the deck sizes the gap and tests the cause' / 'Q3 revenue missed plan, and our deck does not size the miss') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 6: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   }
+  ]
+ },
+ {
+  "id": "slide_3",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Q3 revenue missed plan, and our deck does not size the miss",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What the board needs to judge the miss",
+    "table": {
+     "columns": [
+      "Comparison the board needs",
+      "Figure in the deck",
+      "What it would tell the board"
+     ],
+     "rows": [
+      [
+       {
+        "text": "Q3 plan",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "[GAP: Q3 revenue plan]",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The size of the miss against what management committed to",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "text": "Q3 actual",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "[GAP: Q3 revenue actual]",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "The revenue the quarter delivered",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "text": "Q2 actual",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "[GAP: Q2 revenue actual]",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "Whether the miss is a one-quarter slip or a slowing trend",
+        "prov": [
+         "F1"
+        ]
+       }
+      ],
+      [
+       {
+        "text": "Series B SaaS benchmark",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "[GAP: named benchmark set]",
+        "prov": [
+         "F1"
+        ]
+       },
+       {
+        "text": "Whether the miss is large or small for a company at this stage",
+        "prov": [
+         "F1"
+        ]
+       }
+      ]
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Size the miss** on one page and one scale before our board can judge it.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Four figures** are needed: Q3 plan, Q3 actual, Q2 actual and a named Series B SaaS benchmark set.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The deck reports that Q3 revenue missed plan; it gives no plan, actual, prior-quarter or benchmark figures."
+  ],
+  "notes": "The board update deck reports one thing about Q3 revenue: it missed plan. It does not give the plan, the actual, the prior quarter or any benchmark set. Without those, the size of the miss cannot be judged, so this page sets out the four comparisons the board needs and what each one would tell them. Before the next board meeting we need the Q3 plan and actual, the Q2 actual, and the named Series B SaaS benchmark set for growth and net revenue retention. Once those are in, this page will show the gap against each comparison on one scale.",
+  "section": "Where the miss sits",
+  "section_icon": "chart",
+  "_qa": [
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"Series B SaaS benchmark\" \u2014 not defined; a general business reader would not know what benchmark or metric this refers to.; \"Whether the miss is large or small for a company at this stage\" \u2014 the benchmark is said to tell the board this, but no benchmark figure or source is given, so the comparison cannot be made.. What it tells them now: \"The deck reports a Q3 revenue miss but does not size it; four figures \u2014 Q3 plan, Q3 actual, Q2 actual, and a Series B SaaS benchmark \u2014 are needed before the board can judge the miss.\". It was planned to say: \"The miss is only legible against plan, prior quarter and Series B SaaS benchmarks\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 0 of 4 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "_viz": {
+   "intent": "deviation",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "value_line",
+      "deltas"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:main_side:table+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   }
+  ]
+ },
+ {
+  "id": "slide_4",
+  "node": "4",
+  "archetype": "challenge_matrix",
+  "title": "Q4 has three shapes, and each one decides the raise",
+  "title_prov": [
+   "F1"
+  ],
+  "columns": [
+   "Scenario",
+   "What it looks like",
+   "What it means for the raise"
+  ],
+  "rows": [
+   {
+    "icon": "calendar",
+    "label": "**One-time slip**",
+    "cells": [
+     {
+      "lead": "Deals moved, not lost",
+      "bullets": [
+       "A few large deals slipped out of Q3",
+       "Q4 recovers and the raise stays on plan"
+      ]
+     },
+     {
+      "lead": "Raise date holds",
+      "bullets": [
+       "Watch the next pipeline read",
+       "No change to the raise plan"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "users",
+    "label": "**Execution problem**",
+    "cells": [
+     {
+      "lead": "Capacity or ramp is short",
+      "bullets": [
+       "Q4 misses again on the same pattern",
+       "The raise slips to a later window"
+      ]
+     },
+     {
+      "lead": "The raise slips",
+      "bullets": [
+       "Watch the win rate on late-stage deals",
+       "Revisit the raise date at the next meeting"
+      ]
+     }
+    ]
+   },
+   {
+    "icon": "trend",
+    "label": "**Market headwind**",
+    "cells": [
+     {
+      "lead": "Demand weakens across the board",
+      "bullets": [
+       "Q4 misses on volume, not execution",
+       "The raise is repriced at a lower valuation"
+      ]
+     },
+     {
+      "lead": "The raise is repriced",
+      "bullets": [
+       "Watch net revenue retention",
+       "Expect a lower valuation on the raise"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The next pipeline read tells the board which scenario is live and whether the raise date holds."
+  },
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The facts give no thresholds, no Q4 forecast and no raise date; the observables are named but not graded."
+  ],
+  "notes": "This page gives the board three scenarios for Q4 and the raise, each with the one metric that tells them apart. The facts do not give us the thresholds, so we are not grading likelihood or impact. The ask is to agree the three thresholds now, so the next pipeline read tells us which scenario is live and whether the raise date holds. If the next read shows the structural scenario, the board should expect to revisit the raise timing at the following meeting.",
+  "section": "What it means for Q4 and the raise",
+  "section_icon": "shield",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"The facts give no thresholds, no Q4 forecast and no raise date; the observables are named but not graded\" \u2014 the title says each shape decides the raise, but without thresholds or a raise date the decision cannot be made; \"Deals moved, not lost\" \u2014 this is an assertion about the one-time slip scenario, but no evidence or observable is given to distinguish it from lost deals.. What it tells them now: \"Q4 has three possible shapes \u2014 one-time slip, execution problem, or market headwind \u2014 and each shape determines whether the raise date holds, slips, or is repriced.\". It was planned to say: \"Three scenarios for Q4 and the raise, each with the metric that tells them apart\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan, and our deck does not size the miss' / 'The Q3 miss is execution, not demand: three actions can fix the Q4 plan') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 5: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30) (the storyline's own choice)"
+    },
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "rows:icons"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s5_q4_recovery_plan",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The Q3 miss is execution, not demand: three actions can fix the Q4 plan",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Three levers, each with the milestone that proves it works",
+    "steps": [
+     {
+      "title": "Set the coverage multiple",
+      "text": "The Q4 plan needs a coverage multiple; the diagnostic confirms the current level and the gap."
+     },
+     {
+      "title": "Confirm quota-carrying capacity",
+      "text": "The plan assumes a rep count that the diagnostic must verify."
+     },
+     {
+      "title": "Confirm ramp time",
+      "text": "The plan assumes a ramp in months that the diagnostic must verify."
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**One milestone per action:** coverage, capacity and ramp each get a number that proves the fix works.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Run the diagnostic first:** the diagnostic sets the current values and the Q4 impact before the Q1 raise.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck, Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Levels the Q4 plan requires; the diagnostic confirms the current values and the expected Q4 impact."
+  ],
+  "notes": "This page turns the diagnosis into a plan. Three levers, each with the milestone that proves it is working: pipeline coverage, quota-carrying capacity and ramp time. Be clear with the board that these are levels the plan requires, not results already achieved, and that the sales diagnostic confirms the current values and the expected Q4 impact. We will bring the quantified impact back once the funnel review is complete, before the Q1 raise.",
+  "section": "What it means for Q4 and the raise",
+  "section_icon": "rocket",
+  "_qa": [
+   "[P15] Slide 6: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[read] a client reading this slide cold would not follow it: \"The Q3 miss is execution, not demand\" \u2014 the body gives no evidence that the miss is execution rather than demand; it only lists levers to fix the Q4 plan.; \"The plan assumes a rep count that the diagnostic must verify\" \u2014 the title says the miss is execution, but this says the diagnostic must verify the assumption, so the cause is not yet established.; \"Run the diagnostic first: the diagnostic sets the current values and the\u2026\" \u2014 the sentence is cut off and does not parse.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The Q3 miss is execution, not demand, and three levers \u2014 coverage multiple, quota-carrying capacity, and ramp time \u2014 each with a milestone, can fix the Q4 plan.\". It was planned to say: \"The Q4 recovery plan has three actions, each with the milestone that proves it works\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q4 has three shapes, and each one decides the raise' / 'The Q3 miss is execution, not demand: run the diagnostic before the Q1 raise') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "slide-6",
+  "node": "6",
+  "archetype": "closing",
+  "title": "The Q3 miss is execution, not demand: run the diagnostic before the Q1 raise",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Name the diagnostic owner",
+    "detail": "One accountable executive leads the sales review before the next board call.",
+    "milestones": [
+     "Owner named before the next board call"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Run the sales diagnostic",
+    "detail": "Review funnel conversion by stage, hiring and ramp plans, and the comparison set to find where the Q3 plan was lost.",
+    "milestones": [
+     "Diagnostic complete before the Q4 close"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Build the Q4 recovery plan",
+    "detail": "Set the three levers, their targets and the milestone that proves each one works.",
+    "milestones": [
+     "Recovery plan agreed before the Q4 close"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Take the findings to the board",
+    "detail": "The diagnostic and recovery plan go to the board ahead of the Q1 raise window, so the raise is sized on evidence.",
+    "milestones": [
+     "Findings tabled at the next board call"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Dates are the next board call, the Q4 close and the Q1 raise window; the brief gives no calendar dates."
+  ],
+  "notes": "This is the closing page, and it is a sequence, not a summary. Four steps, each with one milestone. The first job is to name the executive who owns the sales diagnostic, so the review has one accountable leader before the next board call. That owner then runs the diagnostic: funnel conversion by stage, hiring and ramp plans, and the comparison set, to find where the Q3 plan was lost. The recovery plan follows, with its three levers and the milestone that proves each one works. The findings and the plan then go to the board ahead of the Q1 raise window, so the raise is sized on evidence rather than on the miss. No approval is requested today; the deck reports and commits to the sequence.",
+  "section": "What happens next",
+  "section_icon": "calendar",
+  "_qa": [
+   "[P15] Slide 7: looks like slide 6 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: \"The Q3 miss is execution, not demand\" \u2014 the body gives no evidence that the miss is execution rather than demand; it only describes a diagnostic process.; \"Dates are the next board call, the Q4 close and the Q1 raise window; the brief gives no calendar dates\" \u2014 the title says run the diagnostic before the Q1 raise, but no dates are given, so the timing cannot be verified.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The next step is to name a diagnostic owner, run the sales diagnostic, build a Q4 recovery plan with three levers and milestones, and take the findings to the board before the Q1 raise window.\". It was planned to say: \"One dated diagnostic and recovery sequence, with an owner named for every step\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

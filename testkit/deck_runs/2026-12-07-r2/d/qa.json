@@ -1,0 +1,1132 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r2/d/work/deck.pptx",
+ "sha256": "1240b45b2e8a69104c49b86152b333b0df673195d4296657dc866575bff6ba75",
+ "rules": {
+  "P0": "not_run",
+  "P1": "not_run",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render",
+   "status": "not_run",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Not checked: LibreOffice could not draw the slides, so how they look when drawn was not checked (meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1).",
+   "unchecked": {
+    "what": "how the slides look when drawn",
+    "why": "meshpool's bundled LibreOffice is not available; a system LibreOffice is installed but is used only with MH_ALLOW_SYSTEM_SOFFICE=1"
+   }
+  },
+  {
+   "rule": "P15",
+   "check": "same_look",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "slide": 5
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 60,
+   "Arial": 340
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:bar:clustered": 1
+  },
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 6,
+  "avg_body_words": 84.5,
+  "max_body_words": 150,
+  "avg_bullets": 2.6,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.2,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 155
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.9,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "40.0": 1
+   },
+   "body": {
+    "12.0": 3,
+    "13.0": 27,
+    "14.0": 34,
+    "16.0": 19,
+    "17.0": 12,
+    "18.0": 37
+   },
+   "subtitle": {
+    "12.0": 1,
+    "16.0": 7
+   },
+   "footnote": {
+    "9.0": 17,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {
+    "13.0": 3
+   }
+  },
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-1240b45b-generator",
+  "generator_version": "EV-1240b45b-generator_version",
+  "slides": "EV-1240b45b-slides",
+  "masters": "EV-1240b45b-masters",
+  "layouts_available": "EV-1240b45b-layouts_available",
+  "layouts_used": "EV-1240b45b-layouts_used",
+  "body_in_placeholders_share": "EV-1240b45b-body_in_placeholders_share",
+  "theme_fonts": "EV-1240b45b-theme_fonts",
+  "typefaces": "EV-1240b45b-typefaces",
+  "embedded_fonts": "EV-1240b45b-embedded_fonts",
+  "scheme_color_share": "EV-1240b45b-scheme_color_share",
+  "native_charts": "EV-1240b45b-native_charts",
+  "charts_with_embedded_workbook": "EV-1240b45b-charts_with_embedded_workbook",
+  "chart_types": "EV-1240b45b-chart_types",
+  "native_tables": "EV-1240b45b-native_tables",
+  "pictures": "EV-1240b45b-pictures",
+  "icons": "EV-1240b45b-icons",
+  "avg_body_words": "EV-1240b45b-avg_body_words",
+  "max_body_words": "EV-1240b45b-max_body_words",
+  "avg_bullets": "EV-1240b45b-avg_bullets",
+  "max_bullet_levels": "EV-1240b45b-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-1240b45b-titles_in_placeholder_share",
+  "avg_title_words": "EV-1240b45b-avg_title_words",
+  "source_line_share": "EV-1240b45b-source_line_share",
+  "autofit": "EV-1240b45b-autofit",
+  "overflow_shapes": "EV-1240b45b-overflow_shapes",
+  "notes_share": "EV-1240b45b-notes_share",
+  "slide_numbers_share": "EV-1240b45b-slide_numbers_share",
+  "sections": "EV-1240b45b-sections",
+  "max_group_depth": "EV-1240b45b-max_group_depth",
+  "avg_distinct_left_edges": "EV-1240b45b-avg_distinct_left_edges",
+  "font_size_hist": "EV-1240b45b-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 64,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 45,
+   "undone": [
+    7,
+    8
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 36,
+   "undone": [
+    7
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 34,
+   "undone": [
+    4,
+    7,
+    8,
+    10
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 26,
+   "undone": [
+    5,
+    7
+   ]
+  },
+  {
+   "round": "dedupe=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 23
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "layout_findings": 0,
+   "content_failures": 23
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 25
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 19
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 5,
+   "before": 6
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 5
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "not_run",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 4, Footnotes: taken off the slide, too little room for its text (7 words)",
+    "slide 10: points cut to 10"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "5": [
+   "[P15] Slide 5: looks like slide 4 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2."
+  ],
+  "4": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Title says the pilot must prove documentation time, not patient load, drives demand, but the body never shows patient load as a competing driver or any evidence comparing the two.; 'The brief names documentation time as the demand driver; no figure is in hand today' \u2014 the slide asserts the driver without evidence, so the title's proof claim is unsupported.; 'Gate: physician feedback score at or above the pilot's stated threshold' \u2014 the threshold is not stated, so the gate cannot be checked.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The pilot is meant to test two demand drivers \u2014 documentation time and burnout \u2014 by producing hours returned per physician per day and a physician feedback score above a threshold.\". It was planned to say: \"Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "8": [
+   "[fill] a bar of 0 is not evidence (it reads as a missing bar): drop that category from the chart and say it held flat in a descriptor, a block or a footnote",
+   "[P13] chart plots 1, 1, 1, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist"
+  ],
+  "2": [
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"Note accuracy and hours returned\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  "6": [
+   "[repeat] \"Write-back gates adoption; note accuracy is table stakes, and hours returned is \" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The app removes the write-back step, and the pilot must prove that it does.' / 'The brief names no competitor, so the window claim rests on an internal read') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "7": [
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Write-back decides adoption, so the pilot gates on note accuracy and hours returned' / 'The pilot is the sale: it must produce hours saved per physician per day.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the deck could not be rendered for review), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.58,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.2,
+      "md": 3.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 5.3,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.95,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 18,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 7.0,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.05,
+      "md": 6.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 5.83,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.7,
+      "md": 5.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.7,
+     "md": 5.95
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The recommendation and the gates are the strongest part of this deck, but three claims have no evidence behind them and the pages naming the market, the competitors and the ROI are marked as blanks, so this is a revise until the pilot design and the missing inputs are in hand.",
+     "md": "The gated pilot logic is right, but you are asking the board to approve a 90% accuracy gate and an ROI model with no sourced baseline, no cost, and three different gate dates; source the benchmark and cost before this leaves the building."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3, title 'Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified'",
+      "issue": "The title claims these are the two best-evidenced drivers but the page carries no figure for either, and the body instruction says to mark cells 'internal estimate' or leave them blank. A driver with no number is a topic, not evidence. Calling it 'best-evidenced' with no evidence is an unsupported claim on a leadership page.",
+      "fix": "Change the title to 'Physicians lose documentation hours per day and report burnout at crisis levels; both inputs are to be quantified by the Jan-2027 research sprint' and populate each row with the two inputs to be sourced: documentation time per physician per day and burnout prevalence in primary care and emergency medicine. Name the sources to be used (e.g., published specialty society or EHR vendor surveys) in the foot line, or delete the claim that these are 'best-evidenced'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 6, title 'Competitive field: 3-5 named players, none specialty-dominant'",
+      "issue": "The title names a field and a conclusion ('none specialty-dominant') that the page admits it may not be able to support, and the takeaway 'Waiting cedes first-mover advantage' is a reason to move that depends entirely on who is already moving. This is the deck's decisive argument and it is currently a blank.",
+      "fix": "Do the competitor scan before this goes to the board: 3-5 named companies, stage, funding, EHR partnerships, published accuracy, all dated. If the scan comes back empty, change the conclusion rather than the page: 'No specialty-dominant player is confirmed; the first mover in primary care and emergency medicine takes the specialty', and state on the page what was searched and when. Do not headline 'the window is closing' anywhere in the deck without this slide populated.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2, executive_summary, title and five points",
+      "issue": "The governing thought is 'Approve a gated pilot in primary care and emergency medicine now; it proves EHR write-back and 90% note accuracy before the September 2027 full-launch decision.' The arguments behind it are asserted, not evidenced: (1) 'documentation burden is the demand' is a claim with no number attached; (3) 'write-back is the binding constraint' is stated but not demonstrated against any alternative; (4) 'the ROI is the sale' has no ROI. A board will read this as five topic sentences, not a proof.",
+      "fix": "Keep the governing thought as the title. Rewrite the five points so each carries an evidence tag: (1) documentation burden evidence with source or 'research required'; (2) step count from-to from slide 4; (3) write-back failure rate or integration evidence or 'research required'; (4) the ROI measurement design and the fact that the number is produced at the March 2027 gate; (5) the pilot gates, owners and dates. If a point has no evidence yet, mark it 'research required' rather than stating it as fact.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "storyline, the five arguments and the 'Scenarios' block",
+      "issue": "The arguments carry substantive claims with no evidence in the facts: 'saving 1-2 hours per day' (Arg 3), '10% market share in target specialties within 2 years' (base case), '25% market share' (upside), 'no dominant player exists yet' (Arg 5). The storyboard itself says the facts give no cost, price or budget and no market-share figures. These numbers are invented and would not survive a hostile committee.",
+      "fix": "Delete every market-share figure and the '1-2 hours per day' claim from the storyline. Replace Arg 3 with the pilot's measurement design already on slide 7: time saved per physician per day, 3-month pilot, loaded hourly rate applied at the March 2027 gate. Replace the 'Scenarios' block with the trigger band already on slide 9: base/upside/downside defined by 90% accuracy and hours returned at the March 2027 gate, with no share figures. Do not print a number the facts do not support.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slides 3, 4, 5, 7",
+      "issue": "Four consecutive pages all argue the same thing, that the workflow must change and be proven, with overlapping proof points (documentation time on 3, steps on 4, accuracy on 5, hours on 7). This is not MECE. A board will ask why the same point is being made four times with different labels.",
+      "fix": "Merge 4 and 5 into one page titled 'The app removes a documentation step and gates on 90% note accuracy; write-back is the binding constraint', keep the from-to rows and the two big numbers on that one page, and use the freed slot for the missing market-size page (see cut_or_merge).",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7, title 'The ROI is the sale: time saved per physician per day is the number the pilot must produce'",
+      "issue": "The page correctly separates what is known from what is to be measured, but it leaves the ROI with no anchor at all. The governing thought promises the ROI is compelling; the pilot is the measurement design, not the evidence. A board will read this as 'we cannot tell you whether this pays back'.",
+      "fix": "Keep the pilot measurement design, but add one row that cannot be avoided: the loaded hourly rate input, marked 'to be confirmed by Mar-2027', and the arithmetic form the gate will use (hours returned per physician per day x loaded rate x physicians in the two specialties). No price or payback figure is needed, but the board must see the calculation they are approving the measurement of.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 2, executive summary, points (1)-(4)",
+      "issue": "The summary's first four points restate the argument in the order the sections appear, which is correct, but points (1), (2) and (4) are topics rather than claims: 'documentation burden is the demand', 'the app removes documentation steps, not just time', 'the ROI is the sale'. Points (1) and (2) are the same claim in two places, which is why slides 3, 4 and 5 repeat.",
+      "fix": "Rewrite the five points as claims, each carrying its number where one exists: (1) 'Documentation time and burnout are the demand; both are to be sized by Jan-2027'; (2) 'The app removes a documentation step from the EHR workflow, which a time-saving feature cannot match'; (3) 'Write-back is the binding constraint; the pilot gates on 90% note accuracy and hours returned per physician per day'; (4) 'The pilot produces the ROI number the board will decide on in September 2027'; (5) 'Approve the pilot design and gates now, with budget to return at the March 2027 gate'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 8, risk matrix, 'FDA classification opinion required by Jan-2027; if Class II, timeline extends and the gate moves to Sept-2027'",
+      "issue": "The regulatory line is a decision that can move the entire timeline, and it sits on the risk page with a Jan-2027 opinion to be sought. On slide 9 the September 2027 full-launch decision is presented as the plan. If Class II is the finding, the plan changes within the pilot window and the board will not have approved the contingency.",
+      "fix": "State the contingency on the same page as the milestone it moves: add one line to slide 9's roadmap, 'Regulatory classification opinion by Jan-2027; if Class II, the September 2027 gate moves and the pilot scope is narrowed to note generation without write-back.' Cite the basis for the opinion (21st Century Cures / FDA CDS guidance) on slide 8 or mark it 'legal review pending' as the storyboard already instructs.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 5, 'Write-back is the binding constraint; the pilot gates on 90% note accuracy and hours returned per physician'",
+      "issue": "The 90% note accuracy threshold is the central gate of the deck and it is unsourced. The slide says the comparison basis is 'a single label line [that] names the comparison basis (scribe baseline or generic AI tools) or marks it internal estimate.' An unnamed benchmark for a gate the board is asked to approve is a plug. The same is true of 'hours returned per physician per day' on slides 5, 7 and 9.",
+      "fix": "On slide 5, under the 90% figure, state the comparison basis explicitly and source it: '90% note accuracy vs. [named baseline], source: [citation]' or 'no published benchmark; threshold set as internal estimate, to be validated in pilot design by Jan-2027.' For hours returned, state the unit and method: 'hours returned per physician per day, measured against time-and-motion baseline in the pilot, not yet sourced.' Do not present the gate as an industry standard if it is not.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 4, 'The app removes documentation steps, not just time, and the shift is the pilot's first test'",
+      "issue": "The from-to rows require 'a number on both sides (steps today vs. steps after; minutes today vs. after)' and each row labelled 'sourced' or 'internal estimate.' The storyboard does not say what those numbers are or where they come from. The headline claim 'removes documentation steps' cannot be tested without them, and the takeaway 'removing a step from the EHR workflow makes switching cost structural' is an assertion until the before/after counts exist.",
+      "fix": "Before build, obtain the current documentation workflow step count and minutes per encounter for primary care and emergency medicine, and the projected app-enabled counts. If no source exists, label the cells 'internal estimate' and state the basis (e.g., clinician interviews, n=__). Add the source in a footnote with date. The takeaway stands only if the step reduction is shown, not stated.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 6, 'Competitive field: 3-5 named players, none specialty-dominant; internal read as of Dec-2026'",
+      "issue": "The headline contains two claims\u20143-5 named players and 'none specialty-dominant'\u2014and the slide says 'If no external data can be found, the page states on its face that no named-player scan is complete and labels the read internal read as of Dec-2026.' As storyboarded, there are no named players, no stage, no funding, no EHR partnerships, no accuracy figures. The headline therefore asserts a finding the page does not contain.",
+      "fix": "If the named-player scan is not done, change the title to 'Competitive scan not complete; internal read as of Dec-2026 to be validated by Feb-2027' and show the blank table with the columns you will fill (company, stage, funding, EHR partnership, published accuracy). If the scan is done, name the players and put the accuracy figures in the cells with sources. Either way, the headline must match what is on the page.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 8, 'Write-back, accuracy, regulatory scope, adoption and competition are the five risks, each with an owner'",
+      "issue": "The regulatory line says 'FDA classification opinion required by Jan-2027; if Class II, timeline extends and the gate moves to Sept-2027.' This conflicts with slide 9, which states the full-launch decision is by September 2027 and the pilot runs 3 months after a March 2027 integration milestone. If Class II extends the timeline and moves the gate to September 2027, the 3-month pilot cannot complete before the September 2027 decision. The dates do not tie.",
+      "fix": "Reconcile the calendar on one line: pilot design Jan-2027, EHR integration and security certification Mar-2027, 3-month pilot Apr-Jun 2027, full-launch decision Sep-2027. If FDA Class II adds a review period, say by how many months and move the full-launch decision to the later date, or state that the Class II path requires a separate gate with its own date. Do not leave two slides with two timelines.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 7, 'The ROI is the sale: time saved per physician per day is the number the pilot must produce'",
+      "issue": "The ROI page has both inputs marked 'to be confirmed by Mar-2027' and 'No price, payback or budget figure is printed because the facts give none.' The board is asked to approve a pilot whose ROI is undefined on both the numerator (hours saved) and the denominator (loaded hourly rate). That is not an ROI design; it is a plan to design one.",
+      "fix": "Keep the measurement design but add the two inputs you can source now: (1) the loaded hourly rate range for primary care and emergency medicine physicians, source: [BLS/Labor Stats/comp benchmark] with date; (2) the current documentation minutes per encounter baseline, source: [internal study/interview]. Mark only the pilot-measured hours returned as 'to be confirmed by Mar-2027.' Show the formula on the page: hours returned \u00d7 loaded hourly rate \u00d7 physicians in pilot = annualized value, so the committee sees what will be produced.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "storyline, 'Recommendation: Proceed with a phased launch: start with a pilot in 2-3 high-burnout specialties, then expand based on results'",
+      "issue": "The recommendation says 2-3 specialties; the governing thought and slides 1, 2, 9 name two (primary care, emergency medicine). The counter-argument answer says 'We can launch in a controlled way, starting with a pilot,' which is a different recommendation from the governing thought's 'Approve a gated pilot now.' The recommendation must follow from the numbers and be one recommendation.",
+      "fix": "Fix the recommendation to the two named specialties: 'Approve a 3-month gated pilot in primary care and emergency medicine.' Delete '2-3 high-burnout specialties' and align slide 9's partner clinics and gates to the same two. State the condition explicitly: 'Approval is for the pilot design and gate criteria only; the full-launch decision is made at the Sep-2027 gate on 90% note accuracy, certified write-back and positive clinician feedback.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 3, 'Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified'",
+      "issue": "The headline says 'best-evidenced' and the page then says 'No figure is printed that the facts do not give; where a number is needed but not in hand, the cell carries the words internal estimate or is left without a figure.' So the page claims evidence it does not display. A board will ask for the burnout and documentation-time figures and get none.",
+      "fix": "Cite at least one external figure for each driver with source and date: e.g., physician burnout rate (source: Medscape/AMA survey, year) and documentation time per encounter (source: Annals of Internal Medicine time-and-motion study, year). If you cannot source them, change the headline to 'Documentation time and burnout are the two candidate drivers; evidence to be assembled' and put the research request in the notes.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 9, 'Approve the pilot design and gates now, with budget to return at the March 2027 gate'",
+      "issue": "The title asks to approve 'with budget to return,' but the body says 'the budget line is removed because the brief excludes price and no cost figure exists.' A title that promises a budget ask the page does not make is a mismatch, and the board cannot approve a pilot without knowing the spend being authorized. The same slide lists 'Full-launch decision by September 2027' while slide 8 says a Class II outcome moves the gate to September 2027\u2014two different meanings for the same date.",
+      "fix": "Change the title to 'Approve the pilot design and gate criteria; pilot cost to be presented at the Jan-2027 milestone.' Add one line: 'Cost of pilot design and integration not yet estimated; to be presented by Jan-2027.' Separate the two September 2027 dates: label one 'full-launch decision (base case)' and the other 'full-launch decision (if FDA Class II)' so the committee sees which date it is approving.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 5.7/10: revise, top issue: The title claims these are the two best-evidenced drivers but the page carries no figure for either, and the body instruction says to mark cells 'internal estim (slide 3, title 'Documentation burden is the demand: documentation time and burnout are the two best-evidenced drivers, to be quantified'); MD 6.0/10: revise, top issue: The governing thought is 'Approve a gated pilot in primary care and emergency medicine now; it proves EHR write-back and 90% note accuracy before the September  (slide 2, executive_summary, title and five points)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the deck could not be rendered for review",
+     "note": "reviewers did not run: the deck could not be rendered for review"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the deck could not be rendered for review",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Approve a gated pilot in primary care and emergency medicine, December 2026",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Approve a three-month pilot now; full launch only after accuracy and time gates clear",
+    "problems": [
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Documentation time, not patient load, is the demand the pilot must prove.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": true,
+    "title": "The app removes the write-back step, and the pilot must prove it.",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 6,
+    "ok": true,
+    "title": "Write-back decides adoption, so the pilot gates on note accuracy and hours returned.",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "The brief names no competitor, so the window claim rests on an internal read",
+    "problems": [
+     "large parts of the page are blank"
+    ],
+    "codes": [
+     "dead_space"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "The pilot is the sale: it must produce hours saved per physician per day.",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": true,
+    "title": "A write-back failure stops the pilot; four other risks need owners and dates.",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 10,
+    "ok": true,
+    "title": "Approve the pilot design and gates now; the team returns with budget at the gate.",
+    "problems": [],
+    "codes": []
+   }
+  ],
+  "summary": "4 slides not ready: slide 2 (the page restates data instead of arguing, or the deck has no thesis or recommendation); slide 4 (a client reading it cold would not follow the slide); slide 7 (large parts of the page are blank); slide 8 (a figure on the page has no source).",
+  "rework_rounds": {
+   "2": 2,
+   "4": 1,
+   "5": 1,
+   "7": 6,
+   "8": 2,
+   "9": 5
+  }
+ }
+}

@@ -1,0 +1,133 @@
+{
+ "governing_thought": "Initiate a core position in Autodesk: at 30x forward free cash flow, a 13% FCF CAGR with buybacks yields a 15% base IRR and a -10% bear case, and 90%+ renewal rates make that FCF path credible.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Autodesk (ADSK) initiation review, December 2026",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Neutral cover: title, subtitle 'Investment committee initiation review: initiate, wait or pass', date December 2026. No recommendation on the cover."
+  },
+  {
+   "node": "1",
+   "section": "Executive summary",
+   "section_no": "1",
+   "section_icon": "check",
+   "title": "Initiate a core position in Autodesk: 15% base IRR, -10% bear, 3% weight",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Governing thought as title, stating the causal chain: 30x forward FCF entry, 13% FCF CAGR with buybacks, 15% base IRR, -10% bear, and 90%+ renewals as the evidence the FCF path is durable. One point per section in order (quality of earnings, the price, the risk, the plan). Decision line: 'Decision today: approve a 3% target weight in ADSK, funded in tranches.' Metrics panel: 15% base IRR, -10% bear IRR, 3% target weight. No portfolio arithmetic line on this page; the sizing rationale sits on the closing page."
+  },
+  {
+   "node": "2",
+   "section": "Quality of the earnings",
+   "section_no": "2",
+   "section_icon": "repeat",
+   "title": "90%+ renewals and a 30% FCF margin underpin the cash flow; AEC is 50% of revenue",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Left: ADSK's own multi-year renewal rate trend (no peer bars: peer renewal rates are not in the facts and the metric is not comparable across companies). Right: two blocks, 'Recurring revenue' (subscription share of revenue and what it means for visibility) and 'Cash conversion' (30% FCF margin, defined as operating cash flow less capex over revenue). Callout states the concentration plainly: AEC is 50% of revenue, manufacturing 30%, media 20%; the infrastructure and reshoring offset is not sized in the facts and is carried as the explicit bear trigger on the risk page. Footnote the renewal definition used for ADSK (gross renewal rate, FY2025 10-K). Note: no peer renewal comparison is used; definitions differ. Source: Autodesk FY2025 10-K."
+  },
+  {
+   "node": "3",
+   "section": "Quality of the earnings",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "FCF grew 13% a year FY21-FY24; FY25E reaches $2.0B at a 30% margin",
+   "archetype": "column_trend",
+   "visual": "column chart",
+   "intent": "growth",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Full-width column chart of FCF FY2021 to FY2025 with a CAGR arrow computed on FY2021-FY2024 actuals only; FY2025 shown as a distinct final bar labelled 'FY2025E: company guidance / consensus, as of 07 December 2026'. FCF defined (operating cash flow less capex). One takeaway line on the cash the model produces. Title keeps only what the page shows: no buyback or M&A claim (that lands on the IRR page). Source: FY2021-FY2024 10-K actuals, FY2025 estimate."
+  },
+  {
+   "node": "4",
+   "section": "Quality of the earnings",
+   "section_no": "2",
+   "section_icon": "refresh",
+   "title": "Buybacks and a net cash position add to the FCF return: [X%] of shares retired since FY2021",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three big numbers: shares retired since FY2021 ([X%], from the 10-K share count disclosure), net cash position, and the buyback authorisation remaining. The share count change is not in the facts; the slide is planned with the figure marked [GAP: ADSK average annual net share reduction FY2021-FY2025 and current board authorisation remaining capacity] and the base IRR on the next page is conditional on confirming it. If the historical buyback rate is materially below the rate assumed in the model, restate the base IRR. Source: FY2025 10-K share count disclosure."
+  },
+  {
+   "node": "5",
+   "section": "The price we pay",
+   "section_no": "3",
+   "section_icon": "scale",
+   "title": "At 30x forward FCF, ADSK sits at a 20% premium to the AEC peer median",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Left: benchmark bars of forward FCF multiples split into two blocks, AEC/design software (Bentley, Dassault Systemes, Procore) and horizontal SaaS (Adobe, Salesforce), each with its own median, plus ADSK and the S&P 500 as reference. State the premium against the AEC median, not a blended six-name median. Cross-check the 30x entry on last reported LTM FCF so a stale estimate does not carry the entry price. Source line: 'Source: consensus NTM estimates, FactSet, as of 07 December 2026'; forward FCF defined as 'NTM consensus operating cash flow less capex, market cap basis.' Right: harvey grid scoring initiate now, wait for a pullback and pass on IRR, downside and fit, recommended row boxed and labelled. The 'wait' row carries the 25x add level as its entry point, seeded here so the closing page is a callback. Add a line under the boxed 'initiate now' row: 'Waiting for 25x requires a 17% drawdown; the base case IRR over the hold period compensates for not timing the entry.'"
+  },
+  {
+   "node": "6",
+   "section": "The price we pay",
+   "section_no": "3",
+   "section_icon": "calculator",
+   "title": "The 15% base IRR builds from 30x entry, a 13% FCF CAGR and buybacks; a de-rating to 25x costs 11 points",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "bridge",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Labelled table before any waterfall: entry multiple, entry FCF, FCF CAGR, exit multiple, hold period, share count change, resulting IRR - each row tagged 'Source: FY2025 10-K' or 'Our estimate' with a one-line rationale. Entry multiple row reads 'entry 30x forward FCF, see p.5' rather than re-deriving it. Share count change row carries the [GAP] from the previous page and the base IRR is conditional on confirming it. Below the table, the completed sensitivity grid: IRR at exit multiples 20x / 25x / 30x against FCF growth 5% / 10% / 15%, 3-year hold, flat share count, every cell printed, base cell boxed. Add the diagonal recession case: 5% growth with a 15x downside multiple, labelled as the recession marker and what triggers it. State the tolerable de-rating in hurdle terms: 'a de-rating to 25x costs 11 points; the position still clears our 8% hurdle.' Bear build (growth to 5%, multiple to 20x) carried alongside so the asymmetry is visible on the same page. This is the page the recommendation depends on."
+  },
+  {
+   "node": "7",
+   "section": "The risk",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "Risk and reward skew up: base 15% at 60%, bull 25% at 25%, bear -10% at 15%, expected 13.75%",
+   "archetype": "grid",
+   "visual": "scenario bridge",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three columns, one per scenario, each showing the probability weight and the weighted contribution only, with no repeat of the FCF growth or exit multiple assumptions (those sit on the previous page's grid). Base 60% at 15%, bull 25% at 25% (growth ~20%, exit 35x), bear 15% at -10%. The full arithmetic shown as a line under the columns: 0.60 x 15% + 0.25 x 25% + 0.15 x (-10%) = +13.75%, labelled 'expected return (probability-weighted)'. Named trigger for each scenario (base: renewals hold and FCF compounds; bull: AEC demand reaccelerates; bear: recession drives growth to 5% and the multiple to 20x, with the AEC infrastructure offset unquantified as the named watch item). Replace any 'largely priced in' claim with the quantified statement: 'A 20x/5% bear costs ~25 points of IRR from base; at a 15% probability that is ~4 points of expected return. We judge that compensates us for the AEC concentration.' Probabilities labelled as our scenario framework, not asserted."
+  },
+  {
+   "node": "8",
+   "section": "The plan",
+   "section_no": "5",
+   "section_icon": "roadmap",
+   "title": "Fund 3% now, add on a de-rating to 20x, review on the Q4 FY27 print",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Motion to approve a 3% target weight within the mandate limit, with the sizing rationale carried from the executive summary (portfolio contribution and single-name limit). Step 1 fund 3% now. Step 2 add to target weight on a de-rating to 20x, aligned with the bear case, with the IRR it implies from the sensitivity grid. Step 3 review on the Q4 FY27 print and at the next IC against three monitoring metrics (net new ARR, AEC bookings, renewal rate) with the action at each trigger. Owners and dates only where the brief or facts give them."
+  }
+ ]
+}
