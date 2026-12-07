@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+from meshpool_harness.core.swallowed import swallowed
 
 # The agent's own tools that reach the internet.
 WEB_TOOLS = frozenset({"web_search", "web_research", "fetch_url", "web_fetch"})
@@ -44,7 +45,14 @@ def _config_values(raw: bytes) -> dict:
 
 def global_off() -> bool:
     """"Use the internet" is off in Settings. Read from the settings file each time (a tool server is a separate
-    process whose environment was set when it started); an environment value wins."""
+    process whose environment was set when it started); an environment value wins. A machine-wide policy with
+    web_access false (policy.py) wins over both."""
+    try:
+        from meshpool_harness import policy as POL
+        if POL.web_off():
+            return True
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "offline.global_off")
     v = os.environ.get("MH_INTERNET")
     if v is None:
         try:

@@ -99,8 +99,9 @@ PROJECT_FILES = (".mcp.json", ".meshpool/mcp.json")
 def project_servers(root) -> dict:
     """MCP servers a project lists in .mcp.json (the shared format) or .meshpool/mcp.json. They start programs, so
     they are used only when the user trusts the folder (trust.py). The user's own servers win on a name clash."""
+    from meshpool_harness import policy as POL
     from meshpool_harness import trust as TR
-    if not root or not TR.is_trusted(root):
+    if not root or not TR.is_trusted(root) or not POL.connectors_allowed():   # policy: no project servers at all
         return {}
     out: dict = {}
     for rel in PROJECT_FILES:
@@ -166,7 +167,9 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
         if isinstance(other, dict):                # repair a file an older version gave a second key
             servers.update({k: v for k, v in other.items() if k not in servers})
             del cfg["servers"]
+        was = json.loads(json.dumps(servers))
         out = fn(servers, cfg) if whole else fn(servers)
+        policy_check(was, servers)
         if not had and not cfg.get(key):
             cfg.pop(key, None)
             if not path.exists():
@@ -175,6 +178,49 @@ def edit_config(fn, path: Path | None = None, create: bool = True, whole: bool =
             return out
         write_text_atomic(path, json.dumps(cfg, indent=2) + "\n")
         return out
+
+
+def _shipped() -> dict:
+    """The built-in servers meshpool ships (defaults/mcp.json) that run its own code: no remote (url) ones."""
+    try:
+        got = json.loads((C.APP / "defaults" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"]
+    except (OSError, ValueError, KeyError):
+        return {}
+    return {k: v for k, v in got.items() if isinstance(v, dict) and not v.get("url")}
+
+
+def builtin_only(servers: dict) -> dict:
+    """While a policy turns connectors off (or is invalid: fail closed), only the built-in servers, each run from
+    meshpool's own definition (a hand-edited command or url under a built-in name is not used). Its on/off is kept."""
+    from meshpool_harness import policy as POL
+    if POL.connectors_allowed():
+        return servers
+    ship = _shipped()
+    out = {}
+    for name, spec in (servers or {}).items():
+        if name in ship and isinstance(spec, dict):
+            out[name] = dict(ship[name], disabled=bool(spec.get("disabled")))
+    return out
+
+
+def policy_check(before: dict, after: dict) -> None:
+    """While a machine-wide policy turns connectors off (policy.py), no server is added or switched on, except the
+    built-in ones meshpool ships in defaults/mcp.json. Raises ValueError."""
+    from meshpool_harness import policy as POL
+    if POL.connectors_allowed():
+        return
+    try:
+        builtin = set(json.loads((C.APP / "defaults" / "mcp.json").read_text(encoding="utf-8"))["mcpServers"])
+    except (OSError, ValueError, KeyError):
+        builtin = set()
+
+    def on(s):
+        return isinstance(s, dict) and not s.get("disabled")
+    for name, spec in (after or {}).items():
+        if name in builtin or not on(spec):
+            continue
+        if not on((before or {}).get(name)):
+            raise ValueError("Your organization does not allow new connectors on this computer.")
 
 
 _PLACEHOLDER_TOKEN = re.compile(r"^(x+|\*+|\.+|-+|none|null|todo|changeme|change[-_ ]?me|your[-_ ]?\w*|"
@@ -207,7 +253,7 @@ def active_config(path: Path | None = None) -> dict:
                 cfg[name] = spec
     except Exception as _e:  # noqa: BLE001  a connector problem must never block the other servers
         swallowed(_e, "agent.mcp.active_config")
-    return cfg
+    return builtin_only(cfg)
 
 
 # ---------- health: remember which servers failed, so one broken server does not slow every new thread ----------
@@ -1448,8 +1494,15 @@ class Server:
                     old.close()
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "agent.mcp.Server._restart_stdio")
-            self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
-            self._handshake(min(timeout, self._init_budget()))
+            from meshpool_harness import incidents as IN
+            try:
+                self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
+                self._handshake(min(timeout, self._init_budget()))
+            except Exception as e:
+                IN.record("mcp", "died", self.name, e, recovered=False, action="restarted the server")
+                raise
+            IN.record("mcp", "died", self.name, msg="the server process stopped", recovered=True,
+                      action="restarted the server and sent the request again")
             self._gen += 1
 
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
@@ -1487,7 +1540,13 @@ class Server:
             elif isinstance(self.t, _Sse):
                 self.t.close()
                 self.t = _Sse(self.name, self.spec, min(timeout, 30))
-            self._handshake(min(timeout, 60))
+            from meshpool_harness import incidents as IN
+            try:
+                self._handshake(min(timeout, 60))
+            except Exception as e:
+                IN.record("mcp", "session-lost", self.name, e, recovered=False, action="started a new session")
+                raise
+            IN.record("mcp", "session-lost", self.name, recovered=True, action="started a new session")
             self._gen += 1
 
     def _refresh_auth(self) -> bool:
@@ -1501,6 +1560,9 @@ class Server:
             except Exception:  # noqa: BLE001
                 return False
             if not headers or headers == getattr(self.t, "headers", None):
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "auth", self.name, msg="the token was refused and no fresh one came",
+                          recovered=False, action="asked for a fresh connector token")
                 return False
             self.t.headers = {k: str(v) for k, v in headers.items()}
             self.spec["headers"] = dict(self.t.headers)
@@ -1578,6 +1640,10 @@ class Server:
                     self.status, self.error, self.timed_out, self.offline = "error", OFFLINE, False, True
             if offline:
                 record_health({self.name: (getattr(self, "health_spec", None) or self.spec, False, OFFLINE)})
+            if not self.cancelled and str(e) != "closed":
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "start", self.name, e, recovered=False,
+                          action="skipped for a while (download failed)" if offline else "marked as failed")
             self.close()
 
     def _stale_npm(self, t) -> bool:
@@ -1755,6 +1821,7 @@ class Manager:
         cfg = {**project_servers(self.roots[0]), **cfg, **self.extra}
         if os.environ.get("MH_STRICT_MCP") == "1":      # --strict-mcp-config: this run's servers and meshpool's own
             cfg = dict(self.extra)
+        cfg = builtin_only(cfg)                         # policy: connectors off means built-in servers only
         log_dir = C.runs_dir() / "mcp-logs"
         raise_file_limit()
         os.environ["MESHPOOL_PROJECT"] = str(Path(self.roots[0]).resolve())   # usable as ${MESHPOOL_PROJECT}
@@ -1844,6 +1911,11 @@ class Manager:
 
     def add(self, name: str, spec: dict, timeout: float = 60) -> "Server":
         """Start one more server in a running session (after /connect) and make its tools available at once."""
+        allowed = builtin_only({name: spec})
+        if name not in allowed:
+            raise ValueError("Your organization does not allow new connectors on this computer.")
+        if allowed[name] is not spec:                   # policy: the shipped definition, not a hand-edited one
+            spec = {k: v for k, v in allowed[name].items() if k != "disabled"}
         old = self.servers.pop(name, None)
         if old:
             old.close()

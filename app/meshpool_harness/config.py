@@ -44,6 +44,10 @@ FIELDS = [
     ("MESHPOOL_API_KEY", "API key", "", "Your meshpool key (or any OpenAI-compatible key)."),
     ("MESHPOOL_BASE_URL", "Endpoint", "https://llm.meshpool.ai/v1", "OpenAI-compatible base URL."),
     ("MH_MODEL", "Model", "deepseek-v4.1-flash", "Any model id the endpoint serves."),
+    ("MH_TEAMS_FAST_MODEL", "Teams: the Fast model", "", "Only with MH_PROFILE=teams. The model behind Fast in the "
+     "model menu. Empty: deepseek-v4.1-flash, or the default model when the endpoint does not serve it."),
+    ("MH_TEAMS_BEST_MODEL", "Teams: the Best model", "", "Only with MH_PROFILE=teams. The model behind Best in the "
+     "model menu. Empty: the default model."),
     ("MH_AUTH_HEADER", "Key header", "", "Optional. The header that carries the key when it is not Authorization: "
      "Bearer: api-key (Azure OpenAI), x-api-key, Authorization. Empty picks the right one for the endpoint."),
     ("MH_AUTH_SCHEME", "Key scheme", "", "Optional. How the key is sent: bearer, basic, token or raw (the key alone)."),
@@ -53,12 +57,22 @@ FIELDS = [
      "OpenAI-compatible key) or chatgpt (your ChatGPT sign-in)."),
     ("MH_REASONING_EFFORT", "Reasoning effort", "", "How hard models that take an effort level think: off, low, medium, "
      "high or xhigh. Empty: each model's own default. A chat can override it (/effort, --effort)."),
+    ("MH_GATEWAY_PRICING_INFO", "Show the gateway's pricing note", "0", "1 asks the gateway for a short pricing note "
+     "to show in setup. Off by default; nothing is sent when off."),
     ("MH_OTEL", "OpenTelemetry export", "0", "1 sends spans and metrics (ids, names, counts, durations, cost; no text) to "
      "the endpoint below. Off by default; nothing is sent without an endpoint."),
     ("MH_OTEL_ENDPOINT", "OpenTelemetry endpoint", "", "An OTLP/HTTP collector, e.g. http://localhost:4318. "
      "OTEL_EXPORTER_OTLP_ENDPOINT also works."),
     ("MH_OTEL_CONTENT", "OpenTelemetry: include text", "0", "1 adds prompt, reply and tool-argument text (cut to 2 KB) "
      "to the exported spans. Off by default."),
+    ("MH_SUPPORT_ENDPOINT", "Private support address", "", "Optional. An https address your organization gave you. "
+     "When set, Report this sends a private report there (after you see and confirm everything in it) instead of "
+     "opening a public GitHub issue. Empty: GitHub, as before."),
+    ("MH_CRASH_REPORTS", "Send crash reports", "0", "1 sends a short report when something breaks, and one health "
+     "summary a day, to the address below: version, system, feature names, error codes and model speed. Never your "
+     "messages, file names, file contents or replies. Off by default; nothing is sent without an address."),
+    ("MH_CRASH_ENDPOINT", "Crash report address", "", "An https address that receives crash reports and health "
+     "summaries."),
     ("MH_AGENT_PERMISSIONS", "What agents may do without asking", "ask",
      " ".join(f"{MODE_INFO[k][0]}: {MODE_INFO[k][1]}" for k in ("ask", "edits", "auto"))),
     ("MH_SANDBOX_AUTO", "Ordinary work in the folder runs without asking", "1",
@@ -66,6 +80,8 @@ FIELDS = [
     ("MH_COMMIT_TRAILER", "Line at the end of the agent's commits", "", "For example Co-Authored-By: meshpool "
      "<noreply@example.com>. The agent ends its own commit messages and pull request descriptions with it. Empty: "
      "nothing is added."),
+    ("MH_UI_LANG", "Interface language", "en", "en for English or ar for Arabic (right to left). Arabic is a draft that a native "
+     "speaker has not reviewed yet. Applies when the page is reloaded."),
     ("MH_STATUSLINE", "Terminal status line command", "", "A command whose first line of output shows at the "
      "bottom of the terminal, refreshed every few seconds. It gets the session (folder, model, mode, tokens, cost) "
      "as JSON on standard input."),
@@ -90,6 +106,11 @@ FIELDS = [
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
     ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "A task stops when it reaches this. 0 means no limit. It "
      "needs a cost: the endpoint's own figure per request, or your prices (MH_PRICE_IN and MH_PRICE_OUT)."),
+    ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
+     "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "
+     "new files in the folder). It never clears deletes, installs, the network, secrets, paths outside the folder or "
+     "anything your rules say to ask about, and costs one small request per new command. Off: every such command "
+     "asks."),
     ("MH_MAX_STEPS", "Max steps per reply", "0", "The most tool steps the agent takes for one message. 0 (the default) "
      "means no limit: a long task runs to the end. With a limit it stops there and keeps its work; send a message to "
      "continue."),
@@ -164,7 +185,14 @@ FIELDS = [
     ("MH_AUTO_CHECK", "Check after edits", "off", "off, lint, test or both: after a Code chat edits files, run the project's linter and/or the tests "
      "for the touched files, and give failures back to the agent once."),
     ("MH_ACP_IDLE_S", "Agent idle limit (seconds)", "300", "A connected coding agent that sends nothing for this long during a turn is stopped and restarted."),
+    ("MH_MESHPOOL_SIGNIN", "Sign in with meshpool", "0", "1 offers Sign in with meshpool in setup and in meshpool "
+     "login, for people your company admin has invited. Off by default. Needs the four addresses below."),
+    ("MH_SIGNIN_AUTHORIZE_URL", "Sign-in: authorize address", "", "The meshpool sign-in page (https)."),
+    ("MH_SIGNIN_TOKEN_URL", "Sign-in: token address", "", "Where the app exchanges a sign-in for a key (https)."),
+    ("MH_SIGNIN_DEVICE_URL", "Sign-in: device address", "", "Where meshpool login --device asks for a code (https)."),
+    ("MH_SIGNIN_CLIENT_ID", "Sign-in: client id", "", "The app's client id with the meshpool sign-in service."),
 ]
+FIELD_DEFAULTS = {f[0]: f[2] for f in FIELDS}
 SECRET = {"MESHPOOL_API_KEY", "GITHUB_TOKEN", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY",
           "INSTANTLY_API_KEY", "MH_ORG_MEMORY_KEY"}
 
@@ -390,11 +418,42 @@ def read_text(path: Path) -> str:
 
 
 def read(path: Path | None = None) -> dict:
+    """The settings file's values. With no path (the live settings), a machine-wide policy (policy.py) shows in place
+    of what the user saved."""
+    live = path is None
     path = path or config_path()
     out = {}
-    if not path.exists():
-        return out
-    return _parse(read_text(path))
+    if path.exists():
+        out = _parse(read_text(path))
+    return _with_policy(out) if live else out
+
+
+def _with_policy(vals: dict) -> dict:
+    """vals with the policy's fixed settings put in, and a default model the policy does not allow replaced."""
+    try:
+        from meshpool_harness import policy as POL
+        fixed = POL.overrides()
+        allowed = POL.get("allowed_models")
+        if not fixed and not allowed:
+            return vals
+        vals = dict(vals, **fixed)
+        if allowed and vals.get("MH_MODEL") and not POL.model_allowed(vals["MH_MODEL"]):
+            vals["MH_MODEL"] = POL.first_model()
+        elif allowed and not vals.get("MH_MODEL") and not POL.model_allowed(FIELD_DEFAULTS.get("MH_MODEL", "")):
+            vals["MH_MODEL"] = POL.first_model()
+    except Exception as _e:  # noqa: BLE001 - a policy problem never hides the user's settings
+        swallowed(_e, "config._with_policy")
+    return vals
+
+
+def _drop_locked(values: dict) -> dict:
+    """values without the settings a machine-wide policy fixes: saving one never changes what is in force."""
+    try:
+        from meshpool_harness import policy as POL
+        lock = POL.locked()
+    except Exception:  # noqa: BLE001
+        lock = set()
+    return {k: v for k, v in values.items() if k not in lock} if lock else values
 
 
 def _parse(text: str) -> dict:
@@ -434,8 +493,14 @@ def tips_on() -> bool:
 
 
 def normalize_mode(v, default: str | None = "ask") -> str | None:
-    """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level)."""
-    return MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    """ask / edits / auto from any accepted spelling; `default` for anything else (plan is not an access level).
+    Never higher than a machine-wide policy's max_permission_mode allows (policy.py)."""
+    m = MODE_ALIASES.get(str(v or "").strip().lower(), default)
+    try:
+        from meshpool_harness import policy as POL
+        return POL.clamp_mode(m)
+    except Exception:  # noqa: BLE001 - the policy module itself failed: fail closed
+        return "ask" if m in ("edits", "auto") else m
 
 
 def permission_mode() -> str:
@@ -475,6 +540,8 @@ def write(values: dict, path: Path | None = None) -> Path:
     """Update keys in place, keeping comments and unknown keys. One writer at a time, and the file is replaced in one
     step: two saves at once (two favourite stars clicked quickly) used to lose the API key."""
     path = path or config_path()
+    if _is_live(path):
+        values = _drop_locked(values)
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         out = _write(values, path)
     _settle_endpoint(values, path)
@@ -488,6 +555,8 @@ def update(fn, path: Path | None = None) -> Path:
     with _WRITE_LOCK, _file_lock(path.with_name(path.name + ".lock")):
         cur = _parse(decode_settings(path.read_bytes())[0].replace("\ufeff", "")) if path.exists() else {}
         changes = fn(cur) or {}
+        if _is_live(path):
+            changes = _drop_locked(changes)
         out = _write(changes, path) if changes else path
     _settle_endpoint(changes, path)
     return out
@@ -695,6 +764,14 @@ def load_into_env(override: bool = False) -> dict:
         if override or k not in os.environ:
             os.environ[k] = v
             _INJECTED.add(k)
+    try:                                      # a machine-wide policy wins over the shell too (policy.py)
+        from meshpool_harness import policy as _POL
+        for k, v in _POL.overrides().items():
+            os.environ[k] = v
+            _INJECTED.add(k)
+            SHELL.pop(k, None)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "config.load_into_env")
     from meshpool_harness import bundled
     bundled.use_bundled_tools()               # packaged app: its own Node and Git come first on PATH (idempotent)
     try:

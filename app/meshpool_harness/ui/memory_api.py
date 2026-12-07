@@ -15,7 +15,6 @@ The server routes these paths here after its token check; handle() returns (stat
 """
 from __future__ import annotations
 
-import re
 import time
 from datetime import datetime
 from urllib.parse import parse_qs

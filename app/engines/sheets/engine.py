@@ -1281,7 +1281,6 @@ def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, rev
     done = None if simple else _pipeline(task, ws, client, model, task_id, rv)
     if done is not None:                      # a known model shape: built in code from one call's sourced inputs
         return done
-    crashed = False
     try:
         r = run(task, client=client, model=model, profile=None, ws=ws, ctx=ctx,
                 system_text={"derive": DERIVE_SYSTEM, "table": TABLE_SYSTEM}.get(kind, SYSTEM),
@@ -1291,7 +1290,6 @@ def _solve(task, workdir, ws, client, model, task_id, ctx, n, derive, files, rev
         if not ws.saved_workbook():            # workbook was already saved: check and deliver it, do not lose it
             raise
         from types import SimpleNamespace
-        crashed = True
         r = SimpleNamespace(ok=False, answer="", artifacts=[], evidence=[], usage={}, turns=ws.turn + 1,
                             reason=f"{type(e).__name__}: {e}")
     out = {"ok": r.ok, "answer": r.answer, "artifacts": r.artifacts, "evidence": r.evidence, "turns": r.turns,

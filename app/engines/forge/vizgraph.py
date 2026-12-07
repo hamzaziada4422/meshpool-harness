@@ -1228,7 +1228,6 @@ def learn_from_build(deck: str, slides: list[dict], res: dict | None, reviews: l
 
 # ------------------------------------------------------------------------------------------------ debugging tools
 def _w(e: dict, stats: dict) -> float:
-    key = None
     return e["w"]
 
 

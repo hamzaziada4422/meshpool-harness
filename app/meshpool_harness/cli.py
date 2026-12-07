@@ -76,6 +76,13 @@ def _endpoint_ready() -> bool:
         return bool(PV.ready("key"))
 
 
+def _transient(e: BaseException) -> bool:
+    """An engine failure worth one more run: the connection dropped or a wait timed out (not a bad request, a missing
+    file or a bug, which would fail the same way and cost the model call again)."""
+    import subprocess as _sp
+    return isinstance(e, (ConnectionError, TimeoutError, _sp.TimeoutExpired)) and not isinstance(e, PermissionError)
+
+
 def _run_request(request: str, files: list[str], out: str, engine: str | None = None, workdir: str | None = None,
                  client=None, output_format: str | None = None, model: str | None = None) -> dict:
     from meshpool_harness.core.client import LiveClient
@@ -132,7 +139,11 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
             for k, v in ENGINE_FLAGS.items():     # explicit MH_* settings win
                 os.environ.setdefault(k, v)
         try:
-            res = _engine(name).solve(task, workdir=wd, task_id=f"{task_id}-{name}", client=client, **kw)
+            from meshpool_harness import incidents as IN
+            res = IN.recover(lambda: _engine(name).solve(task, workdir=wd, task_id=f"{task_id}-{name}", client=client,
+                                                         **kw),
+                             component="engine", code="error", step=name, retry_on=(Exception,),
+                             give_up=lambda e: not _transient(e), action="ran the engine once more")
         except Exception as e:   # one clean message instead of a traceback (kept, short, for whoever debugs it)
             import traceback
             res = {"ok": False, "answer": "", "reason": _engine_reason(name, e, model), "artifacts": [],
@@ -235,7 +246,6 @@ def _agent_parser():
                                                       "lines (MH_ and MESHPOOL_ keys)")
     ap.add_argument("--disable-slash-commands", action="store_true", help="no custom commands, server prompts or "
                                                                            "skills for this run")
-    from meshpool_harness import __version__
     ap.add_argument("--subagent", metavar="NAME", help="work as one of your saved sub-agents (its instructions, tools and model)")
     return ap
 
@@ -568,6 +578,11 @@ def _main(argv=None):
                 print(f"meshpool: --settings: {e}", file=sys.stderr)
                 return 2
         if a.model:
+            from meshpool_harness import policy as POL
+            if not POL.model_allowed(a.model):
+                print(f"meshpool: your organization does not allow the model {a.model}. "
+                      f"Allowed: {', '.join(POL.get('allowed_models') or [])}.", file=sys.stderr)
+                return 2
             os.environ["MH_MODEL"] = a.model
         if a.strict_mcp_config:
             os.environ["MH_STRICT_MCP"] = "1"
@@ -688,6 +703,20 @@ def _main(argv=None):
             return 1
         return connect_cli.disconnect(argv[1])
     if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files
+        if "--failures" in argv[1:]:           # meshpool doctor --failures [--days N] [--json]: the incident log
+            from meshpool_harness import incidents as IN
+            rest = argv[1:]
+            try:
+                days = float(rest[rest.index("--days") + 1]) if "--days" in rest else 7.0
+            except (IndexError, ValueError):
+                print("usage: meshpool doctor --failures [--days N] [--json]", file=sys.stderr)
+                return 2
+            if "--json" in rest:
+                print(json.dumps({"path": str(IN.path() or ""), "days": days, "groups": IN.digest(days=days)},
+                                 indent=2))
+            else:
+                print(IN.report(days))
+            return 0
         from meshpool_harness import doctor as DR
         text, code = DR.report(argv[1] if len(argv) > 1 else ".")
         print(text)
@@ -763,6 +792,10 @@ def _main(argv=None):
             return 0
         _config.ensure_home() if os.environ.get("MESHPOOL_HOME") else None
         _config.load_into_env()
+        from meshpool_harness import cli_app
+        rc = cli_app.login_signin(argv[1:])         # Sign in with meshpool, when it is turned on (MH_MESHPOOL_SIGNIN)
+        if rc is not None:
+            return rc
         from meshpool_harness.agent import onboard
         from meshpool_harness.agent.tui import Style, _enable_ansi
         return 0 if onboard.login_key(Style(_enable_ansi())) else 1
@@ -770,7 +803,7 @@ def _main(argv=None):
         from meshpool_harness import cli_app
         return cli_app.main(argv)
     if argv[0] == "mcp":
-        from meshpool_harness.agent.mcp import Manager, config_file
+        from meshpool_harness.agent.mcp import Manager
         from meshpool_harness.agent.tui import Terminal, _mcp_status
         print("Starting MCP servers...")
         m = Manager(roots=[os.getcwd()]).start()

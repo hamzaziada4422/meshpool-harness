@@ -36,7 +36,7 @@ def test_the_model_chip_says_auto_while_auto_is_chosen(page):
     got = page.evaluate("""() => { const auto = modelIsAuto(), c = document.querySelector('#mPill');
         return {auto, chip: c.querySelector('.lbl').textContent, tip: c.dataset.tip, eff: !!c.querySelector('em')}; }""")
     assert got["auto"] and got["chip"] == "Recommended" and not got["eff"], got     # chat for non-developers: no "Auto"
-    assert (page.evaluate("() => S.models.default") and "meshpool chooses" in got["tip"]), got
+    assert (page.evaluate("() => S.models.default") and "picks the agent that suits each request" in got["tip"]), got
     page.evaluate("() => { S.draft.model = 'm-two'; renderBar(); }")
     page.wait_for_timeout(300)
     chip = page.evaluate("() => document.querySelector('#mPill .lbl').textContent")

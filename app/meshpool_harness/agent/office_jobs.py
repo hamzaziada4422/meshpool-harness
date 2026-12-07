@@ -339,6 +339,28 @@ def note_delivered(jid: str) -> None:
         pass
 
 
+def engine_made(path: str | Path, scope: str = "", limit: int = 200) -> bool:
+    """Whether a file in the user's folder is one an engine job of this chat delivered (its delivered.json, newest job
+    folders first): such a file is meshpool's own work, so a failed final check on it goes back to the model
+    (agent/core.py _gate_send_back), where a deck the user brought is left as they made it. Only the chat's own jobs:
+    two chats in one folder each see the other's new files, and one must not be told to fix the other's deck."""
+    try:
+        want = str(Path(path).resolve())
+        if not scope or str(scope).startswith("pid"):
+            return False
+        found = list(scratch_root(scope).glob("*/delivered.json"))
+        for d in sorted(found, key=lambda x: x.stat().st_mtime, reverse=True)[:limit]:
+            try:
+                files = json.loads(d.read_text()).get("files") or []
+            except (OSError, ValueError):
+                continue
+            if any(str(Path(f).resolve()) == want for f in files):
+                return True
+    except OSError:
+        pass
+    return False
+
+
 def chat_deck(scope: str) -> str:
     """The deck the slides engine last delivered in this chat (its delivered.json in the chat's job folders), when it
     is still there; "" otherwise. A follow-up ("fix the funnel") is a revision of it (office_intent.deck_followup)."""

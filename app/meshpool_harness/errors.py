@@ -159,6 +159,8 @@ def unexpected(e: BaseException) -> str:
 
 def unexpected_body(e: BaseException) -> dict:
     """A 500's JSON body: {"error": plain words, "detail": the technical text for the page's Details toggle}."""
+    from meshpool_harness import telemetry as _T
+    _T.capture_crash(e, "server")                     # opt-in crash report: the error class only (telemetry.py)
     msg, detail = friendly_error(e)
     return {"error": msg or GENERIC, **({"detail": detail} if detail else {})}
 

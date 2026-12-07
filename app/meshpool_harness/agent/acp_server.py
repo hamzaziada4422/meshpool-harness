@@ -209,7 +209,7 @@ class Server:
             if m == "session/set_mode":
                 st = self.sessions.get(p.get("sessionId"))
                 if st:
-                    st["agent"].mode = "auto" if p.get("modeId") == "auto" else "ask"
+                    st["agent"].mode = C.normalize_mode("auto" if p.get("modeId") == "auto" else "ask")   # policy cap
                 return self.reply(rid, {})
             if rid is not None:
                 self.reply(rid, error={"code": -32601, "message": f"method not found: {m}"})

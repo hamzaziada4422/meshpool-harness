@@ -145,19 +145,27 @@ def store_layouts(records: list[dict]) -> int:
         con.close()
 
 
-def build_private(similar_k: int = 3) -> int:
-    """Write the private vault into $MESHPOOL_KB/vault from the layout labels. Returns the number of item notes."""
+def build_private(similar_k: int = 3, root: Path | None = None, records: list[dict] | None = None) -> int:
+    """Write the private vault into $MESHPOOL_KB/vault from the layout labels. Returns the number of item notes.
+    root and records: write the notes of another library (the built-in one, from testkit/library_label.py) into its
+    own vault/ folder, from these layout records; notes derived from a library stay inside it."""
     from . import kb
-    r = kb.root()
+    r = Path(root) if root is not None else kb.root()
     if r is None:
         return 0
-    con = kb.connect(write=True)
-    try:
-        con.execute("CREATE TABLE IF NOT EXISTS lab.layouts(id TEXT PRIMARY KEY, data TEXT)")
-        recs = {row[0]: json.loads(row[1]) for row in con.execute("SELECT id, data FROM lab.layouts")}
-    finally:
-        con.close()
+    if records is not None:
+        recs = {x["id"]: x for x in records if x.get("id")}
+    else:
+        con = kb.connect(write=True)
+        try:
+            con.execute("CREATE TABLE IF NOT EXISTS lab.layouts(id TEXT PRIMARY KEY, data TEXT)")
+            recs = {row[0]: json.loads(row[1]) for row in con.execute("SELECT id, data FROM lab.layouts")}
+        finally:
+            con.close()
     out = r / "vault"
+    if records is not None and (out / "items").is_dir():   # rebuilt whole: no note of an item that is gone
+        for old in (out / "items").glob("*.md"):
+            old.unlink()
     (out / "items").mkdir(parents=True, exist_ok=True)
     names = {}
     by_cat: dict[str, list] = {}
@@ -168,7 +176,10 @@ def build_private(similar_k: int = 3) -> int:
     for iid, rec in recs.items():
         it = kb.item(iid) or {}
         cat = it.get("category") or "other"
-        sim = [s for s, _ in kb.similar(iid, k=80) if s in names][:similar_k]   # nearest among the labelled items
+        try:
+            sim = [s for s, _ in kb.similar(iid, k=80) if s in names][:similar_k]   # nearest among the labelled items
+        except Exception:                                  # noqa: BLE001 - no features to compare: no similar items
+            sim = []
         slots = "\n".join(f"- slot {sl.get('k')} ({sl.get('role')}, up to {sl.get('max_words')} words): "
                           f"{sl.get('holds')}" for sl in rec.get("slots") or [])
         arch = rec.get("forge_archetype") or ""
@@ -213,8 +224,11 @@ def search(text: str, limit: int = 5, private: bool = True) -> list[dict]:
     if not words:
         return []
     pools = [("public", PUBLIC)]
-    if private and kb.root() is not None:                  # the user's own library only; the built-in one has no vault
+    if private and kb.root() is not None:                  # the user's own library first, then the built-in one's
         pools.append(("private", kb.root() / "vault" / "items"))
+    b = kb.builtin_root() if private else None
+    if b is not None and (b / "vault" / "items").is_dir():
+        pools.append(("private", b / "vault" / "items"))
     out = []
     for vault, folder in pools:
         for p, t in _notes(folder):

@@ -62,7 +62,7 @@ const MAKE = [
 const TYPE_IC = {Docs: "files", Slides: "grid", Sheets: "lines", PDF: "file", Data: "list", Web: "globe", Images: "eye"};
 async function pageArtifacts() {
   G.view = G.view || store("art_view") || "grid";
-  if (!G.art) { shell0(`<header class="gh"><h1>Artifacts</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
+  if (!G.art) { shell0(`<header class="gh"><h1>${T('pages.artifacts')}</h1></header><div class="gskel">${Array(6).fill(`<div class="gcard sk"><div class="gth"></div><div class="gm"></div></div>`).join("")}</div>`); }
   let d;
   try { d = G.art = await api("/api/hub/artifacts"); } catch (e) { return shell0(`<header class="gh"><h1>Artifacts</h1></header><div class="gempty"><b>Could not load artifacts.</b><span>${esc(e.message)}</span></div>`); }
   if (S.view !== "page" || S.page !== "artifacts") return;
@@ -70,11 +70,11 @@ async function pageArtifacts() {
     const tab = G.tab.artifacts || "all", q = (G.q.artifacts || "").toLowerCase();
     const types = Object.keys(d.types);
     const list = d.artifacts.filter(a => (tab === "all" || a.type === tab) && (!q || a.name.toLowerCase().includes(q) || a.session_title.toLowerCase().includes(q)));
-    const banner = store("art_banner_off") ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="Dismiss">${ICON.x}</button></div>`;
+    const banner = store("art_banner_off") ? "" : `<div class="gbanner"><div><b>Everything meshpool makes lands here</b><span>Documents, sheets, decks and images from all your chats are collected on this page. Open one to see it in its own app.</span></div><button class="iconbtn" id="gbX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>`;
     const tiles = MAKE.map(([n, tint, ext, prompt]) => `<button class="mk ${tint}" data-mk="${esc(prompt)}"><span class="mkt">${ICON[TYPE_IC[n] || "file"]}</span><span class="mkl">${n}</span></button>`).join("");
     const card = a => `<div class="gcard art ${G.view}" tabindex="0" data-open="${esc(a.id)}"><div class="gth ${a.tint}">${/^(png|jpe?g|gif|svg)$/.test(a.ext) ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&root=${encodeURIComponent(a.root)}&path=${encodeURIComponent(a.path)}">` : `<span class="gx">${ICON[TYPE_IC[a.type] || "file"]}<b>.${esc(a.ext)}</b></span>`}</div><div class="gm"><b title="${esc(a.name)}">${esc(a.name)}</b><small>${esc(a.type)} · ${esc(relDate(a.updated))}</small><small class="gwhere" title="${esc(a.root + "/" + a.path)}">in ${esc(a.path.includes("/") ? a.path.slice(0, a.path.lastIndexOf("/")) : projName(a.root))}</small></div></div>`;
     const body = list.length ? `<div class="ggrid ${G.view === "list" ? "c1" : "c3"}">${list.map(card).join("")}</div>` : `<div class="gempty"><b>${d.artifacts.length ? "No artifacts match." : "Nothing made yet."}</b><span>${d.artifacts.length ? "Try another type or fewer words." : "Ask meshpool for a document, a sheet or a deck. Files it makes show up here."}</span></div>`;
-    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${gBtn("gSearch", "search", "Search", G.find.artifacts)}${gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view")}${gBtn("gPlus", "plus", "New artifact")}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
+    shell0(gHead("artifacts", {tabs: [["all", "All"], ...types.map(t => [t, t])], tools: `${gBtn("gSearch", "search", T('composer.search'), G.find.artifacts)}${gBtn("gView", G.view === "list" ? "grid" : "lines", G.view === "list" ? "Grid view" : "List view")}${gBtn("gPlus", "plus", "New artifact")}`}) + banner + `<h2 class="gsub">Make something new</h2><div class="mkrow">${tiles}</div><div id="gart">${body}</div>`);
     bindHead("artifacts", () => draw());
     $("#gbX")?.addEventListener("click", () => { store("art_banner_off", true); draw(); });
     $("#gView").onclick = () => { G.view = G.view === "list" ? "grid" : "list"; store("art_view", G.view); draw(); };

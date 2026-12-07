@@ -19,7 +19,7 @@ import subprocess
 import sys
 import tempfile
 import time
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from meshpool_harness.agent.mcp_stdio import Tool, ToolFailed, image_png, serve, text
 
@@ -31,6 +31,9 @@ def swallowed(exc, where):                 # one debug-log line for an error car
         return
     _note(exc, where)
 
+
+if TYPE_CHECKING:
+    from PIL import Image
 
 MAX_W = int(os.environ.get("MH_SCREEN_MAX_W", "1366"))
 STATE = {"scale": None}                      # screen units per screenshot pixel; None until known (see _scale)

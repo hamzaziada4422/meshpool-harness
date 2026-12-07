@@ -729,6 +729,11 @@ class ACPAgent:
                     e = msg["error"]
                     raise ACPError(f"{e.get('message', 'error')}" + (f": {e.get('data')}" if e.get("data") else ""))
                 return msg.get("result") or {}
+        if not self._stop:                             # not the user's Stop: the harness hung
+            from meshpool_harness import incidents as IN
+            IN.record("harness", "stall", str((getattr(self, "manifest", None) or {}).get("id") or ""),
+                      msg=f"no message from the agent in {int(self._idle_s())} s", recovered=None,
+                      action="ended the harness; the next message restarts it and reloads the session")
         self._hard_restart()
         if self._idle_s() and not self._stop and method == "session/prompt":
             raise ACPStall(STALL_TEXT)

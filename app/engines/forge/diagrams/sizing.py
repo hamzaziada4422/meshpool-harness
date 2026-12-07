@@ -31,7 +31,6 @@ from pptx.enum.dml import MSO_THEME_COLOR as TC
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
-from pptx.util import Pt
 
 from .. import parts as P
 from .. import render as R

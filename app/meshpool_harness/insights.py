@@ -453,7 +453,6 @@ def detect_schedule(c: Corpus) -> list[dict]:
             continue                                              # already scheduled
         keep = [m for m in grp if not m.get("failed")][-1]       # the run the user kept
         text = keep["texts"][0]
-        dates = ", ".join(_day(m["ts"]) for m in grp[-4:])
         every = {"daily": "every day", "weekly": f"every week on {rh['day'].capitalize()}", "monthly": "every month",
                  "every": f"every {max(1, round(rh['every_s'] / 86400))} days"}[rh["label"]]
         conf = min(1.0, 0.65 + 0.1 * (len(grp) - 3)) * (1 - rh["spread"])

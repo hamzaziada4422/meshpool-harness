@@ -92,6 +92,14 @@ def _file(k: str) -> str:
 
 
 def endpoint_pair() -> tuple[str, str, str]:
+    """endpoint_pair_saved(), with the address a machine-wide policy sets (base_url, policy.py) in its place."""
+    base, k, src = endpoint_pair_saved()
+    from meshpool_harness import policy as POL
+    pb = POL.get("base_url")
+    return (pb.rstrip("/") if pb else base), k, src
+
+
+def endpoint_pair_saved() -> tuple[str, str, str]:
     """(base URL, key, source): the key endpoint decided once, so a key is never paired with an address that came from
     somewhere else. source is "environment" (the shell's key, with the shell's base or the default), "settings" (the
     saved file's key, with its base or the default) or "none" (no key anywhere: an explicit base, else the default)."""
@@ -412,7 +420,6 @@ def agent_endpoint(prov: str = "key") -> tuple[str, str]:
 
 def direct_agent_ok(hid: str) -> str:
     """"" when the agent can run on the key endpoint as set up; otherwise why not, in words for the settings page."""
-    from meshpool_harness.core import endpoint as EP
     kind = key_kind()
     if hid == "codex" and kind in ("azure-foundry", "azure-anthropic"):
         return ("Codex needs the OpenAI Responses API, which this Azure address does not serve. Use an "
@@ -435,7 +442,9 @@ def configured_model(explicit: str | None = None) -> str:
             saved = (_read().get("MH_MODEL") or "").strip()
         except OSError:                          # an unreadable settings file must not stop an engine
             saved = ""
-    return (explicit or "").strip() or (os.environ.get("MH_MODEL") or "").strip() or saved or DEFAULT_MODEL
+    m = (explicit or "").strip() or (os.environ.get("MH_MODEL") or "").strip() or saved or DEFAULT_MODEL
+    from meshpool_harness import policy as POL   # allowed_models: startup must not fail, so the first allowed one
+    return POL.enforce_model(m, substitute=True)
 
 
 RETIRED = ("claude", "anthropic", "google", "gemini")   # providers of older builds; their saved model ids mean nothing now

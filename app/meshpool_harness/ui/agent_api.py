@@ -2772,6 +2772,12 @@ class Session:
                 said = [str(e.get("text") or "") for e in self.events if e.get("type") == "user"]
             attached = {x.strip() for t in said for line in re.findall(r"Attached files \(in [^)]*\): ([^\n]+)", t)
                         for x in line.split(", ")}
+            if not reset and any(k not in attached for k in made):
+                try:                               # the time from the first launch to the first file (local log)
+                    from meshpool_harness.ui import firstrun_api as FR
+                    FR.note_first_file()
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.agent_api.Session._retitle")
             return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset)
         except Exception:  # noqa: BLE001
             return ""
@@ -2846,7 +2852,8 @@ class Session:
         self.emit({"type": "status", "route": r.to_dict(), "text": f"Harness: {r.label} (picked by you)."})
 
     def set_model(self, model: str, check: bool = False):
-        model = (model or "").strip()
+        from meshpool_harness import policy as POL
+        model = POL.enforce_model((model or "").strip(), substitute=not check)
         from meshpool_harness import providers as PV
         sup = self.harness.get("providers") or []
         own = {m.get("id") for m in (getattr(self.agent, "available_models", None) or []) if isinstance(m, dict)}
@@ -3905,6 +3912,8 @@ def create(body: dict) -> dict:
 
 
 def _create(body: dict, made: list) -> dict:
+    from meshpool_harness import policy as POL
+    POL.enforce_model(str(body.get("model") or ""))   # a new chat on a model the policy forbids: refused (ValueError)
     from meshpool_harness import project_store as PS
     from meshpool_harness.ui.desktop import default_project
     wd = (body.get("workdir") or "").strip().strip('"')
@@ -4906,6 +4915,13 @@ def mcp_save(body: dict) -> dict:
             json.loads(body["text"])
         except ValueError as e:
             raise ValueError(f"Not valid JSON: {e}")
+        new = json.loads(body["text"])                # a machine-wide policy may turn new connectors off
+        new = (new.get("mcpServers") or new.get("servers") or {}) if isinstance(new, dict) else {}
+        try:
+            was = M.load_config(path)
+        except (OSError, ValueError):
+            was = {}
+        M.policy_check(was, new if isinstance(new, dict) else {})
         M.write_text_atomic(path, body["text"].rstrip() + "\n")
     elif "name" in body:
         if body.get("enabled"):                       # an imported server is switched on only once it starts (F-17)
@@ -4951,6 +4967,11 @@ def close_all():
     try:
         from engines.forge.common import kill_all_soffice      # P-04: nor a LibreOffice preview run
         kill_all_soffice()
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.agent_api.close_all")
+    try:
+        from meshpool_harness import lo_shared                 # the LibreOffice every process shares: the app is closing
+        lo_shared.stop()
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "ui.agent_api.close_all")
     with LOCK:

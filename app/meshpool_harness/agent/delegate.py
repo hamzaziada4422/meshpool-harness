@@ -96,7 +96,6 @@ PATH_KEYS = ("path", "paths", "file", "files", "file_path", "filename", "to", "d
 def _mcp_paths_outside(root, args, chat=None) -> bool:
     """An MCP tool given a file path outside the project (its servers resolve them the same way: ~ and relative to
     the project); the files the user attached are fine."""
-    from meshpool_harness import config as C
     vals = []
     for k in PATH_KEYS:
         v = args.get(k)
@@ -122,7 +121,6 @@ def _paths_outside(root, vals, uploads) -> bool:
 
 def _abs(f, root):
     """A path as the tools read it: ~ is home, a relative path is from the project (never this process's cwd)."""
-    from pathlib import Path
     p = Path(str(f)).expanduser()
     return (p if p.is_absolute() else Path(root) / p).resolve()
 
@@ -136,7 +134,6 @@ def _under(f, base, root) -> bool:
 
 def _skill_file(path, root) -> bool:
     """A file inside an enabled skill's folder (use_skill tells the agent to read them by full path)."""
-    from pathlib import Path
     from meshpool_harness import skills as SK
     try:
         q = _abs(path or "", root)
@@ -146,7 +143,6 @@ def _skill_file(path, root) -> bool:
 
 
 def _files_outside(root, args) -> bool:
-    from pathlib import Path
     for f in args.get("files") or []:
         try:
             p = Path(str(f)).expanduser()                 # "~/x" is the home folder, as office_task reads it

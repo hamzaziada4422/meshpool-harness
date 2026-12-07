@@ -19,7 +19,6 @@ import re
 from pathlib import Path
 
 from pptx.enum.dml import MSO_THEME_COLOR as TC
-from pptx.enum.shapes import MSO_SHAPE
 from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.util import Inches
 
@@ -374,7 +373,6 @@ def _cover_logos(sl, x, y, plate: bool = False, align_right: bool = False) -> No
 
 
 def _cover_foot(sl, s, x, w, color, name_color):
-    from . import render as R
     clean = lambda t: re.sub(r"\*\*|\^\w+", "", t or "")      # noqa: E731
     parts = [p for p in (clean(s.get("date")), _brand().get("client") or "") if p]
     if parts:
@@ -385,7 +383,6 @@ def _cover_foot(sl, s, x, w, color, name_color):
 def cover_designed(ctx, s, sl, n, style: str) -> None:
     """The brand-graphic covers. The title keeps the layout's title placeholder (outline view, accessibility)."""
     from . import render as R
-    rtl_ = False
     W, H = 13.333, 7.5
     if style == "diagonal":
         edge_top, edge_bot = 10.1, 7.4                         # the block's slanted edge, top and bottom
@@ -393,7 +390,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
         _to_back(sl, _poly(sl, [(edge_top - 0.55, 0), (edge_top - 0.25, 0), (edge_bot - 0.25, H),
                                 (edge_bot - 0.55, H)], TC.ACCENT_3, "ov_CoverStripe"), 3)
         x, w = R.LEFT, 6.9
-        end = _title_block(ctx, s, sl, n, x, w, 4.0, TC.TEXT_1, TC.TEXT_2)
+        _title_block(ctx, s, sl, n, x, w, 4.0, TC.TEXT_1, TC.TEXT_2)
         R._fill(sl, x, 4.0 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         _cover_foot(sl, s, x, 6.0, TC.TEXT_2, TC.TEXT_1)
@@ -403,7 +400,7 @@ def cover_designed(ctx, s, sl, n, style: str) -> None:
         _to_back(sl, _poly(sl, stripe, TC.ACCENT_3, "ov_CoverStripe"))
         _to_back(sl, _poly(sl, pts_top + [(W, H), (0, H)], TC.ACCENT_1, "ov_CoverBlock"))
         x, w = R.LEFT, 9.2
-        end = _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
+        _title_block(ctx, s, sl, n, x, w, 3.4, TC.TEXT_1, TC.TEXT_2)
         R._fill(sl, x, 3.4 - _est_h(s, w) - 0.2, 0.9, 0.06, TC.ACCENT_1, "CoverBar")
         _cover_logos(sl, R.LEFT, 0.55)
         parts = [p for p in (re.sub(r"\*\*|\^\w+", "", s.get("date") or ""), _brand().get("client") or "") if p]
@@ -615,7 +612,6 @@ def range_text(a: int, b: int) -> str:
 
 def finish_agendas(ctx) -> None:
     """Write the page range of every agenda row now that every page is known (continuation pages included)."""
-    from . import render as R
     rng = page_ranges(getattr(ctx, "pages", []))
     for slot in getattr(ctx, "agenda_slots", []):
         hit = rng.get(slot["key"])

@@ -338,7 +338,8 @@ def test_tests_workflow_header_matches_its_triggers():
     y = _text(".github/workflows/tests.yml")
     head = y.split("\nname:", 1)[0]
     on = y.split("\non:", 1)[1].split("\nconcurrency:", 1)[0]
-    assert "pull_request" not in on
+    assert "pull_request" in on and "pr-fast" in y          # a pull request runs only the quick pr-fast job
+    assert y.count("github.event_name != 'pull_request'") == 2   # the full Linux job and the Windows job skip pull requests
     assert "every pull request" not in head.replace("every pull-request push", "")
 
 
@@ -416,7 +417,7 @@ def test_ci_counts_skips_and_fails_on_a_missing_installed_tool(tmp_path):
     y = _text(".github/workflows/tests.yml")
     step = y.split("- name: Tests", 1)[1]
     assert "-rs" in step and "--junitxml=" in step and "packaging/ci_skips.py" in step
-    assert y.count("runs-on: ubuntu-latest") == 1                         # no extra Linux CI job (the Windows jobs are
+    assert y.count("runs-on: ubuntu-latest") == 2                         # the pr-fast job and the full job; no other Linux job (the Windows jobs are
     assert y.count("packaging/ci_skips.py") == 1                          # separate, and only the Linux one counts skips)
 
 

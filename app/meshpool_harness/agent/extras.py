@@ -269,7 +269,6 @@ def untrusted_config(root) -> list[str]:
 
 def hooks(root: Path) -> dict:
     """The user's own hooks, plus the project's when the user trusts the folder (see trust.py)."""
-    from meshpool_harness import trust as TR
     out: dict = {e: [] for e in EVENTS}
     if os.environ.get("MH_HOOKS", "1") == "0":           # Settings: turn every hook off
         return out

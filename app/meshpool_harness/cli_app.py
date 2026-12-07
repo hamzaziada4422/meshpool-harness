@@ -38,11 +38,19 @@ HELP = {
     "usage": "Usage: meshpool usage [--days N] [--json]\nWhat the app's Usage page shows, from the one usage ledger.",
     "settings": "Usage: meshpool settings get [KEY] | set KEY=VALUE... | instructions [TEXT]\nSecret values are shown only as 'set'. "
                 "Observability: MH_OTEL=1 MH_OTEL_ENDPOINT=URL (MH_OTEL_CONTENT=1 adds prompt text).",
-    "library": "Usage: meshpool library [status] | add PATH [--no-thumbs] | remove\n"
+    "library": "Usage: meshpool library [status] | add PATH [--no-thumbs] | remove | export PATH | import PATH | sync\n"
                "Your slide library: add a folder or a .zip of .pptx, .potx, .svg, .png, .emf or .json files. Every "
-               "deck meshpool builds uses it.",
+               "deck meshpool builds uses it.\n"
+               "export PATH writes your own library to one .zip or .tar.gz (the built-in library is never "
+               "included). import PATH unpacks one as your library, on a computer that has none.\n"
+               "A company can share one library: set MH_SHARED_LIBRARY to a folder, or to the https address of an "
+               "export plus MH_SHARED_LIBRARY_SHA256 (or a file at <address>.sha256). `sync` downloads it. It is "
+               "read after your own library and before the built-in one, and is never changed.",
     "help": "Usage: meshpool help [COMMAND | telemetry]",
-    "login": "Usage: meshpool login\nPaste your meshpool API key: it is checked and saved, replacing the key in use.",
+    "login": "Usage: meshpool login [--device | --browser | --key]\nPaste your meshpool API key: it is checked and saved, "
+             "replacing the key in use.\nWith Sign in with meshpool turned on (MH_MESHPOOL_SIGNIN=1), meshpool login "
+             "opens your browser to sign in,\n--device shows a code to enter on another device, and --key asks for "
+             "the key instead.",
     "setup": "Usage: meshpool setup\nFirst-run setup: key, folder and preferences.",
     "run-due": "Usage: meshpool run-due\nRun every scheduled task that is due, then exit. Exits 1 when a task "
                "could not be started.",
@@ -69,8 +77,9 @@ HELP = {
     "office": "Usage: meshpool office install | status | uninstall | manifest\nSet up the meshpool panel in Excel, "
               "PowerPoint and Word.",
     "completion": "Usage: meshpool completion bash|zsh|fish\nPrint a shell completion script.",
-    "doctor": "Usage: meshpool doctor [FOLDER]\nFind problems in settings, hooks, rules, MCP server lists, skills and "
-              "sub-agents.",
+    "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "
+              "MCP server lists, skills and sub-agents. --failures lists the failures meshpool recorded on this "
+              "computer (LibreOffice, MCP servers, harnesses, engines, the app), grouped, most important first.",
 }
 TOPICS = {
     "telemetry": "OpenTelemetry export is off. Turn it on with `meshpool settings set MH_OTEL=1 MH_OTEL_ENDPOINT=URL`\n"
@@ -476,6 +485,47 @@ HANDLERS = {"library": _library, "chats": _chats, "projects": _projects, "memory
             "mcp": _mcp, "schedule": _schedule, "agents": _agents, "models": _models, "usage": _usage,
             "settings": _settings, "help": _help}
 NEW = tuple(HANDLERS)
+
+
+def login_signin(rest, open_browser=None, say=print, sleep=None) -> int | None:
+    """`meshpool login` with Sign in with meshpool (core/meshpool_signin.py). None: the caller asks for the key as
+    before (the feature is off and no sign-in option was given, or --key)."""
+    from meshpool_harness.core import meshpool_signin as MS
+    rest = list(rest)
+    if "--key" in rest:
+        return None
+    want = "device" if "--device" in rest else "browser" if "--browser" in rest else ""
+    if not MS.enabled():
+        if not want:
+            return None
+        say(MS.OFF)
+        return 1
+    if not want:
+        import os as _os
+        has_screen = sys.platform in ("darwin", "win32") or bool(_os.environ.get("DISPLAY") or
+                                                                 _os.environ.get("WAYLAND_DISPLAY"))
+        want = "browser" if has_screen or open_browser else "device"
+    try:
+        if want == "browser":
+            r = MS.browser_login(open_browser=open_browser, say=say)
+        else:
+            dev = MS.device_start()
+            say(f"To sign in, open {dev['verification_uri']} and enter the code {dev['user_code']}")
+            if dev.get("verification_uri_complete"):
+                say(f"Or open {dev['verification_uri_complete']}")
+            say("Waiting for you to sign in...")
+            kw = {"sleep": sleep} if sleep else {}
+            r = MS.device_wait(dev, **kw)
+    except MS.SigninError as e:
+        say(str(e))
+        return 1
+    except KeyboardInterrupt:
+        MS.cancel()
+        say(MS.DENIED)
+        return 1
+    say("Signed in. meshpool is connected." if not r.get("no_credit") else
+        "Signed in. Your key works, but your account has no credit left. Add credit at meshpool.ai.")
+    return 0
 
 
 def main(argv) -> int:

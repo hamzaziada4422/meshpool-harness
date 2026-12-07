@@ -27,7 +27,7 @@ def test_every_account_and_billing_link_goes_to_the_signin_page():
     assert f'const ACCOUNT_URL = "{SIGNIN}"' in JS["app.js"]
     s2 = JS["settings.js"]
     assert 'sp.billing_url || ACCOUNT_URL' in s2 and 'keys_url || ACCOUNT_URL' in s2 and '"https://meshpool.ai")' not in s2
-    assert 'No key yet? <a href="${MP_SIGNUP}"' in JS["app.js"]                      # onboarding: sign up for a key
+    assert "${T('onb.no_key_yet')}<a href=\"${MP_SIGNUP}\"" in JS["app.js"]                      # onboarding: sign up for a key
     hub = (UI / "hub.py").read_text(encoding="utf-8")
     assert '"billing_url": SV.BILLING_URL, "keys_url": SV.BILLING_URL' in hub
     for p in list(UI.glob("*.js")) + list(UI.glob("*.py")) + [APP / "meshpool_harness" / "agent" / "onboard.py"]:

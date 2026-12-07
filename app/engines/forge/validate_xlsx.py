@@ -22,7 +22,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Token, Tokenizer
-from openpyxl.utils.cell import column_index_from_string, coordinate_from_string, get_column_letter, range_boundaries
+from openpyxl.utils.cell import column_index_from_string, get_column_letter, range_boundaries
 
 from .common import evidence_id, load_rules, sha256, soffice_convert, summarize
 from .common import failure as F

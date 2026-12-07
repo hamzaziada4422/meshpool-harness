@@ -31,7 +31,7 @@ renderTop = function () {
   _renderTop010.apply(this, arguments);
   const tb = $("#topbar"); if (!tb) return;
   tb.querySelector(".incog-tag")?.remove(); tb.querySelector(".nonet-tag")?.remove();
-  if ((S.cur ? (S.cur.view?.no_internet || S.cur.view?.internet_off) : S.draft.noNet) && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "nonet-tag"; t.textContent = "No internet"; t.title = "This chat never searches the web, opens web pages or uses online apps."; tb.insertBefore(t, tb.querySelector(".sp")); }
+  if ((S.cur ? (S.cur.view?.no_internet || S.cur.view?.internet_off) : S.draft.noNet) && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "nonet-tag"; t.textContent = "No internet"; t.title = "This chat never searches the web, opens web pages or uses online apps. Your messages still go to the AI service."; tb.insertBefore(t, tb.querySelector(".sp")); }
   if (inc010() && S.view !== "page" && S.view !== "project") { const t = document.createElement("span"); t.className = "incog-tag"; t.innerHTML = `${ICON.lock}Incognito`; t.title = "No memory is read or saved, and nothing is logged for suggestions or summaries."; tb.insertBefore(t, tb.querySelector(".sp")); }
 };
 
@@ -582,7 +582,7 @@ function deckChecks010(ev) {
     const plain = nc.map(x => String(x).replace(/\s*\([^)]*\)/g, "").replace(/ in [\w .-]+\.pptx?\b/i, "").replace(/\.$/, "").replace(/^how the slides look when drawn$/i, "how the slides look on screen"));
     return {ok: false, text: `Checked, except ${plain.join("; ")}.`};
   }
-  return {ok: true, text: n ? (n === 1 ? "The slide was checked." : `All ${n} slides checked.`) : "The deck was checked."};
+  return {ok: true, text: n ? (n === 1 ? T('file.the_slide_was_checked') : `All ${n} slides checked.`) : T('file.the_deck_was_checked')};
 }
 function deckResult010(ev) {
   const cur = S.cur; if (!cur) return;
@@ -595,14 +595,14 @@ function deckResult010(ev) {
     ? `<button type="button" class="dr-th" role="listitem" data-slide="${i}" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></button>`
     : `<a class="dr-th" role="listitem" href="${url(f)}" target="_blank" rel="noopener" data-tip="Open slide ${i + 1}"><img src="${url(f)}" alt="Slide ${i + 1} of ${esc(title)}" loading="lazy"><span>${i + 1}</span></a>`;
   const thumbs = imgs.length ? `<div class="dr-strip" role="list">${imgs.map(th).join("")}${n > imgs.length ? `<span class="dr-more">+${n - imgs.length} more</span>` : ""}</div>`
-    : `<p class="dr-note" title="${esc(ev.why || "")}">Pictures of the slides could not be made here. The deck itself is saved.</p>`;
+    : `<p class="dr-note" title="${esc(ev.why || "")}">${T('file.pictures_of_the_slides_could')}</p>`;
   const nm = esc(ev.deck);
-  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button><button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : "Show in folder")}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
-  // the build's own steps and permission lines (hidden under the progress card) are folded here, under "Details"
+  const act = can ? `<div class="dr-act"><button class="btn primary" type="button" data-dr="open">Open</button><button class="iconbtn" type="button" data-dr="dl" aria-label="Download ${nm}" data-tip="${T('file.download')}" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn" type="button" data-dr="show" aria-label="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip="${esc(typeof edRevealLabel === "function" ? edRevealLabel() : T('file.show_in_folder'))}" data-tip-pos="above">${ICON.ext}</button></div>` : "";
+  // the build's own steps and permission lines (hidden under the progress card) are folded here, under T('file.details')
   const cards = Object.entries(cur.deckCards || {}).filter(([, c]) => c.dataset.end === "ok" && c.isConnected);
   const hid = cards.flatMap(([, c]) => (c._hid || []).filter(x => x.isConnected));
   const has = hid.length || (ev.checks && ev.checks !== ck.text) || (ev.details || []).length;
-  const more = has ? `<details class="dr-det"><summary>Details</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">Show the steps meshpool took</button></p>` : ""}</details>` : "";
+  const more = has ? `<details class="dr-det"><summary>${T('file.details')}</summary>${ev.checks && ev.checks !== ck.text ? `<p>${esc(ev.checks)}</p>` : ""}${(ev.details || []).length ? `<ul>${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}${hid.length ? `<p class="dr-steps"><button class="linkbtn" type="button" data-dr="steps" aria-expanded="false">${T('file.show_the_steps_meshpool_took')}</button></p>` : ""}</details>` : "";
   const html = `<div class="dr-head"><div class="dr-ttl"><b title="${nm}">${esc(title)}</b><span>${n ? `${n} slide${n === 1 ? "" : "s"}` : "Deck"}</span></div>${act}</div>${thumbs}<p class="dr-chk ${ck.ok ? "ok" : "warn"}">${ck.ok ? ICON.check2 : ICON.warn}<span>${esc(ck.text)}</span></p>${more}`;
   const d = under010(html, "deckres010"); if (!d) return;
   d.dataset.root = root; d.dataset.rel = rel; d.dataset.deck = String(ev.deck || ""); d._hid = hid;
@@ -639,13 +639,13 @@ document.addEventListener("click", async e => {
   if (b.dataset.dr === "dl") { if (typeof pvDownload === "function") pvDownload(root, rel); return; }
   if (b.dataset.dr === "steps") {
     const on = b.getAttribute("aria-expanded") !== "true"; b.setAttribute("aria-expanded", String(on));
-    b.textContent = on ? "Hide the steps meshpool took" : "Show the steps meshpool took";
+    b.textContent = on ? T('file.hide_the_steps_meshpool_took') : T('file.show_the_steps_meshpool_took');
     (box._hid || []).forEach(x => x.classList.toggle("deckshow", on)); if (on) box._hid?.[0]?.scrollIntoView({block: "nearest"});
     return;
   }
   await openPreview(root, rel, false, b.dataset.slide != null ? +b.dataset.slide : undefined);
 });
-// "Other ways to show this": the choice goes to the agent as a request to change that slide (revise_slides)
+// T('file.other_ways_to_show_this'): the choice goes to the agent as a request to change that slide (revise_slides)
 function deckReshow010(slide, label) {
   const inp = $("#input"); if (!inp || !S.cur) return;
   inp.value = `On slide ${slide}, show this as ${String(label).toLowerCase()} instead.`; inp.dispatchEvent(new Event("input"));

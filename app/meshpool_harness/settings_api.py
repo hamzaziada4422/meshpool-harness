@@ -20,10 +20,14 @@ def swallowed(exc, where):                 # one debug-log line for an error car
 def values(masked: bool = True) -> list[dict]:
     """Every setting as the Settings page lists it. Secrets show only whether they are set and their last 4 characters."""
     vals = C.read()
+    from meshpool_harness import policy as POL
+    lock = POL.locked()
     fields = []
     for key, label, default, help_ in C.FIELDS:
         v = vals.get(key, "")
         item = {"key": key, "label": label, "default": default, "help": help_}
+        if key in lock:
+            item["locked"] = True                # a machine-wide policy fixes it: "Set by your organization"
         if key in C.SECRET and masked:
             item["set"] = bool(v)
             item["hint"] = ("ends in " + v[-4:]) if len(v) >= 8 else ("set" if v else "")
@@ -46,7 +50,8 @@ def _key_follows_host(vals: dict, typed_key: str = ""):
 
 
 def save_settings(body: dict) -> None:
-    allowed = {f[0] for f in C.FIELDS}
+    from meshpool_harness import policy as POL
+    allowed = {f[0] for f in C.FIELDS} - POL.locked()     # a key a policy fixes is never saved
     vals = {}
     for k, v in (body.get("values") or {}).items():
         if k not in allowed:

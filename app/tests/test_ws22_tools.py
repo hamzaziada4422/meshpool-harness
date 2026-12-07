@@ -149,10 +149,10 @@ def test_h01_a_background_child_does_not_hold_the_call(ws):
 
 def test_h01_plain_background_child_keeping_the_pipes(ws):
     t0 = time.time()
-    out = ws.bash("sleep 30 &\necho hello", 60)
+    out = ws.bash("sleep 30.3 &\necho hello", 60)
     assert time.time() - t0 < 8 and "hello" in out and "background process" in out
     try:
-        subprocess.run(["pkill", "-f", "sleep 30"], capture_output=True)
+        subprocess.run(["pkill", "-f", "sleep 30.3"], capture_output=True)
     except FileNotFoundError:      # Windows has no pkill: the stray sleep ends by itself
         pass
 

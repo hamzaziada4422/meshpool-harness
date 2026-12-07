@@ -175,9 +175,7 @@ def _start(model, tmp_path, *args):
         "MH_STREAM": "0", "MH_SLOTS_DIR": str(tmp_path / "slots"), "MH_FAILURES_LOG": "off", "MH_RECOVER_MIN": "0",
         "MH_GRADER": "0", "MH_LEARN": "0", "MH_LOOK_REVIEW": "0", "MESHPOOL_SYSTEM_TRUST": "0",
         "MH_PRE_CI_REVIEW": "0", "MH_CRITIC": "0", "MH_NO_UPDATE_CHECK": "1",
-        # "Ask before every command and change": where the OS sandbox exists (bubblewrap on the CI runners) ordinary
-        # work in the folder otherwise runs without a question, and these tests are about the question
-        "MH_SANDBOX_AUTO": "0",
+        "MH_SANDBOX_AUTO": "0",       # with bubblewrap (CI runners) sandboxed edits in the folder run without a card
         "PYTHONPATH": str(APP), "PYTHONIOENCODING": "utf-8",
     })
     proc = subprocess.Popen([sys.executable, "-m", "meshpool_harness", "acp", *args], cwd=str(tmp_path),

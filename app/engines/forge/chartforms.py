@@ -1196,7 +1196,9 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
         if c.get("_no_preset"):
             raise ValueError("a company template styles its own charts")
         from .library import style_chart                  # it (series colours as theme slots, gap); the numbers, format
-        preset = bool(style_chart(sl, gf, kind, nser))     # and labels stay the deck's own. Before the layout, so the
+        if c.get("_histogram"):                           # touching bars: a histogram is native only (library.STYLE_BORROW)
+            raise ValueError("histogram bars touch")
+        preset = bool(style_chart(sl, gf, kind, nser, "gap" if c.get("_sign_colors") else None))   # and labels stay the deck's own. Before the layout, so the
     except Exception:                                     # noqa: BLE001 - annotations use the preset's gap
         preset = False
     if preset and gap is not None:
@@ -1726,6 +1728,12 @@ def combo(ctx, sl, n, c, x, y, w, h, name="Chart"):
     plot.gap_width = max(80, R._gap_for("column", len(cats), len(bars), w, h))
     if stacked:
         plot.overlap = 100
+    try:                                                  # a library column style lends its gap (colours stay: the
+        from .library import style_chart                  # line and the bars keep their roles; library.STYLE_BORROW)
+        if not c.get("_no_preset"):
+            style_chart(sl, gf, "combo", len(bars))
+    except Exception as _swx:                             # noqa: BLE001 - a preset never breaks the chart
+        R.swallowed(_swx, "forge.chartforms.combo")
     ca = ch.category_axis
     ca.tick_labels.font.size = Pt(lsize)
     ca.tick_label_position = XL_TICK_LABEL_POSITION.LOW

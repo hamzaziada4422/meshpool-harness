@@ -331,7 +331,6 @@ def formulas_section(wf, wv, budget: int = 8000) -> list[str]:
     from engines.forge.validate_xlsx import _period_header, _r1c1
     out = []
     calc = [ws for ws in wf.worksheets if not (INPUT_TABS.search(ws.title) or SKIP_CALC.match(ws.title))]
-    spare = 0
     for i, ws in enumerate(calc):
         wsv = wv[ws.title]
         key, rest = [], []

@@ -23,11 +23,11 @@ SIGNUP, SIGNIN, PRICING = "https://meshpool.ai/auth/signup", "https://meshpool.a
 
 # ================================================================================================ copy and links
 def test_c_copy_1_the_price_line_matches_meshpools_stated_pricing():
-    """C-copy-1: onboarding said "Every model on one key, 20% cheaper." meshpool's pricing is 10 to 20% below provider
-    list prices; the app and the terminal setup now say that, and no "20% cheaper" is left."""
-    assert "Every model on one key, 10 to 20% below provider list prices." in APP_JS
+    """C-copy-1: onboarding said "Every model on one key, 20% cheaper." The price line has no number now: the gateway's
+    note is shown when it gives one (core/meshpool_info.py), and no "20% cheaper" is left."""
+    assert "Every model on one key, below provider list prices." in APP_JS
     onboard = (PKG / "agent" / "onboard.py").read_text(encoding="utf-8")
-    assert "10 to 20% below provider list prices" in onboard
+    assert "10 to 20%" not in onboard and "meshpool_info" in onboard
     for p in list(UI.glob("*.js")) + [PKG / "agent" / "onboard.py", UI / "index.html"]:
         assert "20% cheaper" not in p.read_text(encoding="utf-8"), p
 
@@ -39,7 +39,7 @@ def test_u_ob1_links_go_to_sign_up_and_pricing_and_never_to_chat_meshpool_ai():
     assert f'const MP_SIGNUP = "{SIGNUP}"' in APP_JS and f'MP_PRICING = "{PRICING}"' in APP_JS
     i = APP_JS.index('id="oCredit"')
     line = APP_JS[i:APP_JS.index("</p>", i)]
-    assert "${MP_SIGNUP}" in line and "${MP_PRICING}" in line and "Get a key at meshpool.ai" in line, line
+    assert "${MP_SIGNUP}" in line and "${MP_PRICING}" in line and "onb.sign_up_at_meshpoolai" in line, line
     assert OB.KEY_URL == SIGNUP
     for p in PKG.rglob("*"):
         if p.suffix in (".py", ".js", ".html", ".json", ".md") and p.is_file():
@@ -135,8 +135,8 @@ def test_u_ob1_c_copy_1_the_provider_step_links_sign_up_and_pricing(app, page): 
     page.evaluate("() => { store('onbFull', 1); showOnboarding(); }")
     page.wait_for_selector("#onbKey")
     links = page.evaluate("() => [...document.querySelectorAll('#oCredit a')].map(a => [a.textContent, a.href])")
-    assert links == [["Get a key at meshpool.ai", SIGNUP], ["Pricing", PRICING]], links
-    assert "10 to 20% below provider list prices" in page.inner_text("[data-prov=meshpool]")
+    assert links == [["Sign up at meshpool.ai", SIGNUP], ["Pricing", PRICING]], links
+    assert "below provider list prices" in page.inner_text("[data-prov=meshpool]")
     assert "chat.meshpool.ai" not in page.content()
     _onb_clear(page)
     assert page.errors == [], page.errors

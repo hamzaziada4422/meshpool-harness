@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import time
@@ -64,8 +65,8 @@ def _allowed(folder: str, picked: bool = False) -> Path | None:
                     return p
             except ValueError:
                 pass
-    except Exception:  # noqa: BLE001
-        return p
+    except Exception:  # noqa: BLE001 - cannot tell: not allowed (fail closed)
+        return None
     return None
 
 
@@ -143,8 +144,80 @@ def samples(starter: int = 0) -> dict:
             "starters": [{"label": a, "prompt": b} for a, b in SAMPLE_STARTERS]}
 
 
-def handle(method: str, u, body: bytes = b""):
+# ---------- time to the first file: one local event, never sent anywhere ----------
+def _usage_dir() -> Path:
+    return C.home() / "usage"
+
+
+def _launch_file() -> Path:
+    return _usage_dir() / "first_launch.json"
+
+
+def events_file() -> Path:
+    """The local event log next to the usage ledger (usage/calls-*.jsonl stays the ledger alone)."""
+    return _usage_dir() / "events.jsonl"
+
+
+def mark_launch(now: float | None = None) -> float:
+    """Remember when meshpool was first started on this data folder. Later launches keep the first time."""
     import json
+    f = _launch_file()
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+        if isinstance(d, dict) and isinstance(d.get("t"), (int, float)):
+            return float(d["t"])
+    except (OSError, ValueError):
+        pass
+    t = float(now if now is not None else time.time())
+    rec: dict = {"t": t}
+    if any(_usage_dir().glob("calls-*.jsonl")):      # a data folder in use before this version: its first file is past
+        rec["first_file"] = "earlier"
+    try:
+        f.parent.mkdir(parents=True, exist_ok=True)
+        f.write_text(json.dumps(rec) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+    return t
+
+
+_FIRST_DONE: set = set()
+_FIRST_LOCK = __import__("threading").Lock()
+
+
+def note_first_file(now: float | None = None) -> dict | None:
+    """Called when a turn delivers a file. The first time on this data folder, append one event with the seconds since
+    the first launch to the local event log and return it; every later call does nothing. Two chats that deliver at
+    the same moment write one event (the lock)."""
+    with _FIRST_LOCK:
+        return _note_first_file(now)
+
+
+def _note_first_file(now: float | None = None) -> dict | None:
+    import json
+    f = _launch_file()
+    key = str(f)
+    if key in _FIRST_DONE:
+        return None
+    try:
+        d = json.loads(f.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None                                  # no launch time (an older data folder): nothing to measure
+    if not isinstance(d, dict) or d.get("first_file") or not isinstance(d.get("t"), (int, float)):
+        _FIRST_DONE.add(key)
+        return None
+    t = float(now if now is not None else time.time())
+    ev = {"event": "first_file", "seconds": round(max(0.0, t - float(d["t"])), 1), "t": t}
+    try:
+        with open(events_file(), "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(ev) + "\n")
+        f.write_text(json.dumps(dict(d, first_file=t)) + "\n", encoding="utf-8")
+    except OSError:
+        return None
+    _FIRST_DONE.add(key)
+    return ev
+
+
+def handle(method: str, u, body: bytes = b""):
     q = parse_qs(u.query)
     if u.path == "/api/firstrun/scan" and method == "GET":
         return 200, scan((q.get("folder") or [""])[0], picked=(q.get("picked") or [""])[0] == "1")

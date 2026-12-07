@@ -225,6 +225,20 @@ def listed_namesake(text: str, ident: dict) -> bool:
     return False
 
 
+_US_EXCHANGE = re.compile(r"(?i)\b(?:nyse|nasdaq|amex|otc|cboe|bats|new york stock exchange)\b")
+
+
+def sec_filer(c: dict) -> bool:
+    """A company the identifier places on a US exchange, or in the US with a ticker: the only kind SEC XBRL and a
+    US quote can be about. A private firm or one listed elsewhere would be matched to a US namesake by name."""
+    exch = str(c.get("exchange") or "")
+    if _US_EXCHANGE.search(exch):
+        return True
+    country = str(c.get("country") or "").strip().lower()
+    return country in ("us", "usa", "united states", "united states of america") and bool(
+        c.get("ticker") or c.get("market_symbol")) and "private" not in exch.lower()
+
+
 def _fact_where(f: dict) -> str:
     """A found fact with where it came from: its text, source title and address (the ticker is often only there)."""
     src = f.get("source")
@@ -261,7 +275,9 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     caps = dict(RS.caps(rules), max_questions=len(qs), time_budget_s=float(
         os.environ.get("MH_DOSSIER_SECONDS") or 420), facts_per_question=3, max_sources_per_question=4)
     r["review"] = dict((r.get("review") or {}), research=caps)
-    names = [c.get("short") or c.get("name") for c in ident.get("companies") or []]
+    # SEC filings and US quotes only for a company listed in the US: "Agility" (Kuwait) was read as Agility Robotics
+    # and "ValU" (private, Egypt) as Value Line, and their US filings filled two decks as the subject's figures
+    names = [c.get("short") or c.get("name") for c in ident.get("companies") or [] if sec_filer(c)]
     try:
         res = RS.investigate(qs, facts, client=client, models=models, out_dir=str(out), rules=r,
                              task_id=f"{task_id}-research", search_fn=search_fn, fetch_fn=fetch_fn,

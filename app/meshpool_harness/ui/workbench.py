@@ -279,6 +279,11 @@ def models(refresh: bool = False) -> dict:
                  "context": None, "configured": True}] + rows
     # One section per provider (the key endpoint and ChatGPT), ready or with what to set up.
     groups = PV.groups(rows, err, refresh=refresh)
+    from meshpool_harness import policy as POL
+    if POL.get("allowed_models"):                  # a machine-wide policy lists the models people may use
+        for g in groups:
+            g["models"] = [m for m in g["models"] if POL.model_allowed(m["id"])]
+        fav = [m for m in fav if POL.model_allowed(m)]
     flat = [m for g in groups for m in g["models"]]
     return {"models": flat, "groups": groups, "favorites": fav, "default": default,
             "error": "" if any(g["ready"] for g in groups) else err, "base_url": base}

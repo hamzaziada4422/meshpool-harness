@@ -30,7 +30,9 @@ PARAMS = ("temperature", "top_p", "presence_penalty", "frequency_penalty", "seed
 
 def configured_model() -> str:
     from meshpool_harness import config as C
-    return (C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or DEFAULT_MODEL).strip()
+    from meshpool_harness import policy as POL
+    return POL.enforce_model((C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or DEFAULT_MODEL).strip(),
+                             substitute=True)
 
 
 def _base() -> str:

@@ -121,3 +121,33 @@ Recommendation: keep the strict gate. If the pool stays empty, add a self-hosted
 enough) rather than relaxing the gate. The gate has not run yet, because it runs only on a release or a workflow run
 by hand, and I did not start either. A `platforms: both` run by hand on this branch builds and checks all five
 without publishing.
+
+## D12. The pull request check after merging main
+
+main now limits Actions minutes: a pull request runs only the pr-fast job in tests.yml (lint, an import check and
+the tests listed in app/tests/fast_tests.txt), and the full suite runs on main. This branch had its own
+pr-fast.yml, which ran the full suite in shards on every pull request. I removed it, with testkit/pr_shard.py and
+testkit/test_times.json, and moved its other checks into the pr-fast job in tests.yml: ruff S110 (silent excepts),
+the UI lint and size budget, and the check that docs/dev/FLAGS.md is up to date. fast_tests.txt now names
+test_account_api.py, the new name of test_settings_v2.py.
+
+Recommendation: keep it this way. The full suite still runs on main, and the fast tier finishes in under a minute
+locally.
+
+## D13. Where main and this branch disagreed
+
+Most conflicts were main's translated strings, T('...'), against this branch's copy edits. I kept main's
+translations and put this branch's behaviour back on top of them: the Recommended label, the access chip shown
+only when it is not the default, the short good-for line for each model, the project chip only when there is a
+project, Put in a project, the meshpool folder entry, the own API key in onboarding and About in the Settings menu.
+
+Two choices are main's and need your call:
+
+1. README. main's README keeps its comparison with Codex and its claims about being the best harness. This
+   branch's Phase 1 rewrite took those out because they could not be checked from the repo. I kept main's
+   version so as not to overwrite someone else's copy. If you want the Phase 1 version, it is in commit history
+   on this branch.
+2. First run. main shows one Try it on a sample card that runs at once. This branch had three starters that each
+   put a sentence in the message box and waited for Send. I kept main's card and dropped the three starters, so
+   there are not two first-run designs on one screen. The difference is that main's card sends a paid request on
+   the first click.

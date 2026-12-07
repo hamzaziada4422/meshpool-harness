@@ -25,7 +25,6 @@ import time
 import uuid
 from pathlib import Path
 
-from meshpool_harness import config as C
 
 
 def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);

@@ -24,7 +24,7 @@ from statistics import median
 
 from openpyxl.formula.tokenizer import Token, Tokenizer
 from openpyxl.utils import get_column_letter
-from openpyxl.utils.cell import coordinate_from_string, range_boundaries
+from openpyxl.utils.cell import range_boundaries
 
 REL_TOL = 1e-6                     # a recomputed figure must match the workbook to about six significant digits
 ABS_TOL = 1e-9

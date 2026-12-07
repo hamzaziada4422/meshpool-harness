@@ -27,7 +27,6 @@ from __future__ import annotations
 
 import itertools
 import json
-import math
 import os
 import re
 import time
@@ -672,7 +671,6 @@ def consistency(m: dict, slides_figs: dict[int, list[dict]], hay: str = "") -> l
     for g in groups.values():
         if len(g) < 2:
             continue
-        key = lambda r: (r["lo"], r["hi"])  # noqa: E731
         clusters: list[list[dict]] = []
         for r in g:                                              # equal as written, scale aware
             for c in clusters:

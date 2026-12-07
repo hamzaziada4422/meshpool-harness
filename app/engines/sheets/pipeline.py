@@ -197,7 +197,7 @@ def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
         out[ref].font = B.Font(name=B.FONT, bold=True)
     out["B3"].alignment = out["B4"].alignment = B.Alignment(wrap_text=False, vertical="top")   # runs across the
     # empty cells to its right (merged cells are not allowed in a data area, X10)
-    model_ws, rws = wb["Model"], ca["rows"]
+    _model_ws, rws = wb["Model"], ca["rows"]
     out["A6"] = "Cash against the floor, $m"
     out["A6"].font = B.Font(name=B.FONT, bold=True)
     B.header(out, 7, ["", *[str(y) for y in years]])

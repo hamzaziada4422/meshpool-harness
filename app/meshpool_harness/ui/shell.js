@@ -11,7 +11,7 @@ async function loadAccount() {
 const firstName = () => S.acct?.first_name || "";
 // The product name as people see it: always "meshpool", also in names that come from the server or an older chat
 // ("Meshpool Work" and "meshpool Work" read "meshpool work").
-const lowBrand = s => typeof s === "string" ? s.replace(/\b[Mm]eshpool (Code|Work|Auto)\b/g, (m, w) => "meshpool " + w.toLowerCase()).replace(/\bMeshpool\b/g, "meshpool") : s;
+const lowBrand = s => typeof s === "string" ? s.replace(/\b[Mm]eshpool (Code|Work|Auto)\b/g, (m, w) => "meshpool " + w.toLowerCase()).replace(/\bMeshpool Projects\b/g, "meshpool projects").replace(/\bMeshpool\b/g, "meshpool") : s;
 // The dots that say "something needs you": on the Code button, on Scheduled, and on the toggle of a hidden sidebar.
 function paintDots() {
   const a = S.acct || {}, code = $("#modeCode");

@@ -215,7 +215,7 @@ def test_p21_language_lint_flags_machine_written_words(tmp_path):
     assert {("P21", "banned_phrase"), ("P21", "em_dash"), ("P21", "exclamation"), ("P21", "all_caps")} <= got
 
 
-def test_arabic_slides_read_right_to_left_and_mirror(tmp_path):
+def test_arabic_slides_read_right_to_left_and_mirror(tmp_path, monkeypatch):
     from pptx import Presentation
     from engines.forge.common import is_rtl, text_width_in
     from engines.forge.render import render
@@ -239,7 +239,10 @@ def test_arabic_slides_read_right_to_left_and_mirror(tmp_path):
         return next(sh.left for sh in slide.shapes if sh.has_text_frame and word in sh.text_frame.text)
     assert step_x(ar, "توسيع الطاقة") > step_x(ar, "رفع الهامش")          # step 1 on the right
     assert step_x(en, "Add capacity") < step_x(en, "Lift margin")
-    assert 'flipH="1"' in ar._element.xml
+    assert 'prst="chevron"' not in ar._element.xml          # no chevron band by default (owner review)
+    monkeypatch.setenv("MH_TILES", "1")                     # with chevrons on, they point right to left
+    render(sl, str(tmp_path / "ar2.pptx"), carry=False, density="balanced")
+    assert 'flipH="1"' in Presentation(str(tmp_path / "ar2.pptx")).slides[0]._element.xml
 
 
 def test_tie_checks_flag_one_per_share_amount_with_two_values():

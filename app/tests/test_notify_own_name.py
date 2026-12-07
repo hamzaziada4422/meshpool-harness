@@ -141,3 +141,53 @@ def test_the_signed_uninstaller_removes_the_id_too():
     # release builds with signing ship the uninstaller built from uninstaller.nsi, not installer.nsi's section
     nsi = (Path(__file__).resolve().parents[2] / "packaging" / "nsis" / "uninstaller.nsi").read_text()
     assert f'DeleteRegKey HKCU "{D.WIN_AUMID_KEY}"' in nsi
+
+
+def test_notifications_from_chat_threads_are_posted_on_the_main_thread_one_at_a_time(monkeypatch):
+    """Each chat posts "Done", "needs your approval" or "has a question" from its own thread. The notification centre
+    is not safe off the main thread: with two or more chats the app died with no Python error. Off the main thread
+    the post is queued to the main run loop (AppHelper.callAfter) and never runs on the chat's thread."""
+    import threading
+    sent = _fake_foundation(monkeypatch, "ai.meshpool.desktop")
+    _no_subprocess(monkeypatch)
+    monkeypatch.setattr(D.sys, "platform", "darwin")
+    queued, where = [], []
+    helper = types.ModuleType("PyObjCTools.AppHelper")
+    helper.callAfter = lambda fn, *a: queued.append(fn)
+    pkg = types.ModuleType("PyObjCTools")
+    pkg.AppHelper = helper
+    monkeypatch.setitem(sys.modules, "PyObjCTools", pkg)
+    monkeypatch.setitem(sys.modules, "PyObjCTools.AppHelper", helper)
+    real = sys.modules["Foundation"].NSUserNotificationCenter.deliverNotification_
+
+    def deliver(self, n):
+        where.append(threading.current_thread() is threading.main_thread())
+        real(self, n)
+    monkeypatch.setattr(sys.modules["Foundation"].NSUserNotificationCenter, "deliverNotification_", deliver)
+    ts = [threading.Thread(target=D.notify, args=(f"Done: chat {i}", "reply")) for i in range(3)]
+    for t in ts:
+        t.start()
+    for t in ts:
+        t.join()
+    assert sent == [] and len(queued) == 3              # nothing posted from the chats' threads
+    for fn in queued:                                   # the main run loop runs them
+        fn()
+    assert sorted(t for t, _ in sent) == ["Done: chat 0", "Done: chat 1", "Done: chat 2"] and all(where)
+    monkeypatch.setitem(sys.modules, "PyObjCTools", None)        # nothing to queue on: no notification, no crash
+    t = threading.Thread(target=D.notify, args=("Done: chat 4", "reply"))
+    t.start()
+    t.join()
+    assert len(sent) == 3
+
+
+def test_a_native_crash_leaves_a_trace_in_crash_log(tmp_path, monkeypatch):
+    import faulthandler
+    monkeypatch.setenv("MH_RUNS_DIR", str(tmp_path))
+    try:
+        D._crash_log()
+        assert faulthandler.is_enabled() and "app started" in (tmp_path / "crash.log").read_text()
+    finally:
+        faulthandler.disable()
+        for f in D._CRASH:
+            f.close()
+        D._CRASH.clear()

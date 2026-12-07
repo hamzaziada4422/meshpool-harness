@@ -21,7 +21,7 @@ The message box has two separate choices:
 
   meshpool also has an engine that is not in this menu: OpenHands, for long software-engineering tasks (see below). The menu does not offer it; Auto may start it, and `meshpool -p --agent openhands` names it.
 
-- **Model (provider):** where inference runs. Pick it in the model pill. A row of tabs comes first: **Meshpool** (or your own endpoint) and **ChatGPT**. The models for that provider are listed below the tabs. A provider that is not set up shows **Sign in** or **Add a key** instead.
+- **Model (provider):** where inference runs. Pick it in the model pill. A row of tabs comes first: **meshpool** (or your own endpoint), plus **ChatGPT** when sign-ins are on (off by default, see below). The models for that provider are listed below the tabs. A provider that is not set up shows **Sign in** or **Add a key** instead.
 
 Sign-up asks for one provider, and that provider sets the defaults. You can connect more later in **Settings**, **Account and key**, **Providers**.
 

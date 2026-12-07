@@ -11,7 +11,6 @@ import time
 from pathlib import Path
 
 from meshpool_harness import assistant as AS
-from meshpool_harness import config as C
 from meshpool_harness.ui import agent_api as A
 from meshpool_harness.ui import account_api as SV
 from meshpool_harness.ui import workbench as W
