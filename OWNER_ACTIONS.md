@@ -286,3 +286,23 @@ Since routing table v5 these categories have no scores (no agent was ever measur
 mode's default agent and says "No benchmark yet". Measuring them needs a graded suite that does not exist yet
 (research with sources, sales copy). That is a decision for the owner, not a run: building one is new work, and the
 plan allows leaving the categories out of Auto instead.
+
+## ACP in real editors
+
+The protocol is covered by `app/tests/test_acp_server_e2e.py` on every test run. What the tests cannot see is each editor's own window. Do each check once on a signed-in machine with meshpool installed, then note the result, editor version and meshpool version in the table below.
+
+For each editor:
+
+1. Add meshpool with the settings in [setup/acp.md](docs/setup/acp.md).
+2. Open a small project folder and start a meshpool chat in the editor's agent panel.
+3. Ask: "Create hello.txt containing hi". The editor should show a permission prompt; choose Allow. hello.txt appears with "hi".
+4. Ask again for a second file and choose Deny. No file is created and the chat says so.
+5. Ask for something long ("Explain every file in this folder in detail") and press the editor's Stop. The turn ends within a few seconds, and a new message still gets an answer.
+6. Undo the first edit with the editor's own undo or revert (meshpool has no ACP undo method; the editor owns this). hello.txt goes back to how it was.
+7. Restart with `--profile work` in the args and ask for a short Word document. The .docx is written in the folder.
+
+| Editor | Version | meshpool | Steps passed (1-7) | Date | Notes |
+|---|---|---|---|---|---|
+| Zed | | | | | |
+| JetBrains AI Assistant | | | | | |
+| T3 Code | | | | | |
