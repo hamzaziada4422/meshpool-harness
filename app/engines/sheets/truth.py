@@ -529,10 +529,12 @@ def recompute_statements(wb, vals: _Values, B, cmp: _Cmp):
 
 
 # ------------------------------------------------------------------------------------------------ structure
-def _refs(wb, sheet: str, formula: str) -> list[tuple[str, int, int]]:
-    """(sheet, row, col) of every single cell or range corner a formula reads (ranges expanded when small)."""
+def _refs(wb, sheet: str, formula: str, names: dict | None = None) -> list[tuple[str, int, int]]:
+    """(sheet, row, col) of every single cell or range corner a formula reads (ranges expanded when small). A caller
+    that reads many formulas passes `names` (_names(wb), read once): reading them again for every formula made one
+    finish check of a full three-statement model take minutes."""
     from engines.sheets.qa import formula_refs
-    names = _names(wb)
+    names = _names(wb) if names is None else names
     out = []
     try:
         refs = formula_refs(formula)
@@ -558,6 +560,7 @@ def _refs(wb, sheet: str, formula: str) -> list[tuple[str, int, int]]:
 
 def plug_findings(wb, B) -> list[dict]:
     out = []
+    names = _names(wb)
     for ws in wb.worksheets:
         rows = _bs_rows(ws, B)
         if "assets" not in rows or not ("liab_equity" in rows or {"liabilities", "equity"} <= rows.keys()):
@@ -567,7 +570,7 @@ def plug_findings(wb, B) -> list[dict]:
         title = ws.title
 
         def reads(cell_formula, sheet=title):
-            return {rr for sh, rr, _ in _refs(wb, sheet, cell_formula) if sh == title and rr in total_rows}
+            return {rr for sh, rr, _ in _refs(wb, sheet, cell_formula, names) if sh == title and rr in total_rows}
         # a cell whose formula subtracts one total from another is an imbalance in disguise
         imbalance_cells = set()
         for r in range(1, _mr(ws) + 1):
@@ -584,7 +587,7 @@ def plug_findings(wb, B) -> list[dict]:
                 if not (isinstance(v, str) and v.startswith("=")):
                     continue
                 hit = reads(v) - {r}
-                via = {(rr, cc) for sh, rr, cc in _refs(wb, title, v) if sh == title and (rr, cc) in imbalance_cells}
+                via = {(rr, cc) for sh, rr, cc in _refs(wb, title, v, names) if sh == title and (rr, cc) in imbalance_cells}
                 where = f"{title}!{get_column_letter(c)}{r}"
                 if r in total_rows:
                     bad = {k for k in hit if rev[k] in ("assets", "liab_equity")} if rev[r] != "assets" else \
@@ -742,7 +745,7 @@ def check_findings(wb, vals: _Values, B, plug_cells: set) -> list[dict]:
                                         f"The check '{label}' on {ws.title} turns an error into 0, so a broken "
                                         "reference reads as a pass."))
                 # 3. a check that reads a balancing line
-                for sh, rr, cc in _refs(wb, ws.title, v):
+                for sh, rr, cc in _refs(wb, ws.title, v, names):
                     if (sh, rr) in plug_cells:
                         out.append(_finding("check_reads_plug", "X12", "error", where,
                                             f"The check '{label}' on {ws.title} compares a figure with a balancing "
