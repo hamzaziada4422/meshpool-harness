@@ -277,10 +277,32 @@ def _strip(s: str) -> str:
 
 # ---------- search -------------------------------------------------------------------------------------------------
 
+# Search engines throttle a network that asks too fast (about 50 quick queries), after which Bing answers unrelated
+# pages. Calls to the same engine are spaced: one starts at least this many seconds after the one before it.
+_PACE = {"bing.com": 1.5, "search.yahoo.com": 1.5, "search.brave.com": 2.0, "html.duckduckgo.com": 2.0, "ddgs": 1.5}
+_PACE_AT: dict[str, float] = {}
+_PACE_LOCK = threading.Lock()
+
+
+def _pace(key: str) -> None:
+    gap = _PACE.get(key, 0)
+    if not gap:
+        return
+    with _PACE_LOCK:
+        start = max(time.time(), _PACE_AT.get(key, 0))
+        _PACE_AT[key] = start + gap
+    wait = start - time.time()
+    if wait > 4:
+        raise WebError(f"{key} is busy: too many searches in a row")
+    if wait > 0:
+        time.sleep(wait)
+
+
 def _engine_get(url: str, timeout: float = 20, headers: dict | None = None) -> tuple[int, dict, bytes, str]:
     """A search engine's result page. When the engine refuses the plain request (or the connection fails) and the
     bot-check loader is on (MH_SHARP_FETCH), the page is asked for once more as Safari."""
     from meshpool_harness import sharp_fetch
+    _pace(urllib.parse.urlparse(url).netloc.lower().removeprefix("www."))
     on = sharp_fetch.mode() != "off" and sharp_fetch.available()
     try:
         got = _get(url, headers=headers, timeout=timeout)
@@ -305,6 +327,7 @@ def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         from ddgs import DDGS
     except ImportError as e:
         raise WebError("ddgs is not installed") from e
+    _pace("ddgs")
     # Named backends, not "auto": auto starts with DuckDuckGo (it hung for the whole timeout on a network that cannot
     # reach it) and with Wikipedia, which ddgs asks at wt.wikipedia.org for the world region, a host that does not
     # exist, failing the whole call. Both are asked by meshpool itself (_ddg, _wikipedia).
@@ -489,6 +512,69 @@ def _wikipedia(q: str, n: int, recency: str = "", region: str = "") -> list[dict
              "date": (r.get("timestamp") or "")[:10]} for r in rows if r.get("title")][:n]
 
 
+# Hosted search that needs no account: three services that publish a keyless tier for programs on a user's own
+# machine (You.com about 100 searches a day per IP, Tavily and Context.dev with their own per-IP allowances). They answer
+# with ranked pages instead of a scraped result page, so a customer's network is not throttled by search engines.
+# MH_HOSTED_SEARCH=0 stops sending queries to them (the scraped engines still work).
+HOSTED_UA = "meshpool/1.0 (https://meshpool.ai; desktop research tool)"
+
+
+def _hosted_on() -> bool:
+    # MH_HOSTED_SEARCH: "0" keeps queries away from the keyless hosted search services (You.com, Tavily, Context.dev).
+    return os.environ.get("MH_HOSTED_SEARCH", "1").strip().lower() not in ("0", "off", "false", "no")
+
+
+def _hosted_json(url: str, name: str, data: dict | None = None, headers: dict | None = None) -> dict:
+    if not _hosted_on():
+        raise WebError(f"{name} is switched off (MH_HOSTED_SEARCH)")
+    h = {"User-Agent": HOSTED_UA, "Accept": "application/json", "Accept-Encoding": "identity"}
+    h.update(headers or {})
+    if data is not None:
+        h["Content-Type"] = "application/json"
+    st, hdr, body, _ = _get(url, data=json.dumps(data).encode() if data is not None else None, headers=h, timeout=12)
+    if st == 429 or (st == 402):
+        raise WebError(f"{name} answered 429: its free allowance for this network is used up for now")
+    if st != 200:
+        raise WebError(f"{name} answered {st}")
+    try:
+        return json.loads(body or b"{}")
+    except ValueError as e:
+        raise WebError(f"{name} did not answer with JSON") from e
+
+
+def _you(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """You.com's keyless search endpoint (the one LiteLLM and RAGFlow use): web and news rows with passages."""
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    j = _hosted_json("https://api.you.com/v1/agents/search?" + urllib.parse.urlencode({"query": q, "count": min(n, 20)}),
+                     "You.com")
+    res = j.get("results") or {}
+    out = []
+    for r in (res.get("web") or []) + (res.get("news") or []):
+        if r.get("url") and r.get("title"):
+            out.append({"title": r["title"], "url": r["url"], "snippet": _strip(" ".join(r.get("snippets") or [])[:400]
+                                                                              or r.get("description", "")),
+                        "date": (r.get("page_age") or "")[:10]})
+    return out[:n]
+
+
+def _tavily_keyless(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Tavily's keyless mode (header X-Tavily-Access-Mode: keyless): ranked, cleaned passages."""
+    d = {"query": re.sub(r"\bsite:\S+", " ", q).strip(), "max_results": min(n, 10)}
+    if recency in RECENCY:
+        d["time_range"] = recency
+    j = _hosted_json("https://api.tavily.com/search", "Tavily", d, {"X-Tavily-Access-Mode": "keyless"})
+    return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": (r.get("content") or "")[:400],
+             "date": r.get("published_date", "")} for r in j.get("results", []) if r.get("url")][:n]
+
+
+def _context(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Context.dev's keyless web search: title, URL and description per result."""
+    j = _hosted_json("https://api.context.dev/v1/web/search", "Context.dev",
+                     {"query": re.sub(r"\bsite:\S+", " ", q).strip(), "numResults": min(n, 10)})
+    return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": _strip(r.get("description", ""))[:400],
+             "date": ""} for r in j.get("results", []) if r.get("url")][:n]
+
+
 def _relevant(rows: list[dict], q: str) -> list[dict]:
     """Drop a result set that does not match the query (some engines serve unrelated results to automated clients)."""
     q = re.sub(r"\bsite:\S+", " ", q.lower())
@@ -563,6 +649,7 @@ def _api_backends() -> list:
     return out
 
 
+_SEARCH_CACHE: dict[tuple, tuple[float, list]] = {}
 _COOL: dict[str, float] = {}       # engine -> time it may be tried again after it limited us
 
 
@@ -573,7 +660,7 @@ def _try(name: str, fn, *a):
         return fn(*a)
     except WebError as e:
         if any(x in str(e) for x in ("429", "check", "403")):
-            _COOL[name] = time.time() + 300
+            _COOL[name] = time.time() + (3600 if name in HOSTED else 300)    # a daily allowance is not back in minutes
         raise
 
 
@@ -582,9 +669,11 @@ def _norm(u: str) -> str:
     return (p.netloc.lower().removeprefix("www.") + p.path.rstrip("/")).lower()
 
 
-ENGINES = {"metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
+ENGINES = {"You.com": "_you", "Tavily": "_tavily_keyless", "Context.dev": "_context",
+           "metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
            "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
-KEYLESS_TIERS = (("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo"), ("Wikipedia",))
+HOSTED = ("You.com", "Tavily", "Context.dev")
+KEYLESS_TIERS = (HOSTED, ("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo"), ("Wikipedia",))
 
 
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
@@ -595,6 +684,13 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
     if site:
         query += f" site:{site.strip()}"
     n = max(1, min(int(n or 8), 20))
+    # Answers are kept for ten minutes (MH_SEARCH_CACHE_S, 0 turns it off): the same question asked again, by the
+    # agent or by a retry, costs no query. Keyed on the engine functions too, so a replaced engine never reads
+    # another's answer.
+    ttl = float(os.environ.get("MH_SEARCH_CACHE_S", "600") or 0)
+    ckey = (query, n, recency, region, tuple(globals()[v] for v in ENGINES.values()), bool(_api_backends()))
+    if ttl and ckey in _SEARCH_CACHE and time.time() - _SEARCH_CACHE[ckey][0] < ttl:
+        return [dict(r) for r in _SEARCH_CACHE[ckey][1]]
     apis = _api_backends()
     lists, errors = [], []
     if apis:
@@ -622,9 +718,12 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                 for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "6"))):
                     try:
                         rows = f.result()
-                        got[futs[f]] = rows if futs[f] == "Wikipedia" else _relevant(rows, query)
+                        # Hosted search ranks by meaning, so its rows need not repeat the query's words.
+                        got[futs[f]] = rows if futs[f] == "Wikipedia" or futs[f] in HOSTED else _relevant(rows, query)
                         if not got[futs[f]]:
                             errors.append(f"{futs[f]}: unrelated results")
+                            if futs[f] != "Wikipedia":                 # junk answers mean the engine is limiting us:
+                                _COOL[futs[f]] = time.time() + 600     # leave it alone for ten minutes
                     except (WebError, ValueError) as e:
                         errors.append(f"{futs[f]}: {e}")
             except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for,
@@ -646,6 +745,10 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                     out.append(r)
     if not out and errors:
         raise WebError("search failed: " + "; ".join(errors) + ". " + _search_failed_hint(errors))
+    if ttl and out:
+        if len(_SEARCH_CACHE) > 200:
+            _SEARCH_CACHE.clear()
+        _SEARCH_CACHE[ckey] = (time.time(), [dict(r) for r in out[:n]])
     return out[:n]
 
 
@@ -1135,8 +1238,15 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
         names = [w for w in re.findall(r"\b[A-Z][\w&.-]+", question.replace("\u2019s", "").replace("'s", "")) if w.lower() not in _STOP
                  and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]
         jobs.append(("SEC EDGAR", _edgar, (" ".join(names[:2]) or " ".join(words[:1]), 4)))
-    if not jobs:
-        return rows, errors
+    from meshpool_harness import open_data
+    # Open sources that publish for programs and are never throttled with the engines: headlines, scholarly works
+    # and, for a macro question, the data series itself (FRED, World Bank, exchange rates).
+    kw = " ".join(words[:6]) or question
+    jobs.append(("News", open_data.news, (kw, 5)))
+    if few:
+        jobs.append(("Scholarly", open_data.scholar, (kw, 3)))
+    if open_data.is_macro(question):
+        jobs.append(("Macro data", open_data.macro, (question, 4)))
     with ThreadPoolExecutor(len(jobs)) as ex:
         futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
         for name, f in futs:
@@ -1145,6 +1255,10 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
             except (WebError, ValueError, _FutTimeout, TimeoutError) as e:
                 errors.append(f"{name}: {e}")
     return rows, errors
+
+
+_PRIORITY_HOSTS = ("sec.gov", "markets.newyorkfed.org", "api.bls.gov", "fred.stlouisfed.org", "api.worldbank.org",
+                   "open.er-api.com")   # a company's filings, the data
 
 
 def research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
@@ -1181,13 +1295,12 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                     continue
                 seen.add(k)
                 ranked.append(r)
-    if len(ranked) < max_sources + 2 or _FINANCE.search(question):   # few results, or a question about company numbers
-        extra, errs = _extra_sources(question, qs, len(ranked) < max_sources + 2)
-        errors += errs
-        for r in sorted(extra, key=lambda r: "sec.gov" not in r["url"]):      # a company's own filings first
-            if _norm(r["url"]) not in seen:
-                seen.add(_norm(r["url"]))
-                ranked.insert(0, r) if "sec.gov" in r["url"] else ranked.append(r)
+    extra, errs = _extra_sources(question, qs, len(ranked) < max_sources + 2)
+    errors += errs
+    for r in sorted(extra, key=lambda r: not any(h in r["url"] for h in _PRIORITY_HOSTS)):
+        if _norm(r["url"]) not in seen:
+            seen.add(_norm(r["url"]))
+            ranked.insert(0, r) if any(h in r["url"] for h in _PRIORITY_HOSTS) else ranked.append(r)
     if not ranked:
         return "No results. " + ("; ".join(errors) if errors else "Try other words.")
     terms = _terms(question + " " + " ".join(qs))
@@ -1204,8 +1317,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                 good += len(pages[futs[f]["url"]].get("text") or "") >= 200
             except Exception as _e:                              # noqa: BLE001 - a dead source is skipped, not fatal
                 swallowed(_e, "web.research")
-            if good >= max_sources and all(f.done() for f, r in futs.items() if "sec.gov" in r["url"]):
-                break                                  # enough pages, and a company's own filings are never left out
+            if good >= max_sources and all(f.done() for f, r in futs.items() if any(h in r["url"] for h in _PRIORITY_HOSTS)):
+                break                                  # enough pages, and the filings or data series are never left out
     except (TimeoutError, _FutTimeout):            # distinct classes before Python 3.11
         pass
     finally:
