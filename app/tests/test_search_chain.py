@@ -207,6 +207,7 @@ def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(
                                                      "https://www.sec.gov/Archives/edgar/data/769397/1/a.htm"}])
     monkeypatch.setattr(W, "fetch", _page)
     monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setenv("MH_RESEARCH_S", "120")                 # a loaded test worker must not cut the page reads short
     out = W.research("What did Autodesk report for fiscal 2026 revenue?")
     assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")
 
