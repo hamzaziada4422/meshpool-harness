@@ -2195,7 +2195,8 @@ def prose_checks(slides) -> dict[int, list[str]]:
             if re.search(r"(?:^|[.;:]\s+)[A-Z][a-z]+\.\s*$", t.strip()) and len(t.split()) > 3:   # "... Franchise."
                 out.setdefault(n, []).append(f"{where}: ends on a one-word fragment ('...{t.strip()[-30:]}'); "
                                              "finish the sentence or cut it")
-            if re.search(r"[,;:]\s*[.!?]|\bTBD\b|\bXX+\b|lorem|\[\s*\]|\{\w+\}", t, re.I):
+            if re.search(r"[,;:]\s*[.!?]|\bTBD\b|\bXX+\b|lorem|\[\s*\]|\{\w+\}", t, re.I) \
+                    or re.search(r"[$€£][XYZ]\b|\b(?:EUR|USD|GBP)\s?[XYZ]\b|\b[XYZ]\s?%|\b[XYZ]\s?(?:bp|pp)\b", t):
                 out.setdefault(n, []).append(f"{where}: broken or placeholder text ('{t.strip()[:60]}')")
             ids = re.findall(r"\b(?:S\d+[OC]\d+|S\d{3,}|[FW]\d{1,3})\b", t)
             if ids and not where.startswith(("calcs", "options")) and not where.endswith((".from", ".prov")) \

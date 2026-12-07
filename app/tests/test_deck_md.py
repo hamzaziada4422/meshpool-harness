@@ -45,3 +45,11 @@ def test_cover_and_agenda_carry_the_governing_thought():
     keep = [{"archetype": "cover", "title": "Own answer", "subtitle": "mine"}]
     carry_answer(keep, "other")
     assert keep[0]["subtitle"] == "mine"
+
+
+def test_a_placeholder_figure_is_a_content_failure():
+    from engines.forge.build import prose_checks
+    bad = {"archetype": "grid", "title": "Approve a $X starter, capped at $Y", "parts": []}
+    ok = {"archetype": "grid", "title": "Approve a $50M starter, capped at $100M", "parts": []}
+    assert 1 in prose_checks([bad]) and not prose_checks([ok])
+    assert 1 in prose_checks([{"archetype": "grid", "title": "Gate: cost per order at most EUR X, labour <= Z% of sales"}])
