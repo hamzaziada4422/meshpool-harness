@@ -55,7 +55,7 @@ def render(url: str, timeout: float = 25.0) -> tuple[str, str, int] | None:
         return None
     try:
         with sync_playwright() as pw:
-            browser = BU.launch_chromium(pw, headless=True, args=["--disable-blink-features=AutomationControlled"])
+            browser = BU.launch_chromium(pw, headless=True)
             try:
                 ctx = browser.new_context(viewport={"width": 1366, "height": 900}, locale="en-US")
 
