@@ -1317,11 +1317,9 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
     focus_i = _focus_series(c, series)
     for i, s in enumerate(plot.series):
         col = pal[(i - focus_i) % len(pal)] if style_of(c) == "focus" else pal[i % len(pal)]
-        if preset and kind != "line":
-            try:                                          # keep the preset's colour; labels read on it
-                col = s.format.fill.fore_color.theme_color
-            except (AttributeError, TypeError, ValueError):
-                pass
+        own = preset and kind != "line" and _preset_fill(s)
+        if own:                                           # keep the preset's colour; labels read on it
+            col = own
         if kind == "line":
             s.format.line.color.theme_color = col
             s.format.line.width = Pt(2)
@@ -1329,8 +1327,8 @@ def _category(ctx, sl, n, c, x, y, w, h, name="Chart"):
             s.marker.format.fill.solid()
             s.marker.format.fill.fore_color.theme_color = col
         else:
-            if not preset:
-                s.format.fill.solid()
+            if not own:                                   # a preset that set no fill on this series left it to the
+                s.format.fill.solid()                     # app's default colours (a pale accent 2 under white labels)
                 s.format.fill.fore_color.theme_color = col
             if stacked or kind in AREAS:
                 s.format.line.color.theme_color = TC.BACKGROUND_1      # white separators
@@ -1412,6 +1410,46 @@ def _focus_series(c, series) -> int:
     return next((i for i, se in enumerate(series) if se.get("highlight")), 0)
 
 
+LINE_CROWD = 0.06   # two line labels on one period closer than this share of the value range would overprint
+
+
+def _crowded_line_label(series, i, j):
+    """None when series i's label at period j stands clear of every other line's; else "above" (the top of a
+    crowded group), "below" (its bottom) or "drop" (in between)."""
+    vs = [(k, _num((se.get("values") or [None] * (j + 1))[j]) if j < len(se.get("values") or []) else None)
+          for k, se in enumerate(series)]
+    allv = [_num(v) for se in series for v in se.get("values") or [] if _num(v) is not None]
+    me = dict(vs).get(i)
+    if me is None or len(allv) < 2:
+        return None
+    gap = LINE_CROWD * ((max(allv) - min(allv)) or 1.0)
+    group = sorted((v, k) for k, v in vs if v is not None and abs(v - me) < gap)
+    if len(group) < 2:
+        return None
+    return "above" if group[-1][1] == i else "below" if group[0][1] == i else "drop"
+
+
+def _point_label_pos(pt, fmt, lsize, pos):
+    dl = pt.data_label
+    dl.show_value = True
+    dl.number_format = fmt
+    dl.number_format_is_linked = False
+    dl.position = pos
+    dl.font.size = Pt(lsize)
+    dl.font.color.theme_color = TC.TEXT_1
+
+
+def _preset_fill(s):
+    """The theme slot a library preset filled this series with, or None when it set no plain solid fill."""
+    try:
+        if s.format.fill.type != 1:                        # MSO_FILL.SOLID
+            return None
+        fc = s.format.fill.fore_color
+        return fc.theme_color if fc.type == 2 and not fc.brightness else None   # MSO_COLOR_TYPE.SCHEME, no tint
+    except (AttributeError, TypeError, ValueError):
+        return None
+
+
 def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
     vals = [_num(v) for v in series[i]["values"]]
     dls = s.data_labels
@@ -1434,6 +1472,7 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
                               if a_ is not None and b_ is not None and a_ < b_) > len(vals) / 2
         dls.position = XL_LABEL_POSITION.BELOW if lower else XL_LABEL_POSITION.ABOVE   # two lines never stack
         R._no_wrap(dls)                                                            # their labels on one point
+        keep = set(range(len(vals)))
         if len(vals) > 8:                                  # long series: the points the story needs, not all
             nums = [(j, v) for j, v in enumerate(vals) if v is not None]
             keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
@@ -1441,6 +1480,13 @@ def _series_labels(s, i, kind, G, series, col, lsize, dec, usfx, fmt, hl):
             for j, v in enumerate(vals):
                 if j not in keep and v is not None:
                     _delete_label(s.points[j])
+        for j in sorted(keep):                             # lines that meet: the top label above, the bottom one
+            pos = _crowded_line_label(series, i, j)        # below, any between them dropped ("133" over "131")
+            if pos == "drop":
+                _delete_label(s.points[j])
+            elif pos:
+                _point_label_pos(s.points[j], fmt, lsize, XL_LABEL_POSITION.ABOVE if pos == "above"
+                                 else XL_LABEL_POSITION.BELOW)
         return
     if kind in AREAS:                                      # labelled right of the last period (_area_labels)
         return

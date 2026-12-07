@@ -594,7 +594,7 @@ def scope_label(scope: str) -> str:
         except Exception:  # noqa: BLE001
             return "A project"
     if scope.startswith("harness:"):
-        return scope[8:]
+        return {"decks": "Decks", "workbooks": "Workbooks"}.get(scope[8:], scope[8:])
     return scope
 
 

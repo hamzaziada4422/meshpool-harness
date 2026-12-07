@@ -1,0 +1,347 @@
+"""The synthesis stage: the thinking a deck is laid out from, done before any slide exists.
+
+A deck is for synthesis, not for information placed on slides (Hamza, 7 Dec 2026: "This is just information put on
+slides. There needs to be depth of analysis and synthesis of all of this"). So the build does not go from facts
+straight to a storyline. It first asks for the analysis a partner would write on one page before a deck is
+storyboarded, and checks it:
+
+- the question the audience must decide, and what that audience cares about;
+- the governing thought: the answer, the "so what", in one sentence;
+- 3-5 arguments (the pyramid under the answer), each with its evidence (fact ids), the reasoning that turns the
+  evidence into the claim, and what it means for the decision;
+- the cross-cutting analysis: drivers, comparisons, causes, risks, scenarios and what is surprising;
+- the tensions: the strongest counter-argument to the answer and why it does not change it;
+- the recommendation and its next steps.
+
+The storyline is then planned FROM this analysis (each slide carries its insight, evidence, implication and why it
+matters to this audience), the slide writer turns each insight into the headline and makes the body prove it, and
+the reviewers read the deck against it. deck_checks() is the deterministic floor under the MD's judgement:
+
+- a content slide whose headline only describes the data (no cause, consequence, comparison that matters, or
+  action) is flagged "[synthesis]";
+- a data slide that never says what its exhibit means (no takeaway, callout or line with an implication) is flagged;
+- a deck with no thesis up front (an executive summary whose headline is an insight) or no recommendation or next
+  steps at the end is flagged.
+
+"[synthesis]" is a content blocker (engines/forge/critics.py), so the MD cannot sign off a page that only restates
+data. Live builds only by default (the stage costs one model call); MH_SYNTHESIS=1 turns it on for any client
+(tests), MH_SYNTHESIS=0 turns it off.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+
+TAG = "[synthesis]"
+
+# Archetypes that are not argued pages: they carry no headline insight of their own.
+NOT_ARGUED = {"cover", "agenda", "section_divider", "end", "disclaimer", "quote", "contents", "appendix_divider",
+              "title", "thank_you", "legal", "team", "contacts"}
+CLOSERS = {"next_steps", "recommendation", "closing", "roadmap", "decision", "action_plan", "the_ask"}
+
+SYSTEM = """You are the partner who owns this piece of work. Before anyone storyboards a deck, you write the
+analysis it will argue: one page of thinking, not a list of facts. Information on slides is worthless; the reader
+pays for the synthesis: what the facts mean together, why things are the way they are, what will happen, and
+what to do.
+
+Work it through:
+1. The question: what the audience must decide or understand, and what they care about (their goal, their fear).
+2. The analysis, from the facts only (cite fact ids): the drivers behind the numbers; the comparisons that matter
+   (against peers, plan, history, the alternative); causes (why it happened, not that it happened); the risks and
+   what would have to be true for them to bite; 2-3 scenarios with what each implies; what is surprising or
+   counter-intuitive in the facts.
+3. The answer: ONE governing thought that answers the question and says so what, with the deciding number.
+4. The pyramid: 3-5 arguments that together prove the answer, mutually exclusive and in a logical order. Each
+   argument is an INSIGHT (a conclusion a smart reader would not get from glancing at the data), its evidence, the
+   reasoning that turns that evidence into the claim, and the implication for this audience's decision.
+5. The tension: the strongest argument against your answer, and why it does or does not change it.
+6. The recommendation: what to do, the conditions it depends on, and 3-5 concrete next steps.
+
+An insight states a cause, a consequence, a comparison that changes the decision, or an action. "Revenue grew 13% a
+year" is a fact. "Growth is not the problem: the 4-point margin gap to peers is what keeps the multiple low" is an
+insight. Never invent a number: every figure comes from the facts or is derived from them, and a derived figure
+says how.
+
+Return JSON only:
+{"question": str, "audience": str,
+ "governing_thought": str (one sentence, <= 30 words, the answer with its so-what),
+ "arguments": [{"claim": str (the insight, one sentence), "evidence": [fact ids], "reasoning": str,
+                "implication": str (what it means for the audience's decision)}],
+ "analysis": {"drivers": [{"point": str, "evidence": [ids]}], "comparisons": [...], "causes": [...],
+              "risks": [...], "scenarios": [...], "surprises": [...]},
+ "tension": {"counter": str, "answer": str},
+ "recommendation": {"action": str, "conditions": str, "next_steps": [str]}}"""
+
+STORY_RULES = """
+THE ANALYSIS below was done before this storyline: plan the deck FROM it.
+- governing_thought: the analysis's governing thought (tighten the words, keep the point and its number).
+- The sections follow its arguments, in order; every argument gets at least one slide.
+- The executive summary states the governing thought as its title and one point per argument.
+- Every content slide carries "insight" (the conclusion the slide proves, from an argument or the analysis),
+  "implication" (what it means for the audience's decision) and "why_it_matters" (to this audience, one line);
+  its title is the insight, never a description of the data.
+- At least one slide carries the cross-cutting analysis (drivers and causes, risks and scenarios, or what is
+  surprising), not only the facts that support the answer.
+- The deck closes on the recommendation and its next steps."""
+
+WRITER_RULES = """Synthesis, not information: the title is this slide's insight (a cause, a consequence, a comparison
+that changes the decision, or an action), never a description of the data ("Revenue grew 13% a year" is a
+description; "Growth is not the problem: the margin gap keeps the multiple low" is an insight). The exhibit is the
+evidence that proves the title. The takeaway or callout says the implication for the audience's decision in words
+the chart cannot say. Do not restate the chart's numbers as bullets; say what they mean, why, and so what."""
+
+
+def on(client=None) -> bool:
+    env = os.environ.get("MH_SYNTHESIS", "").strip()
+    if env in ("0", "1"):
+        return env == "1"
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return False
+    return isinstance(client, LiveClient)
+
+
+def checks_on() -> bool:
+    """The deterministic checks on the slides: on unless MH_SYNTHESIS=0 (callers decide when a build runs them)."""
+    return os.environ.get("MH_SYNTHESIS", "").strip() != "0"
+
+
+# ------------------------------------------------------------------------------------------------ headline test
+# Words that make a headline say something beyond the data: a cause, a consequence, a judgement, an action.
+_INSIGHT = re.compile(r"(?ix)\b(?:"
+                      r"because|due\ to|driven\ by|drives?|driving|explains?|explained|reflects?|reflecting|"
+                      r"comes?\ from|stems?\ from|thanks\ to|as\ a\ result|owing\ to|caused\ by|so|therefore|thus|"
+                      r"hence|which\ means|means|meaning|signals?|points?\ to|leaves?|leaving|gives?|giving|"
+                      r"makes?|making|puts?|worth|would|could|will|can|cannot|can't|should|must|needs?|needed|"
+                      r"key|lever|matters?|room|headroom|upside|downside|risks?|opportunit(?:y|ies)|case\ for|"
+                      r"justif(?:y|ies|ied)|warrants?|unlocks?|not|rather\ than|instead\ of|only|unless|if|"
+                      r"recommend\w*|propose\w*|prioriti[sz]e\w*|focus|wins?|loses?|threatens?|protects?|"
+                      r"undervalue\w*|overvalue\w*|mispric\w*|cheap|expensive|sustainable|unsustainable|"
+                      r"pays?\ back|pays?\ for|funds?|affords?|costs?\ us|at\ stake|the\ answer|the\ question|"
+                      r"enough\ to|too\ (?:small|slow|large|high|low|late)|ahead\ of\ plan|behind\ plan|"
+                      r"cuts?|halves|doubles?\ the|lifts?|closes?\ the|widens?\ the|narrows?\ the|turns?\ on|"
+                      r"depends?\ on|hinges?\ on|rests?\ on|decides?|by\ fixing|by\ closing)\b")
+_ACTION_START = re.compile(r"(?i)^\s*(?:buy|sell|hold|approve|invest|fund|launch|enter|exit|defer|delay|cut|"
+                           r"raise|lower|hire|build|stop|start|prioriti[sz]e|focus|move|shift|keep|accept|reject|"
+                           r"pursue|acquire|divest|close|open|renew|adopt|use|replace|choose|pick|back|spend)\b")
+
+
+def is_descriptive(title: str) -> bool:
+    """True when a headline only reports data: no cause, consequence, judgement or action. "Revenue grew 13.2% a year
+    from FY22 to FY26 while operating income more than doubled" is descriptive; "Margin, not growth, keeps the
+    multiple low" is not. A topic label ("Company overview", "Peer multiples") is descriptive too. Empty titles are
+    left to the other checks."""
+    t = re.sub(r"\*\*", "", str(title or "")).strip()
+    if not t:
+        return False
+    if _ACTION_START.search(t):
+        return False
+    return not _INSIGHT.search(t)
+
+
+def _texts(v) -> list[str]:
+    out: list[str] = []
+    if isinstance(v, str):
+        out.append(v)
+    elif isinstance(v, dict):
+        for k, x in v.items():
+            if k in ("prov", "title_prov", "id", "node", "archetype", "layout", "look", "kind", "type", "unit",
+                     "categories", "series", "values", "rows", "columns", "header", "source", "notes", "footnotes",
+                     "calcs", "icon", "chart", "table"):
+                continue
+            out += _texts(x)
+    elif isinstance(v, list):
+        for x in v:
+            out += _texts(x)
+    return out
+
+
+def _has_exhibit(s: dict) -> bool:
+    if isinstance(s.get("chart"), dict) or isinstance(s.get("table"), dict):
+        return True
+    return any(isinstance(p, dict) and p.get("type") in ("chart", "table") for p in s.get("parts") or [])
+
+
+def _so_what_texts(s: dict) -> list[str]:
+    """The words on the page that can carry the implication: takeaway, callout, bullets, blocks, points, side panels
+    and the text and callout parts of a grid (the title is tested separately)."""
+    keep = {k: v for k, v in s.items() if k not in ("title", "subtitle", "chart", "table", "source", "footnotes",
+                                                       "notes", "prov", "title_prov")}
+    return [x for x in _texts(keep) if isinstance(x, str) and x.strip()]
+
+
+def _argued(s: dict) -> bool:
+    return isinstance(s, dict) and s.get("archetype") not in NOT_ARGUED and not s.get("fixed") \
+        and bool(str(s.get("title") or "").strip())
+
+
+def deck_checks(slides: list[dict]) -> dict[int, list[str]]:
+    """{slide number: [message]} for pages that restate data instead of arguing, and for a deck without a thesis up
+    front or a recommendation at the end. Only on decks of 4 or more slides (a one-page answer is its own thesis)."""
+    out: dict[int, list[str]] = {}
+    if not checks_on():
+        return out
+    slides = [s for s in slides if isinstance(s, dict)]
+
+    def add(n, msg):
+        out.setdefault(n, []).append(f"{TAG} {msg}")
+
+    for n, s in enumerate(slides, 1):
+        if not _argued(s):
+            continue
+        title = re.sub(r"\*\*", "", str(s.get("title") or "")).strip()
+        if is_descriptive(title):
+            add(n, f"the headline only describes the data (\"{title[:90]}\"). Rewrite it as the insight the page "
+                   "proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, "
+                   "keeps the multiple low\", not \"Revenue grew 13% a year\").")
+        if _has_exhibit(s) and s.get("archetype") not in ("executive_summary",):
+            words = _so_what_texts(s)
+            if not words:
+                add(n, "the page shows an exhibit but never says what it means: add a takeaway or callout that "
+                       "states the implication for the decision, in words the chart cannot say.")
+            elif not any(_INSIGHT.search(w) or _ACTION_START.search(w) for w in words):
+                add(n, "the commentary repeats what the exhibit shows. Say why it is so and what it means for the "
+                       "decision (the cause, the consequence, the action), not the numbers again.")
+    argued = [i for i, s in enumerate(slides, 1) if _argued(s) or s.get("archetype") in CLOSERS]
+    if len([s for s in slides if s.get("archetype") not in NOT_ARGUED]) >= 3:
+        es = next((i for i, s in enumerate(slides, 1) if s.get("archetype") == "executive_summary"), None)
+        if es is None:
+            first = argued[0] if argued else 1
+            add(first, "the deck has no thesis up front: open with an executive summary whose headline is the answer "
+                       "and its so-what, with one point per argument.")
+        elif is_descriptive(slides[es - 1].get("title") or ""):
+            pass                                          # already flagged above as a descriptive headline
+        if not any(_is_closer(s) for s in slides[-3:]):
+            last = argued[-1] if argued else len(slides)
+            add(last, "the deck ends without a recommendation: close on what the audience should do, the conditions "
+                      "it depends on and the next steps (owner and timing where the facts allow).")
+    return out
+
+
+_REC = re.compile(r"(?i)\b(recommend\w*|should|next steps?|we propose|proposal|the ask|decision|decide|approve|"
+                  r"action plan|actions?|what to do|priorit\w+|roadmap|plan for|path forward|way forward)\b")
+
+
+def _is_closer(s: dict) -> bool:
+    if not isinstance(s, dict):
+        return False
+    if s.get("archetype") in CLOSERS:
+        return True
+    if s.get("archetype") in NOT_ARGUED:
+        return False
+    title = str(s.get("title") or "")
+    return bool(_REC.search(title) or _ACTION_START.search(title))
+
+
+# ------------------------------------------------------------------------------------------------ the stage
+def check(syn: dict, facts: list[dict]) -> list[str]:
+    """What is missing or weak in an analysis, in plain words for one repair call. [] when it holds."""
+    if not isinstance(syn, dict):
+        return ["the analysis is not a JSON object"]
+    ids = {str(f.get("id")) for f in facts or [] if isinstance(f, dict)}
+    issues: list[str] = []
+    gt = str(syn.get("governing_thought") or "").strip()
+    if not gt:
+        issues.append("there is no governing thought")
+    elif is_descriptive(gt):
+        issues.append(f"the governing thought describes instead of answering (\"{gt[:100]}\"): state the answer "
+                      "and its so-what")
+    args = [a for a in syn.get("arguments") or [] if isinstance(a, dict)]
+    if not 3 <= len(args) <= 5:
+        issues.append(f"there are {len(args)} arguments; the answer needs 3-5")
+    for k, a in enumerate(args, 1):
+        claim = str(a.get("claim") or "").strip()
+        if not claim:
+            issues.append(f"argument {k} has no claim")
+            continue
+        if is_descriptive(claim):
+            issues.append(f"argument {k} (\"{claim[:90]}\") is a fact, not an insight: say why or so what")
+        ev = [str(e) for e in a.get("evidence") or []]
+        if ids and not [e for e in ev if e in ids]:
+            issues.append(f"argument {k} cites no fact that exists")
+        if not str(a.get("implication") or "").strip():
+            issues.append(f"argument {k} has no implication for the decision")
+        if not str(a.get("reasoning") or "").strip():
+            issues.append(f"argument {k} has no reasoning from the evidence to the claim")
+    an = syn.get("analysis") if isinstance(syn.get("analysis"), dict) else {}
+    filled = [k for k in ("drivers", "comparisons", "causes", "risks", "scenarios", "surprises") if an.get(k)]
+    if len(filled) < 4:
+        issues.append("the cross-cutting analysis covers only " + (", ".join(filled) or "nothing")
+                      + "; work through drivers, comparisons, causes, risks, scenarios and what is surprising")
+    rec = syn.get("recommendation") if isinstance(syn.get("recommendation"), dict) else {}
+    if not str(rec.get("action") or "").strip():
+        issues.append("there is no recommendation")
+    if len([x for x in rec.get("next_steps") or [] if str(x).strip()]) < 2:
+        issues.append("the recommendation needs at least 2 concrete next steps")
+    ten = syn.get("tension") if isinstance(syn.get("tension"), dict) else {}
+    if not str(ten.get("counter") or "").strip():
+        issues.append("there is no counter-argument tested against the answer")
+    return issues
+
+
+def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id: str = "forge") -> tuple[dict, dict]:
+    """call(system, user, task_id, max_tokens) -> dict (the build's model call). Returns (analysis, log): one
+    call, then one repair call when check() finds gaps. ({}, log) when the model fails: the build then plans the
+    storyline as before and says so in the log."""
+    fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts if isinstance(f, dict) and f.get("id"))
+    user = (f"Brief:\n{(brief or '')[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
+            + (f"\n\n{findings}" if findings else ""))
+    log: dict = {"calls": 0, "issues": [], "repaired": False}
+    syn: dict = {}
+    try:
+        syn = call(SYSTEM, user, f"{task_id}-synthesis", 8000) or {}
+        log["calls"] += 1
+    except Exception as e:  # noqa: BLE001 - the storyline is planned without it
+        log["error"] = str(e)[:300]
+        return {}, log
+    issues = check(syn, facts)
+    log["issues"] = issues
+    if issues:
+        try:
+            again = call(SYSTEM, user + "\n\nYour first analysis:\n" + json.dumps(syn)[:12000]
+                         + "\n\nA senior reviewer sent it back. Fix every point and return the whole analysis:\n- "
+                         + "\n- ".join(issues), f"{task_id}-synthesis2", 8000) or {}
+            log["calls"] += 1
+            if isinstance(again, dict) and len(check(again, facts)) < len(issues):
+                syn, log["repaired"] = again, True
+                log["issues_after"] = check(again, facts)
+        except Exception as e:  # noqa: BLE001 - keep the first analysis
+            log["repair_error"] = str(e)[:300]
+    return (syn if isinstance(syn, dict) else {}), log
+
+
+def block(syn: dict, limit: int = 6000) -> str:
+    """The analysis as text for the storyline planner, the slide writers and the reviewers."""
+    if not isinstance(syn, dict) or not syn.get("governing_thought"):
+        return ""
+    lines = [f"Question: {syn.get('question') or ''}", f"Audience: {syn.get('audience') or ''}",
+             f"Governing thought: {syn.get('governing_thought')}"]
+    for k, a in enumerate([a for a in syn.get("arguments") or [] if isinstance(a, dict)], 1):
+        ev = ", ".join(str(e) for e in a.get("evidence") or [])
+        lines.append(f"Argument {k}: {a.get('claim')} [evidence {ev}]\n  reasoning: {a.get('reasoning') or ''}\n"
+                     f"  implication: {a.get('implication') or ''}")
+    an = syn.get("analysis") if isinstance(syn.get("analysis"), dict) else {}
+    for k in ("drivers", "comparisons", "causes", "risks", "scenarios", "surprises"):
+        pts = []
+        for p in an.get(k) or []:
+            if isinstance(p, dict):
+                ev = ", ".join(str(e) for e in p.get("evidence") or [])
+                pts.append(f"{p.get('point')}" + (f" [{ev}]" if ev else ""))
+            elif str(p).strip():
+                pts.append(str(p))
+        if pts:
+            lines.append(f"{k.capitalize()}: " + "; ".join(pts))
+    ten = syn.get("tension") if isinstance(syn.get("tension"), dict) else {}
+    if ten.get("counter"):
+        lines.append(f"Strongest counter-argument: {ten.get('counter')} Answer: {ten.get('answer') or ''}")
+    rec = syn.get("recommendation") if isinstance(syn.get("recommendation"), dict) else {}
+    if rec.get("action"):
+        lines.append(f"Recommendation: {rec.get('action')}" + (f" (conditions: {rec['conditions']})"
+                                                                if rec.get("conditions") else ""))
+        steps = [str(x) for x in rec.get("next_steps") or [] if str(x).strip()]
+        if steps:
+            lines.append("Next steps: " + "; ".join(steps))
+    txt = "\n".join(lines)
+    return txt if len(txt) <= limit else txt[:limit] + "\n... (more)"

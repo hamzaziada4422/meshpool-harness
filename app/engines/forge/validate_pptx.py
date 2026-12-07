@@ -186,14 +186,25 @@ def _grid(m: dict, R: dict) -> tuple[list[float], tuple[float, float]]:
     L = R["layout"]
     left, right = L["margin_in"], W - L["margin_in"]
     tmpl = m.get("_template_body")
+    cols, gut = L["grid_columns"], L["gutter_in"]
+    edges = {0.0, W}
+    # the template's body grid, and the renderer's own grid: on a firm master the forge renderer draws on its
+    # standard columns while the master's placeholders sit on the firm's (both are grids the deck may use)
+    grids = [(tmpl[0], tmpl[1], cols, gut)] if tmpl else [(left, right, cols, gut)]
+    if tmpl:
+        try:
+            from .render import LEFT as _RL, RIGHT as _RR, COLS as _RC, GUT as _RG
+            grids.append((_RL, _RR, _RC, _RG))
+        except Exception:                                  # noqa: BLE001 - the template grid alone
+            pass
+    for lo, hi, cols, gut in grids:
+        cw = (hi - lo - gut * (cols - 1)) / cols
+        edges.update({lo, hi})
+        for i in range(cols):
+            a = lo + i * (cw + gut)
+            edges.update({a, a + cw})
     if tmpl:
         left, right = tmpl
-    cols, gut = L["grid_columns"], L["gutter_in"]
-    cw = (right - left - gut * (cols - 1)) / cols
-    edges = {0.0, W, left, right}
-    for i in range(cols):
-        a = left + i * (cw + gut)
-        edges.update({a, a + cw})
     for e in m.get("_template_edges", []):
         edges.add(e)
     return sorted(edges), (left, right)
@@ -295,13 +306,18 @@ def _render_check(path: str, m: dict, R: dict, failures: list, stats: dict):
     master_text = ""
     try:                                              # a deck on the company's own master: the master's and layout's
         from .master_check import is_strict_deck      # own words (the confidentiality tag...) belong to the template
-        if is_strict_deck(path):
-            from .common import open_pptx
-            prs_ = open_pptx(path)
-            for mm in prs_.slide_masters:
-                for holder in [mm] + list(mm.slide_layouts):
+        from .common import open_pptx
+        prs_ = open_pptx(path)
+        strict_ = is_strict_deck(path)
+        for mm in prs_.slide_masters:
+            for holder in [mm] + list(mm.slide_layouts):
+                if strict_:
                     master_text += "".join(t.text or "" for t in holder._element.iter("{http://schemas.openxmlformats.org/drawingml/2006/main}t"))
-            master_text = re.sub(r"\s+", "", master_text)
+                    continue
+                for sh in holder.shapes:                  # a firm master's artwork text (its tag) on any deck
+                    if not sh.is_placeholder and sh.has_text_frame:
+                        master_text += sh.text_frame.text or ""
+        master_text = re.sub(r"\s+", "", master_text)
     except Exception:  # noqa: BLE001
         master_text = ""
     with tempfile.TemporaryDirectory() as td:

@@ -107,7 +107,7 @@ def test_a_waterfall_draws_its_difference_and_short_steps_label_outside(tmp_path
     names = {sh.name: sh for sh in sl.shapes}
     assert names["ov_DeltaLabel"].text_frame.text == "+25%"
     assert {"ov_BridgeLabel4", "ov_BridgeLabel5"} <= set(names)
-    assert names["ov_BridgeLabel4"].text_frame.text == "−6"
+    assert names["ov_BridgeLabel4"].text_frame.text == "(6)"                # a money bridge: a fall in parentheses
     ch = next(sh.chart for sh in sl.shapes if sh.has_chart)
     xml = ch._chartSpace.xml
     assert xml.count('<c:delete val="1"/>') >= 4                   # the short steps' own labels are gone

@@ -55,7 +55,28 @@ def test_waterfall_below_zero_and_signed_labels(tmp_path):
     assert above[0] == 5 and above[3] == 1
     labels = [pt.data_label.text_frame.text for se in list(ch.plots[0].series)[1:]
               for j, pt in enumerate(se.points) if pt.data_label.has_text_frame]
-    assert "\u22128" in labels and "+4" in labels                  # a true minus, as on every other label
+    assert "(8)" in labels and "4" in labels and "+4" not in labels   # a money bridge: falls in parentheses
+    from engines.forge.render import wf_label
+    assert (wf_label(-8, "8", False), wf_label(4, "4", False)) == ("\u22128", "+4")   # elsewhere a true minus
+
+
+def test_line_events_label_their_point_in_clear_space(tmp_path):
+    cats = ["Jan", "Feb", "Mar", "Apr"]
+    s = {"archetype": "line_trend", "title": "Shares fell after results while peers held up",
+         "chart": {"kind": "line", "categories": cats,
+                   "series": [{"name": "Co", "values": [100, 90, 80, 85]}, {"name": "Peers", "values": [100, 95, 98, 99]}],
+                   "annotations": [{"category": "Mar", "text": "Q3 results"},
+                                   {"category": "Jan", "text": "Investor day", "series": "Peers"}]},
+         "takeaway": {"text": "Co ends 14 points behind peers"}}
+    out = tmp_path / "e.pptx"
+    R.render([s], str(out))
+    co, peers = list(_charts(str(out))[0].plots[0].series)
+    from pptx.enum.chart import XL_LABEL_POSITION as P
+    ev = co.points[2].data_label
+    assert ev.text_frame.text == "Q3 results" and ev.position == P.BELOW    # under the lowest line: clear space
+    iv = peers.points[0].data_label
+    assert iv.text_frame.text == "Investor day" and iv.position == P.ABOVE
+    assert not co.points[1].data_label.has_text_frame or co.points[1].data_label.text_frame.text != "Q3 results"
 
 
 def test_columns_start_at_zero_and_keep_decimals(tmp_path):
@@ -148,3 +169,41 @@ def test_benchmark_names_never_wrap_into_the_next_row(tmp_path):
     t1 = names["ov_BenchName2"].text_frame.text                      # that needs three lines is cut, not wrapped
     assert t1.endswith("…") and long[1].startswith(t1[:-1])
     assert names["ov_BenchName2"]._element.find(".//{*}cNvPr").get("descr") == long[1]
+
+
+def test_each_exhibit_cites_its_own_source(tmp_path):
+    sec, mkt = "Company Form 10-K filings", "Market data, close of 4-Dec-2026; LTM financials"
+    s = {"archetype": "grid", "layout": "halves", "title": "Revenue grew every year while the shares lagged peers",
+         "parts": [{"type": "chart", "heading": "Revenue, $m", "source": sec,
+                    "chart": {"kind": "column", "categories": ["FY24", "FY25"], "series": [{"name": "Rev", "values": [5, 6]}]}},
+                   {"type": "table", "heading": "Market snapshot", "source": mkt,
+                    "table": {"columns": ["Metric", "Value"], "rows": [["Price", "$242"], ["Market cap", "$50bn"]]}}],
+         "source": {"text": f"{sec}; {mkt}; Company investor presentation"}}
+    out = tmp_path / "c.pptx"
+    R.render([s], str(out))
+    from pptx import Presentation
+    sh = {x.name: x for x in Presentation(str(out)).slides[0].shapes}
+    src = sh["Source"].text_frame.text
+    assert src == f"Sources: (1) {sec}; (2) {mkt}; Company investor presentation", src
+    tabs = [x for n_, x in sh.items() if n_.startswith("Tab") and x.has_text_frame]
+    marks = {}
+    for t in tabs:
+        runs = [r for p_ in t.text_frame.paragraphs for r in p_.runs]
+        marks[runs[0].text] = [r.text for r in runs if r.font._rPr.get("baseline")]
+    assert marks == {"Revenue, $m": ["1"], "Market snapshot": ["2"]}, marks
+
+
+def test_one_source_for_the_page_puts_no_marks(tmp_path):
+    sec = "Company Form 10-K filings"
+    s = {"archetype": "grid", "layout": "halves", "title": "Revenue and margins both rose every year since FY24",
+         "parts": [{"type": "chart", "heading": "Revenue, $m", "source": sec,
+                    "chart": {"kind": "column", "categories": ["FY24", "FY25"], "series": [{"name": "Rev", "values": [5, 6]}]}},
+                   {"type": "chart", "heading": "Margin, %", "source": sec,
+                    "chart": {"kind": "column", "categories": ["FY24", "FY25"], "series": [{"name": "M", "values": [20, 22]}]}}]}
+    out = tmp_path / "o.pptx"
+    R.render([s], str(out))
+    from pptx import Presentation
+    sl = Presentation(str(out)).slides[0]
+    assert all(not r.font._rPr.get("baseline") for x in sl.shapes if x.name.startswith("Tab") and x.has_text_frame
+               for p_ in x.text_frame.paragraphs for r in p_.runs)
+    assert [x.text_frame.text for x in sl.shapes if x.name == "Source"] == [f"Source: {sec}"]

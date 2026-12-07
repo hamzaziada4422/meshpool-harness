@@ -164,6 +164,13 @@ and the period ("$3.66B in Q3 2026").
 **D6. Arithmetic does not add up.** Spot: parts that visibly do not sum to the stated total, percentages that do not
 match the two numbers shown, a bridge whose steps do not reach its end bar. Fix: correct the figures. Quote them.
 
+**D7. Claims contradict.** Spot: a title or summary line whose comparison the page's own figures do not support
+("below PTC" over a chart that shows it above; "in line with peers" when it sits at a third of their median), or two
+pages that put the same pair in opposite relations ("below its peers" on page 2, "in line with its peers" on page 6).
+This holds for every deck, not only finance: a launch deck that says "ahead of plan" on one page and "behind plan"
+on another fails the same way. Fix: one story; change the claim or the figure so both agree, and name both pages.
+Always blocking.
+
 ## 6. Finish
 
 **F1. Navigation markers inconsistent.** Spot: a section tracker or breadcrumb that is missing on some content

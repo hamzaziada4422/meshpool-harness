@@ -306,8 +306,14 @@ def test_stacked_labels_on_a_pale_segment_are_readable_after_the_relayout(tmp_pa
         return r, validate(p, rules, provenance=json.loads(Path(r["provenance"]).read_text()), render=True,
                            density="balanced")
     rep = RL.repair(slides, draw)
-    assert rep["after"] < rep["before"] and "label_colour:dark:series2" in rep["steps"][1]   # the pale Amber labels
-    assert all("Slide 1 could not be laid out cleanly" in m for m in rep["unresolved"].values())   # or it says so
+    # the pale Amber segment came from a library preset that set no fill, leaving the app's default pale accent
+    # under white labels; every series now carries its palette colour and labels the ink for it, so the first draw
+    # is clean and the relayout has nothing to flip (its label_colour step is covered above)
+    assert rep["before"] == rep["after"] == 0 and not rep["unresolved"]
+    from pptx import Presentation
+    ch = next(sh for sh in Presentation(p).slides[0].shapes if sh.has_chart).chart
+    for se in ch.plots[0].series:
+        assert se.format.fill.type == 1 and se.format.fill.fore_color.type == 2     # solid, a theme slot
 
 
 # ------------------------------------------------------------------ the layout-only look

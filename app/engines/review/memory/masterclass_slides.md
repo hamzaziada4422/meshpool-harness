@@ -10,6 +10,20 @@ We stop when the bridge does not foot, the periods overlap, a key fact is stale 
 
 Our standard is not that every page contains everything. It is that every page has one job, does it visibly, and survives a skeptical reader without a voice-over.
 
+## Synthesis, not information
+
+A deck is for synthesis. Facts placed on slides, however polished, are not a deck: the reader pays for what the facts mean together. This holds for every deck, not only finance: a strategy review, a product launch, a board update, a training session, a pitch.
+
+- **Think before you lay out.** Write the analysis first: the question the audience must decide, the answer in one sentence, three to five arguments that prove it, the drivers and causes behind the numbers, the risks and scenarios, what is surprising, the strongest counter-argument, and the recommendation with its next steps. The storyline is planned from that page, never from the list of facts.
+
+- **Every headline is an insight its page proves.** An insight states a cause, a consequence, a comparison that changes the decision, or an action. *Wrong:* "Revenue grew 13% a year from FY22 to FY26." *Right:* "Growth is not the problem: the four-point margin gap to peers keeps the multiple low."
+
+- **The commentary says what the exhibit means.** Never repeat the chart's numbers as bullets. Say why they are so, what they imply for this audience, and what to do about it.
+
+- **Open on the thesis, close on the ask.** The executive summary states the answer and one point per argument; the last page says what to do, the conditions it depends on, and the next steps with owners and timing where the facts allow.
+
+- **Show the thinking a partner would add.** At least one page carries the cross-cutting analysis: the drivers, the risks and scenarios, or the counter-argument and why it does not change the answer.
+
 ## Storyline and titles
 
 - **Put a sized answer first, unless the brief explicitly calls for a neutral cover.** State the action, amount and consequence on the cover or executive summary. *Wrong:* “Capital allocation review.” *Right:* “Fund $XB of investment and return $YB, leaving $ZB of cash.”

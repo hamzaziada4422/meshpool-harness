@@ -52,7 +52,7 @@ def test_pages_carry_the_workbook_numbers(books):
     pages, facts = pages_from_workbook(str(books / "model.xlsx"))
     kinds = [p["archetype"] for p in pages]
     assert kinds[:2] == ["grid", "football_field"] and "bar_takeaway" in kinds
-    assert {"waterfall_bridge", "grid", "table_focus"} <= set(kinds)                # different visuals, not one table
+    assert {"waterfall_bridge", "grid"} <= set(kinds) and kinds.count("grid") >= 3  # different visuals, not one table
     wb = load_workbook(qa.recalc(str(books / "model.xlsx"), str(books / "rc")), data_only=True)
 
     def named(n):
@@ -67,11 +67,14 @@ def test_pages_carry_the_workbook_numbers(books):
     assert dcf["archetype"] == "waterfall_bridge" and wf[-1] == pytest.approx(named("dcf_equity"))
     assert wf[0] + sum(wf[1:-1]) == pytest.approx(wf[-1])                             # the bridge adds up
     sens = next(p for p in pages if p["title"].startswith("Value per share runs"))
-    assert sens["table"]["rows"][2][3] == f"${named('dcf_per_share'):,.2f}"          # grid centre = base value
-    assert len(sens["table"]["rows"]) == 11                                         # both grids stacked
-    hg = sens["table"]["heat_grid"]                                                  # heat map around each base
+    assert sens["archetype"] == "grid" and sens["layout"] == "halves"               # the two grids side by side
+    g_, x_ = (pt["table"] for pt in sens["parts"])
+    assert g_["rows"][2][3] == f"${named('dcf_per_share'):,.2f}"                    # grid centre = base value
+    assert len(g_["rows"]) == len(x_["rows"]) == 5                                  # each grid on its own
+    assert [g["label"] for t_ in (g_, x_) for g in t_["groups"]] == ["Terminal growth rate", "Exit EV / EBITDA multiple"]
+    hg = g_["heat_grid"]                                                             # heat map around each base
     assert hg[0]["center"] == pytest.approx(named("dcf_per_share")) and hg[0]["base"] == [2, 3]
-    assert hg[1]["center"] == pytest.approx(named("dcf_per_share_exit"))
+    assert x_["heat_grid"][0]["center"] == pytest.approx(named("dcf_per_share_exit"))
     wt = next(p for p in pages if p["title"].startswith("Weighting the methods"))
     assert [pt["type"] for pt in wt["parts"]] == ["harvey", "chart"]
     sc = next(p for p in pages if p["archetype"] == "bar_takeaway")

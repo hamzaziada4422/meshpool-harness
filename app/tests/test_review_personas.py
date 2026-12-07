@@ -24,7 +24,7 @@ def test_briefs_name_the_persona_dimensions_scopes_and_json():
 
 
 def test_verdict_follows_the_bar_not_the_reviewer():
-    text = json.dumps({"scores": {"accuracy": 9, "sourcing": 9, "valuation": 9, "honesty": 9, "polish": 9},
+    text = json.dumps({"scores": {"accuracy": 9, "sourcing": 9, "consistency": 9, "rigour": 9, "honesty": 9, "polish": 9},
                        "verdict": "sign_off", "issues": [{"severity": "blocking", "scope": "data", "where": "slide 4",
                                                           "issue": "premium uses the wrong price", "fix": "use $48.42"}]})
     r = P.parse_review(text, "md", "deck")
@@ -51,7 +51,7 @@ def test_panel_needs_both_and_merges_duplicate_issues():
             who = "partner" if "senior partner" in messages[0]["content"] else "md"
             return {"choices": [{"message": {"content": json.dumps(self.replies[who])}}]}
     good_p = {"scores": {"storyline": 9, "proof": 9, "visuals": 9, "craft": 9, "language": 9}}
-    good_m = {"scores": {"accuracy": 9, "sourcing": 9, "valuation": 9, "honesty": 9, "polish": 9}}
+    good_m = {"scores": {"accuracy": 9, "sourcing": 9, "consistency": 9, "rigour": 9, "honesty": 9, "polish": 9}}
     dup = {"severity": "major", "scope": "content", "where": "Slide 3", "issue": "Title not proved by the chart",
            "fix": "show growth"}
     res = P.panel(Stub({"partner": dict(good_p, issues=[dup]), "md": dict(good_m, issues=[dict(dup, severity="blocking")])}),

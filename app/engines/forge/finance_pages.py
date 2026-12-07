@@ -358,38 +358,44 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
 
 
 def dcf_sensitivity(bk: Book, prefix: str = "dcf_") -> dict | None:
+    """The DCF sensitivity: value per share across WACC and terminal growth, and across WACC and the exit multiple
+    when the model has that grid too. Two grids sit side by side under their own headings, each with its axis named
+    over its columns (a banker's sensitivity page), never one stacked under the other as one table."""
     hit = bk.find("WACC (%) \\ terminal growth (%)")
     ps = bk.name(f"{prefix}per_share")
     if not hit or _num(ps) is None:
         return None
     ws, gr, _ = hit
-    cols = ["WACC \\ growth"] + [_pct(ws.cell(row=gr, column=c).value) for c in range(2, 7)]
+    cols = ["WACC"] + [_pct(ws.cell(row=gr, column=c).value) for c in range(2, 7)]
     vals = [[_num(ws.cell(row=r, column=c).value) for c in range(2, 7)] for r in range(gr + 1, gr + 6)]
     rows = [[_pct(ws.cell(row=gr + 1 + i, column=1).value)] + [fmt_value(v, "$") if v is not None else "NM"
                                                                 for v in vals[i]] for i in range(5)]
-    xh = bk.find("WACC (%) \\ exit multiple (x)")
-    if xh:                                                     # the exit-multiple grid stacked under the first
-        wx, xr, _ = xh
-        rows.append(["WACC \\ exit"] + [_x(wx.cell(row=xr, column=c).value) for c in range(2, 7)])
-        for r in range(xr + 1, xr + 6):
-            rows.append([_pct(wx.cell(row=r, column=1).value)] +
-                        [fmt_value(_num(wx.cell(row=r, column=c).value), "$") if _num(wx.cell(row=r, column=c).value)
-                         is not None else "NM" for c in range(2, 7)])
     flat = [v for row in vals for v in row if v is not None]
     lo, hi = min(flat), max(flat)
     prov = [bk.fact(f"DCF sensitivity: {fmt_value(lo, '$')} to {fmt_value(hi, '$')} per share across WACC and "
                     "terminal growth", f"{ws.title}!B{gr + 1}:F{gr + 5}")]
-    return {"archetype": "table_focus", "fixed": True,
-            "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and growth",
-            "title_prov": prov, "table": {"columns": cols, "rows": rows, "italic_rows": [5] if xh else [], "keep_table": True,
-                                          "heat_grid": [{"rows": list(range(5)), "center": ps, "base": [2, 3]}] + (
-                                              [{"rows": list(range(6, 11)), "center": _num(bk.name(f"{prefix}per_share_exit")),
-                                                "base": [8, 3]}] if xh else [])},
+    grow = {"columns": cols, "rows": rows, "keep_table": True, "groups": [{"label": "Terminal growth rate", "span": 5}],
+            "heat_grid": [{"rows": list(range(5)), "center": ps, "base": [2, 3]}]}
+    page = {"fixed": True, "title": f"Value per share runs {fmt_value(lo, '$')}-{fmt_value(hi, '$')} across WACC and growth",
+            "title_prov": prov,
             "takeaway": {"text": "Heat map around the base case (boxed): darker = further from it"},
             "bullets": [{"text": f"Base case in the centre: {fmt_value(vals[2][2], '$')}"},
                         {"text": f"Highest WACC and lowest growth: {fmt_value(vals[4][0], '$')}"},
                         {"text": f"Lowest WACC and highest growth: {fmt_value(vals[0][4], '$')}"}],
             "source": {"text": f"{bk.src} (DCF tab sensitivity grid)", "prov": prov}}
+    xh = bk.find("WACC (%) \\ exit multiple (x)")
+    if not xh:
+        return {"archetype": "table_focus", "table": grow, **page}
+    wx, xr, _ = xh
+    xrows = [[_pct(wx.cell(row=r, column=1).value)] +
+             [fmt_value(_num(wx.cell(row=r, column=c).value), "$") if _num(wx.cell(row=r, column=c).value)
+              is not None else "NM" for c in range(2, 7)] for r in range(xr + 1, xr + 6)]
+    exit_ = {"columns": ["WACC"] + [_x(wx.cell(row=xr, column=c).value) for c in range(2, 7)], "rows": xrows,
+             "keep_table": True, "groups": [{"label": "Exit EV / EBITDA multiple", "span": 5}],
+             "heat_grid": [{"rows": list(range(5)), "center": _num(bk.name(f"{prefix}per_share_exit")), "base": [2, 3]}]}
+    return {"archetype": "grid", "layout": "halves", "look": "editorial",
+            "parts": [{"type": "table", "heading": "Perpetuity growth method, $ per share", "table": grow},
+                      {"type": "table", "heading": "Exit multiple method, $ per share", "table": exit_}], **page}
 
 
 SUMMARY_LINES = [("Revenue ($m)", "Revenue", "usd"), ("Revenue growth (%)", "Growth", "pct"),

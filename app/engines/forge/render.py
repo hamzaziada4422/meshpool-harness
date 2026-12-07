@@ -32,7 +32,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-from .common import numbers as number_tokens, positive_axis_ids, replace_file
+from .common import numbers as number_tokens, open_pptx, positive_axis_ids, replace_file
 from .density import condense
 from . import notes as NT
 from .template import default_template, layout
@@ -64,10 +64,10 @@ T = {"title": 25, "sub": 18, "note": 9, "src": 9, "tag": 9, "label": 12, "body":
 DENSE = {"cell": 10, "lead": 10, "head": 14, "num": 20, "label": 10}            # challenge matrix (page 8)
 ARGUMENT = {"intro": 14, "bullet": 12, "callout": 12, "exhibit": 16, "unit": 12}  # exhibit + argument (page 3)
 FIRM = ""                   # a user's deck never carries the product name: the footer is empty unless a brand sets one
-BRAND = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+BRAND = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
          "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
          "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}   # the company look for this render (engines/forge/brand.py); the chrome keys: engines/forge/chrome.py
-BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
              "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
              "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 _BASE = {"T": dict(T), "DENSE": dict(DENSE), "ARGUMENT": dict(ARGUMENT)}
@@ -155,7 +155,8 @@ def _segments(text: str, numbers: bool, base: str = "plain"):
             whole = numbers and re.search(r"\d|[¼½¾]", inner)    # a bold phrase carrying a number is an emphasis
             out += _segments(inner, False, "num" if whole else "bold")
             continue
-        for chunk in re.split(r"(\^\d{1,2}\b|\^[a-z]\b)", part):     # footnote marks only (^1, ^a), not ^TNX
+        for chunk in re.split(r"(\^\d{1,2}(?:,\d{1,2})*\b|\^[a-z]\b)", part):   # footnote marks only (^1, ^1,2,
+            # ^a), not ^TNX
             if not chunk:
                 continue
             if chunk.startswith("^"):
@@ -831,6 +832,8 @@ def _header(ctx, s, sl, n, title_w=None):
     if (tracker or secno) and title_w is None:         # the section number sits in the top right corner
         title_w = span24(0, 21)[1]                     # ends on a column edge (P7)
     lres = 0.0 if band else CH_logo_reserve()          # client and advisor logos at the top right (chrome.py)
+    if not band and BRAND.get("head_reserve"):         # a firm master's own tag or artwork up there
+        lres = max(lres, float(BRAND["head_reserve"]))
     if lres:                                           # the title keeps clear of them; the rule stays full width
         title_w = min(title_w or (RIGHT - LEFT), RIGHT - LEFT - lres)
         title_w = max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= LEFT + title_w + 1e-6]
@@ -1078,6 +1081,52 @@ def _note_paras(notes, marked) -> list[dict]:
     return [{"text": t, "size": T["note"], "numbers": False, "space_before": 1 if i else 0} for i, t in enumerate(lab)]
 
 
+def _src_text(v) -> str:
+    return str((v.get("text") if isinstance(v, dict) else v) or "").strip().strip(" .;")
+
+
+def _src_key(t: str) -> str:
+    return re.sub(r"\W+", " ", t).strip().lower()
+
+
+def cite_parts(s: dict, parts: list) -> list:
+    """Per-exhibit sources, as Hebbia and the banks set them: a part may carry its own `source`; when the slide draws
+    on more than one source, each such part's heading gets a superscript number and the source line lists the
+    sources in that order, "Sources: (1) Form 10-K; (2) market data", any source no exhibit names last and unnumbered.
+    One source in all: no marks, the plain line. Returns the parts without their source key."""
+    s.pop("_cited_source", None)
+    out, order = [], []
+    for p in parts:
+        p = dict(p)
+        raw = p.pop("source", None)
+        if isinstance(p.get("chart"), dict):
+            p["chart"] = {k: v for k, v in p["chart"].items() if k != "source"}
+            raw = raw or (parts[len(out)].get("chart") or {}).get("source")
+        names = [t for t in ([_src_text(r) for r in raw] if isinstance(raw, list) else [_src_text(raw)]) if t]
+        marks = []
+        for t in names:
+            k = next((i for i, o in enumerate(order) if _src_key(o) == _src_key(t)), None)
+            if k is None:
+                order.append(t)
+                k = len(order) - 1
+            marks.append(k + 1)
+        if marks:
+            p["_cite"] = sorted(set(marks))
+        out.append(p)
+    whole = re.sub(r"(?i)^\s*sources?\s*:\s*", "", _src_text(s.get("source")))
+    rest = [c.strip() for c in re.split(r";(?![^()]*\))", whole) if c.strip()]
+    named = {_src_key(c) for o in order for c in [o] + re.split(r";(?![^()]*\))", o)}   # a cited source of two clauses
+    rest = [c for c in rest if _src_key(c) not in named]                                # covers both
+    if not order or len(order) + len(rest) < 2:            # one source for the page: nothing to tell apart
+        for p in out:
+            p.pop("_cite", None)
+        if order and not whole:
+            s["_cited_source"] = order[0]
+        return out
+    s["_cited_source"] = "Sources: " + "; ".join([f"({i + 1}) {t}" for i, t in enumerate(order)] + rest)
+    return out
+
+
 def _footer(ctx, s, sl, n):
     notes = [footnote_text(t) for t in s.get("footnotes") or [] if footnote_text(t)]
     meta = [x for x in notes if _META_NOTE.search(x)]     # notes about what the sources lack are for the presenter
@@ -1106,12 +1155,16 @@ def _footer(ctx, s, sl, n):
             paras = paras[:-1]
         _write(_box(sl, LEFT, top, RIGHT - LEFT, avail, "Footnotes", MSO_ANCHOR.BOTTOM), paras)
     src = s.get("source") or {}
+    if s.get("_cited_source"):                        # exhibits that carry their own source: the line numbers them
+        src = {"text": s["_cited_source"]}
     if src.get("text"):
         _rule(sl, LEFT, FOOT_RULE_Y, RIGHT - LEFT, TC.TEXT_1, 0.5, "SourceRule")
         from .common import is_rtl as _rtl
         t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
+        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner
+            sw, sx = sw - (BRAND["footer_left"] - sx), BRAND["footer_left"]
         if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
             lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
             sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
@@ -1559,8 +1612,11 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     chart (editable), methods sorted by their midpoint (highest first), the low and high written at the bar ends, a
     value axis with ticks under the bars, and every reference price (offer, current price) as a labelled vertical
     line. The axis spans every value, markers included. Returns the frame; its drawn height is `gf.drawn_h`."""
-    order = sorted(range(len(c["categories"])), key=lambda j: -(float(c["series"][0]["values"][j])
-                                                                + float(c["series"][1]["values"][j])))
+    refs = [j for j, cat in enumerate(c["categories"]) if REF_ROW.search(str(cat))]
+    # market references (52-week range, analyst targets) sit on top in the order given, in grey, apart from the
+    # valuation methods under them: a banker's football field, not one list sorted through both
+    order = refs + sorted((j for j in range(len(c["categories"])) if j not in refs),
+                          key=lambda j: -(float(c["series"][0]["values"][j]) + float(c["series"][1]["values"][j])))
     cats = [str(c["categories"][j]) for j in order]
     lows = [float(c["series"][0]["values"][j]) for j in order]
     highs = [float(c["series"][1]["values"][j]) for j in order]
@@ -1607,7 +1663,8 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     va, ca = ch.value_axis, ch.category_axis
     va.minimum_scale, va.maximum_scale = amin, amax
     va.has_major_gridlines = True                              # faint verticals: values read against the axis
-    va.major_gridlines.format.line.color.theme_color = TC.ACCENT_5
+    grey = c.get("_context_color") or TC.ACCENT_5             # a company template names its own neutral slot
+    va.major_gridlines.format.line.color.theme_color = grey
     va.major_gridlines.format.line.width = Pt(0.5)
     va.visible = True
     va.tick_labels.number_format = ('"$"#,##0' if str(unit).startswith("$") else "#,##0") + \
@@ -1625,10 +1682,10 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
     rng.format.fill.fore_color.theme_color = TC.ACCENT_4
     hl = {str(v) for v in c.get("highlight_categories") or []}
     for j, cat in enumerate(cats):
-        if cat in hl:
+        if cat in hl or REF_ROW.search(cat):
             f = rng.points[j].format
             f.fill.solid()
-            f.fill.fore_color.theme_color = TC.ACCENT_3
+            f.fill.fore_color.theme_color = TC.ACCENT_3 if cat in hl else grey
     px = lambda v: x + w * (plot[0] + plot[2] * (v - amin) / (amax - amin))  # noqa: E731
     top = y + head
     band = ph / len(cats)
@@ -1664,7 +1721,8 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         tw = _need_w(txt, T["label"]) + 0.1                    # as wide as its text, opaque: the marker runs behind
         lx = xx - tw if right else xx
         for _ in mxs:                                          # a reference line through the figure: step the
-            hit = [m_ for m_ in mxs if lx - 0.04 < m_ < lx + tw + 0.04]   # label past it, away from its bar
+            hit = [m_ for m_ in mxs if lx - 0.1 < m_ < lx + tw + 0.1]     # label past it, away from its bar (a line
+            # just beside the figure reads as touching it: blind MD review, $309 against an analyst mean of $308)
             if not hit:
                 break
             lx = (min(hit) - 0.09 - tw) if right else (max(hit) + 0.09)
@@ -1756,12 +1814,21 @@ def _wf_connectors(ch, sl, vals, spans, x, y, w, h, room: float = 0.0) -> dict |
             "y": lambda v: py + ph * (1 - v / M), "cx": lambda j: px + band * (j + 0.5)}
 
 
+WF_GAP_MAX = 80       # widest gap (% of a bar) on a bridge: bars wide enough to carry their value inside
 WF_LABEL_MIN = 0.27   # a bar shorter than this (inches) carries its label outside it: "-6" inside a 0.1 in bar
                       # crossed both its edges (p3 battery waterfall)
 
 
-def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> list:
-    """Steps too short for their label inside: the label sits just above a rise and just below a fall, in text
+def wf_label(v, num, total, money=False) -> str:
+    """A bridge bar's label: a total as its value, a step signed (+4 / \u22128). On a money bridge a fall is in
+    parentheses, the banker's way: (310), and a rise carries no plus sign."""
+    if money:
+        return f"({num})" if v < 0 else num
+    return ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
+
+
+def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money=False) -> list:
+    """Steps (and totals) too short or too narrow for their label inside: the label sits just above a rise and just below a fall, in text
     colour, and the bar's own label is removed. Returns the (x0, y0, x1, y1) of the labels placed."""
     from .chartforms import _txt_w
     totals, _ = _wf_totals(vals)
@@ -1769,9 +1836,12 @@ def _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov) -> lis
     placed = []
     for j, v in enumerate(vals):
         lo, hi = spans[j]
-        if j in totals or (hi - lo) / G["M"] * G["ph"] >= WF_LABEL_MIN:
+        num = f"{abs(v):,.{dec}f}{usfx}"
+        txt = wf_label(v, num, j in totals, money)
+        short = (hi - lo) / G["M"] * G["ph"] < WF_LABEL_MIN
+        narrow = _txt_w(txt, T["label"]) + 0.08 > 2 * G["half"]   # wider than its bar: cut at both edges
+        if not (short or narrow):
             continue
-        txt = ("+" if v >= 0 else "\u2212") + f"{abs(v):,.{dec}f}{usfx}"
         for se in (above, below):
             dl = se.points[j].data_label._get_or_add_dLbl()
             for e in [e for e in dl if not e.tag.endswith("}idx")]:
@@ -1843,7 +1913,7 @@ def _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, labels, prov) -> None:
     CF._pill(ctx, sl, n, (x0 + x1) / 2, yr, lab, f"ov_{tag}Label", prov, T["label"])
 
 
-def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
+def _waterfall_style(plot, vals, spans, dec, usfx, hl=(), money=False):
     """Totals grey, increases and decreases in their own colours; each bar labelled once with its signed value."""
     base, above, below = plot.series
     base.format.fill.background()
@@ -1859,7 +1929,7 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
             f.fill.solid()
             f.fill.fore_color.theme_color = colr
         num = f"{abs(v):,.{dec}f}{usfx}"
-        txt = ("\u2212" + num if v < 0 else num) if total else ("+" if v >= 0 else "\u2212") + num
+        txt = wf_label(v, num, total, money)
         lab_se = above if hi > 0 or lo == hi else below
         dl = lab_se.points[j].data_label
         dl.has_text_frame = True
@@ -1868,6 +1938,47 @@ def _waterfall_style(plot, vals, spans, dec, usfx, hl=()):
         for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):   # the rich text run carries its own font
             f.size = Pt(T["label"])
             f.color.theme_color = TC.TEXT_1 if colr in (TC.ACCENT_2, TC.ACCENT_6) else TC.BACKGROUND_1   # dark on light
+
+
+def _line_events(s, k, series, cats, c, size) -> None:
+    """Events on a line chart (`annotations` [{category, text, series?}]: "Investor day", "Q3 results"): the event's
+    name as the label of its point on the line it names (the first line when it names none), above the point, in
+    the accent. A native data label, so it moves with the point; the schema's annotations were dropped before."""
+    names = [str(se.get("name", "")) for se in series]
+    for a in c.get("annotations") or []:
+        if not isinstance(a, dict) or not str(a.get("text") or "").strip() or a.get("category") is None:
+            continue
+        who = str(a.get("series") or names[0])
+        if (names.index(who) if who in names else 0) != k:
+            continue
+        j = next((i for i, cv in enumerate(cats) if str(cv) == str(a["category"])), None)
+        if j is None:
+            continue
+        dl = s.points[j].data_label
+        for e in dl._get_or_add_dLbl().findall(qn("c:delete")):   # a label the crowding pass took off comes back
+            e.getparent().remove(e)
+        dl.has_text_frame = True
+        dl.text_frame.text = str(a["text"]).strip()[:40]
+        dl.position = XL_LABEL_POSITION.BELOW if _lowest_at(series, k, j) else XL_LABEL_POSITION.ABOVE
+        for f in (dl.font, dl.text_frame.paragraphs[0].runs[0].font):
+            f.size = Pt(size)
+            f.bold = True
+            f.color.theme_color = TC.ACCENT_1
+        _no_wrap(dl)
+
+
+def _lowest_at(series, k, j) -> bool:
+    """True when line k sits below every other line at point j, so an event label under it lands in clear space
+    instead of across the lines above."""
+    def val(se):
+        try:
+            v = (se.get("values") or [])[j]
+            return float(v) if v is not None else None
+        except (IndexError, TypeError, ValueError):
+            return None
+    mine = val(series[k])
+    others = [v for i, se in enumerate(series) if i != k for v in [val(se)] if v is not None]
+    return mine is not None and bool(others) and mine < min(others)
 
 
 def _no_wrap(dl) -> None:
@@ -1985,6 +2096,8 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                 style_chart(sl, gf, "waterfall", 1)
             except Exception as _swx:                     # noqa: BLE001 - a preset never breaks the chart
                 swallowed(_swx, "forge.render._chart")
+        if kind == "waterfall":                           # a preset's 200% gap left 0.3in bars that cut their own
+            plot.gap_width = min(plot.gap_width, WF_GAP_MAX)  # labels ("5,20" for 5,204): banker bridges are wide
         c["_gap"] = plot.gap_width / 100                  # the annotations need each bar's real width
         va = ch.value_axis
         va.has_major_gridlines = False
@@ -2014,14 +2127,16 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
     except Exception as _swx:
         swallowed(_swx, "forge.render._chart")
     hl = {str(v) for v in c.get("highlight_categories") or []}
-    palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_4]   # navy, the accent, grey: never three blues
+    palette = [TC.TEXT_2, TC.ACCENT_1, TC.ACCENT_5, TC.ACCENT_6]   # navy, the accent, light and dark grey: never
+    # three blues (accent 4 is a mid blue in the stock palette: a fourth line in it read as the accent's twin)
     if kind == "waterfall":
-        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl])
+        money = bool(re.match(r"\s*[$\u20ac\u00a3]", u))       # a cash or value bridge: falls in parentheses
+        _waterfall_style(plot, vals, spans, dec, usfx, [j for j, cv in enumerate(cats) if str(cv) in hl], money)
         want_delta = isinstance(c.get("delta"), dict) or bool(c.get("deltas")) or bool(c.get("brackets"))
         G = _wf_connectors(ch, sl, vals, spans, x, y, w, h, room=0.85 if want_delta else 0.3)
         if G is not None:
             prov = c.get("prov") or getattr(ctx, "slide_prov", None) or ["calc"]
-            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov)
+            placed = _wf_outside_labels(ctx, sl, n, plot, G, vals, spans, dec, usfx, prov, money)
             if want_delta:
                 _wf_delta(ctx, sl, n, c, G, vals, dec, usfx, placed, prov)
         _alt(gf, c.get("alt") or f"waterfall chart of {series[0]['name']} ({c.get('unit', '')})")
@@ -2067,14 +2182,31 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
             if len(vals) > 12:                            # long series: label the points the story needs, not all
                 nums = [(j, v) for j, v in enumerate(vals) if isinstance(v, (int, float))]
                 keep = {nums[0][0], nums[-1][0], max(nums, key=lambda t: t[1])[0], min(nums, key=lambda t: t[1])[0]}
+                if multi:                                 # several long lines (a share price page): each line's
+                    keep = {nums[-1][0]}                  # latest value only, as a banker labels them
                 keep |= {j for j, cat in enumerate(cats) if cat in hl}
                 s.data_labels.show_value = False
-                for j in sorted(keep):
+                if multi:                                 # several lines: each one's end value beside its end, in
+                    keep = {nums[-1][0]}                  # its own colour (blind MD review: end labels stacked above
+                for j in sorted(keep):                    # close ends overlapped and did not say which line)
                     dl = s.points[j].data_label
                     dl.show_value = True
-                    dl.position = XL_LABEL_POSITION.ABOVE
+                    dl.position = XL_LABEL_POSITION.RIGHT if multi else XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
+                    if multi:
+                        dl.font.color.theme_color = palette[k % 4]
+            if multi:                                     # lines that meet: one label above, one below, none between
+                from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
+                shown = range(len(vals)) if len(vals) <= 12 else sorted(keep)
+                for j in shown:
+                    pos = _crowded_line_label(series, k, j)
+                    if pos == "drop":
+                        _delete_label(s.points[j])
+                    elif pos:
+                        _point_label_pos(s.points[j], fmt, T["label"], XL_LABEL_POSITION.ABOVE if pos == "above"
+                                         else XL_LABEL_POSITION.BELOW)
+            _line_events(s, k, series, cats, c, T["label"])   # after the crowding pass: an event's label stays
         else:                                             # inside a stacked segment: the colour that reads on its fill
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
@@ -2935,6 +3067,9 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
                 _borders(cell, bottom=("bg1", 2.0), top=("bg1", 2.0), left=("bg1", 3.0), right=("bg1", 3.0))
             elif on:
                 _borders(cell, top=("accent1", 1.5), bottom=("accent1", 1.5))
+            elif r_i in it and r_i - 1 not in it and r_i > 0:   # statistics (mean, median) under the peers: a
+                _borders(cell, top=("tx1", 0.75),               # rule above them, as on a banker's comps page
+                         bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             else:
                 _borders(cell, bottom=("tx1", 0.75) if last else ("accent5", 0.5))
             ctx.track(n, str(v), t.get("prov"))
@@ -3281,9 +3416,15 @@ def range_problems(c: dict) -> list[str]:
     return out
 
 
+REF_ROW = re.compile(r"52.?w(?:ee)?k|trading range|analyst|price target|broker|for reference", re.I)
+
+
 def range_markers(c: dict) -> list[dict]:
-    """The vertical reference lines of a football field (offer, current price, ...): `markers` or one `marker`."""
+    """The vertical reference lines of a football field (offer, current price, ...): `markers` or one `marker`;
+    an annotation with a value ({"value": 154.2, "text": "Current: $154"}) is a marker too, never dropped."""
     ms = c.get("markers") if isinstance(c.get("markers"), list) else [c.get("marker")] if c.get("marker") else []
+    ms = list(ms) + [dict(a, label=a.get("label") or a.get("text")) for a in (c.get("annotations") or [])
+                     if isinstance(a, dict) and isinstance(a.get("value"), (int, float)) and not ms]
     out = []
     for m in ms:
         if isinstance(m, dict) and isinstance(m.get("value"), (int, float)):
@@ -3984,10 +4125,13 @@ def a_exhibit_argument(ctx, s, sl, n):
     a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
     lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
     split = colx24(a0) + 0.05
-    panel = _fill(sl, split, TITLE_RULE_Y + 0.02, 13.333 - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
-                  TC.BACKGROUND_2, "ov_ArgumentPanel")                                              # white top
+    panel = _fill(sl, split, TITLE_RULE_Y + 0.02, RIGHT - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
+                  TC.BACKGROUND_2, "ov_ArgumentPanel")   # white top; it ends at the right margin, with the title rule
+                                                         # and the footer (blind MD review: a panel to the slide edge
+                                                         # read as bleeding past the margin)
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
     rx, rw = span24(a1, 23)                             # section number, like every content slide
+    rw -= PANEL_PAD                                     # the text keeps an inset from the panel's right edge
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
@@ -4661,6 +4805,8 @@ def a_chart_takeaway(ctx, s, sl, n):
         return
     # band under a full-width chart: the takeaway on the left, the bullets beside it in one or two columns
     lx, lw = LEFT + PANEL_PAD, span(0, 3)[1] - PANEL_PAD
+    if not bl:                                          # the takeaway alone: it runs the band's width, never
+        lw = RIGHT - LEFT - 2 * PANEL_PAD               # wrapped in a third of it beside an empty two thirds
     cols = [bl] if len(bl) < 3 else [bl[: (len(bl) + 1) // 2], bl[(len(bl) + 1) // 2:]]
     cx0 = colx(4)
     cw = (RIGHT - PANEL_PAD - cx0 - GUT * (len(cols) - 1)) / len(cols)
@@ -5374,6 +5520,15 @@ def _one_deck_at_a_time(fn):
     return run
 
 
+def firm_mode() -> str:
+    """How a designed company master is used. "native" (the default since 7 Dec 2026): the deck is drawn by the
+    forge renderer on the firm's master, so its fonts, colours, logo, tag and footer frame every page and every
+    exhibit, panel and argument is kept. "strict" (MH_FIRM_TEMPLATE_MODE=strict): content only goes into the master's
+    own placeholders (engines/forge/strict.py), which drops what a layout has no box for."""
+    v = (os.environ.get("MH_FIRM_TEMPLATE_MODE") or "native").strip().lower()
+    return "strict" if v == "strict" else "native"
+
+
 @_one_deck_at_a_time
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
@@ -5394,7 +5549,7 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     and the logo in the footer of every page and on the cover.
     icon_set: one icon set for the whole deck ("phosphor", "material", "carbon", ... engines/icons SETS), also read
     from theme["icon_set"]; icons are then embedded as SVG with a PNG fallback. Default: Lucide as PNG."""
-    if strict and template:
+    if strict and template and firm_mode() == "strict":
         from .strict import render_strict
         return render_strict(slides, out_path, template, house_rules, notes_words=notes_words)
     from .template import theme_spec
@@ -5406,12 +5561,24 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
         PICTURES["allow"] = False
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
+    if template:                                           # the firm's master prints its own tag and logo
+        marks = master_marks(template)
+        if marks["confidential"]:
+            BRAND["confidential"] = False
+        if marks["logo"]:
+            BRAND["logo"] = None
     DENSITY["deck"] = set_density(density)
     NOTES["words"] = notes_words or NT.WORDS               # speaker notes: about 40 to 120 words unless asked for more
     NOTES["off"] = not notes                               # "no notes": nothing moved to the notes while drawing either
     spec = theme_spec(theme)
     FRAME["band"] = spec.get("frame") == "band"
     FACE["head"], FACE["body"] = spec["fonts"]["major"], spec["fonts"]["minor"]
+    CONTEXT_SLOTS.clear()
+    if template and isinstance(theme, dict) and isinstance(theme.get("context_slots"), dict):
+        CONTEXT_SLOTS.update(theme["context_slots"])
+    if template:                                           # a firm master: the source line starts after its logo
+        marks_ = master_marks(template)
+        BRAND["footer_left"], BRAND["head_reserve"] = marks_.get("footer_left"), marks_.get("head_reserve")
     template = template or default_template(theme)
     res = _render(slides, out_path, template, carry)
     if not fix_labels:
@@ -5650,6 +5817,9 @@ def plan_forms(slides: list) -> list:
             name = re.sub(r"\s+", " ", str(s["section"]).strip())
             secs.setdefault(name.lower(), len(secs) + 1)
             slides[k_] = dict(s, _section=f"{secs[name.lower()]:02d} | {name[:1].upper() + name[1:]}")
+    if len(secs) == 1:                                    # one section for the whole deck: "01" on every page
+        slides[:] = [{k: v for k, v in s.items() if k != "_section"} if isinstance(s, dict) else s
+                     for s in slides]                     # numbers nothing (benchmark: a valuation deck)
     out, prev_tab, rows_used = [], False, 0
     for i, s in enumerate(slides):
         if not isinstance(s, dict):
@@ -5701,14 +5871,93 @@ def _finite(s: dict) -> dict:
     return dict(s, chart=fix(s["chart"])) if isinstance(s.get("chart"), (dict, list)) else s
 
 
+_KEEP_PH = {"title", "ctrTitle", "dt", "ftr", "sldNum"}
+CONTEXT_SLOTS: dict = {}       # theme slots a firm master holds a brand colour in where the renderer draws context
+
+
+def _set_context_slots(prs, slots: dict) -> None:
+    """Set only the context slots (accent5 rules and peers, accent6 muted text) in every master's theme; the firm's
+    other colours and its fonts are untouched (engines/forge/brand.py context_roles)."""
+    from lxml import etree as _et
+    seen = set()
+    for m in prs.slide_masters:
+        part = next((r.target_part for r in m.part.rels.values() if r.reltype.endswith("/theme")), None)
+        if part is None or id(part) in seen:
+            continue
+        seen.add(id(part))
+        x = _et.fromstring(part.blob)
+        a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        cs = x.find(f".//{{{a}}}clrScheme")
+        if cs is None:
+            continue
+        for el in cs:
+            name = _et.QName(el).localname
+            if name in slots and re.fullmatch(r"[0-9A-Fa-f]{6}", str(slots[name])):
+                for c in list(el):
+                    el.remove(c)
+                _et.SubElement(el, f"{{{a}}}srgbClr", val=str(slots[name]).upper())
+        part._blob = _et.tostring(x, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def _drop_empty_placeholders(prs) -> None:
+    """Placeholders a slide left empty go: on a firm's master the renderer draws on its titled layout, and that layout's
+    body, tracker and source boxes would show 'Click to add text' in PowerPoint (and a grey frame in some viewers)."""
+    for sl in prs.slides:
+        for ph in list(sl.placeholders):
+            pe = ph._element.find(".//" + qn("p:ph"))
+            kind = (pe.get("type") if pe is not None else None) or "body"
+            if kind in _KEEP_PH:
+                continue
+            if ph.has_text_frame and ph.text_frame.text.strip():
+                continue
+            if ph._element.tag != qn("p:sp"):              # a filled chart, table or picture placeholder stays
+                continue
+            ph._element.getparent().remove(ph._element)
+
+
+def master_marks(template: str | None) -> dict:
+    """What a firm's master already prints on every page: a confidentiality tag, a logo. The renderer then adds
+    neither again (the firm-template Autodesk deck printed 'Strictly Private & Confidential' twice)."""
+    out = {"confidential": False, "logo": False, "footer_left": None, "head_reserve": None}
+    if not template:
+        return out
+    try:
+        prs = open_pptx(template)
+    except Exception:                                      # noqa: BLE001 - unreadable: nothing is known
+        return out
+    for m in prs.slide_masters:
+        for sh in m.shapes:
+            if sh.is_placeholder:
+                continue
+            if sh.shape_type in (6, 13) and "logo" in (sh.name or "").lower() or sh.shape_type == 13:
+                out["logo"] = True
+                try:                                       # artwork in the bottom-left corner: the source line
+                    h_in = prs.slide_height / 914400       # starts after it
+                    if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5:
+                        out["footer_left"] = max(out["footer_left"] or 0, (sh.left + sh.width) / 914400 + 0.12)
+                except Exception as _swx:                  # noqa: BLE001 - a shape without a position
+                    swallowed(_swx, "forge.render.master_marks")
+            if sh.has_text_frame and re.search(r"(?i)confidential|private", sh.text_frame.text or ""):
+                out["confidential"] = True
+            try:                                           # artwork in the title band, right half: titles keep
+                w_in = prs.slide_width / 914400            # clear of it
+                if sh.top / 914400 < 0.5 and sh.left / 914400 > w_in / 2 and sh.width / 914400 < w_in / 2:
+                    out["head_reserve"] = max(out.get("head_reserve") or 0, RIGHT - sh.left / 914400 + 0.1)
+            except Exception as _swx:                      # noqa: BLE001 - a shape without a position
+                swallowed(_swx, "forge.render.master_marks")
+    return out
+
+
 def _render(slides: list[dict], out_path: str, template: str | None = None, carry: bool = True) -> dict:
     _register_diagram_archetypes()
     _register_library_archetype()
     _register_layout_archetype()
-    prs = Presentation(template or default_template())
+    prs = open_pptx(template) if template else Presentation(default_template())   # a .potx master too
     for sid in list(prs.slides._sldIdLst):
         prs.part.drop_rel(sid.rId)
         prs.slides._sldIdLst.remove(sid)
+    if template and CONTEXT_SLOTS:
+        _set_context_slots(prs, CONTEXT_SLOTS)
     ctx = Ctx({})
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
@@ -5850,7 +6099,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _one_icon_family(prs)                                   # library icons and a set's icons never share a deck
     from .chrome import finish_agendas
     finish_agendas(ctx)                                     # the agenda's "03 - 07" from the deck as built
-    apply_rtl(prs)
+    _drop_empty_placeholders(prs)                           # a firm master's body, tracker or source boxes the
+    apply_rtl(prs)                                          # slide did not use ("Click to add text" in PowerPoint)
     _reading_order(prs)
     try:                                                    # File > Info: the deck's title and the user, never
         from .docmeta import set_core                       # "generated using python-pptx" / "Steve Canny" (0.0.19)

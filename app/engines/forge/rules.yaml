@@ -380,9 +380,10 @@ design:                         # design-first pages (engines/forge/design.py): 
   fallback_rules: [P0, P1, P5, P8, P17]   # a designed page failing one of these is redrawn by its archetype
 
 review:
-  # Off by default in 0.0.5: no deck has reached the partner/MD sign-off bar yet, and the loop took a 5-slide deck from
-  # a few minutes to about 17. MH_REVIEW=1 turns it on for a build. Turn it back on here once decks sign off.
-  enabled: false                # partner review of the rendered pages (engines/forge/review.py); live builds only
+  # On by default since Dec 2026 (Hamza: every deck goes through the MD review, up to 10 rounds, until it signs off;
+  # at the cap the deck ships with its open issues listed). It was off from 0.0.5 because it took a 5-slide deck from
+  # a few minutes to about 17. MH_REVIEW=0 turns it off for a build.
+  enabled: true                 # partner review of the rendered pages (engines/forge/review.py); live builds only
   personas:                     # the senior partner and the MD (engines/review/personas.py, engines/forge/critics.py)
     enabled: true               # off: the single generic partner review above runs instead (MH_PERSONAS=0 too)
     who: [partner, md]
@@ -391,7 +392,8 @@ review:
                                 # Goldman Sachs board book filed with the SEC scores 8 (it got partner ~4.8, MD ~5.7
                                 # raw; docs/stack/reviewer-calibration.md)
     max_storyboard_rounds: 4    # storyboard reviews before any slide is written (review, research, re-plan, review)
-    max_review_rounds: 3        # deck reviews (review, fix, review, fix, review); stops early on sign-off or no gain
+    max_review_rounds: 10       # deck reviews (review, fix, review, ...); stops early on sign-off, or after max_stall
+    max_stall: 3                # rounds in a row without a better score (MH_REVIEW_ROUNDS overrides the cap)
     batch: 6                    # pages per reviewer message (vision models limit images per call)
     image_width: 1100           # page image width in pixels
     timeout_s: 300              # wall clock per reviewer call

@@ -167,8 +167,8 @@ def test_a_big_number_shown_twice_goes_back_to_the_writer():
 def test_never_an_eyebrow_over_the_title(tmp_path):
     """The user's standing rule: no small label (eyebrow) over a slide title, ever. The section shows only as its
     number in the top right corner."""
-    s = dict(_chart_slide("1"), section="What to do next")
-    _, prs, _ = _render([s, dict(_chart_slide("2"), section="What to do next")], tmp_path)
+    s = dict(_chart_slide("1"), section="Where we stand")         # two sections: a deck of one section carries
+    _, prs, _ = _render([s, dict(_chart_slide("2"), section="What to do next")], tmp_path)   # no number at all
     for sl in prs.slides:
         title = sl.shapes.title
         above = [sh for sh in sl.shapes if sh.has_text_frame and sh is not title and sh.text_frame.text.strip()
@@ -212,3 +212,10 @@ def test_column_charts_carry_think_cell_annotations(tmp_path):
     assert r["errors"] == [] and {"ov_CagrLabel", "ov_TargetLine", "ov_TargetLabel"} <= names
     lab = next(sh for sh in sl.shapes if sh.name == "ov_CagrLabel").text_frame.text
     assert lab == "CAGR +12.1%"                                   # (577/410)^(1/3) - 1
+
+
+def test_a_deck_of_one_section_carries_no_section_number(tmp_path):
+    """Benchmark against banker decks: "01" in the corner of every page of a one-section deck numbers nothing."""
+    _, prs, _ = _render([dict(_chart_slide("1"), section="Valuation"), dict(_chart_slide("2"), section="Valuation")],
+                        tmp_path)
+    assert all("ov_SectionNo" not in {sh.name for sh in sl.shapes} for sl in prs.slides)
