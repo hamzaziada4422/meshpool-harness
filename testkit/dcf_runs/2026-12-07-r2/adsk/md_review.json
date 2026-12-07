@@ -1,0 +1,223 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 3.0,
+   "assumptions": 3.0,
+   "valuation": 4.0,
+   "structure": 6.0,
+   "outputs": 3.0
+  },
+  "overall": 3.55,
+  "calibrated": 3.55,
+  "verdict": "revise",
+  "headline": "I would not send this today: the DCF tab and the Sensitivities tab are operating on different UFCF inputs, the \"average\" enterprise value of $65.9bn is not supported by any real figure, the Scenarios tab returns zeros, and ADSK's actual EV is $52.1bn against an implied EV of $72.0bn on the exit-multiple method \u2014 before we touch the hard-coded 9s and 10s polluting the revenue and margin interpolations.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Sensitivities!B6 ('UFCF'!$B$18+(('UFCF'!L11*(1+B$5))/($A6-B$5))/(1+$A6)) vs DCF!B18 (='UFCF'!B18+'DCF'!B15)",
+    "issue": "The two tables use different UFCF year-end conventions and different discounting of the terminal value. In DCF!B13 the TV is B8*(1+B10)/(B12-B10) discounted at UFCF!L15 (9.5 years); the Sensitivities!B6 formula uses UFCF!L11*(1+B$5)/($A6-B$5)/(1+$A6), which is a full-year-end inline, not the mid-year 9.5. DCF!B18 = 59,770.54, and no cell in Sensitivities reproduces that base. A client reading both pages sees two different DCFs.",
+    "fix": "Rebuild Sensitivities!B6:F10 (and B15:F19) to reference DCF!B13/B14/B15 directly, with the WACC and g drivers switched via the row/column headers, so cell (9.24% WACC, 3.0% g) equals DCF!B18 = 59,770.54 to the dollar. Add a hard check: Sensitivities!B6 - DCF!B18 = 0.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B20 = AVERAGE(B18:C18) -> 65,903.86, carried into the football field as 'Average enterprise value'",
+    "issue": "There is no such thing as an 'average' enterprise value. B18 ($59.8bn, Gordon) and C18 ($72.0bn, exit multiple) are two different methodological answers to the same question, not two observations to average. Averaging them to $65.9bn is not a defensible number and no client or committee will accept it as one.",
+    "fix": "Delete the averaging. Show B18 and C18 as a range ($59.8bn to $72.0bn under the base case), and in the cross-check (DCF!A23) explain why exit multiple gives the higher number (18.0x terminal NTM EBITDA vs 13.34x implied by Gordon) \u2014 then take a view on which is base. If an average is genuinely wanted, use the values as the ends of a range and quote the midpoint as a range midpoint, labelled as such.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Scenarios!E26 = MIN(B26:D26) = 0; E27 = MIN(B27:D27) = 0; E28 = MIN(B26:D27) = 0; F26:F28 = MAX(...) = 0",
+    "issue": "The scenario valuation range returns $0.00 for the min, max and overall range rows. The bull case is at D21 = $105.37 (down 55.5% vs market), base at B21 = $189.26 (down 20.1%), so 'bull' in this workbook means a lower value than base \u2014 the labels and the signs are inverted, and the summary rows are dead.",
+    "fix": "Check the sign on B6/D6 revenue growth shocks in Scenarios!B6:D6; they are shrinking revenue in the bull case. Rebuild the ranges so bull > base > bear (E28 = MIN of the values, F28 = MAX of the values). Add a hard check that F28 > B21 > E28.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "P&L and Margins!C6 = $B$6+('Assumptions'!$B$44-$B$6)*1/10, extended C6:L6 (and the same pattern in C8:L8)",
+    "issue": "The 1/10, 2/10, ... 10/10 factors are hard-coded inside the formulas, along with the parallel 0/9..9/9 pattern in Revenue Build!C7:L7, C11:L11, C15:L15, C19:L19. That is exactly the M18 blocked failure. Changing the forecast horizon from 10 years to 8 or 12 does not update the interpolation; it just breaks silently.",
+    "fix": "Add a Period row above the schedule (e.g., row 4, C4:L4 = 1..10) and use $C$4/$L$4 (or the appropriate count from a named cell) instead of the fractions. Same fix on Revenue Build!C7:L7, C11:L11, C15:L15, C19:L19 with a Period row 6.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "UFCF!E15 = 3-'Assumptions'!$B$41/2, G15 = 5-..., H15 = 6-..., I15 = 7-..., J15 = 8-..., K15 = 9-..., L15 = 10-...",
+    "issue": "Periods 3, 5, 6, 7, 8, 9, 10 are hard-coded in the discount period row. D15 and F15 are missing from the sample, meaning the row is inconsistent. If the mid-year switch (Assumptions!B41) or the terminal year changes, only part of the row moves.",
+    "fix": "Set UFCF!C15:L15 = PERIOD (a sequence row) - Assumptions!$B$41/2, one cell for the period and one absolute for the half-year. Do not type period indices inside the formula. Verify D15 and F15 follow the same formula; the sample shows C15 = 0.5 and L15 = 9.5 but D15:E15/K15 are not shown consistently.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!C15 = C13*C14 = 47,386.49, EV C18 = 72,037.18, value per share C34 = 332.86 (exit-multiple method)",
+    "issue": "The exit-multiple method values ADSK at $333/share, 40%+ above the current share price ($236.85) and 21.6% above the Gordon value of $273.89. No explanation of why a terminal 18.0x NTM EBITDA is the right exit multiple when the current trading multiple of Autodesk is well below it and mature SaaS peers trade at 12-15x. The exit multiple is doing more than a quarter of the work and is not cross-checked against the current market multiple or a peer set.",
+    "fix": "In DCF!A23 (the cross-check row) add a line: implied exit EV/EBITDA on the Gordon value = 13.34x; current trading EV/EBITDA (from Assumptions market cap $49,264.8 and total debt $4,703 less cash $1,901 => EV $52,066.8) at consensus FY2027E EBITDA; peer set at the same period. If 18.0x is kept, state which peers trade there and on what period.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!C34 = 332.86 (exit multiple) vs market $236.85; B34 = 273.89 (Gordon); DCF!B41 = 7.42x EV/FY2027E revenue vs ADSK current trading multiple",
+    "issue": "No comparison to the market anywhere on the DCF tab. The exit-multiple case implies 26.94x FY2027E EBITDA (DCF!C42) and 29.23x FY2027E EBIT (DCF!C43) \u2014 headline multiples no software company trades at. If the workbook is signed off without this comparison, the client will find it.",
+    "fix": "Add a row under DCF!A41 (trading comparables, current price, implied P/E vs consensus FY2027E EPS of $12.80). State clearly that $273.89 implies 21.40x forward P/E vs the market's ~18.5x on $236.85/$12.80 (B44 = 21.40x \u2014 cell already gives the implied multiple; just show the market number next to it).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions sheet, no cell references shown in the digest",
+    "issue": "40 inputs are reportedly sourced; the digest shows no Source column. Assumptions!B21 (beta source) cites stockanalysis.com/stocks/adsk/statistics \u2014 a website, not a peer set or published data (Damodaran, Bloomberg). Assumptions!B22 (peer-set unlevered beta 1.05) has no named peer set, no date, no range. Per the M9 fail, this cannot stand.",
+    "fix": "Replace Assumptions!B21 with a named source: 'Damodaran January 2026 software (system & application) unlevered beta = X.XX' or a peer set (e.g., ANSS, PTC, SNPS, CDNS, ORCL) with the tickers, the five-year monthly beta from Bloomberg, the date, and the min/max of the peer betas. Do the same for ERP (B20 = 0.05) and Rf (B19 = 0.042) \u2014 cite the 10Y UST date, and note that ERP should be Damodaran or Kroll's latest, dated.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Assumptions!B40 (exit EV/EBITDA = 18.00x), DCF!C41-C43 (implied 2027E EV/rev 8.95x, EV/EBITDA 26.94x, EV/EBIT 29.23x)",
+    "issue": "18.0x exit EBITDA is not anchored to a named peer set and no range is shown. The implied EV is $72.0bn against Autodesk's current EV of $52.1bn (Assumptions: market cap $49,264.8 + debt $4,703 - cash/investments $1,901). That is a 38% premium to today's market cap for a company with 5% terminal revenue growth. The number does the work; the peer support is absent.",
+    "fix": "Show the peer set on the Assumptions tab (tickers, current EV/EBITDA, NTM and NTM+1, median and quartiles), with a noted range for ADSK's terminal multiple (say 12x-16x if that is what the peers trade at) and let the DCF run a range. At 12x, EV drops to roughly DCF!B9*12 = 73,145.76*(12/18) \u2014 recompute and show it.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B23 (implied 13.34x Gordon) vs DCF!C11 (18.00x exit); DCF!B25 gap = 20.5%",
+    "issue": "The two terminal methods disagree by 20.5% on EV, and the Gordon implies 13.34x terminal EBITDA while the exit method uses 18.00x \u2014 a 35% gap in the underlying multiple. Per M12 the gap should be explained, not averaged away. The 20.5% EV gap sits right at the edge of the 25% flag but on the multiples it is 35%, which is the real test.",
+    "fix": "On DCF!A23-A25, put the two implied multiples side by side (13.34x vs 18.00x) and state the driver of the gap: is it terminal growth, terminal margin or terminal beta in the WACC? Decide which is base and show the other as a sensitivity. Do not average.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B34 (273.89) vs market $236.85 (Assumptions!B7) \u2014 the whole workbook is one bullish number with no scenario bridge",
+    "issue": "There is no scenario tab that drives the answer to a base case the analyst will defend. Scenarios!B21 = 189.26 (down 20.1%) is the bear case, D21 = 105.37 is 'bull' \u2014 both down. Nothing produces $273.89. The recommendation, whenever this is written up, will not match the model.",
+    "fix": "Reset the Scenarios tab so base = DCF!B34 ($273.89), bull = a 75th-percentile revenue and margin case that produces more than $273.89, bear = a 25th-percentile case. That is the only way the range and the recommendation line up.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B9 = P&L and Margins!L11 = 6,095.48 terminal EBITDA; DCF!B8 = UFCF!L11 = 4,926.36; terminal capex = 'D&A Capex and NWC'!L10 = 126.33 vs terminal D&A L8 = 410.58",
+    "issue": "Terminal capex (1.0% of revenue incl. capitalised software) is less than a third of terminal D&A (2.6% of revenue). Over an infinite horizon D&A must equal capex or the asset base shrinks to zero. The terminal FCF is therefore overstated and the Gordon TV is inflated for it.",
+    "fix": "Set terminal-year total capex (D&A Capex and NWC!L10 + L12) at least equal to terminal D&A (D&A Capex and NWC!L8 = 410.58): either raise capex % of revenue to mirror D&A % (2.6%) in the terminal year, or add a step-up schedule. Show the check on the Checks tab: terminal capex - terminal D&A >= 0.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "No Checks tab in the workbook",
+    "issue": "Despite M21 passing (no error cells) there is no Checks tab. The workbook cannot be signed off with no visible reconciliation of the tie-outs that are most likely to break: DCF!B18 vs Sensitivities, per-share vs market cap, TV share vs the 85% threshold, terminal capex vs D&A, and the mid-year row consistency (UFCF!C15:L15).",
+    "fix": "Add a Checks tab with the following rules, each returning TRUE/FALSE and a named cell: DCF!B18 = Sensitivities base cell; DCF!B34 vs DCF!C34 within 25%; DCF!B19 and C19 <= 85%; UFCF!L8 total capex - UFCF!L7 D&A >= 0; Assumptions!B40 within +/- 25% of the peer median EV/EBITDA (from research, see research request). All checks must read TRUE before sign-off.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B12 = 'Assumptions'!$B$37 = 9.2%; Assumptions!B37 = 0.0924",
+    "issue": "The WACC in DCF!B12 is 9.2% (rounded from 9.24%), yet the Sensitivities!A7 = 0.085, A8 = 0.09, A9 = 0.095, A10 = 0.1 \u2014 the base 9.24% does not appear on the sensitivity axes. A client cannot read the base value out of the table.",
+    "fix": "Make the sensitivity axis include the base: 0.085, 0.09, 0.0924, 0.095, 0.10. Same for the g axis: 0.02, 0.025, 0.03, 0.035, 0.04 (the base 3.0% should be a column header).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Sensitivities!B24:E24 (margin sensitivity, header 0.16, values 742.69 flat across columns E)",
+    "issue": "The margin sensitivity values in row 24 are identical in columns B and E (742.69, 742.69), meaning the second axis is not wired. The margin sensitivity table does not move with the second variable \u2014 it is frozen. This will be visible immediately to any reader.",
+    "fix": "Rebuild Sensitivities!B24:E28 so the second axis (revenue growth or margin, whichever it is intended to be) actually varies the output. Add a check: Sensitivities!B24 <> Sensitivities!E24 for at least one row.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions!B37 = 0.0924; DCF!B12 = 0.092; WACC!B17 = 9.2%",
+    "issue": "Three places carry the WACC, and two of them round. If the peer-set beta or the risk-free changes, the on-sheet WACC still reads 9.2%. There is no single source of truth for the WACC that is referenced everywhere and a presentational rounded version displayed separately.",
+    "fix": "Make Assumptions!B37 the only WACC cell (full precision). WACC!B17 and DCF!B12 must equal it, displayed to two decimals via number format, not by rounding the value. Confirm WACC!B17 - Assumptions!B37 = 0 on the Checks tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "DCF!A2 ('Terminal value by Gordon growth and by exit multip on Diluted shares outstanding (millions)')",
+    "issue": "Label text is truncated mid-word ('multip', 'Terminal value by Gordon growth and by exit multip on Diluted...'). The DCF tab labels have clearly been truncated when the workbook was generated. Same pattern likely on other rows not shown.",
+    "fix": "Widen the label column on DCF and clean the labels: 'Terminal value by Gordon growth and by exit multiple' / 'Diluted shares outstanding (millions)'. Audit all truncated labels across Assumptions, DCF, UFCF.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "DCF!A4 (Gordon growth), DCF!A23 (cross-check), DCF!A32 (bridge), DCF!A34 (per share)",
+    "issue": "The DCF tab is dense \u2014 good for a banker's backup \u2014 but has no headers explaining columns. Column B is Gordon; column C is exit multiple; on row 12 the WACC is repeated in both columns, which is correct but visually noisy. A reader cannot see at a glance which column is which.",
+    "fix": "Add DCF!B2 = 'Gordon growth' and C2 = 'Exit multiple' as column headers. Freeze the label column.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Assumptions!B8 = 208 diluted shares; DCF!B33 per-share denominator",
+    "issue": "Per-share is computed on 208m diluted shares with no visible treasury stock method. Autodesk's option/RSU overhang is material. Check 208m is FD (diluted per the income statement) as opposed to basic.",
+    "fix": "Add a one-row note on Assumptions near B8 ('diluted shares per FY2026 10-K, includes dilution from RSUs and ESPP') and confirm against the latest 10-K. If the digest figure is basic, recompute on the treasury stock method.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Revenue Build!C7:L7 (and C11:L11, C15:L15, C19:L19)",
+    "what": "Growth lines fade linearly from FY2027E to the FY2036E terminal rate, segment by segment (AEC 14% -> 5%; AutoCAD 8% -> 3%; Manufacturing 12% -> 5%; Other 8% -> 3%)",
+    "why": "The right architecture: fade to a defendable terminal rate, applied to the four operating lines ADSK reports, with a consumption-pricing uplift (Assumptions B65) as a separate driver. The idea is correct even though the implementation has hard-coded denominators to fix."
+   },
+   {
+    "where": "UFCF!C11:L11 (UNLEVERED FREE CASH FLOW = EBIT + taxes + D&A + capex + capitalised software + change in NWC)",
+    "what": "Each line references the underlying schedule (P&L and Margins!C15, D&A Capex and NWC!C8, C10, C12, C22); no UFCF line is typed",
+    "why": "The UFCF block is clean and will survive a driver change. Keep it as is."
+   },
+   {
+    "where": "DCF!B13 (Gordon) and C13 (exit multiple), with DCF!B23 (implied 13.34x) and B24 (implied 9.2% growth)",
+    "what": "Both terminal methods are computed and the cross-checks are on the page",
+    "why": "The architecture the rubric asks for is present. The gap is in the interpretation and in averaging, not in the construction."
+   },
+   {
+    "where": "DCF!B29 (-4,703 debt) and B30 (+1,901 cash and investments) into B32 equity value",
+    "what": "Explicit debt and cash lines; equity value = EV - debt + cash, on every method",
+    "why": "The bridge is visible line by line. When the number is fixed, this is the shape it should keep."
+   }
+  ],
+  "to_8": [
+   "Fix the Sensitivities tab (B6:F10, B15:F19) so it references DCF!B13/B14/B15 and B18, and the base cell (WACC 9.24%, g 3.0%) equals DCF!B18 = 59,770.54. Same for the exit-multiple table against DCF!C18 = 72,037.18. Add a check that ties both base cells to the DCF tab.",
+   "Remove DCF!B20 = AVERAGE(B18:C18) = 65,903.86 as a valuation. Present the two methods as a range $59.8bn to $72.0bn, and explain the 35% gap in the implied exit multiple (13.34x Gordon vs 18.00x exit) before either is taken as base.",
+   "Rebuild the Scenarios tab so bull > base > bear. Base = DCF!B34 ($273.89), bull on the 75th-percentile revenue and margin drivers, bear on the 25th. Today E26:E28 and F26:F28 return zeros and the bull case (D21 = 105.37) is below the bear (B21 = 189.26) \u2014 nothing in this tab is usable as it stands.",
+   "Move the 27 hard-coded constants off the formulas: P&L and Margins!C6:L6 and C8:L8 (1/10...10/10), Revenue Build!C7:L7 etc. (0/9...9/9), and UFCF!C15:L15 (1, 2, 3...). Replace with a Period row referenced absolutely, so a horizon change updates the interpolation. This is the M18 blocking item."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the current and NTM EV/EBITDA at which ADSK and a named peer set (e.g., ANSS, PTC, SNPS, CDNS, ORCL, CRM) trade, and what is the median? What is the three-year historical median for ADSK?",
+    "why": "The exit multiple of 18.00x and the Gordon-implied 13.34x are being used without a market anchor. This single number drives roughly 30-40% of enterprise value and is not currently tied to anything observable."
+   },
+   {
+    "question": "What is the source and date of the risk-free rate (Assumptions!B19 = 0.042) and the ERP (B20 = 0.05)? What is Kroll or Damodaran's latest recommended US ERP and the 10-year UST on the valuation date?",
+    "why": "Both feed the cost of equity (WACC!B10 = 10.5%) and hence every discounted number. Without a date, the workbook cannot be dated in the client's mind."
+   },
+   {
+    "question": "What is the current 5-year monthly levered beta of ADSK and the unlevered beta of a named software peer set, with the date?",
+    "why": "Assumptions!B21 cites stockanalysis.com and B22 (1.05) has no peer set. M9 fails and the WACC is 9.24% versus maybe 10.5-11.5% on a proper software peer set \u2014 a 200bps swing at the WACC moves value per share by well over 15%."
+   },
+   {
+    "question": "What are the actual diluted shares outstanding for ADSK on the latest 10-K, computed under the treasury stock method (including RSU and option overhang)?",
+    "why": "208m diluted shares on Assumptions!B8 sets the per-share answer for every scenario. If this is basic shares, every number on DCF!B34/C34 and Scenarios!B21:D21 is wrong."
+   },
+   {
+    "question": "What is ADSK's current 2027E revenue and EBITDA consensus (before the workbook's own forecast uplift), and what was management's latest guidance on margins and consumption pricing?",
+    "why": "The workbook projects FY2027E revenue at 83.6% growth (Revenue Build!C22) in the revenue build header, which cannot be right \u2014 it appears to be picking up the 'implied total growth' from the wrong cell. A consensus comparison and a clear historical-to-forecast link are needed to establish whether the base case revenue path is credible."
+   }
+  ]
+ }
+}

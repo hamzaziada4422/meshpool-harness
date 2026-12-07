@@ -1,0 +1,23 @@
+DCF MD rubric: 7.9/10, 2 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 ok [blocking] revenue_build: revenue = 4 revenue lines: Architecture, Engineering & Co; Manufacturing - revenue; AutoCAD and AutoCAD LT - reven; Other - revenue (Revenue Build!A21)
+- M2 ok [blocking] sources: 40 inputs sourced
+- M3 ok [blocking] margins: Gross margin % (FY2027E 92.5% to FY2036E 93.5%) (P&L and Margins!A6)
+- M4 ok [blocking] da: Depreciation and amortisation (D&A Capex and NWC!A8)
+- M5 ok [blocking] capex: Capital expenditure (D&A Capex and NWC!A10)
+- M6 ok [blocking] nwc: Net working capital balance (sum of the five rows above) (D&A Capex and NWC!A21)
+- M7 ok [blocking] ufcf: from ebit | less: taxes on ebit (unlevered) | plus: depreciation and amortisation | less: capital expenditure | less: capitalised software and purchased in (UFCF!A11)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (WACC!A1)
+- M9 FAIL [major] beta_source: beta source does not name a peer set or published data: 'Source: stockanalysis.com/stocks/adsk/statistics' (Assumptions!A21)
+- M10 ok [blocking] tv_gordon: Gordon growth (DCF!A4)
+- M11 ok [blocking] tv_exit: The exit multiple carries less terminal-value risk than the perpetuity growth ra (Sensitivities!A20)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A23)
+- M13 ok [blocking] mid_year: EBIT less taxes on EBIT, plus D&A, less capex, less capitalised software, less t (UFCF!A2)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A32)
+- M15 ok [blocking] per_share: Terminal value by Gordon growth and by exit multip on Diluted shares outstanding (millions) (DCF!A2)
+- M16 FAIL [blocking] sens_wacc_g: no WACC x terminal growth sensitivity table
+- M17 FAIL [major] sens_wacc_exit: no WACC x exit multiple sensitivity table
+- M18 FAIL [blocking] live_formulas: 27 formulas with a hard-coded constant (P&L and Margins!C6 (10), P&L and Margins!D6 (10), P&L and Margins!E6 (10), P&L and Margins!F6 (10), P&L and Margins!G6 (10)): move each to a labelled, sourced input and link it
+- M19 REVIEW [major] sanity: no WACC value could be read
+- M20 FAIL [major] scenarios: no base / bull / bear cases
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given

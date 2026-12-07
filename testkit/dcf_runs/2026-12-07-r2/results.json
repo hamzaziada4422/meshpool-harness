@@ -1,0 +1,101 @@
+{
+ "build_usd": 7.41,
+ "runs": [
+  {
+   "company": "Autodesk",
+   "ticker": "ADSK",
+   "seconds": 3602,
+   "state": "working",
+   "error": null,
+   "build_usd": 4.006,
+   "workbook": "adsk/Autodesk_DCF_Valuation.xlsx",
+   "deck": null,
+   "rubric_score": 7.9,
+   "rubric_blocking": 2,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M9 beta_source",
+    "M16 sens_wacc_g",
+    "M17 sens_wacc_exit",
+    "M18 live_formulas",
+    "M20 scenarios"
+   ],
+   "md_workbook": {
+    "overall": 3.55,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The two tables use different UFCF year-end conventions and different discounting of the terminal value. In DCF!B13 the TV is B8*(1+B10)/(B12-B10) discounted at UFCF!L15 (9.5 years); the Sensitivities!B6 formula uses UFCF!L11*(1+B$5)/($A6-B$5)/(1+$A6), which is a full-year-end inline, not the mid-year 9.5. DCF!B18 = 59,770.54, and no cell in Sensitivities reproduces that base. A client reading both pages sees two different DCFs.",
+     "There is no such thing as an 'average' enterprise value. B18 ($59.8bn, Gordon) and C18 ($72.0bn, exit multiple) are two different methodological answers to the same question, not two observations to average. Averaging them to $65.9bn is not a defensible number and no client or committee will accept it as one.",
+     "The scenario valuation range returns $0.00 for the min, max and overall range rows. The bull case is at D21 = $105.37 (down 55.5% vs market), base at B21 = $189.26 (down 20.1%), so 'bull' in this workbook means a lower value than base \u2014 the labels and the signs are inverted, and the summary rows are dead.",
+     "The 1/10, 2/10, ... 10/10 factors are hard-coded inside the formulas, along with the parallel 0/9..9/9 pattern in Revenue Build!C7:L7, C11:L11, C15:L15, C19:L19. That is exactly the M18 blocked failure. Changing the forecast horizon from 10 years to 8 or 12 does not update the interpolation; it just breaks silently.",
+     "Periods 3, 5, 6, 7, 8, 9, 10 are hard-coded in the discount period row. D15 and F15 are missing from the sample, meaning the row is inconsistent. If the mid-year switch (Assumptions!B41) or the terminal year changes, only part of the row moves."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  },
+  {
+   "company": "Deere & Company",
+   "ticker": "DE",
+   "seconds": 1256,
+   "state": "idle",
+   "error": null,
+   "build_usd": 3.407,
+   "workbook": "de/DE_DCF_Valuation.xlsx",
+   "deck": null,
+   "rubric_score": 8.7,
+   "rubric_blocking": 1,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M9 beta_source",
+    "M20 scenarios"
+   ],
+   "md_workbook": {
+    "overall": null,
+    "verdict": null,
+    "status": "not_run",
+    "error": "meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+    "blocking": []
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  },
+  {
+   "company": "Oriental Weavers",
+   "ticker": "ORWE.CA",
+   "seconds": 6,
+   "state": "idle",
+   "error": null,
+   "build_usd": 0.0,
+   "workbook": null,
+   "deck": null,
+   "md_workbook": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
