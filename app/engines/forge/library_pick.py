@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import os
 import re
+import threading
 
 from . import kb
 from meshpool_harness.core.swallowed import swallowed
@@ -65,7 +66,30 @@ MATRIX_WORDS = re.compile(r"(?i)\bswot\b|2\s?x\s?2|two[- ]by[- ]two|quadrants?|\
 CONTENT_KEYS = ("stages", "levels", "steps", "parts", "layout", "look", "center", "hub", "spokes", "chart", "table",
                 "blocks", "takeaway", "bullets", "sets", "overlap", "sections")
 _STRUCT: dict = {}
-TRIAL: dict = {"depth": 0}             # libcheck draws slides alone to measure them: no library step inside those
+
+
+class _Trial(threading.local):
+    """Per thread: libcheck draws slides alone to measure them (depth > 0: no library step inside those), on the deck's
+    own template (set by render._render while it plans its deck, then dropped). Process-wide, one chat's deck turned the
+    library step off for another's, and a later deck was measured on an earlier deck's template (gone by then)."""
+
+    def __init__(self):
+        self.d = {"depth": 0}
+
+    def get(self, k, default=None):
+        return self.d.get(k, default)
+
+    def __getitem__(self, k):
+        return self.d[k]
+
+    def __setitem__(self, k, v):
+        self.d[k] = v
+
+    def pop(self, k, default=None):
+        return self.d.pop(k, default)
+
+
+TRIAL = _Trial()
 TRIES = 6                              # layouts measured per slide before the native slide is kept (each is checked)
 LAST: list = []                        # (slide title, item, why it lost) of the last deck: what prefer decided
 
