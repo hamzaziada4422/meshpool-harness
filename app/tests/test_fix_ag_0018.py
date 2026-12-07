@@ -282,7 +282,7 @@ def test_hook_timeout_kills_the_whole_process_tree(env):
         try:                                          # reaped between the two calls: gone, which is the pass
             if Path(f"/proc/{pid}/stat").read_text().split()[2] == "Z":
                 break
-        except FileNotFoundError:
+        except (FileNotFoundError, ProcessLookupError):   # ENOENT or ESRCH, depending on when the reap lands
             break
         time.sleep(0.1)
     else:
