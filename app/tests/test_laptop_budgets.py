@@ -192,10 +192,14 @@ def test_office_server_lowers_its_own_priority():
 
 @pytest.mark.skipif(not sys.platform.startswith("linux"), reason="nice is read back on Linux")
 def test_lower_process_raises_the_nice_value():
-    code = "import os\nfrom meshpool_harness import lowpri\nb = os.nice(0)\nlowpri.lower_process()\nprint(os.nice(0) - b)"
+    code = ("import os\nfrom meshpool_harness import lowpri\nb = os.nice(0)\nlowpri.lower_process()\n"
+            "print(b, os.nice(0) - b)")
     env = {k: v for k, v in {**os.environ, "PYTHONPATH": str(APP)}.items() if k != "MH_LOW_PRIORITY"}
     out = subprocess.run([sys.executable, "-c", code], cwd=APP, capture_output=True, text=True, timeout=60, env=env)
-    assert out.stdout.strip() == "5", out
+    base, up = map(int, out.stdout.split())
+    # +5, up to Linux's ceiling of 19: the child starts at this process's nice value, which earlier work on the same
+    # xdist worker may already have raised (a background() block on this thread), so it is not always 0
+    assert base < 19 and up == min(5, 19 - base), out
 
 
 # ---- LibreOffice profiles are reused, not made again for every check ---------------------------------------------
