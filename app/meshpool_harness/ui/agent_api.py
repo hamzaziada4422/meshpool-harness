@@ -2967,8 +2967,8 @@ class Session:
             new = os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
             self.emit({"type": "status", "text": f"This chat's model {PV.split(model)[1]} belonged to your previous "
                        f"provider ({PV.host(was)}). It now uses {PV.split(new)[1]} on {PV.host(PV.key_base())}."})
-        except Exception:  # noqa: BLE001 - a check that fails keeps the chat as it was
-            pass
+        except Exception as _e:  # noqa: BLE001 - a check that fails keeps the chat as it was
+            swallowed(_e, "ui.agent_api.Session.provider_switch")
 
     # ---- goal mode (agent/goal.py): a goal and a bar, a rubric frozen before turn 1, an independent check that scores
     # the work, and budgets and stop rules enforced here, in code. The user always wins: a message, Stop or clearing
