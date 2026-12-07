@@ -2524,6 +2524,8 @@ class Session:
                     except Exception:  # noqa: BLE001
                         pass
                 self._turn_begin()
+                if self.harness.get("type") not in ("acp", "pi"):
+                    self._model_follows_endpoint()
                 if self.harness.get("type") not in ("acp", "pi") and hasattr(self.agent, "_repair"):
                     self.agent._expect_gen = gen0     # a Stop since the message was taken ends this turn at once
                 elif self.harness.get("type") in ("acp", "pi"):
@@ -2878,7 +2880,36 @@ class Session:
             self.agent.set_model(model)
         else:
             self.agent.model = model or None
-        write_meta(self.id, model=model)
+        old = read_meta(self.id)
+        if model and model == old.get("model") and old.get("model_base"):
+            write_meta(self.id, model=model)            # reopened: the address it was picked on stays
+        else:
+            write_meta(self.id, model=model, model_base=PV.key_base() if model and PV.split(model)[0] == "key" else "")
+
+    def _model_follows_endpoint(self):
+        """QA report: after the provider changed in Settings, a chat kept sending the model it had picked on the old
+        provider, a name the new one does not serve. A chat's own key-endpoint model belongs to the address it was
+        picked on: on another address it gives way to the new default, and the chat says so."""
+        try:
+            from meshpool_harness import provider_setup as PS
+            from meshpool_harness import providers as PV
+            meta = read_meta(self.id)
+            model, was = str(meta.get("model") or ""), str(meta.get("model_base") or "")
+            cur = getattr(self.agent, "model", None) or ""
+            if not model or not was or cur != model or PV.split(model)[0] != "key":
+                return
+            if PS._same_endpoint(was, PV.key_base()):
+                return
+            if hasattr(self.agent, "set_model"):
+                self.agent.set_model(None)
+            else:
+                self.agent.model = None
+            write_meta(self.id, model="", model_base="")
+            new = os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
+            self.emit({"type": "status", "text": f"This chat's model {PV.split(model)[1]} belonged to your previous "
+                       f"provider ({PV.host(was)}). It now uses {PV.split(new)[1]} on {PV.host(PV.key_base())}."})
+        except Exception:  # noqa: BLE001 - a check that fails keeps the chat as it was
+            pass
 
     # ---- goal mode (agent/goal.py): a goal and a bar, a rubric frozen before turn 1, an independent check that scores
     # the work, and budgets and stop rules enforced here, in code. The user always wins: a message, Stop or clearing

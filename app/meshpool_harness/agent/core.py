@@ -761,6 +761,26 @@ def _dur(s: float) -> str:
     return f"{s} s" if s < 90 else f"{round(s / 60)} min" if s < 5400 else f"{s / 3600:.1f} h"
 
 
+def _silence_budget(base: str, model: str) -> float:
+    """Seconds of silence (no byte back) one model call may spend over all its tries before it ends: MH_AGENT_SILENT_S
+    (default 300; 0 turns the limit off). A local server, which may be loading the model, has no limit, and a model
+    seen to be slow to start gets four times its slowest first byte."""
+    try:
+        t = float(os.environ.get("MH_AGENT_SILENT_S", "300"))
+    except ValueError:
+        t = 300.0
+    if t <= 0:
+        return 0.0
+    try:
+        from meshpool_harness import providers as _PVs
+        from meshpool_harness.core import modelcaps as _MC
+        if _MC.is_local(base):
+            return 0.0
+        return max(t, 4 * (_MC.first_byte_timeout(base, _PVs.split(model)[1], 0.0) / 3))
+    except Exception:  # noqa: BLE001
+        return t
+
+
 def _retry_text(msg: str, attempt: int) -> str:
     """One calm line per retry instead of the raw network error."""
     m = msg.lower()
@@ -6851,6 +6871,7 @@ class Agent(GuardsMixin):
         # key's limit carries on when the limit resets instead of ending the turn after a few minutes.
         rl_waited, rl_budget, rl_told = 0.0, _rate_limit_budget(), -1e9
         self._first_scale = 1.0
+        silent, silent_budget = 0.0, None                  # seconds spent on requests that ended in silence
         fixed: set = set()                                 # (action, field) refusals already fixed in this call
         cut_resent = False                                 # a silently cut prompt is resent once per call (H-02)
         task = self._ensure_task()
@@ -6864,6 +6885,7 @@ class Agent(GuardsMixin):
                 attempt, ctx_shrinks, rl_waited, fixed, cut_resent = 0, 0, 0.0, set(), False   # fresh limits
                 self._ctx_tighten, self._n429 = 1.0, 0
             res = None
+            t_try = time.time()
             sent = False                                   # a request went out and has no usage recorded yet
             try:
                 # the spending limit: refuse before the call; the call that crosses it is still used
@@ -6943,6 +6965,17 @@ class Agent(GuardsMixin):
                 if type(e).__name__ == "NotSignedIn":     # no sign-in: retrying cannot help
                     raise
                 kind = classify_error(msg)                 # the same reading as LiveClient.chat (core/client.py)
+                if re.search(r"timed out", msg, re.I) and not self._model_switched():
+                    # QA report: a connection that sends nothing (no first byte, or text then silence) stayed open
+                    # 555 to 600+ s over a dozen retries. Silence has one budget per call: past it the turn ends
+                    # with what happened, instead of waiting on a provider that does not answer.
+                    silent += max(0.0, time.time() - t_try)
+                    if silent_budget is None:
+                        silent_budget = _silence_budget(base, body.get("model", ""))
+                    if silent_budget and silent >= silent_budget:
+                        raise RuntimeError(f"HTTP 0: {PV.host(base) or 'the provider'} sent nothing back for "
+                                           f"{_dur(silent)} over {attempt} tries, so this step was stopped. Send "
+                                           "the message again, or pick another model. (" + msg[:120] + ")") from e
                 if self._model_switched() and kind not in ("tls", "auth", "quota"):
                     # MP-00: the error belongs to the model the request went to, not to the one picked since. Nothing
                     # is learned about the new model (no window, no throttle) and nothing is shortened: the top of the

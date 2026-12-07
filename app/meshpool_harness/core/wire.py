@@ -420,6 +420,17 @@ class _Attempt(RuntimeError):
         self.status, self.raw, self.retry_after = status, raw, retry_after
 
 
+def _cut_json(raw: bytes) -> bool:
+    """Whether a reply body starts as JSON but does not parse: cut off on the way."""
+    if raw[:1] not in (b"{", b"["):
+        return False
+    try:
+        json.loads(raw.decode("utf-8", "replace"))
+        return False
+    except ValueError:
+        return True
+
+
 class SimpleLedger:
     """Minimal drop-in for eval.ledger.Ledger when the harness is installed on its own."""
     kind = ""                # class defaults: an instance made without __init__ still reads the address itself
@@ -554,6 +565,10 @@ class SimpleLedger:
                                                    recover_s=0 if side else None)   # a side call never waits out an outage
             except _Attempt as a:
                 status, raw, retry_after = a.status, a.raw, a.retry_after
+            if status == 200 and _cut_json(raw) and attempt < retries:
+                attempt += 1                             # a reply cut off mid-JSON: the next try is a new reply
+                time.sleep(1.5 * attempt)
+                continue
             if status in (200, 429):
                 break
             if gw_tries < 3 and is_gateway_blip(status, raw):
@@ -567,6 +582,11 @@ class SimpleLedger:
             #                                              sending it again cannot help (the gateway's random 400 can)
             attempt += 1
             time.sleep(1.5 * attempt)
+        if status == 200 and _cut_json(raw):
+            # QA report (OpenAI Responses): a truncated JSON reply failed the turn without a retry, as a parse error
+            # no caller handles. It is a dropped connection: said as one, so the agent's retry sends it again.
+            raise RuntimeError(f"meshpool HTTP 0: the reply was cut off before it ended ({len(raw)} bytes of JSON "
+                               "that does not parse); the connection dropped mid-reply")
         payload = json.loads(raw.decode("utf-8", "replace")) if raw[:1] in (b"{", b"[") else {"raw": raw[:300].decode("utf-8", "replace")}
         if status == 0 and isinstance(payload, dict) and payload.get("raw"):             # no reply at all: the cause (a TLS certificate, a timeout) is the text
             raise RuntimeError(f"meshpool HTTP 0: {payload['raw']}")

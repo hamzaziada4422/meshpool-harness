@@ -1,0 +1,175 @@
+"""Regression tests for the 7 Dec 2026 QA report, third part: providers (protocol and model kept after a provider
+change), quiet connections, and the remaining usability findings. No network, no model."""
+from __future__ import annotations
+
+import sys
+import time as _time
+import types
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
+
+
+@pytest.fixture(autouse=True)
+def home(tmp_path, monkeypatch):
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    (tmp_path / "home").mkdir()
+    yield tmp_path
+
+
+def _agent(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_s")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setattr(core.Agent, "_sleep", lambda self, s: None)
+    monkeypatch.setattr(core.Agent, "_probe", lambda self, b, k, m: "ok")   # the endpoint is up; this request is stuck
+    monkeypatch.setenv("MESHPOOL_BASE_URL", f"https://quiet-{tmp_path.name}.example.com/v1")   # its own health record
+    work = tmp_path / "w"
+    work.mkdir(exist_ok=True)
+    return core, core.Agent(str(work), mode="auto")
+
+
+class _Clock:
+    """core's clock, moved forward by the fake provider instead of by waiting."""
+    def __init__(self):
+        self.now = _time.time()
+
+    def __getattr__(self, k):
+        return getattr(_time, k)
+
+    def time(self):
+        return self.now
+
+
+# ---- Quiet connections: silence has one budget per call ---------------------------------------------------------------
+
+def test_a_provider_that_never_answers_ends_the_step_within_the_budget(tmp_path, monkeypatch):
+    core, a = _agent(tmp_path, monkeypatch)
+    clock = _Clock()
+    monkeypatch.setattr(core, "time", clock)
+    monkeypatch.setenv("MH_AGENT_SILENT_S", "300")
+    tries = []
+
+    def post(base, key, body, stream):
+        tries.append(1)
+        clock.now += 120                                  # each try waits out the first-byte timeout
+        raise RuntimeError("HTTP 0: The read operation timed out")
+    a._post = post
+    with pytest.raises(RuntimeError) as e:
+        a._chat({"in": 0, "cached": 0, "out": 0, "calls": 0})
+    assert "sent nothing back" in str(e.value) and "Send the message again" in str(e.value)
+    assert len(tries) == 3                                # 360 s of silence, not 600 s and a dozen retries
+
+
+def test_one_slow_start_is_still_waited_for(tmp_path, monkeypatch):
+    core, a = _agent(tmp_path, monkeypatch)
+    clock = _Clock()
+    monkeypatch.setattr(core, "time", clock)
+    n = []
+
+    def post(base, key, body, stream):
+        n.append(1)
+        clock.now += 120
+        if len(n) == 1:
+            raise RuntimeError("HTTP 0: The read operation timed out")
+        return {"choices": [{"message": {"role": "assistant", "content": "ok"}, "finish_reason": "stop"}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1}}, False
+    a._post = post
+    a._chat({"in": 0, "cached": 0, "out": 0, "calls": 0})
+    assert len(n) == 2
+
+
+def test_a_local_server_loading_a_model_has_no_silence_limit(monkeypatch):
+    from meshpool_harness.agent import core
+    monkeypatch.setenv("MH_AGENT_SILENT_S", "300")
+    assert core._silence_budget("http://127.0.0.1:11434/v1", "llama") == 0.0
+    assert core._silence_budget("https://api.example.com/v1", "m") >= 300
+    monkeypatch.setenv("MH_AGENT_SILENT_S", "0")
+    assert core._silence_budget("https://api.example.com/v1", "m") == 0.0
+
+
+# ---- Provider switching ---------------------------------------------------------------------------------------------
+
+def test_a_new_address_in_settings_never_keeps_the_old_protocol():
+    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    base_input = js[js.index('$("#pvBase", b).oninput'):][:200]
+    kind_change = js[js.index('$("#pvKind", b).onchange'):][:200]
+    assert 'st.wire = "auto"' in base_input and 'st.wire = "auto"' in kind_change
+
+
+def _session(model, model_base, monkeypatch):
+    from meshpool_harness.ui import agent_api as A
+    meta = {"model": model, "model_base": model_base}
+    monkeypatch.setattr(A, "read_meta", lambda sid: dict(meta))
+    monkeypatch.setattr(A, "write_meta", lambda sid, **kw: meta.update(kw) or meta)
+    said = []
+    s = types.SimpleNamespace(id="c1", agent=types.SimpleNamespace(model=model), emit=said.append)
+    return A, s, meta, said
+
+
+def test_a_chats_model_from_the_previous_provider_gives_way(monkeypatch):
+    from meshpool_harness import providers as PV
+    monkeypatch.setattr(PV, "key_base", lambda: "https://new.example.com/v1")
+    monkeypatch.setenv("MH_MODEL", "new-default")
+    A, s, meta, said = _session("old-model", "https://old.example.com/v1", monkeypatch)
+    A.Session._model_follows_endpoint(s)
+    assert s.agent.model is None and meta["model"] == ""
+    assert said and "old-model" in said[0]["text"] and "new-default" in said[0]["text"]
+
+
+def test_a_chats_model_on_the_same_provider_stays(monkeypatch):
+    from meshpool_harness import providers as PV
+    monkeypatch.setattr(PV, "key_base", lambda: "https://same.example.com/v1")
+    A, s, meta, said = _session("picked", "https://same.example.com/v1/", monkeypatch)
+    A.Session._model_follows_endpoint(s)
+    assert s.agent.model == "picked" and not said
+
+
+# ---- OpenAI Responses: a reply cut off mid-JSON is retried ----------------------------------------------------------
+
+def test_a_cut_off_json_reply_is_a_dropped_connection():
+    from meshpool_harness.core import wire as W
+    assert W._cut_json(b'{"output": [{"type": "mess') and not W._cut_json(b'{"a": 1}') and not W._cut_json(b"oops")
+
+
+def test_a_cut_off_responses_reply_is_sent_again(monkeypatch):
+    from meshpool_harness.core import endpoint as EP
+    from meshpool_harness.core import gateway as GW
+    from meshpool_harness.core import wire as W
+    monkeypatch.setenv("MH_WIRE", "responses")
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.setattr(W.time, "sleep", lambda s: None)
+    good = (b'{"id":"r1","object":"response","status":"completed","output":[{"type":"message","role":"assistant",'
+            b'"content":[{"type":"output_text","text":"done"}]}],"usage":{"input_tokens":3,"output_tokens":1}}')
+    bodies = [good[:40], good]
+
+    class R:
+        status = 200
+        headers = {}
+
+        def __init__(self, b):
+            self.b = b
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+    monkeypatch.setattr(EP, "urlopen", lambda req, t: R(bodies.pop(0)))
+    monkeypatch.setattr(W.ST, "read_body", lambda r, t: r.b)
+    monkeypatch.setattr(GW, "call", lambda base, key, model, fn, **k: fn())
+    led = W.SimpleLedger("agent")
+    led.base_url, led.api_key = "https://api.example.com/v1", "k"
+    out = led._chat(model="gpt-x", messages=[{"role": "user", "content": "hi"}], retries=2)
+    assert not bodies and "done" in str(out)
+
+
+def test_with_no_retries_left_the_cut_reply_reads_as_a_dropped_connection(monkeypatch):
+    from meshpool_harness.agent.core import classify_error
+    msg = ("meshpool HTTP 0: the reply was cut off before it ended (40 bytes of JSON that does not parse); "
+           "the connection dropped mid-reply")
+    assert classify_error(msg) not in ("auth", "quota", "context", "tls")

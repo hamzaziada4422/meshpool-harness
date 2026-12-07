@@ -241,7 +241,7 @@ async function providerPage(b, close) {
     const an = $("#pvAgentNote", b), notes = Object.values(cur.agent_notes || {});
     an.hidden = !(notes.length && (st.kind || st.seen).startsWith("azure")); an.textContent = notes.join(" ");
   };
-  $("#pvKind", b).value = ""; $("#pvKind", b).onchange = e => { st.kind = e.target.value; const c = catKind(); if (c && c.base && !st.base) { st.base = c.base; $("#pvBase", b).value = st.base; } if (c && c.base) $("#pvBase", b).placeholder = c.base; touched(); syncKind(); };
+  $("#pvKind", b).value = ""; $("#pvKind", b).onchange = e => { st.kind = e.target.value; st.wire = "auto"; const c = catKind(); if (c && c.base && !st.base) { st.base = c.base; $("#pvBase", b).value = st.base; } if (c && c.base) $("#pvBase", b).placeholder = c.base; touched(); syncKind(); };
   const key = () => ($("#pvKey", b)?.value || "").trim();
   const drawModels = () => {
     const box = $("#pvModels", b); box.hidden = !st.models;
@@ -257,7 +257,7 @@ async function providerPage(b, close) {
   };
   const gate = () => { $("#pvSave", b).disabled = !(st.ok && (st.models?.length ? st.picked : st.typed)); };
   const touched = () => { st.ok = false; st.models = null; st.picked = ""; $("#pvModels", b).hidden = true; $("#pvRes", b).textContent = ""; gate(); };
-  $("#pvBase", b).oninput = e => { st.base = e.target.value.trim(); st.env = ""; st.seen = ""; touched(); syncKind(); };
+  $("#pvBase", b).oninput = e => { st.base = e.target.value.trim(); st.env = ""; st.seen = ""; st.wire = "auto"; touched(); syncKind(); };   // QA: a new address never keeps the old one's protocol (Anthropic to a generic provider failed 4/4)
   b.addEventListener("input", e => { if (e.target.id === "pvDep") { st.dep = e.target.value.trim(); touched(); } if (e.target.id === "pvVer") { st.version = e.target.value.trim(); touched(); } });
   syncKind();
   b.addEventListener("input", e => { if (e.target.id === "pvKey") touched(); if (e.target.id === "pvHeader") { st.header = e.target.value.trim(); touched(); } });
