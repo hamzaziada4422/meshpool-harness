@@ -5658,6 +5658,9 @@ class Agent(GuardsMixin):
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         final = done
                         break
+                    again, final = self._office_finish_gate(g, final, tools_off)   # every office file of the turn
+                    if again:
+                        continue
                     if not self._pace_wrapped:
                         from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
                         again, final = _LOOK.gate(self, g, final, turn=turn)
@@ -6002,6 +6005,39 @@ class Agent(GuardsMixin):
             return bool(self.tool_schemas())
         except Exception:  # noqa: BLE001
             return False
+
+    def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
+        """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
+        (True, final) after sending fix instructions back (up to office_finish.ROUNDS times); else (False, final) with
+        what still fails or was not checked added to the answer, and the result in the session's qa.json."""
+        from meshpool_harness import office_finish as OF
+        try:
+            if (not OF.enabled() or self.plan or tools_off or getattr(self, "_delegate_depth", 0)
+                    or getattr(self, "reports_to_agent", False)):
+                return False, final
+            gate = g.get("office_gate")
+            if gate is None:
+                gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None))
+            msg = gate.step()
+            if msg:
+                self.emit({"type": "review_round", "office_gate": gate.rounds})
+                self.messages.append({"role": "user", "content": msg})
+                return True, final
+            if gate.note and not g.get("office_gate_noted"):
+                g["office_gate_noted"] = True
+                out = (str(final or "").rstrip() + "\n\n" + gate.note).strip()
+                for m in reversed(self.messages):
+                    if m.get("role") == "assistant" and not m.get("tool_calls"):
+                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final or "").strip():
+                            m["content"] = out
+                        break
+                self.emit({"type": "reply_trim", "text": out})
+                return False, out
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a gate must never break the turn
+            swallowed(e, "agent.core._office_finish_gate")
+        return False, final
 
     def _plan_start(self, route, g: dict):
         """Decide, for free, whether this request needs a written plan; if so the first call is told to write it

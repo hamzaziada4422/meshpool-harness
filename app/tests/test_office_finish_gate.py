@@ -1,0 +1,261 @@
+"""The office finish gate (meshpool_harness/office_finish.py): at the end of every turn, on every harness, each Word,
+Excel and PowerPoint file written or changed in the turn is checked with meshpool's validators; failures go back to
+the agent as fix instructions for up to two rounds, then what still fails (and what could not be checked, with how
+to install LibreOffice) goes into the answer and the session's qa.json."""
+import json
+import os
+import sys
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness import office_finish as OF  # noqa: E402
+from meshpool_harness import office_runtime as OR  # noqa: E402
+
+
+@pytest.fixture(autouse=True)
+def _on(monkeypatch, tmp_path):
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
+    monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")       # structure rules only: no LibreOffice needed for these
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+
+
+def _docx(path: Path, broken: bool = False) -> Path:
+    """A plain document; broken: its body points to a picture that is not in the file (check_document fails it)."""
+    from docx import Document
+    d = Document()
+    d.add_paragraph("Quarterly update")
+    d.save(str(path))
+    if broken:
+        tmp = path.with_suffix(".tmp")
+        with zipfile.ZipFile(path) as zi, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zo:
+            for item in zi.infolist():
+                data = zi.read(item.filename)
+                if item.filename == "word/_rels/document.xml.rels":
+                    data = data.replace(b"</Relationships>", (
+                        b'<Relationship Id="rId99" Type="http://schemas.openxmlformats.org/officeDocument/2006/'
+                        b'relationships/image" Target="media/missing.png"/></Relationships>'))
+                zo.writestr(item, data)
+        os.replace(tmp, path)
+    return path
+
+
+def _wordy_deck(path: Path) -> Path:
+    from pptx import Presentation
+    from pptx.util import Inches
+    p = Presentation()
+    s = p.slides.add_slide(p.slide_layouts[5])
+    s.shapes.title.text = "Revenue"
+    s.shapes.add_textbox(Inches(1), Inches(2), Inches(8), Inches(4)).text_frame.text = "word " * 300
+    p.save(str(path))
+    return path
+
+
+# ---------------------------------------------------------------- the checks themselves
+def test_a_broken_document_fails_and_a_clean_one_passes(tmp_path):
+    t0 = time.time() - 2
+    _docx(tmp_path / "bad.docx", broken=True)
+    _docx(tmp_path / "good.docx")
+    rep = OF.review(tmp_path, t0)
+    by = {f["file"]: f for f in rep["files"]}
+    assert by["good.docx"]["fails"] == [] and by["good.docx"]["tool"] == "check_document"
+    assert by["bad.docx"]["fails"] and all(x["scope"] == "content" for x in by["bad.docx"]["fails"])
+    msg = OF.fix_message(rep, 1)
+    assert msg.startswith("[meshpool] Before you finish (round 1 of 2)") and "bad.docx (check_document):" in msg
+    assert "good.docx" not in msg
+
+
+def test_a_deck_gets_the_same_failures_check_deck_reports(tmp_path):
+    """No rule of its own: the gate's list is check_deck's error failures (P10 for 300 words, P11 for a topic title)."""
+    from engines.forge.tools import check_deck
+    deck = _wordy_deck(tmp_path / "deck.pptx")
+    rep = OF.check_file(tmp_path, "deck.pptx", render=False)
+    rules = {x["rule"] for x in rep["fails"]}
+    assert {"P10", "P11"} <= rules
+    text, _ = check_deck(str(deck), render=False)
+    for x in rep["fails"]:
+        assert f"[{x['rule']}/{x['scope']}]" in text
+
+
+def test_files_from_before_the_turn_are_left_alone(tmp_path):
+    old = _docx(tmp_path / "old.docx", broken=True)
+    os.utime(old, (time.time() - 3600, time.time() - 3600))
+    assert OF.review(tmp_path, time.time() - 5)["files"] == []
+
+
+def test_without_libreoffice_values_are_reported_as_not_checked_with_how_to_install(tmp_path, monkeypatch):
+    import openpyxl
+    monkeypatch.setattr(OR, "find_soffice", lambda: None)
+    monkeypatch.setattr(OR, "is_packaged", lambda: False)
+    monkeypatch.setattr(OR, "_system_copy", lambda: None)
+    monkeypatch.setattr(OR, "missing_reason", lambda: "install it from https://www.libreoffice.org/download/")
+    t0 = time.time() - 2
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"] = 2, "=A1*3"
+    wb.save(str(tmp_path / "m.xlsx"))
+    rep = OF.review(tmp_path, t0)
+    f = rep["files"][0]
+    assert f["unchecked"] and not f["error"]
+    note = OF.answer_note(rep)
+    assert "Not checked in m.xlsx" in note and "libreoffice.org" in note
+
+
+# ---------------------------------------------------------------- two rounds, then the answer and qa.json
+def test_two_rounds_of_fix_instructions_then_the_answer_and_qa_json(tmp_path):
+    proj, sess = tmp_path / "proj", tmp_path / "sess"
+    proj.mkdir()
+    t0 = time.time() - 2
+    _docx(proj / "bad.docx", broken=True)
+    asked = []
+    note = OF.run(proj, t0, asked.append, sess)
+    assert len(asked) == 2 and "round 1 of 2" in asked[0] and "round 2 of 2" in asked[1]
+    assert note.startswith("Office checks: bad.docx still fails")
+    qa = json.loads((sess / "qa.json").read_text())
+    assert qa["office_gate"]["rounds"] == 2 and qa["office_gate"]["still_failing"] >= 1
+    assert qa["office_gate"]["passed"] is False
+
+
+def test_a_fix_in_the_first_round_ends_the_gate_with_nothing_to_add(tmp_path):
+    proj, sess = tmp_path / "proj", tmp_path / "sess"
+    proj.mkdir()
+    t0 = time.time() - 2
+    _docx(proj / "bad.docx", broken=True)
+    note = OF.run(proj, t0, lambda msg: _docx(proj / "bad.docx"), sess)
+    assert note == ""
+    qa = json.loads((sess / "qa.json").read_text())
+    assert qa["office_gate"]["rounds"] == 1 and qa["office_gate"]["passed"] is True
+
+
+def test_off_switch_and_no_office_files(tmp_path, monkeypatch):
+    asked = []
+    assert OF.run(tmp_path, time.time() - 2, asked.append) == "" and asked == []
+    _docx(tmp_path / "bad.docx", broken=True)
+    monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "0")
+    assert OF.run(tmp_path, time.time() - 5, asked.append) == "" and asked == []
+
+
+# ---------------------------------------------------------------- meshpool's own agent (agent/core.py)
+def _call(i, name, args):
+    return {"id": f"c{i}", "type": "function", "function": {"name": name, "arguments": json.dumps(args)}}
+
+
+def test_the_native_agent_is_sent_back_twice_then_says_what_still_fails(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    from meshpool_harness.agent.core import Agent
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MH_LEAN_WORK", "0")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    a = Agent(str(proj), mode="auto")
+    seen, evs = [], []
+
+    def fake(base, key, body, stream):
+        seen.append(body)
+        if len(seen) == 1:
+            _docx(proj / "report.docx", broken=True)      # the agent wrote the file in this turn
+        return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
+                             "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    a.emit = evs.append
+    final = a.send("Write a short report as report.docx")
+    nudges = [m["content"] for m in a.messages if m.get("role") == "user"
+              and str(m.get("content", "")).startswith("[meshpool] Before you finish")]
+    assert len(nudges) == 2 and "report.docx (check_document)" in nudges[0]
+    assert "Office checks: report.docx still fails" in final
+    assert json.loads((a.dir / "qa.json").read_text())["office_gate"]["rounds"] == 2
+
+
+def test_the_native_agent_turn_ends_quietly_when_the_file_passes(tmp_path, monkeypatch):
+    from meshpool_harness.agent import core
+    from meshpool_harness.agent.core import Agent
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_sessions")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "test-key-1234")
+    monkeypatch.setenv("MH_LEAN_WORK", "0")
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    a = Agent(str(proj), mode="auto")
+    calls = []
+
+    def fake(base, key, body, stream):
+        calls.append(1)
+        _docx(proj / "report.docx")
+        return {"choices": [{"message": {"role": "assistant", "content": "Saved report.docx."},
+                             "finish_reason": "stop"}], "usage": {}}, False
+    a._post = fake
+    a.emit = lambda e: None
+    final = a.send("Write a short report as report.docx")
+    assert "Office checks" not in final
+    assert not any(str(m.get("content", "")).startswith("[meshpool] Before you finish") for m in a.messages)
+
+
+# ---------------------------------------------------------------- the ACP harnesses and Pi (harnesses/)
+class _Acp:
+    """Just enough of ACPAgent for _office_finish: the engine "fixes" the file on the first fix prompt."""
+
+    def __init__(self, root, sess, fix):
+        self.root, self.dir, self._turn_t0, self._stop = root, sess, time.time() - 2, False
+        self._text, self.events, self.prompts, self.fix = ["I saved the report."], [], [], fix
+
+    def _emit(self, e):
+        self.events.append(e)
+
+    def _flush_text(self, has_tools=False):
+        if self._text:
+            self.events.append({"type": "assistant", "text": "".join(self._text)})
+            self._text = []
+
+    def _prompt_call(self, prompt):
+        self.prompts.append(prompt[0]["text"])
+        if self.fix:
+            _docx(self.root / "report.docx")
+        self._text = ["Fixed the broken picture link."]
+        return {"stopReason": "end_turn"}
+
+
+@pytest.mark.parametrize("fix", [True, False])
+def test_acp_harnesses_get_the_same_gate(tmp_path, fix):
+    from meshpool_harness.harnesses.acp import ACPAgent
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _docx(proj / "report.docx", broken=True)
+    a = _Acp(proj, tmp_path / "sess", fix)
+    final = ACPAgent._office_finish(a, "I saved the report.")
+    assert a.prompts and a.prompts[0].startswith("[meshpool] Before you finish")
+    if fix:
+        assert len(a.prompts) == 1 and final == "Fixed the broken picture link."
+    else:
+        assert len(a.prompts) == 2 and "Office checks: report.docx still fails" in final
+        assert "Office checks" in "".join(a._text)              # shown with the answer
+    assert json.loads((tmp_path / "sess" / "qa.json").read_text())["office_gate"]["rounds"] == len(a.prompts)
+
+
+def test_pi_gets_the_same_gate(tmp_path):
+    import threading
+    from meshpool_harness.harnesses.pi_rpc import PiAgent
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    _docx(proj / "report.docx", broken=True)
+
+    class Pi:
+        root, dir, _turn_t0, _stop, plan = proj, tmp_path / "sess", time.time() - 2, False, False
+        _text, sent = [], []
+        _done, _exited = threading.Event(), threading.Event()
+
+        def _emit(self, e):
+            pass
+
+        def _flush_text(self):
+            pass
+
+        def _request(self, cmd, timeout=0):
+            self.sent.append(cmd)
+            self._done.set()                              # Pi answered without fixing anything
+            return {}
+    p = Pi()
+    note = PiAgent._office_finish(p)
+    assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "Office checks: report.docx" in note
