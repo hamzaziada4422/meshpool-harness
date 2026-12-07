@@ -2448,7 +2448,16 @@ async function undoTurn(n) {
   // the files this undo touches: what this reply changed, and every later reply (they are undone too), each once with its folder
   const gone = [...new Set((S.cur.view?.turns || []).filter(x => x.n >= n).flatMap(x => (x.changed || []).map(c => String(c.path || "").replace(/\\/g, "/").replace(/^\.\//, ""))).filter(p => p && !pvBuildFile(p)))];
   const fileLine = p => { const i = p.lastIndexOf("/"); return i < 0 ? p : `${p.slice(i + 1)} (in ${p.slice(0, i)})`; };
-  if (!await ask({title: "Undo this reply?", text: "Files meshpool changed go back to how they were before it, and the conversation goes back to that point. Replies after it are undone too." + (gone.length ? (gone.length === 1 ? " This file changes:" : " These files change:") : ""), list: gone.map(fileLine), ok: "Undo changes", danger: true})) return;
+  // QA report: the dialog said every file would change, then Undo left the ones edited since. Ask the server what
+  // Undo will really do (nothing is touched) and say that: what goes back, and what stays because it changed after.
+  let plan = null; try { plan = await post(`/api/agent/${S.cur.id}/undo_plan`, {turn: n}); } catch (e) { plan = null; }
+  const vis = p => p && !pvBuildFile(p);
+  const change = plan ? [...(plan.restore || []), ...(plan.delete || [])].filter(vis) : gone, stay = plan ? (plan.kept || []).filter(vis) : [];
+  const lines = [...change.map(fileLine), ...stay.map(p => `${fileLine(p)}: stays as it is, it changed after this reply`)];
+  const head = !plan ? (gone.length ? (gone.length === 1 ? " This file changes:" : " These files change:") : "")
+    : change.length && stay.length ? " What happens to each file:" : change.length ? (change.length === 1 ? " This file changes:" : " These files change:")
+    : stay.length ? " No file changes: " + (stay.length === 1 ? "this file was" : "these files were") + " edited after this reply, so " + (stay.length === 1 ? "it stays" : "they stay") + " as " + (stay.length === 1 ? "it is" : "they are") + ":" : "";
+  if (!await ask({title: "Undo this reply?", text: (change.length || !plan ? "Files meshpool changed go back to how they were before it, and the" : "The") + " conversation goes back to that point. Replies after it are undone too." + head, list: lines, ok: "Undo changes", danger: true})) return;
   const t = (S.cur.view?.turns || []).find(x => x.n === n) || {};
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
     threadLog().find(e => e.type === "user" && t.event_index != null && e.i === t.event_index);

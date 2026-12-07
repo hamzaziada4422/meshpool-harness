@@ -4407,6 +4407,10 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.set_style(b.get("style", ""))
     elif act == "effort":
         s.set_effort(b.get("effort", ""))
+    elif act == "undo_plan":                         # what Undo would do, touching nothing (the dialog before it)
+        if not s.cp:
+            raise ValueError("No checkpoints for this chat.")
+        return s.cp.revert_to_before(int(b.get("turn", 0)), dry=True)
     elif act == "revert":
         turn, undone = int(b.get("turn", 0)), None
         if str(b.get("what") or "both") == "chat":   # the conversation only: the files stay as they are

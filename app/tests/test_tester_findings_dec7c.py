@@ -256,3 +256,33 @@ def test_a_screen_reader_hears_the_end_a_warning_and_undo_not_the_timer():
     assert '<span class="el" aria-hidden="true">' in app          # the ticking timer is not read out
     assert 'announce("The reply is finished.")' in chat and 'announce("Stopped.")' in chat
     assert "if (ev.warn && S.cur && S.cur.ready" in chat
+
+
+# ---- Undo: the dialog says what Undo will really do ------------------------------------------------------------------
+
+def test_the_undo_dialog_knows_which_files_stay(tmp_path):
+    from meshpool_harness.checkpoints import Checkpoints
+    root = tmp_path / "proj"
+    root.mkdir()
+    (root / "calc.py").write_text("v1\n")
+    (root / "notes.txt").write_text("n1\n")
+    cp = Checkpoints(str(root), tmp_path / "store")
+    cp.begin_turn("agent edits")
+    (root / "calc.py").write_text("v2\n")
+    (root / "notes.txt").write_text("n2\n")
+    (root / "new.py").write_text("agent\n")
+    cp.end_turn()
+    (root / "notes.txt").write_text("human edit\n")     # edited after the agent: Undo leaves it
+    plan = cp.revert_to_before(1, dry=True)
+    assert plan["restore"] == ["calc.py"] and plan["delete"] == ["new.py"] and plan["kept"] == ["notes.txt"]
+    assert (root / "calc.py").read_text() == "v2\n" and (root / "new.py").exists()     # nothing touched
+    r = cp.revert_to_before(1)                                                            # and Undo does just that
+    assert r["restored"] == ["calc.py"] and r["deleted"] == ["new.py"] and r["kept"] == ["notes.txt"]
+    assert (root / "notes.txt").read_text() == "human edit\n"
+
+
+def test_the_undo_dialog_asks_for_the_plan_first():
+    app = (UI / "app.js").read_text(encoding="utf-8")
+    body = app[app.index("async function undoTurn(n)"):][:3000]
+    assert "/undo_plan`" in body and "stays as it is, it changed after this reply" in body
+    assert body.index("/undo_plan`") < body.index('title: "Undo this reply?"')
