@@ -65,6 +65,8 @@ ITEMS = [
     ("M21", "errors", "No error cells after recalculation", "blocking"),
     ("M22", "deck_ties", "The deck's DCF figures (value per share, EV, WACC, growth, exit multiple, TV share) are "
      "the workbook's", "blocking"),
+    ("M23", "units", "Units and scale: value per share is positive and enterprise value is a sane multiple of revenue "
+     "(a statement read in the wrong unit is off by a million)", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -481,6 +483,28 @@ def _live(bk):
     return _item("live_formulas", "pass", "every forecast and valuation cell is a live formula")
 
 
+def _units(bk):
+    ps = _num(bk.name("dcf_per_share")) or _num(bk.name("dcf_per_share_exit"))
+    if ps is None:
+        h = bk.first(r"(value|price) per share|per[- ]share value", exclude=r"\\|grid|sensitivity|market|current|target")
+        ps = bk.value(h[0], h[1]) if h else None
+    px = _num(bk.name("mc_price"))
+    if ps and px and px > 0 and not 0.01 <= abs(ps) / px <= 100:
+        return _item("units", "fail", f"value per share {ps:,.4g} against a market price of {px:,.4g}: a scale factor is "
+                     "wrong (statements read in the wrong unit, or a conversion applied twice)")
+    ev = bk.first(r"^(implied |base )?enterprise value", exclude=r"pv|present|/|multiple|per share")
+    evv = _num(bk.value(ev[0], ev[1])) if ev else None
+    rvv = _num(bk.name("revenue_base"))
+    if ps is not None and ps <= 0:
+        return _item("units", "fail", f"value per share is {ps:,.4g}: not positive; check the statement unit and the bridge",
+                     _where(ev))
+    if evv and rvv and not 0.02 <= abs(evv / rvv) <= 400:
+        return _item("units", "fail", f"enterprise value {evv:,.4g} is {abs(evv / rvv):.3g}x revenue {rvv:,.4g}: the "
+                     "statements are in the wrong unit, or a scale factor is applied twice", _where(ev))
+    return _item("units", "pass" if evv and rvv else "review",
+                 "enterprise value and revenue are on one scale" if evv and rvv else "could not compare EV with revenue")
+
+
 def _sanity(bk):
     w, g = _num(bk.name("dcf_wacc")), _num(bk.name("dcf_g")) or _num(bk.name("terminal_growth"))
     rf = _num(bk.name("risk_free")) or _num(bk.name("dcf_rf"))
@@ -632,7 +656,7 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
              _schedule(bk, "capex", r"capex|capital expenditure", exclude=r"/ revenue|%|per ", what="capex"),
              _schedule(bk, "nwc", r"working capital|\bnwc\b", exclude=r"/ revenue|%|days", what="working capital"),
              _ufcf(bk), _wacc(bk), _beta_source(bk), *_tv(bk), _mid_year(bk), _bridge(bk), _per_share(bk),
-             *_grids(bk), _live(bk), _sanity(bk), _scenarios(bk), _errors(bk), _deck(bk, deck)]
+             *_grids(bk), _live(bk), _sanity(bk), _scenarios(bk), _errors(bk), _deck(bk, deck), _units(bk)]
     order = {i[0]: n for n, i in enumerate(ITEMS)}
     items.sort(key=lambda x: order[x["id"]])
     got = tot = 0.0
@@ -667,6 +691,7 @@ def issues(res: dict) -> list[str]:
 
 
 SCANNED_FIX = {
+    "units": "Statements are read in one unit (millions, thousands, billions or units) and every value in the model uses it once: pass the financials with their unit, and check that value per share is near the market price before you tell anyone.",
     "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
                       "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
                       "investor presentation, then call dcf_from_scanned again with the same arguments and "

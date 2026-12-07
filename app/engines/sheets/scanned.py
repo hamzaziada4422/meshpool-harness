@@ -378,8 +378,9 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
                 cells.setdefault(k, {})[y] = FCell(k, y, float(v), "single", str(lsrc.get(k) or src), label=LINE[k][0])
     unit = str(spec.get("unit") or "m").lower()
     words = {"m": "millions", "mn": "millions", "k": "thousands", "bn": "billions"}.get(unit, unit)
+    mult = {"m": 1e6, "mn": 1e6, "k": 1e3, "bn": 1e9, "b": 1e9}.get(unit, 1.0)      # statement unit -> 1 (as a scan's header)
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
-                     unit_words=words)
+                     unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
     return fin, []
 

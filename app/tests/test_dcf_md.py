@@ -479,3 +479,22 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     O._MASTER_SEEN.clear()
     assert "DCF masterclass" not in O._masterclass_once(dcf_md)
     assert len(dcf_md.masterclass().split()) < 900
+
+
+def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
+    """Round 4 on the Mac: statements given in millions were read as units, so every value came out a million times
+    too small (Oriental Weavers 0.00003 EGP a share against a market price of 23.5)."""
+    import json
+    from engines.sheets import scanned as SN
+    from engines.valuation import dcf_md
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    spec = json.loads(SPEC.read_text())
+    fin, probs = SN.financials_from_spec(spec, tmp_path / "s.json")
+    assert not probs and fin.scale == 1e6 and fin.share_scale == 1e6
+    for unit, mult in (("k", 1e3), ("bn", 1e9), ("units", 1.0)):
+        assert SN.financials_from_spec(dict(spec, unit=unit), tmp_path / "t.json")[0].scale == mult
+    bad = ROOT.parent / "testkit" / "dcf_runs" / "r4" / "orwe" / "Oriental_Weavers_DCF.xlsx"
+    if bad.exists():
+        res = dcf_md.grade(str(bad))
+        assert _status(res)["units"] == "fail" and not res["passed"]
