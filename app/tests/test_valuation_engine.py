@@ -603,7 +603,8 @@ def test_the_analyst_reads_the_ask_and_the_business(tmp_path, monkeypatch):
 def test_a_plain_valuation_ask_reaches_the_dcf_tool():
     from meshpool_harness.office_intent import statements_job, valuation_job
     for ask in ("Value Oriental Weavers", "build a DCF of Elsewedy Electric", "what is CIB worth?",
-                "I need a fair value for ORWE for an IC memo", "قيم شركة السويدي", "تقييم شركة النساجون الشرقيون"):
+                "I need a fair value for ORWE for an IC memo", "قيم شركة السويدي",
+                "Build a proper DCF valuation of Autodesk (ADSK) in Excel, then make a 6-8 slide deck that presents it", "تقييم شركة النساجون الشرقيون"):
         assert statements_job(ask), ask
     for ask in ("sort the values in column B of budget.xlsx", "update the DCF in model.xlsx",
                 "make a 10 slide pitch deck on valuation trends", "make a 10 slide pitch deck"):

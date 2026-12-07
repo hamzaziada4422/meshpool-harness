@@ -120,11 +120,19 @@ _VALUE_NOT = re.compile(r"\b(?:value|values)\s+(?:in|of)\s+(?:column|cell|row|th
                         r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:deck|slides?|presentation)\b", re.I)
 
 
+_DCF_BUILD = re.compile(r"\b(?:build|create|make|prepare|do|run|need|want|produce|put\s+together)\b.{0,80}\bdcf\b|"
+                        r"\bdcf\b.{0,60}\b(?:of|for|on)\s+[A-Z]", re.I)
+_FILE_OR_CELLS = re.compile(r"\.(?:xlsx|xlsm|xls|docx?|pptx?|csv)\b|\b(?:update|edit|change|fix|sort)\b|"
+                            r"\b(?:value|values)\s+(?:in|of)\s+(?:column|cell|row)", re.I)
+
+
 def valuation_job(text: str) -> bool:
     """A request to value a company, with or without its report ("value Oriental Weavers", "a DCF of Elsewedy",
     "what is CIB worth"). dcf_from_scanned finds the filings, researches the assumptions and builds the model, so the
     chat offers it; the user names no tool. An edit to a workbook or deck the user already has is not one."""
     t = str(text or "").split(SEP)[0]
+    if _DCF_BUILD.search(t) and not _FILE_OR_CELLS.search(t):     # "a DCF in Excel and a deck": still a valuation job
+        return True
     return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
 
 
