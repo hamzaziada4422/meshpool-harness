@@ -7,7 +7,7 @@ import pytest
 
 from meshpool_harness import config as C
 from meshpool_harness.agent import computer_mcp_server as CU
-from meshpool_harness.ui import settings_v2 as SV
+from meshpool_harness.ui import account_api as SV
 
 
 class _Screen:
@@ -81,5 +81,5 @@ def test_browser_use_with_a_missing_chosen_browser_says_so(home, monkeypatch):
 
 def test_ui_shows_the_reason_and_disables_the_switch():
     from pathlib import Path
-    js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings2.js").read_text()
+    js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings.js").read_text()
     assert "f.reason" in js and "f.on && f.available" in js

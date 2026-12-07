@@ -14,7 +14,8 @@ Checks what a user would hit first, with no network and no paid calls:
       opens, reads, types into, clicks and screenshots a page served on 127.0.0.1; the look review's browser renders it,
   3d. the Terminal panel's shell: a pseudo-terminal (ptyprocess on Mac and Linux, pywinpty on Windows) starts the
       shell, a marker it echoes is read back, a resize is taken, and Stop ends the shell and its children,
-  4. the app's server starts, and a Meshpool Code chat gets an answer from a stand-in model (testkit/mock_llm.py).
+  4. the app's server starts, a meshpool Code chat gets an answer from a stand-in model (testkit/mock_llm.py), and the
+     app quits cleanly when asked (exit code 0 within 30 s).
 Exits non-zero on the first failure, so the release is not published.
 """
 from __future__ import annotations
@@ -443,6 +444,16 @@ def main():
         if not replies or errors:
             raise SystemExit(f"smoke: FAILED, the chat did not answer (state {v.get('state')}, errors {errors[:2]})")
         step(f"chat answered: {replies[-1][:80]!r}")
+        # Quit the way the app's Quit button does: the server must stop on its own, promptly and with exit code 0,
+        # not be killed (release gate: "quits cleanly").
+        api("/api/quit", {})
+        try:
+            rc = procs[1].wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            raise SystemExit("smoke: FAILED, the app was still running 30 s after Quit") from None
+        if rc != 0:
+            raise SystemExit(f"smoke: FAILED, the app quit with exit code {rc}")
+        step("the app quit cleanly")
     except SystemExit:
         log.flush()
         print((tmp / "ui.log").read_text(errors="replace")[-3000:])

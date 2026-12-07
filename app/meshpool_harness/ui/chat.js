@@ -7,11 +7,11 @@
 /* ---------- composer: X-ray and incognito ---------- */
 const inc010 = () => !!(S.cur ? S.cur.view?.incognito : S.draft.incognito);
 window.cbar010 = function () {
-  const xr = `<button class="pill icon" id="xrayBtn" data-tip="See what meshpool remembers and will use in this chat" data-tip-pos="above" aria-haspopup="dialog" aria-label="See what meshpool remembers and will use in this chat">${ICON.eye}</button>`;
+  // the memory view and Incognito are in the + menu; a chip shows only while Incognito is on (polish brief, Phase 3)
   const ic = S.cur
     ? (inc010() ? `<span class="pill incog-pill" tabindex="0" role="note" aria-label="Incognito: meshpool does not remember anything from this chat" data-tip="Incognito: meshpool does not remember anything from this chat" data-tip-pos="above">${ICON.lock}<span class="lbl">Incognito</span></span>` : "")
-    : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
-  return xr + ic;
+    : !S.draft.incognito ? "" : `<button class="pill icon ${S.draft.incognito ? "on" : ""}" id="incogBtn" data-tip="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}" data-kbd="${MOD}⇧N" data-tip-pos="above" aria-pressed="${!!S.draft.incognito}" aria-label="${S.draft.incognito ? "Incognito is on: meshpool will not remember this chat. Click to turn it off." : "Turn on Incognito: meshpool will not remember anything from this chat"}">${ICON.lock}${S.draft.incognito ? `<span class="lbl">Incognito</span>` : ""}</button>`;
+  return ic;
 };
 window.cbar010bind = function () {
   const x = $("#xrayBtn"), i = $("#incogBtn");                       // onclick: renderBar keeps these buttons
@@ -462,6 +462,17 @@ mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments)
 const DECK_NEW010 = ["Reading your request", "Planning the story", "Drawing the slides", "Checking every slide"];
 const DECK_EDIT010 = ["Reading your deck", "Updating the slides", "Checking every slide"];
 const DECK_ETA010 = {new: "usually 2 to 5 minutes", edit: "usually 1 to 2 minutes"};
+// Each stage's share of the bar, by how long it usually takes: checking every slide is about half of a new deck, so the
+// bar no longer reaches 90% at 45 s and then waits four minutes (polish audit F14). Within a stage the bar keeps moving,
+// slower and slower, and never reaches the next stage on its own.
+const DECK_SHARE010 = {new: [0.05, 0.15, 0.3, 0.5], edit: [0.1, 0.4, 0.5]};
+const DECK_SECS010 = {new: 240, edit: 90};
+function deckPct010(card) {
+  const share = DECK_SHARE010[card._edit ? "edit" : "new"], i = Math.min(card._i, share.length - 1);
+  const start = share.slice(0, i).reduce((a, b) => a + b, 0), span = share[i];
+  const tau = Math.max(5, DECK_SECS010[card._edit ? "edit" : "new"] * span), t = (Date.now() - (card._stageT || card._t0)) / 1000;
+  return Math.round(100 * (start + span * 0.9 * (1 - Math.exp(-t / tau))));
+}
 const deckTool010 = ev => { const raw = ev.name || "", nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; return /^(make_deck|revise_slides|add_slides)$/.test(nm) ? nm : ""; };
 // The engine's stage line ("Deck: writing 9 slides") as the stage the card shows: its index and, when it says, the slide count.
 function deckStage010(text, edit) {
@@ -499,7 +510,7 @@ function deckDraw010(card) {
   const steps = card._steps, i = card._i, n = card._n, edit = card._edit, end = card.dataset.end;
   const labels = edit ? steps : steps.map((x, k) => k === 2 ? (n ? `Drawing ${n} slide${n === 1 ? "" : "s"}` : x) : x);
   $$("li", card).forEach((li, k) => { li.className = end === "ok" || k < i ? "done" : k === i && !end ? "now" : "todo"; $(".dk-lab", li).textContent = labels[k]; });
-  $(".dk-bar i", card).style.width = (end === "ok" ? 100 : Math.round(((i + 0.5) / steps.length) * 100)) + "%";
+  $(".dk-bar i", card).style.width = (end === "ok" ? 100 : deckPct010(card)) + "%";
   const secs = Math.round((Date.now() - card._t0) / 1000), el = secs < 45 ? "just started" : fmtDur(secs - secs % 15) + " so far";
   if (!end && !card.dataset.wait) setTxt($(".dk-time", card), `${el}, ${DECK_ETA010[edit ? "edit" : "new"]}`);
 }
@@ -524,7 +535,7 @@ function deckEv010(ev) {
     const card = Object.values(cur.deckCards || {}).find(c => !c.dataset.end); if (!card) return;
     delete card.dataset.wait;
     const st = deckStage010(ev.text, card._edit); if (!st.known) return;
-    if (st.i > card._i) card._i = st.i;              // never goes back: a second review round is still "Checking"
+    if (st.i > card._i) { card._i = st.i; card._stageT = Date.now(); }   // never goes back: a second review round is still "Checking"
     if (st.n && !card._edit && /writing/i.test(ev.text)) card._n = st.n;
     deckDraw010(card); return;
   }

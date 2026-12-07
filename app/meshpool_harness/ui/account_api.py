@@ -18,6 +18,15 @@ from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 BILLING_URL = "https://meshpool.ai/auth/signin"    # where keys, billing and accounts are managed (never the chat site)
 
 # ---------- profile ----------------------------------------------------------------------------------------------------
@@ -259,12 +268,12 @@ def key_spend(force: bool = False) -> dict:
                     res.update(available=True, spent=round(sp, 4))
                     if mx is not None:
                         res["budget"] = round(mx, 2)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui.account_api.key_spend")
             if not res["available"]:
                 _probe_spend(res, key, base)
-    except Exception:  # noqa: BLE001 - the page says "not available"; never an error for this
-        pass
+    except Exception as _e:  # noqa: BLE001 - the page says "not available"; never an error for this
+        swallowed(_e, "ui.account_api.key_spend")
     if res["budget"] is not None and res["spent"] is not None and res["spent"] >= res["budget"]:
         res["no_credit"] = True                    # nothing of the limit is left
     _SPEND.update(t=time.time(), v=res)
@@ -293,8 +302,8 @@ def _probe_spend(res: dict, key: str, base: str) -> None:
                     r"budget (?:has been )?exceeded|budget_exceeded|out of credit|insufficient[_ ](?:credits?|balance|funds)",
                     said, re.I)):
                 res["no_credit"] = True
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.account_api._probe_spend")
 
 
 def usage_by_day(days: int = 30) -> list[dict]:
@@ -380,8 +389,8 @@ def data_info() -> dict:
     web_on = False
     try:
         web_on = not OFF.global_off() and bool(_server_on("meshpool-web"))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ui.account_api.data_info")
     return {"model": model, "model_line": MC.maker_line(model), "web_search_on": web_on, "internet_off": OFF.global_off(),
             "folder": str(C.home()), "chats": len(rows) - code, "code": code, "total": len(rows), "bytes": size,
             "keep_days": _int_setting("MH_KEEP_DAYS"), "checkpoint_max_mb": _int_setting("MH_CHECKPOINT_MAX_MB")}
@@ -697,6 +706,6 @@ def clear_chats() -> int:
             A.thread_action(sid, {"action": "delete"})
             A._purge(sid)                          # "Clear all chats" has its own confirmation: no Undo window
             n += 1
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.account_api.clear_chats")
     return n

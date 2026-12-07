@@ -14,6 +14,15 @@ from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.utils import get_column_letter
 from openpyxl.workbook.defined_name import DefinedName
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 FONT = "Calibri"
 INPUT_FONT = Font(name=FONT, color="0000FF")
 INPUT_FILL = PatternFill("solid", fgColor="FFF7D6")
@@ -62,8 +71,8 @@ class _Book(Workbook):
         try:                                                      # File > Info: the user, not "openpyxl"
             from engines.forge.docmeta import set_workbook
             set_workbook(self)
-        except Exception:  # noqa: BLE001 - properties never fail a save
-            pass
+        except Exception as _e:  # noqa: BLE001 - properties never fail a save
+            swallowed(_e, "engines.sheets.builder._Book.save")
         return super().save(filename)
 
 

@@ -16,6 +16,13 @@ LANDING_FIXED = ("<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"
                  "<div style=\"max-width:100%\">Fresh bouquets every morning</div></body></html>\n")
 
 
+MARKDOWN_DEMO = ("### Quarterly summary\n\nRevenue grew **12%** to $4.2M, led by *the new plan*.\n\n"
+                 "- Three new customers signed\n- Churn fell to 2.1%\n- Hiring is on track\n\n"
+                 "| Region | Revenue | Change |\n|---|---|---|\n| North | $1.9M | +14% |\n| South | $2.3M | +10% |\n\n"
+                 "1. Close the Q4 deals\n2. Ship the `billing` update\n\n"
+                 "```python\ndef growth(a, b):\n    return (b - a) / a\n```\n\n> Numbers are unaudited.\n")
+
+
 # The mock picks every tool from the list the request offers, never a name it assumes. 0.0.21 audit (B10): it called
 # write and bash, which meshpool Code (exec_command) and Auto (shell, apply_patch) do not have, and every step failed.
 def _run(names, cmd):
@@ -285,6 +292,10 @@ def plan(messages, tools):
         if step <= 2 and "tool_search" in names and not rd:      # Pi since 0.0.16: office tools load on request
             return ("tool", "tool_search", {"query": "read_document"})
         return ("text", "Read: " + " || ".join(m["content"][:120].replace("\n", " ") for m in done))
+    if "markdown demo" in u:                              # a rich reply streamed slowly: headings, lists, a table, code
+        return ("text", MARKDOWN_DEMO)
+    if "error demo" in u:                                 # the model fails half way through its reply
+        return ("text", "FAILMID:Here is the start of the answer. The first point is that")
     if "show python code" in u:                           # a fenced code block (copy button, colours in the app)
         return ("text", "Here it is:\n\n```python\ndef add(a, b):\n    return a + b  # sum\n```\n\nThat is all.")
     if "think out loud" in u:                             # streamed reasoning_content before the answer
@@ -353,6 +364,8 @@ class H(BaseHTTPRequestHandler):
         sent = int(len(json.dumps([body.get("messages"), body.get("tools") or []])) / 3.5) + 1
         usage = {"prompt_tokens": max(1000, sent), "completion_tokens": 50, "prompt_tokens_details": {"cached_tokens": 800}}
         if not body.get("stream"):
+            if str(msg.get("content") or "").startswith("FAILMID:"):
+                self.send_response(502); self.end_headers(); self.wfile.write(b'{"error":"upstream failed"}'); return
             if str(msg.get("content") or "").startswith("THINK:"):
                 msg["content"] = msg["content"].split("|", 1)[1]
             out = json.dumps({"id": "x", "choices": [{"index": 0, "message": msg, "finish_reason": "stop"}], "usage": usage}).encode()
@@ -364,11 +377,19 @@ class H(BaseHTTPRequestHandler):
         if str(msg.get("content") or "").startswith("THINK:"):
             thought, msg["content"] = msg["content"][6:].split("|", 1)
             ev({"id": "x", "choices": [{"index": 0, "delta": {"reasoning_content": thought}}]})
+        if str(msg.get("content") or "").startswith("FAILMID:"):       # half a reply, then the connection drops
+            for w in msg["content"][8:].split(" "):
+                ev({"id": "x", "choices": [{"index": 0, "delta": {"content": w + " "}}]})
+                time.sleep(0.05)
+            self.wfile.flush()
+            self.close_connection = True
+            return
         if msg.get("content"):
             words = msg["content"].split(" ")
+            slow = msg["content"] == MARKDOWN_DEMO                    # slow enough to see a reply mid-stream
             for i, w in enumerate(words):
                 ev({"id": "x", "choices": [{"index": 0, "delta": {"content": w + (" " if i < len(words) - 1 else "")}}]})
-                time.sleep(0.01)
+                time.sleep(0.12 if slow else 0.01)
         else:
             c = msg["tool_calls"][0]
             ev({"id": "x", "choices": [{"index": 0, "delta": {"tool_calls": [{"index": 0, "id": c["id"], "type": "function",

@@ -11,6 +11,15 @@ import html
 import json
 import re
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SUBMISSIONS = "https://data.sec.gov/submissions/CIK{cik}.json"
 ARCHIVE = "https://www.sec.gov/Archives/edgar/data/{cik}/{acc}/{doc}"
 TOPICS = {
@@ -64,8 +73,8 @@ def guidance_facts(cik: str, company: str, no: int, get=None, max_filings: int =
                 docs = [i["name"] for i in idx.get("directory", {}).get("item", [])
                         if re.search(r"(?i)(ex-?99|exhibit99|ex99|pressrelease|earnings)", i.get("name", ""))
                         and i["name"].lower().endswith((".htm", ".html", ".txt"))][:2] or docs
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "engines.research.guidance.guidance_facts")
         for d in docs:
             url = ARCHIVE.format(cik=int(cik10), acc=acc_nd, doc=d)
             try:

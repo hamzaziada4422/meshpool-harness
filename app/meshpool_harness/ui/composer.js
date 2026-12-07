@@ -99,14 +99,18 @@ function plusMenu(anchor) {
   ctxMenu({type: "click", currentTarget: anchor}, [
     {label: T('composer.upload_or_add_files'), icon: ICON.clip, kbd: `${MOD}U`, fn: () => $("#fileIn").click()},
     {label: T('composer.plan_first'), icon: ICON.list, checked: !!c.plan, desc: T('composer.write_a_plan_and_wait'), fn: () => setPlan(!cfg().plan)},
-    {label: "Memory", icon: ICON.brain, checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
     {label: "Style", icon: ICON.pencil, note: styleOf(styleId()).name, sub: styleMenuItems()},
-    {label: "No internet for this chat", icon: ICON.lock, checked: noNetNow() ? true : undefined, desc: "No web search, web pages or online apps", fn: toggleNoNet},
+    {label: "Memory", icon: ICON.brain, note: capOn("memory") ? "On" : "Off", sub: [
+      {label: "Use memory in new chats", checked: capOn("memory") ? true : undefined, fn: async () => { try { await post("/api/capabilities", {id: "memory", on: !capOn("memory")}); await loadCaps(); toast(capOn("memory") ? T('composer.memory_is_on_for_new') : T('composer.memory_is_off_for_new')); } catch (e) { toast(e.message); } }},
+      {label: "What meshpool remembers", icon: ICON.eye, desc: "What it knows and will use in this chat", fn: () => xray010(anchor)}]},
+    {label: "Privacy", icon: ICON.lock, note: S.draft.incognito && !S.cur ? "Incognito" : noNetNow() ? "No internet" : "", sub: [
+      ...(!S.cur ? [{label: "Incognito", kbd: `${MOD}⇧N`, checked: S.draft.incognito ? true : undefined, desc: "meshpool will not remember anything from this chat", fn: () => setIncognito010(!S.draft.incognito)}] : []),
+      {label: "No internet for this chat", checked: noNetNow() ? true : undefined, desc: "No web search, web pages or online apps", fn: toggleNoNet}]},
     {sep: true},
     {label: "Skills", icon: ICON.skill, sub: skills.length ? skills : [{label: T('composer.no_skills_yet'), fn: () => openSettings("skills")}]},
     {label: "Plugins", icon: ICON.plug, sub: [...conns, ...(conns.length ? [{sep: true}] : []), {label: T('composer.manage_plugins'), icon: ICON.gear, fn: () => goPage("plugins")}]},
     ...(typeof wtMenuItem === "function" ? wtMenuItem() : []),
-    ...(!S.cur && S.view !== "project" ? [{sep: true}, {label: S.draft.project ? T('composer.change_folder') : T('composer.work_in_a_folder'), icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: T('composer.dont_use_a_folder'), icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
+    ...(!S.cur && S.view !== "project" ? [{sep: true}, ...(S.view === "chat" && S.mode !== "code" ? [{label: "Put in a project", icon: ICON.stack, note: (S.pj.find(p => p.id === S.draft.pid) || {}).name || "", fn: () => projectSelector(anchor)}] : []), {label: S.draft.project ? T('composer.change_folder') : T('composer.work_in_a_folder'), icon: ICON.folder, desc: S.draft.project ? projName(S.draft.project) : "", fn: chooseDraftFolder}, ...(S.draft.project ? [{label: T('composer.dont_use_a_folder'), icon: ICON.x, fn: () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); }}] : [])] : []),
   ], {cls: "plusmenu", up: true});
 }
 
@@ -192,18 +196,19 @@ function modelMenu(anchor) {
       ...["fast", "best"].map((t, i) => ({label: T("composer.teams_" + t), desc: T("composer.teams_" + t + "_desc"), checked: tier === t ? true : undefined, key: String(i + 1), fn: () => pickTier(t)})),
     ], {cls: "modelmenu teamsmenu", up: true});
   }
-  const rows = modelsForMenu().map((m, i) => ({label: modelName(m.id) + (provOf(m.id) === "chatgpt" ? " · ChatGPT" : ""), desc: provOf(m.id) === "chatgpt" ? T('composer.through_your_chatgpt_signin') : (m.caps || []).join(", ") || (m.id === M.default ? T('composer.your_default_model') : ""), checked: !auto && m.id === c.model ? true : undefined, key: String(i + 1), fn: () => pickModel(m.id)}));
+  const rows = modelsForMenu().map((m, i) => ({label: modelName(m.id) + (provOf(m.id) === "chatgpt" ? " · ChatGPT" : ""), desc: provOf(m.id) === "chatgpt" ? T('composer.through_your_chatgpt_signin') : m.good_for || (m.caps || []).join(", ") || (m.id === M.default ? T('composer.your_default_model') : ""), checked: !auto && m.id === c.model ? true : undefined, key: String(i + 1), fn: () => pickModel(m.id)}));
   // The agent and the effort are for the few who want them: both under one T('composer.advanced') entry. Chat mode calls the agent
   // choice T('composer.other_agents') (no "Harness").
   const chatUi = S.cur ? chatMode() : S.mode !== "code";
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
-    ...(M.default ? [{label: "Auto (recommended)", desc: "Your default model, with the agent that suits each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Recommended" : "Auto (recommended)", desc: "meshpool picks the model and agent for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: T('composer.choose_a_model')},
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
     {sep: true},
+    ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, checked: k === c.mode ? true : undefined, fn: () => setMode(k)}))]}] : []),
     {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, agent]},
   ], {cls: "modelmenu", up: true});
 }
@@ -242,10 +247,13 @@ function renderSel() {
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
   let left = "";
-  if (home && !code) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
-  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : T('composer.choose_a_folder')}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
-  else left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat || tier ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button><button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button></span>`;
+  if (home && !code && pj) left = `<button class="sel" id="projSel" aria-haspopup="listbox" data-tip="${T('composer.the_project_the_next_chat')}" data-tip-pos="above">${pj ? esc(clip(pj.name, 28)) : "Project"}${ICON.chev}</button>`;
+  else if (home && code) left = `<button class="sel" id="envSel" aria-haspopup="listbox" data-tip="${T('composer.the_folder_it_works_in')}" data-tip-pos="above">${mg ? ICON.cloud : ICON.monitor}<span>${root ? esc(clip(projName(root), 24)) : "meshpool folder"}</span>${ICON.chev}</button><button class="sel" id="repoSel" aria-haspopup="listbox" data-tip="${T('composer.the_repository_it_works_on')}" data-tip-pos="above">${ICON.pr}<span>${mg ? esc(clip(projName(root), 22)) : "Repo"}</span>${ICON.chev}</button>`;
+  else if (!home) left = `<span class="disc">${T('composer.answers_can_be_wrong_check')}</span>`;
+  // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
+  // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
+  const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || c.mode === "auto";   // the teams profile keeps its access chip
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat || tier ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
@@ -254,7 +262,7 @@ function renderSel() {
   }
   if (setHTML($("#selrow"), html, true)) {
     $("#mPill").onclick = e => modelMenu(e.currentTarget);
-    $("#aPill").onclick = e => permMenu(e.currentTarget);
+    const ap = $("#aPill"); if (ap) ap.onclick = e => permMenu(e.currentTarget);
     for (const [id, fn] of [["projSel", projectSelector], ["envSel", envSelector], ["repoSel", repoSelector]]) { const b = $("#" + id); if (b) b.onclick = e => fn(e.currentTarget); }
   }
 }
@@ -284,7 +292,7 @@ function renderBar() {
   const touch = matchMedia("(pointer: coarse)").matches;
   const spent = spendLine(), keys = c.busy && !touch ? `Enter adds to the task${store("escstop") === "off" ? "" : " · Esc stops"}` : "";
   const hintHTML = (goal ? `<span class="goalh" title="${esc(goal)}">${T('composer.goal')}<b>${esc(clip(goal, 70))}</b> <button class="linkbtn" id="goalClr">${T('composer.clear')}</button></span>${keys || spent ? " · " : ""}` : "")
-    + keys + (keys && spent ? " · " : "") + spent;
+    + (keys || spent);           // while a task runs the keys, then the cost again: one short line, never cut off (F16)
   if (setHTML($("#hintTxt"), hintHTML)) { const g = $("#goalClr"); if (g) g.onclick = () => setGoal(""); }
   const inp = $("#input"), pj = S.view === "project" ? S.pj.find(p => p.id === S.pjId) : null;
   const code = S.mode === "code" && !S.cur;
@@ -310,7 +318,7 @@ function envSelector(anchor) {
   const use = p => () => { S.draft.project = p.path; renderBar(); renderTop(); renderHero(); };
   listPop({anchor, placeholder: T('composer.search_folders'), width: 320,
     groups: () => [
-      {label: T('composer.local_folder'), items: [{label: T('composer.choose_a_folder_2'), icon: ICON.folderopen, desc: T('composer.a_folder_on_this_computer'), fn: chooseDraftFolder}, ...local.slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
+      {label: T('composer.local_folder'), items: [{label: "meshpool folder", icon: ICON.monitor, desc: shortPath(S.settings?.default_project || ""), check: !S.draft.project, fn: () => { S.draft.project = ""; renderBar(); renderTop(); renderHero(); }}, {label: T('composer.choose_a_folder_2'), icon: ICON.folderopen, desc: T('composer.a_folder_on_this_computer'), fn: chooseDraftFolder}, ...local.filter(p => p.path !== S.settings?.default_project).slice(0, 8).map(p => ({label: p.name, icon: ICON.monitor, desc: shortPath(p.path), check: p.path === S.draft.project, fn: use(p)}))]},
       {label: T('composer.github_workspace'), items: [{label: T('composer.work_on_a_github_repository'), icon: ICON.pr, desc: "meshpool keeps its own copy", fn: () => openGithubPicker({title: T('composer.work_on_a_github_repository_2'), cta: T('composer.use_repository'), onReady: r => { S.draft.project = r.path; renderBar(); renderTop(); renderHero(); toast(`${r.name} on ${r.branch} is ready`); }})}, ...gh.map(p => ({label: p.name, icon: ICON.cloud, check: p.path === S.draft.project, fn: use(p)}))]},
     ],
     footer: [{label: T('composer.manage_folders'), icon: ICON.gear, always: true, fn: () => openSettings("permissions")}]});
@@ -372,7 +380,7 @@ function renderHero() {
   const cardHTML = card ? `<div class="setupcard" data-card="${card.id}"><span class="sci">${ICON.spark || ICON.bolt}</span><div class="sct"><b>${esc(card.title)}</b><span>${esc(card.text)}</span></div><button class="btn" id="cardGo">${esc(card.cta)}</button><button class="iconbtn" id="cardX" aria-label="${T('composer.dismiss')}">${ICON.x}</button></div>` : "";
   const f = S.draft.project;
   if (S.mode === "code") {
-    const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat010.js)
+    const w = waitingList();   // no tip on a fresh page: the Plan tip comes after the first reply (chat.js)
     col.innerHTML = `<div class="hero code"><div class="chome"><img class="mlogo-mark" src="/brand/mark.png" alt="" width="40" height="40">
       ${w.length ? `<div class="waitcard" role="list">${w.map(t => `<button class="wrow" role="listitem" data-open="${esc(t.id)}"><span class="wl">${T('composer.waiting')}</span><span class="wt">${esc(t.title)}</span></button>`).join("")}</div>` : `<h1>${T('composer.start_a_coding_session')}</h1><p class="sub">${f ? `Working in <b>${esc(projName(f))}</b>.` : T('composer.choose_a_folder_or_a')}</p>`}</div>
     </div>`;
@@ -385,7 +393,7 @@ function renderHero() {
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
+  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
 }
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {

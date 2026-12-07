@@ -32,6 +32,15 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 if __package__ in (None, ""):                     # run as a file: make the app's packages importable
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
     # Importing meshpool_harness puts a Windows process in a "kill on close" job (winjob.adopt_app). This command is
@@ -242,8 +251,8 @@ def _serve(outdir: str | None = None):
         if old:
             try:
                 old["ctx"].close()
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "engines.browser.ctl._serve.new_session")
         ctx = browser.new_context()
         sess = {"ctx": ctx, "page": ctx.new_page(), "state": {"outdir": os.path.realpath(folder)}}
 
@@ -419,26 +428,26 @@ def _serve(outdir: str | None = None):
             return {"error": f"unknown command {cmd}"}
         try:
             page.wait_for_load_state("domcontentloaded", timeout=5000)
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.browser.ctl._serve.act")
         if sess is not None and cmd in ("click", "click_text", "press", "batch_done"):
             # a target=_blank link or window.open: the "page" event lands during the next Playwright call, so the tab
             # it opened is picked up here, before the snapshot (M32-05: the snapshot still showed the old tab)
             try:
                 page.wait_for_timeout(250)
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "engines.browser.ctl._serve.act")
             if sess["page"] is not page:
                 page = sess["page"]
                 try:
                     page.wait_for_load_state("domcontentloaded", timeout=5000)
-                except Exception:
-                    pass
+                except Exception as _e:
+                    swallowed(_e, "engines.browser.ctl._serve.act")
         if os.environ.get("MH_BROWSER_SETTLE") == "1" and cmd not in ("snapshot", "goto"):
             try:                                  # pop-ups (autocomplete, menus) appear a few hundred ms later
                 page.evaluate(SETTLE_JS, 1500)  # same as webfix.settle()
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "engines.browser.ctl._serve.act")
         if os.environ.get("MH_BROWSER_TYPED_ROLES", "1") == "1":
             page.evaluate("() => { window.__mhTyped = true; }")
         if os.environ.get("MH_BROWSER_STATES") == "1":       # (invalid) / (disabled) / (read-only) markers
@@ -561,12 +570,12 @@ def main(argv=None):
             if "error" not in res:                # alive, with a fresh page and cookies when this is another task
                 print("browser already running")
                 return 0
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.browser.ctl.main")
         try:
             call("stop")                          # a daemon whose Chromium died: end it, then start a new one
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "engines.browser.ctl.main")
         try:
             state_path().unlink()                 # a stale file from a daemon that died
         except OSError:

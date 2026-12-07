@@ -10,6 +10,15 @@ import sys
 import threading
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # ---------------------------------------------------------------- running it
 # Every LibreOffice run (the kept session in lo_session.py, its Python worker, and each one-off `soffice
 # --convert-to`) goes through soffice_env() and, for a one-off run, run_soffice(). What differs between a real Mac and
@@ -202,8 +211,8 @@ def _run_once(cmd: list, timeout: float) -> subprocess.CompletedProcess:
         kill_tree(pr)
         try:
             pr.communicate(timeout=5)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "lo_run._run_once")
         raise
     finally:
         _LIVE.discard(pr)

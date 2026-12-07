@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import os
 import re
+from meshpool_harness.core.swallowed import swallowed
 
 # The agent's own tools that reach the internet.
 WEB_TOOLS = frozenset({"web_search", "web_research", "fetch_url", "web_fetch"})
@@ -50,8 +51,8 @@ def global_off() -> bool:
         from meshpool_harness import policy as POL
         if POL.web_off():
             return True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "offline.global_off")
     v = os.environ.get("MH_INTERNET")
     if v is None:
         try:

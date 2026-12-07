@@ -37,6 +37,7 @@ import threading
 import time
 import traceback
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 SCHEMA = 1
 MAX_BYTES = 1_000_000
@@ -123,8 +124,8 @@ def scrub(text) -> str:
     try:
         from meshpool_harness.redact import redact
         s = redact(s) if os.environ.get("MH_REDACT") != "0" else s
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "incidents.scrub")
     s = _URL.sub("<url>", s)
     s = _EMAIL.sub("<email>", s)
     s = _PATHLIKE.sub("<path>", s)
@@ -140,8 +141,8 @@ def _step(step) -> str:
     try:
         from meshpool_harness.redact import redact
         s = redact(s)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "incidents._step")
     return " ".join(s.split())[:80]
 
 
@@ -220,8 +221,8 @@ def record(component: str, code: str, step: str = "", exc: BaseException | None 
             from meshpool_harness import telemetry
             telemetry.counter("meshpool.incidents", 1, {"meshpool.component": component, "meshpool.code": code,
                                                          "meshpool.recovered": bool(recovered)})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "incidents.record")
         return row
     except Exception:  # noqa: BLE001 - the log must never be what fails
         return None

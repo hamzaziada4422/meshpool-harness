@@ -11,6 +11,15 @@ import shutil
 import sys
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = Path(__file__).resolve().parents[1]
 
 # What each access mode does, in one place: the web app (ui/app.js MODES), the terminal (first-run choice, /status)
@@ -321,8 +330,8 @@ def ensure_home() -> Path:
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "config.ensure_home")
     return h
 
 
@@ -436,8 +445,8 @@ def _with_policy(vals: dict) -> dict:
             vals["MH_MODEL"] = POL.first_model()
         elif allowed and not vals.get("MH_MODEL") and not POL.model_allowed(FIELD_DEFAULTS.get("MH_MODEL", "")):
             vals["MH_MODEL"] = POL.first_model()
-    except Exception:  # noqa: BLE001 - a policy problem never hides the user's settings
-        pass
+    except Exception as _e:  # noqa: BLE001 - a policy problem never hides the user's settings
+        swallowed(_e, "config._with_policy")
     return vals
 
 
@@ -765,16 +774,16 @@ def load_into_env(override: bool = False) -> dict:
             os.environ[k] = v
             _INJECTED.add(k)
             SHELL.pop(k, None)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "config.load_into_env")
     from meshpool_harness import bundled
     bundled.use_bundled_tools()               # packaged app: its own Node and Git come first on PATH (idempotent)
     try:
         from meshpool_harness.core import http as _h
         _h.use_system_trust()                 # the system's certificate store (a company proxy's CA), once
         _h.install_tls()                      # CA trust fallback (python.org macOS, a company proxy's CA)
-    except Exception:  # noqa: BLE001 - never block start-up
-        pass
+    except Exception as _e:  # noqa: BLE001 - never block start-up
+        swallowed(_e, "config.load_into_env")
     return vals
 
 
@@ -911,8 +920,8 @@ def system_check(probe: bool = True) -> list[dict]:
                        _ctx.describe(probe_endpoint=True if probe else "cache"))
         rows.append({"name": "Context window", "optional": True, "ok": True, "detail": plain,
                      "fix": "Set MESHPOOL_CONTEXT_WINDOW (tokens) if this is wrong for your model."})
-    except Exception:  # noqa: BLE001 - a check must report, not crash
-        pass
+    except Exception as _e:  # noqa: BLE001 - a check must report, not crash
+        swallowed(_e, "config.system_check")
     return rows
 
 
@@ -983,8 +992,8 @@ def _windows_locale_name() -> str:
         buf = ctypes.create_unicode_buffer(85)
         if ctypes.windll.kernel32.GetUserDefaultLocaleName(buf, 85):
             return buf.value
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "config._windows_locale_name")
     return ""
 
 

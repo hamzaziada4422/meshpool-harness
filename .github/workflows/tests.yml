@@ -47,8 +47,15 @@ jobs:
           pip install -r packaging/requirements-cli.txt playwright pytest pytest-xdist jsonschema ruff
       - name: Lint (undefined names, redefinitions, unused imports and variables, bare except)
         working-directory: app
-        # --isolated: the ruff settings in pyproject.toml scope the S110 check to a few files, not the whole package
+        # --isolated: these rules only; the next step runs the pyproject.toml settings (S110 on meshpool_harness and engines)
         run: ruff check --isolated --select F821,F811,F841,F401,E722 meshpool_harness engines
+      - name: Silent excepts log or say why (ruff S110, scoped in app/pyproject.toml)
+        working-directory: app
+        run: ruff check
+      - name: UI lint and size budget (every script parses, no global defined twice, no console.log, sizes in budget)
+        run: python testkit/ui_lint.py
+      - name: The MH_ settings page is up to date
+        run: python testkit/flags_doc.py --check
       - name: Import smoke test
         working-directory: app
         run: python -c "import meshpool_harness, meshpool_harness.ui.server, meshpool_harness.agent.core"

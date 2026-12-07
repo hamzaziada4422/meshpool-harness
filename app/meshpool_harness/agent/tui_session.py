@@ -16,6 +16,15 @@ import threading
 import time
 from types import SimpleNamespace
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 # What the model is told about a refused action: only that it was refused, and why. The flags that would allow it are
 # for the user (denial_note), and depend on what was refused and the mode the run already has (0.0.19: the note told
 # the model to "re-run with --permission-mode edits" in a run that had it, and the model told the user the same).
@@ -97,8 +106,8 @@ class TermFrontend:
         self.attach(new)
         try:
             old.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui_session.TermFrontend.rebind")
         self.term.refresh_facts(new.agent)
         if hasattr(self.term, "follow_history"):
             self.term.follow_history()                       # FL-L11: history follows the chat's folder
@@ -219,8 +228,8 @@ class TermFrontend:
         term.spin.stop()
         try:
             s.stop()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui_session.TermFrontend.stop")
         _stop_turn(term, s.agent)
         end = time.time() + 4
         while s.state in ("working", "waiting") and time.time() < end:
@@ -270,8 +279,8 @@ class TermFrontend:
             ud = usage_dict(SimpleNamespace(usage=u, _task=getattr(a, "_task", None)) if base else a)
             u.update({k: ud[k] for k in ("cost_usd", "unpriced_calls", "unreported_calls", "cache_write_tokens",
                                          "reasoning_tokens", "by_model") if k in ud})
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.tui_session.TermFrontend._usage")
         return u
 
     def _error(self) -> str:
@@ -327,8 +336,8 @@ class TermFrontend:
                 if not SBX.available():
                     hint += (" Ordinary commands in the folder run without a question only inside the command sandbox "
                              "(bubblewrap on Linux, sandbox-exec on macOS), which this computer does not have.")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.tui_session.TermFrontend.denial_note")
         return "\n".join([f"{len(self.denied)} action(s) were not allowed. In -p mode nobody can approve them:",
                           *rows, *more, "To allow them, " + hint])
 

@@ -21,6 +21,15 @@ from . import signals as S
 from .packs import PACKS
 from .specs import SPECS, get
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _SMALLTALK = re.compile(r"^\s*(?:hi|hello|hey|yo|thanks?(?: you)?(?: so much)?|thx|ty|ok(?:ay)?|cool|great|nice|"
                         r"awesome|perfect|got it|sounds good|lgtm|good (?:morning|afternoon|evening))\W*$", re.I)
 PRIORITY = ["docs", "data", "browser", "automation", "research", "code", "writing"]   # tie-break between families
@@ -217,8 +226,8 @@ def route(text: str, files: list[str] | None = None, workdir: str | None = None,
             r.used_model_call = r.used_model_call or bool(h["classifier_tokens"])
             if h["profile"] and h["profile"] != r.profile and not PROF.forced():   # the engine runs under the profile the scorecard chose
                 r.profile, r.settings = h["profile"], PROF.settings(h["profile"]) or r.settings
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "hrouter.route.route")
     r.ms = round((time.perf_counter() - t0) * 1000, 2)
     return r
 

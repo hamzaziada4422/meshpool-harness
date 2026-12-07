@@ -1,6 +1,6 @@
 /* The app shell: sidebar (Chat and Code modes), top bar, search dialog, account menu, keyboard shortcuts.
    Loaded before app.js (which boots the app after every script is in); everything here runs from functions, never at
-   load. The chat engine, the panels and Settings pages live in app.js, projects.js and settings2.js. */
+   load. The chat engine, the panels and Settings pages live in app.js, projects.js and settings.js. */
 "use strict";
 
 /* ---------- what the shell knows about the account (name, plan, counts for the dots) ---------- */
@@ -205,7 +205,8 @@ const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "
 
 /* ================================== sidebar ================================== */
 const NAV = {
-  chat: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["projects", T("shell.projects"), "stack"], ["artifacts", T("shell.artifacts"), "cube"], ["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "star"], ["plugins", T("shell.plugins"), "plug"]],
+  // Work keeps four pages in sight; the rest are one click away under More (polish brief, Phase 3: F17).
+  chat: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["projects", T("shell.projects"), "stack"], ["artifacts", T("shell.artifacts"), "cube"], ["more", T("shell.more"), "more"]],
   code: [["new", T("shell.new"), "plus"], ["search", T("shell.search"), "search"], ["artifacts", T("shell.artifacts"), "cube"], ["plugins", T("shell.plugins"), "plug"], ["more", T("shell.more"), "more"]],
 };
 // A chat's state as the sidebar draws it: running (a pool blue dot that fades), waiting for you (amber), finished and unread (pool blue).
@@ -215,8 +216,8 @@ const chatList = () => S.threads.filter(t => !t.archived && !S.pendingDelete?.ha
 function navHTML() {
   const a = S.acct || {};
   return `<div class="nav">${NAV[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => {
-    const on = id !== "new" && S.view === "page" && S.page === id;   // "New" is an action, never drawn as the current page
-    const dot = id === "scheduled" && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
+    const on = id !== "new" && S.view === "page" && (S.page === id || (id === "more" && MORE_PAGES[S.mode === "code" ? "code" : "chat"].some(m => m[0] === S.page)));   // "New" is an action, never drawn as the current page
+    const dot = (id === "scheduled" || id === "more") && a.scheduled_unread ? `<i class="bdot" aria-label="Unread"></i>` : "";
     return `<button class="nv ${on ? "on" : ""}" data-nv="${id}" ${id === "new" ? `id="newThread"` : ""} ${id === "search" ? `id="navSearch" data-kbd="${MOD}K"` : ""} ${id === "new" ? `data-kbd="${MOD}N"` : ""}>${ICON[ic]}<span>${label}</span>${dot}${id === "artifacts" ? `<span class="nvplus" data-nv-add="artifacts" aria-hidden="true">${ICON.plus}</span>` : ""}</button>`;
   }).join("")}</div>`;
 }
@@ -380,10 +381,10 @@ function bindSide() {
   });
   el.addEventListener("mouseout", e => { if (e.target.closest("[data-prtip]")) { clearTimeout(tipT); closePrCard(); } });
 }
-const moreMenu = anchor => ctxMenu({type: "click", currentTarget: anchor}, [
-  {label: "Scheduled", icon: ICON.clock, fn: () => goPage("scheduled")},
-  {label: "Projects", icon: ICON.stack, fn: () => goPage("projects")},
-]);
+const MORE_PAGES = {chat: [["scheduled", T("shell.scheduled"), "clock"], ["memory", T("shell.memory"), "brain"], ["work", T("shell.recap"), "star"], ["plugins", T("shell.plugins"), "plug"]],
+  code: [["scheduled", T("shell.scheduled"), "clock"], ["projects", T("shell.projects"), "stack"]]};
+const moreMenu = anchor => ctxMenu({type: "click", currentTarget: anchor},
+  MORE_PAGES[S.mode === "code" ? "code" : "chat"].map(([id, label, ic]) => ({label, icon: ICON[ic], note: id === "scheduled" && S.acct?.scheduled_unread ? "New" : undefined, fn: () => goPage(id)})));
 function codeFilterMenu(anchor) {
   const cur = S.codeFilter || "all", by = store("code_group") || "folder", pick = v => () => { S.codeFilter = v; renderSide(); };
   const groupBy = v => () => { store("code_group", v); renderSide(); };

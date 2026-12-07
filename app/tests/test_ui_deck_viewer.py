@@ -48,6 +48,12 @@ def viewer(page, app, request):
     return cid
 
 
+# resolves once the slide scroller has held still for 5 frames in a row
+_SETTLED = """() => new Promise(done => { const s = document.querySelector('.dv-scroll'); let last = -1, same = 0;
+  const tick = () => { const v = s.scrollTop; same = v === last ? same + 1 : 0; last = v;
+                       if (same >= 5) done(true); else requestAnimationFrame(tick); }; tick(); })"""
+
+
 def test_a_deck_opens_as_slides_to_scroll_with_keys(page, app, viewer):  # noqa: F811
     _deck(app)
     DF.plant_job(_home(app), viewer, Path(app["work"]) / "SME lending.pptx")
@@ -172,6 +178,7 @@ def test_a_revised_deck_redraws_only_the_slides_that_changed(page, app, viewer):
     page.evaluate("dvGo(5)")
     page.wait_for_function("() => DV.cur === 5")
     page.wait_for_timeout(900)
+    page.evaluate(_SETTLED)                                                                     # the smooth scroll ended
     top = page.evaluate("document.querySelector('.dv-scroll').scrollTop")
     before = page.evaluate("[...document.querySelectorAll('.dv-img')].map(i => i.dataset.v)")
     DF.make_deck(deck, title_suffix=" (revised)")

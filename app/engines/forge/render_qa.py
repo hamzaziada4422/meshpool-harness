@@ -25,6 +25,15 @@ import collections
 import hashlib
 import os
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SCALE = 2.0              # pixels per point: 1920 px across a 13.33 in slide
 INK_MIN = 0.06           # share of a text rectangle that must hold foreign ink to count (a rule across it counts whole)
 INK_DIST = 60            # sum of |dR|+|dG|+|dB| that makes a pixel differ from the flat colour under the text
@@ -55,8 +64,8 @@ def _dump(reg_f, reg_b, text, tc, bg, n, span) -> None:
             im.resize((max(1, im.width * 8), max(1, im.height * 8)), Image.NEAREST).save(f"{stem}_{tag}.png")
         with open(stem + ".txt", "w", encoding="utf-8") as f:
             f.write(f"text={text!r} tc={tc} bg={bg} glyph_px={n} span_pt={span}\n")
-    except Exception:  # noqa: BLE001 - a debugging aid only
-        pass
+    except Exception as _e:  # noqa: BLE001 - a debugging aid only
+        swallowed(_e, "engines.forge.render_qa._dump")
 
 
 def contrast(a, b) -> float:
@@ -139,8 +148,8 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 try:
                     l, b, r, t = o.get_bounds()
                     pics.append((l, h_pt - t, r, h_pt - b))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "engines.forge.render_qa.analyse")
             lines = [(l, y0, r, y1) for l, y0, r, y1 in pics if min(r - l, y1 - y0) <= 10 < max(r - l, y1 - y0)]
             pics = [p_ for p_ in pics if min(p_[2] - p_[0], p_[3] - p_[1]) > 10]    # a thin image is a line's shadow
                                           # thin strokes: a rule, a dashed median, an axis

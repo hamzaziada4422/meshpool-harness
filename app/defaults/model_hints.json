@@ -53,5 +53,15 @@
     "claude-haiku-5.5": "Claude Haiku 5.5",
     "claude-fable-5": "Claude Fable 5",
     "claude-fable-5.1": "Claude Fable 5.1"
-  }
+  },
+  "good_for_doc": "One line per model family for the model picker: what it suits. First matching pattern on the bare id wins. Plain words, no claims of best.",
+  "good_for": [
+    {"match": "^meshpool-fast", "text": "Quick everyday tasks at the lowest cost. meshpool picks the model."},
+    {"match": "^meshpool-balanced", "text": "Most tasks. meshpool picks the model."},
+    {"match": "^meshpool-max", "text": "Hard or long tasks. meshpool picks a stronger model."},
+    {"match": "code|codex|codestral|coder", "text": "Code."},
+    {"match": "flash|mini|nano|luna|haiku|lite|-fast|8b|27b|small", "text": "Fast and low cost."},
+    {"match": "pro|max|opus|astra|fable|large|-sol|thinking|reasoner", "text": "Hard or long tasks. Slower and costs more."},
+    {"match": ".", "text": "General work."}
+  ]
 }

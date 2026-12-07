@@ -40,7 +40,7 @@ def test_headless_is_the_default_and_the_setting_turns_it_off(monkeypatch):
 
 def test_settings_page_saves_show_window_across_a_restart():
     from meshpool_harness import config as C
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     out = SV.set_browser_use("meshpool", show_window=True)
     assert out["show_window"] is True and C.read().get("MH_BROWSER_HEADLESS") == "0"
     os.environ.pop("MH_BROWSER_HEADLESS", None)                      # a new launch: only the settings file is left

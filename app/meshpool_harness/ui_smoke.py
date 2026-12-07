@@ -16,6 +16,15 @@ import time
 
 from meshpool_harness import ui_audit as UA
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 STATE_JS = r"""() => {
   let ls = ""; try { ls = JSON.stringify(localStorage) + JSON.stringify(sessionStorage); } catch (e) {}
   const c = [...document.querySelectorAll("canvas")].map(c => { try { return c.toDataURL().length + ":" + c.toDataURL().slice(-60); } catch (e) { return "x"; } }).join("|");
@@ -277,8 +286,8 @@ def smoke(pw, url: str, launch=None, view=(1280, 800)) -> dict:
                             r"thank|success|confirmed|booked|received|submitted|sent|added", b4.split("#")[1], re.I) and not page.evaluate(
                             "s => document.querySelectorAll(s + ' :invalid').length", sel):
                         add("form-accepts-bad", "must", "a form accepted nonsense (blank spaces, \"not-an-email\", letters in a phone field, negative numbers) and said it worked. Validate each field and show what is wrong next to it")
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "ui_smoke.smoke")
             page.goto(addr, wait_until="load")
             page.wait_for_timeout(250)
 
@@ -301,8 +310,8 @@ def smoke(pw, url: str, launch=None, view=(1280, 800)) -> dict:
                 try:
                     page.click(sel, timeout=600)
                     break
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui_smoke.smoke")
             page.mouse.click(view[0] // 2, view[1] // 2)
             a = page.evaluate(STATE_JS)
             for key in ("Enter", "Space", "ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "d", "s", "a", "w"):
@@ -346,8 +355,8 @@ def smoke(pw, url: str, launch=None, view=(1280, 800)) -> dict:
         # 8. drag and drop: works with a mouse, and with a finger?
         try:
             _drag_check(browser, addr, view, add, notes)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui_smoke.smoke")
 
         if errs:
             for e in dict.fromkeys(errs):

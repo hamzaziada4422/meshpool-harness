@@ -99,7 +99,7 @@ def test_settings_api_reports_the_lock_for_the_page(env):
     view = S._policy_view()
     assert view["active"] and view["max_mode"] == "ask" and "MH_AGENT_PERMISSIONS" in view["locked"]
     assert view["label"] == "Set by your organization"
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     row = next(r for r in SV.capabilities() if r["id"] == "internet")
     assert row["locked"] and row["on"] is False
     with pytest.raises(ValueError, match="organization"):
@@ -107,7 +107,7 @@ def test_settings_api_reports_the_lock_for_the_page(env):
 
 
 def test_settings_page_shows_locked_settings():
-    js = (Path(C.APP) / "meshpool_harness" / "ui" / "settings2.js").read_text(encoding="utf-8")
+    js = (Path(C.APP) / "meshpool_harness" / "ui" / "settings.js").read_text(encoding="utf-8")
     assert "Set by your organization" in js
     assert "f.locked" in js and "pol.max_mode" in js and 'over(k) ? "disabled"' in js
 

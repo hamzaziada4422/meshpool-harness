@@ -128,7 +128,7 @@ def test_recheck_reruns_the_last_check_after_a_patch(tmp_path):
     ws.get_mode = lambda: "auto"                    # full access: commands already run unasked
     ws.shell(["bash", "-lc", "python3 -c 'import a; print(\"x is\", a.x)'"])
     out = ws.apply_patch("*** Begin Patch\n*** Update File: a.py\n@@\n-x = 1\n+x = 5\n*** End Patch")
-    assert out.startswith("Success.") and "Meshpool re-ran your last check" in out and "x is 5" in out
+    assert out.startswith("Success.") and "meshpool re-ran your last check" in out and "x is 5" in out
     ws.get_mode = lambda: "ask"                     # asking before commands: a re-run would be an unasked run
     assert "re-ran" not in ws.apply_patch("*** Begin Patch\n*** Update File: a.py\n@@\n-x = 5\n+x = 6\n*** End Patch")
 

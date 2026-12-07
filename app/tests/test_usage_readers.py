@@ -98,7 +98,7 @@ def test_usage_has_the_gateway_snapshot(monkeypatch):                # P-12
 
 
 def test_usage_by_day_has_cost_from_the_ledger(home):                # S-02, W-14
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     _ledger(home)
     day = SV.usage_by_day()[0]
     assert day["day"] == time.strftime("%Y-%m-%d") and day["calls"] == 43 and day["unpriced_calls"] == 1

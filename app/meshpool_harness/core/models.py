@@ -12,6 +12,15 @@ from __future__ import annotations
 import os
 import re
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 DEFAULT_MODEL = "deepseek-v4.1-flash"
 # Request fields a 400 may name; anything else in an error text is not ours to drop.
 PARAMS = ("temperature", "top_p", "presence_penalty", "frequency_penalty", "seed", "stop", "logprobs", "top_logprobs",
@@ -65,8 +74,8 @@ def unsupported_param(msg: str, body_keys) -> str | None:
     try:
         from meshpool_harness.agent.core import _refused_field
         cands.append(_refused_field(m))
-    except Exception:  # noqa: BLE001 - agent module unavailable: use the patterns below only
-        pass
+    except Exception as _e:  # noqa: BLE001 - agent module unavailable: use the patterns below only
+        swallowed(_e, "core.models.unsupported_param")
     for f in PARAMS:
         if re.search(r"(?:unsupported (?:parameter|value)|not support\w*|unknown parameter)[^.\n]{0,80}\W" + f + r"\W|"
                      r"\W" + f + r"\W[^.\n]{0,60}(?:is |are )?(?:not supported|unsupported|does not support)", m, re.I):

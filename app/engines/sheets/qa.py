@@ -11,6 +11,8 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
+from meshpool_harness.core.swallowed import swallowed
+
 ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#ERR")
 CALC_SHEETS = re.compile(r"calc|model|output|summary|dashboard|p&l|pnl|forecast|valuation", re.I)
 INPUT_SHEETS = re.compile(r"input|assumption|data|source|raw", re.I)
@@ -137,8 +139,8 @@ def hollow_checks(wb) -> list[dict]:
         try:
             for n, dn in ws.defined_names.items():
                 local[n.lower()] = list(dn.destinations)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "engines.sheets.qa.hollow_checks")
         for row in ws.iter_rows(max_row=min(ws.max_row, MAX_SCAN_ROWS)):
             for c in row:
                 v = c.value
@@ -290,8 +292,8 @@ def check(xlsx_path: str, expect_sheets: list[str] | None = None, allow_hardcode
     if wb_v is not None and "Checks" in wb_f.sheetnames:
         try:                                         # the master check cell, read from the recalculated values
             checks_status = read_ref(wb_v, "Checks!F3")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "engines.sheets.qa.check")
     return {"issues": issues, "warnings": warnings, "stats": {"sheets": wb_f.sheetnames, "formulas": n_formula,
                                         "numeric_constants": n_numeric_const, "named_ranges": names,
                                         "checks_status": checks_status, "recalculated": wb_v is not None}}

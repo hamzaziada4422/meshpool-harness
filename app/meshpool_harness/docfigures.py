@@ -18,6 +18,15 @@ import tempfile
 import threading
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 EXTS = {".pdf", ".docx", ".pptx"}
 CAP = 6                         # page images per call
 WIDTH = 1000                    # pixels across: about 120 dpi for A4, enough to read a chart's labels
@@ -65,8 +74,8 @@ def _xobjects(res, depth: int = 0) -> tuple[list, int]:
             elif sub == "/Form":
                 try:
                     ops += len(_PATH_OPS.findall(o.get_data()[:2_000_000]))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "docfigures._xobjects")
                 a, b = _xobjects(o.get("/Resources"), depth + 1)
                 imgs += a
                 ops += b

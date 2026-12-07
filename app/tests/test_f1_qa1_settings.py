@@ -103,6 +103,8 @@ def test_skills_page_hides_software_skills_by_default(page):
 
 
 def test_starter_prompts_are_for_finance_work(page):
+    # A first launch shows three starters on bundled samples (polish 2026-12, test_firstrun*); after it, these.
+    page.evaluate("() => store('firstrun_done', true)")
     page.click("#newThread")
     page.wait_for_selector(".starters button", timeout=10000)
     labels = page.eval_on_selector_all(".starters button", "els => els.map(e => e.textContent + ' | ' + (e.dataset.s || ''))")

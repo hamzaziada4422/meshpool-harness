@@ -122,13 +122,19 @@ With the same model, gateway and tasks, meshpool solved 326 tasks to Codex CLI's
 On the four office suites, meshpool solved 42 of 42 Office-7 tasks (Codex 41), 13 of 15 deck tasks (Codex 11) and 10 of 12 SpreadsheetBench tasks (Codex 9), at 0.76x to 0.94x of Codex's cost per solved task. Codex solved one more OfficeBench task (12 vs 11). SpreadsheetBench and OfficeBench are public samples of 12 tasks each. meshpool builds editable files and checks layout, formulas and numbers before you get them.
 
 ### Does it work with any model?
-Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or your ChatGPT plan. It can also run Pi, Hermes, Codex and OpenCode as its agents in the app. Codex and OpenCode are installed on first use.
+Any model on the meshpool endpoint, or any OpenAI-compatible key you bring. In the app it can also run Pi, Hermes, Codex and OpenCode as its agents. Codex and OpenCode download the first time you use them.
+
+### Where do my files go?
+They stay on your computer. Chats, memory and files live in meshpool's data folder. The model you choose sees what you send it.
+
+### Do I need a meshpool account?
+No. A meshpool key gives you every model on one key, but your own OpenAI-compatible key works too.
 
 ## Honest limits
 
 - **It is a beta.** Things break. **Report this** next to an error opens a GitHub issue with your version and system filled in. Your chats and files are never included.
 - **Not signed by Apple or Microsoft yet.** Your computer asks you to confirm it once.
-- **The download is large,** because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
+- **The download is large** (0.0.28: 705 MB for Apple silicon, 754 MB for Intel Macs, 818 MB for Windows, 1.1 GB for Linux), because it carries what it runs: LibreOffice, a browser, Python and Node. Add-on servers that download on first use are pinned to one version.
 - **OCR is optional.** For scanned PDFs and pictures, run `pip install rapidocr onnxruntime` in the Python meshpool uses.
 - **`meshpool acp` has not been checked inside Zed, JetBrains or T3 Code yet.** The protocol itself is tested end to end on every test run ([what is checked](docs/setup/acp.md#what-is-checked)).
 - **The benchmarks** use one model (DeepSeek V4.1 Flash) and public samples of some suites. Read the losses as well as the wins.
@@ -139,4 +145,5 @@ Yes. Use any model on the meshpool endpoint, your own OpenAI-compatible key, or 
 - **Developers:** `cd app && pip install -r requirements.txt && python -m meshpool_harness ui`.
 - **License:** Apache 2.0 ([LICENSE](LICENSE)).
 - **Open source:** what meshpool took from other projects, and how, is in [docs/OPEN_SOURCE.md](docs/OPEN_SOURCE.md).
+- **The built-in slide library is not open source.** The think-cell slide layouts, chart styles and icons in `app/engines/forge/data/slide-library` are included with think-cell's permission. They are not covered by the Apache 2.0 license and may not be reused outside meshpool. If you fork or redistribute meshpool, remove that folder or get think-cell's permission.
 - **Credits:** meshpool bundles open-source software under its own licenses ([THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)). The meshpool name and logo belong to meshpool.

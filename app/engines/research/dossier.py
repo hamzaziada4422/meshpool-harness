@@ -27,6 +27,15 @@ import re
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 CHECKLIST = [
     ("strategy", "What changed in {co}'s strategy or business model in the last 24 months (asset-light shift, "
                  "sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?", ""),
@@ -283,8 +292,8 @@ def build_dossier(brief: str, facts: list[dict], *, client, models: list[str], o
     if tics and search_fn is None and os.environ.get("MH_RESEARCH_MARKET", "1") != "0":
         try:
             new += RS.market_facts(tics, RS.next_fact_no(facts + new), rates="Treasury yield" not in have)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "engines.research.dossier.build_dossier")
     found = [f for f in new if f.get("research")]
     changes = []
     if found:

@@ -15,6 +15,15 @@ import os
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 CATEGORIES = ["files", "dev", "data", "finance", "productivity", "research", "design"]
 MARK = "From the MCP library."           # starts the description of every server the library adds
 MCP_SPEC = "MIT or Apache-2.0"           # modelcontextprotocol/servers is moving from MIT to Apache-2.0
@@ -315,8 +324,8 @@ def listing() -> list[dict]:
     try:
         from meshpool_harness import mcp_apps as CN
         conns = {c["id"]: c for c in CN.listing()}
-    except Exception:  # noqa: BLE001 - the library still lists without connector state
-        pass
+    except Exception as _e:  # noqa: BLE001 - the library still lists without connector state
+        swallowed(_e, "mcp_library.listing")
     out = []
     for e in LIBRARY:
         row = dict(e, target=target(e) if e["transport"] in ("stdio", "http") else e.get("url", ""),

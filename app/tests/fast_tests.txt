@@ -1,6 +1,7 @@
 # Test files marked fast (run on every pull request by the pr-fast job): config, server security, permission rules,
 # installer, usage, onboarding. Each file ran in under 3 seconds in a full run (docs/dev/test-timings.txt) and passes
 # without LibreOffice or Chromium. One file name per line.
+test_account_api.py
 test_app_safety.py
 test_approvals_019.py
 test_audit021_endpoint_outage.py
@@ -71,7 +72,6 @@ test_sandbox_bundled.py
 test_security_fixes.py
 test_select_profiles.py
 test_settings_prewarm.py
-test_settings_v2.py
 test_small_settings.py
 test_sr_onboard_404.py
 test_textcalls.py

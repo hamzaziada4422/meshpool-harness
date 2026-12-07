@@ -18,6 +18,15 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 EXTRA = {"arabic": "arabic", "ar": "arabic", "fa": "arabic", "ur": "arabic", "persian": "arabic", "urdu": "arabic",
          "cyrillic": "cyrillic", "ru": "cyrillic", "uk": "cyrillic", "be": "cyrillic", "bg": "cyrillic",
          "russian": "cyrillic", "ukrainian": "cyrillic", "sr": "cyrillic", "kk": "cyrillic", "mn": "cyrillic",
@@ -240,8 +249,8 @@ def _heif():
     try:
         import pillow_heif
         pillow_heif.register_heif_opener()               # iPhone photos (.heic, .heif)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "ocr._heif")
 
 
 MAX_RENDER_PX = 4000                 # longest side of a rendered page: an A0 poster at 200 dpi would be 9000 x 13000 px

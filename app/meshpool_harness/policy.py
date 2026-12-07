@@ -24,6 +24,7 @@ import re
 import sys
 import threading
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 LOG = logging.getLogger("meshpool.policy")
 
@@ -59,8 +60,8 @@ def _windows_program_data() -> str:
             v = out.value
             ole32.CoTaskMemFree(out)
             return v
-    except Exception:  # noqa: BLE001 - not Windows, or the call failed: the fixed default below
-        pass
+    except Exception as _e:  # noqa: BLE001 - not Windows, or the call failed: the fixed default below
+        swallowed(_e, "policy._windows_program_data")
     return r"C:\ProgramData"
 
 

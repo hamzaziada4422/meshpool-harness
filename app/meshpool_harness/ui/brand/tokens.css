@@ -1,0 +1,67 @@
+/* meshpool design tokens: the one place for colour, type, space, radius, shadow and motion. Every page loads it
+   before app.css; components use these variables, never raw values. */
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(/brand/fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url(/brand/fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:600;font-display:swap;src:url(/brand/fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:400;font-display:swap;src:url(/brand/fonts/ibm-plex-mono-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"IBM Plex Mono";font-style:normal;font-weight:500;font-display:swap;src:url(/brand/fonts/ibm-plex-mono-latin-500-normal.woff2) format("woff2")}
+
+/* ---------- tokens ----------
+   Design pass after unslop by Damir Sokolovsky (CC BY 4.0), https://heydamir.design/unslop
+   Direction: exact, calm, accountable. A tidy desk of real files with a work log beside it: graphite neutrals, and
+   the logo's pool blue as the only colour. The moments are the file the agent made and the approval card; the
+   signature is the receipt line under each turn (time, cost, model) in Plex Mono 12px with tabular figures.
+   Surfaces: --side (sidebar, settings nav, dialogs), --bg (the page), --surface (composer, cards), --raise (menus and
+   popovers). Fills: --hover, --sel (selected rows and tabs; a clear step past hover, and the selected row adds weight
+   500 and the --sel-ring hairline), --fill (code and quiet wells). Dark steps by a few points only, so depth comes
+   from surface steps and hairlines, not shadows.
+   Text: --ink, --ink-2 (secondary), --ink-3 (muted; 4.5:1 or more on every surface it sits on). Lines: --line
+   (dividers), --line-2 (faint inner dividers), --line-3 (form controls); in dark they are the ink at 8, 6 and 16%.
+   Accent: --pool only (toggles, progress, the selection, unread and running dots, links). Semantic colours carry
+   meaning only: --add (good change, added lines), --del (errors, removed lines), --warn (waiting for you).
+   Type: 12 / 13 / 14 / 16 / 20 / 28. Space: 4 / 8 / 12 / 16 / 24 / 32. Radii: 6 / 8 / 12 / 16. */
+:root{
+  --bg:#FBFBFB; --side:#F3F3F3; --surface:#FFFFFF; --raise:#FFFFFF;
+  --hover:#ECECEC; --hover-raise:#ECECEC; --sel:#E2E2E2; --sel-ring:rgba(0,0,0,.06); --fill:#F0F0F0;
+  --ink:#171717; --ink-2:#454545; --ink-3:#686868;
+  --line:#E0E0E0; --line-2:#EAEAEA; --line-3:#CBCBCB;
+  --pool:#1F6FD0; --pool-btn:#1F6FD0; --pool-ink:#FFFFFF; --pool-text:#1559B0; --pool-soft:#E9F1FC; --focus:#1F6FD0;
+  --add:#1A7A47; --add-bg:#E7F4EC; --del:#B42318; --del-bg:#FCEBE9; --warn:#946000; --warn-bg:#FBF1DF;
+  --shadow-s:0 1px 2px rgba(0,0,0,.05);
+  --shadow:0 1px 2px rgba(0,0,0,.05),0 8px 24px rgba(0,0,0,.10);
+  --scrim:rgba(0,0,0,.40);
+  --r-xl:16px; --r-l:12px; --r-m:8px; --r-s:6px;
+  --fs-xs:12px; --fs-s:13px; --fs-m:14px; --fs-l:16px; --fs-xl:20px; --fs-2xl:28px;
+  --display:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;   /* display text is Plex Sans 500, no tracking under 40px */
+  --body:"IBM Plex Sans","Segoe UI",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Consolas,"SFMono-Regular",monospace;
+  --ease:cubic-bezier(.22,1,.36,1);      /* the one easing curve, for everything that moves or fades */
+  --t-press:120ms; --t-hover:120ms; --t-fast:120ms; --t-menu:160ms; --t-side:200ms; --t-med:200ms; --t-slow:200ms;   /* 120 hover and press, 160 menus, 200 panels */
+  color-scheme:light;
+}
+/* Older business laptops: a 14 inch 1080p screen at 150% scaling is a 1280 px page, where 12 px words are hard to read. */
+@media (max-width:1400px){:root{--fs-xs:13px}}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#141415; --side:#0f0f10; --surface:#19191b; --raise:#232325;
+  --hover:#232325; --hover-raise:#2e2e31; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
+  --ink:#EDEDED; --ink-2:#a1a1a6; --ink-3:#8e8e94;
+  --line:rgba(237,237,237,.08); --line-2:rgba(237,237,237,.06); --line-3:rgba(237,237,237,.16);
+  --pool:#237DE0; --pool-btn:#237DE0; --pool-ink:#FFFFFF; --pool-text:#6BAAF0; --pool-soft:#1B2E45; --focus:#5AA2EE;
+  --add:#5DBE8A; --add-bg:#1B2B22; --del:#EF8A7F; --del-bg:#33221F; --warn:#E8A33D; --warn-bg:#2F2717;
+  --shadow-s:0 1px 2px rgba(0,0,0,.30);
+  --shadow:0 1px 2px rgba(0,0,0,.30),0 10px 30px rgba(0,0,0,.45);
+  --scrim:rgba(0,0,0,.50);
+  color-scheme:dark;
+}}
+:root[data-theme="dark"]{
+  --bg:#141415; --side:#0f0f10; --surface:#19191b; --raise:#232325;
+  --hover:#232325; --hover-raise:#2e2e31; --sel:#2c2c2f; --sel-ring:rgba(237,237,237,.06); --fill:#1e1e20;
+  --ink:#EDEDED; --ink-2:#a1a1a6; --ink-3:#8e8e94;
+  --line:rgba(237,237,237,.08); --line-2:rgba(237,237,237,.06); --line-3:rgba(237,237,237,.16);
+  --pool:#237DE0; --pool-btn:#237DE0; --pool-ink:#FFFFFF; --pool-text:#6BAAF0; --pool-soft:#1B2E45; --focus:#5AA2EE;
+  --add:#5DBE8A; --add-bg:#1B2B22; --del:#EF8A7F; --del-bg:#33221F; --warn:#E8A33D; --warn-bg:#2F2717;
+  --shadow-s:0 1px 2px rgba(0,0,0,.30);
+  --shadow:0 1px 2px rgba(0,0,0,.30),0 10px 30px rgba(0,0,0,.45);
+  --scrim:rgba(0,0,0,.50);
+  color-scheme:dark;
+}

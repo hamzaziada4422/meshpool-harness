@@ -12,7 +12,7 @@ from pathlib import Path
 import pytest
 
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
-CSS_FILES = ("app.css", "shell.css", "memory.css")
+CSS_FILES = ("brand/tokens.css", "app.css", "shell.css", "memory.css")     # tokens first, as index.html loads them
 
 
 def _css(name: str) -> str:
@@ -412,7 +412,7 @@ def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
     assert sum(len(re.findall("below provider list prices", s)) for s in js_strings(JS["app.js"])) == 1
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
-    assert "Key: ${" not in JS["settings2.js"]
+    assert "Key: ${" not in JS["settings.js"]
     assert RC.fmt_cost(0.0005) == RC.fmt_cost(0.002) == "<$0.01" and RC.fmt_cost(0.42) == "$0.42"
     assert [RC._fmt_secs(s) for s in (0.6, 42.4, 225, 180, 3900)] == ["<1 s", "42 s", "3 min 45 s", "3 min", "1 h 5 min"]
     line = RC.line({"secs": 225, "cost": 0.002, "harness": "meshpool-work", "harness_name": "Meshpool Work",
@@ -592,10 +592,12 @@ def test_home_has_no_greeting_new_is_not_selected_and_composer_buttons_are_label
     pg.wait_for_timeout(400)
     got = pg.evaluate("""() => ({h1: document.querySelector('.hero h1').textContent.trim(),
         newOn: document.querySelector('#newThread').classList.contains('on'),
-        labels: ['#mPill', '#aPill', '#xrayBtn', '#incogBtn'].map(s => { const b = document.querySelector(s);
+        labels: ['#mPill', '#attBtn'].map(s => { const b = document.querySelector(s);
             return b ? [b.getAttribute('aria-label') || '', b.dataset.tip || ''] : null; }),
+        gone: ['#aPill', '#xrayBtn', '#incogBtn'].filter(s => document.querySelector(s)),
         weights: [...document.querySelectorAll('body *')].filter(e => e.offsetParent && +getComputedStyle(e).fontWeight >= 700).length})""")
     assert got["h1"] == "New chat" and not got["newOn"], got
     assert all(lab and lab[0] and lab[1] for lab in got["labels"]), got["labels"]
+    assert got["gone"] == [], got["gone"]           # polish 2026-12: Work's composer is +, send and the model chip
     assert got["weights"] == 0, got
     assert pg.errors == [], pg.errors

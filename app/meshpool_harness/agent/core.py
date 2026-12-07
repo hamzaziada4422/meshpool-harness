@@ -451,7 +451,7 @@ T.SCHEMAS.setdefault("report_blocker", T._fn(
     "that cannot tie). Ends the turn with a clear note to the user.",
     {"reason": T.S, "what_is_missing": T.S, "what_is_done": T.S}, ["reason"]))
 T.SCHEMAS.setdefault("office_task", T._fn(
-    "office_task", "Hand a document job to Meshpool's office engines and get the finished file back. Use it for "
+    "office_task", "Hand a document job to meshpool's office engines and get the finished file back. Use it for "
     "slide decks (.pptx), spreadsheets and financial models (.xlsx), and data analysis with charts. Describe the "
     "whole deliverable in `request`; list input files from the project folder in `files`.",
     {"engine": {"type": "string", "enum": ["slides", "sheets", "data"]}, "request": T.S,
@@ -5642,7 +5642,7 @@ class Agent(GuardsMixin):
                     own = False
                 msg = _ETq.out_of_credit("" if own else self._endpoint_host())
             elif re.search(r"rejected the API key|stopped accepting the API key", msg):
-                msg = "The endpoint rejected the API key. Change it in Settings, Models and providers, or run meshpool login in a terminal, then send your message again."
+                msg = "The endpoint rejected the API key. Change it in Settings, Account and models, or run meshpool login in a terminal, then send your message again."
             elif isinstance(e, _ModelFailing):       # every retry got a server error: waiting a moment will not help
                 msg = ("The model keeps failing: it returned a server error on every try. Everything done so far is "
                        "kept. Switch to another model and send \"continue\", or try this one again later.")
@@ -7563,7 +7563,7 @@ class Agent(GuardsMixin):
         tok = tok if tok is not None else _ABORT.get()    # Stop's token: set when the call was abandoned
         b = dict(body)
         from meshpool_harness import providers as _PV
-        # an Anthropic-style key endpoint (Settings, Models and providers): the Messages API, translated both ways
+        # an Anthropic-style key endpoint (Settings, Account and models): the Messages API, translated both ways
         # (core/anthropic_wire.py) and streamed as Messages events; every other endpoint speaks chat completions
         anthropic = _PV.wire_for(base) == "anthropic"
         if anthropic:

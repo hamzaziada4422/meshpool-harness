@@ -34,6 +34,15 @@ from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 APP = OJ.APP
 JOBS = OJ.JOBS                              # one job table and build count for the server (shared runner: office_jobs)
 REBUILD_LIMIT = OJ.REBUILD_LIMIT
@@ -515,8 +524,8 @@ def _locale_region() -> str:
         try:
             from meshpool_harness import config as C
             names.append(C._windows_locale_name())
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_mcp_server._locale_region")
     if sys.platform == "darwin":
         try:
             names.append(subprocess.run(["defaults", "read", "-g", "AppleLocale"], capture_output=True, text=True,
@@ -636,8 +645,8 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
                                             main_model=os.environ.get("MH_MODEL"), task_id="clarity-doc", typos=True)
             if rep.get("model") and rep.get("changed"):
                 clarity_note = typo_note(rep)
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "agent.office_mcp_server.make_document")
     lines = markdown.replace("\r\n", "\n").split("\n")
     i = 0
     num_id = None                                          # numbering instance of the numbered list being written
@@ -1967,8 +1976,8 @@ def _with_pending(out, p: Path):
             note = xl_values.pending_note(p, recalc_failed=m.group(1) if m else "")
             if note:
                 return f"{out[0]}\n{note}", out[1]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server._with_pending")
     return out
 
 
@@ -1978,8 +1987,8 @@ try:                                        # forge checks and measurement (engi
     from engines.forge.tools import TOOLS as _FORGE
     for _k, (_fn, _d, _p, _r) in _FORGE.items():
         TOOLS[_k] = (_forge_tool(_k), _d, _p, _r)
-except Exception:
-    pass
+except Exception as _e:
+    swallowed(_e, "agent.office_mcp_server.<module>")
 
 
 def _as_mcp(fn, props: dict):
@@ -2060,8 +2069,8 @@ def main():
     try:                                     # decks and workbooks are background work: the laptop stays quick for the user
         from meshpool_harness import lowpri
         lowpri.lower_process()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server.main")
     try:                                     # the app ends the server with SIGTERM: exit, so atexit ends the jobs
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     except (ValueError, OSError, AttributeError):
@@ -2070,8 +2079,8 @@ def main():
     try:
         from meshpool_harness import config as C
         C.load_into_env()                    # the Meshpool key and model, for the engines
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "agent.office_mcp_server.main")
     from meshpool_harness.agent import mcp_stdio
     try:
         mcp_stdio.serve("meshpool-office", tools())

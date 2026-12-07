@@ -134,7 +134,7 @@ def test_search_across_everything(home):
 
 
 def test_account_menu_data(home):
-    AS_profile = __import__("meshpool_harness.ui.settings_v2", fromlist=["x"])
+    AS_profile = __import__("meshpool_harness.ui.account_api", fromlist=["x"])
     AS_profile.save_profile(name="Sam Rivera", address="Sam")
     make_session(home, "x1", "Chat", home, unread=True)
     a = HUB.account()

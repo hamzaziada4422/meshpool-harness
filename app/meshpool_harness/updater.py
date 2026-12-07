@@ -43,6 +43,15 @@ import meshpool_harness as MH
 from meshpool_harness import config as C
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 REPO = os.environ.get("MESHPOOL_REPO", "hamzaziada4422/meshpool-harness")
 API = os.environ.get("MESHPOOL_UPDATE_API") or f"https://api.github.com/repos/{REPO}/releases?per_page=30"
 SRC = os.environ.get("MESHPOOL_UPDATE_SRC") or ""   # tests only: a local archive, not checked
@@ -355,8 +364,8 @@ def _recover() -> None:
             R = importlib.util.module_from_spec(spec)
             spec.loader.exec_module(R)
         R.recover(APP)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "updater._recover")
 
 
 def _journal(pairs: list, info: dict, phase: str) -> None:
@@ -713,8 +722,8 @@ def restart(on_quit=()) -> None:
         for f in on_quit:
             try:
                 f()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "updater.restart.run_hooks")
     t = threading.Thread(target=run_hooks, daemon=True)
     t.start()
     t.join(QUIT_DEADLINE)

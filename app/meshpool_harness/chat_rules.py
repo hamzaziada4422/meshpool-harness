@@ -17,6 +17,15 @@ import json
 import re
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SEP = "\n\n​"                                   # notes only the model sees follow this (pace.SEP)
 
 _GRAY = r"gr[ae]y(?:ish)?"
@@ -85,8 +94,8 @@ def remember(chat_id: str, text: str, write=None) -> list[str]:
     if new and write is not None:
         try:
             write(chat_id, chat_rules=have + new)
-        except Exception:  # noqa: BLE001 - a chat with no folder keeps nothing; the note still goes out this turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - a chat with no folder keeps nothing; the note still goes out this turn
+            swallowed(_e, "chat_rules.remember")
     return have + new
 
 

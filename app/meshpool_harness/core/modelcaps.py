@@ -23,6 +23,15 @@ import threading
 from dataclasses import dataclass, field
 from urllib.parse import urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _LOCK = threading.Lock()
 _CACHE: dict[tuple, "ModelCaps"] = {}
 _LEARNED: dict[tuple, dict] = {}            # (host, model) -> fields learned from replies
@@ -245,8 +254,8 @@ def _ensure_loaded() -> None:
             _DISK["path"], _DISK["mtime"] = path, stamp
             if changed:
                 _CACHE.clear()
-    except Exception:  # noqa: BLE001 - a damaged or unreadable file never stops a request
-        pass
+    except Exception as _e:  # noqa: BLE001 - a damaged or unreadable file never stops a request
+        swallowed(_e, "core.modelcaps._ensure_loaded")
 
 
 def _persist(host: str, bare: str, delta: dict) -> None:
@@ -270,8 +279,8 @@ def _persist(host: str, bare: str, delta: dict) -> None:
             fsio.quarantine(path)
             fsio.update_json(path, fn, default={})
         _DISK["path"], _DISK["mtime"] = path, _stamp(path)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.modelcaps._persist")
 
 
 def first_byte_timeout(base: str, model: str, default: float) -> float:
@@ -362,8 +371,8 @@ def resolve(base: str, model: str, profile: dict | None = None) -> ModelCaps:
         try:
             from meshpool_harness.core import context as CX
             put("window", CX.window(model, base, "", probe_endpoint=False), "context")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "core.modelcaps.resolve")
     # 4. the user: a profile's "caps" mapping, MH_CAPS (json), then the dedicated variables
     over = dict((profile or {}).get("caps") or {})
     try:
@@ -554,8 +563,8 @@ def clear_refused() -> None:
             data = _mem_read()
             fsio.atomic_write_json(p, data)
             _MEM.update(mtime=p.stat().st_mtime_ns)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.modelcaps.clear_refused")
 
 
 class RefusedView:

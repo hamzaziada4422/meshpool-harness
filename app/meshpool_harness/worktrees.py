@@ -31,6 +31,15 @@ from pathlib import Path
 
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _WINDOWS = os.name == "nt"
 HARNESS_DIRS = (".run", ".junie")                  # the code engine's own folders: never committed or merged
 MAX_COPY_BYTES = 500 * 1024 * 1024
@@ -447,8 +456,8 @@ def _hook(event: str, rec: dict) -> None:
         EX.run_hooks(Path(rec.get("source") or "."), event, {
             "worktree": {k: rec.get(k) for k in ("id", "kind", "workdir", "path", "branch", "source", "title")}},
             timeout=300)
-    except Exception:  # noqa: BLE001 - a hook never breaks making or removing a copy
-        pass
+    except Exception as _e:  # noqa: BLE001 - a hook never breaks making or removing a copy
+        swallowed(_e, "worktrees._hook")
 
 
 def _create_git(rec: dict, top: str, src: Path, base: str) -> None:

@@ -31,6 +31,15 @@ from meshpool_harness import config as C
 from meshpool_harness import fsio
 from meshpool_harness.core import http as _HTTP
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 PROTOCOL = "2025-06-18"
 CLIENT = {"name": "meshpool", "version": _VERSION}
 UA = {"User-Agent": f"Meshpool/{_VERSION} (MCP client)"}   # Python's default agent is blocked by many CDNs
@@ -242,8 +251,8 @@ def active_config(path: Path | None = None) -> dict:
                     spec = dict(spec, disabled=True, description=(
                         f"The {name.upper()}_TOKEN looks invalid: unset it, or run meshpool connect {name}."))
                 cfg[name] = spec
-    except Exception:  # noqa: BLE001  a connector problem must never block the other servers
-        pass
+    except Exception as _e:  # noqa: BLE001  a connector problem must never block the other servers
+        swallowed(_e, "agent.mcp.active_config")
     return builtin_only(cfg)
 
 
@@ -561,8 +570,8 @@ def live_processes() -> list[dict]:
         try:
             if t.p.poll() is None:
                 out.append({"name": t.name, "pid": t.p.pid})
-        except Exception:  # noqa: BLE001 - a process that is going away
-            pass
+        except Exception as _e:  # noqa: BLE001 - a process that is going away
+            swallowed(_e, "agent.mcp.live_processes")
     return sorted(out, key=lambda r: (r["name"], r["pid"]))
 
 
@@ -687,8 +696,8 @@ class _Stdio:
                 self.reader_error = f"{type(e).__name__}: {e}"
                 try:
                     self.p.kill()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.mcp._Stdio._reader")
         with self.cv:
             self.alive = False
             self.cv.notify_all()
@@ -794,13 +803,13 @@ class _Stdio:
         self.closing = True
         try:
             self.p.stdin.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp._Stdio.close")
         if self.grace:                       # EOF first: a server that ends its read loop exits cleanly
             try:
                 self.p.wait(timeout=self.grace)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.mcp._Stdio.close")
         if os.name == "nt" and self.p.poll() is None:
             # taskkill /T finds the children (npx -> node, uvx -> python, a .cmd's child) through the leader, so it
             # has to run while the leader is still alive: terminate() first left the whole tree running.
@@ -809,24 +818,24 @@ class _Stdio:
             try:
                 self.p.terminate()
                 self.p.wait(timeout=3)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.mcp._Stdio.close")
         kill_tree(self.p)                    # npx, uvx and scripts start children: end the whole tree
         try:
             self.p.wait(timeout=3)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp._Stdio.close")
         self._rt.join(2.0)
         for f in (self.p.stdout, self.p.stderr):
             try:
                 if f:
                     f.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.mcp._Stdio.close")
         try:
             self.err.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp._Stdio.close")
 
 
 def kill_tree(p) -> None:
@@ -846,8 +855,8 @@ def kill_tree(p) -> None:
     except Exception:  # noqa: BLE001
         try:
             p.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp.kill_tree")
 
 
 class _Http:
@@ -922,8 +931,8 @@ class _Http:
             try:
                 h = {**UA, "Mcp-Session-Id": self.session, **self.headers}
                 _HTTP.open(urllib.request.Request(self.url, headers=h, method="DELETE"), 5)
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "agent.mcp._Http.close")
 
 
 class _Sse:
@@ -1002,8 +1011,8 @@ class _Sse:
                                     self.pending[msg["id"]] = msg
                             self.cv.notify_all()
                     event, data = "message", []
-        except Exception:  # noqa: BLE001  the stream closed
-            pass
+        except Exception as _e:  # noqa: BLE001  the stream closed
+            swallowed(_e, "agent.mcp._Sse._reader")
         with self.cv:
             self.alive = False
             self.cv.notify_all()
@@ -1050,12 +1059,12 @@ class _Sse:
         try:                                    # shut the socket first: close() alone waits for the reader thread
             import socket
             self.r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp._Sse.close")
         try:
             self.r.close()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.mcp._Sse.close")
 
 
 def _sse_spec(spec: dict) -> bool:
@@ -1110,8 +1119,8 @@ class _Entry:
         if t is not None:
             try:
                 t.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.mcp._Entry.stop")
 
 
 def idle_seconds() -> float:
@@ -1483,8 +1492,8 @@ class Server:
             try:
                 if old is not None:
                     old.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.mcp.Server._restart_stdio")
             from meshpool_harness import incidents as IN
             try:
                 self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
@@ -1740,8 +1749,8 @@ class Server:
         if self.t:
             try:
                 self.t.close()
-            except Exception:
-                pass
+            except Exception as _e:
+                swallowed(_e, "agent.mcp.Server.close")
 
 
 # ---------- all servers --------------------------------------------------------------------------------------------
@@ -1794,8 +1803,8 @@ class Manager:
             self.held.pop(name, None)
             try:
                 self.add(name, spec, timeout)
-            except Exception:  # noqa: BLE001 - one that fails stays failed; the rest still start
-                pass
+            except Exception as _e:  # noqa: BLE001 - one that fails stays failed; the rest still start
+                swallowed(_e, "agent.mcp.Manager.start_held")
 
     def start(self, timeout: float = 90, use_health: bool = True, lazy: bool | None = None,
               skip_builtin: bool = False) -> "Manager":

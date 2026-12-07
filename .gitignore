@@ -63,3 +63,6 @@ Meshpool outputs/
 
 # runtime caches written when MESHPOOL_HOME is unset (C-90 stops writing them into the source tree)
 mcp-tools-cache.json
+
+# docread cache written by tests or a run with MESHPOOL_HOME unset
+/cache/

@@ -27,6 +27,15 @@ from meshpool_harness import numnorm as N
 from meshpool_harness import pdfpages as PP
 from meshpool_harness import visionread as VR
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 VERSION = 28
 PROGRESS = {"fn": None}                 # set by a caller that wants plain-words progress lines
 
@@ -36,8 +45,8 @@ def say(msg: str) -> None:
     if fn:
         try:
             fn(msg)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "scanread.say")
 
 
 # ---------- statements: titles and kinds ---------------------------------------------------------------------------------
@@ -967,8 +976,8 @@ def _prepare(img, local_conf):
             d = PP.best_orientation(img, ocrtable.quick_score)
             if d:
                 img, done = PP.rotate_by(img, d), done + [f"turned {d} degrees"]
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "scanread._prepare")
     img, a = PP.deskew(img)
     if a:
         done.append(f"straightened {a:+.1f} degrees")

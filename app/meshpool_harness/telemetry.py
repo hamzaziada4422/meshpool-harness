@@ -23,6 +23,15 @@ import threading
 import time
 import urllib.request
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _Q: "queue.Queue" = queue.Queue(maxsize=5000)
 _THREAD: list = [None]
 _LOCK = threading.Lock()
@@ -83,8 +92,8 @@ def _post(path: str, doc: dict) -> None:
     try:
         req = urllib.request.Request(endpoint() + path, data=json.dumps(doc).encode(), method="POST", headers=_headers())
         urllib.request.urlopen(req, timeout=5).read()
-    except Exception:  # noqa: BLE001 - a collector that is down is not the user's problem
-        pass
+    except Exception as _e:  # noqa: BLE001 - a collector that is down is not the user's problem
+        swallowed(_e, "telemetry._post")
 
 
 def _send(items: list) -> None:
@@ -215,8 +224,8 @@ def on_event(st: "_Turn", ev: dict) -> None:
         model = ""
         try:
             model = str(s.agent.current_model() if hasattr(s.agent, "current_model") else getattr(s.agent, "model", "") or "")
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "telemetry.on_event")
         st.call = start("meshpool.model_call", {"gen_ai.request.model": model}, st.turn)
     elif t == "model_end" and st.call:
         st.call.end(True)
@@ -269,8 +278,8 @@ def listener(session):
     def fn(ev: dict) -> None:
         try:
             on_event(st, ev)
-        except Exception:  # noqa: BLE001 - telemetry never touches a turn
-            pass
+        except Exception as _e:  # noqa: BLE001 - telemetry never touches a turn
+            swallowed(_e, "telemetry.listener.fn")
         if health:
             health(ev)
     return fn
@@ -372,8 +381,8 @@ def _send_crash(doc: dict) -> None:
             req = urllib.request.Request(crash_endpoint(), data=json.dumps(sanitize(doc)).encode(), method="POST",
                                          headers={"Content-Type": "application/json", "User-Agent": "meshpool"})
             urllib.request.urlopen(req, timeout=5).read()
-        except Exception:  # noqa: BLE001 - a report that cannot go out is dropped
-            pass
+        except Exception as _e:  # noqa: BLE001 - a report that cannot go out is dropped
+            swallowed(_e, "telemetry._send_crash.go")
     threading.Thread(target=go, name="meshpool-crash", daemon=True).start()
 
 
@@ -481,6 +490,6 @@ def _health_listener():
                 note_error(str(ev.get("code") or "error"))
             elif t == "turn_end":
                 maybe_send_health()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "telemetry._health_listener.fn")
     return fn

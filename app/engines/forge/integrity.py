@@ -16,6 +16,8 @@ import secrets
 import time
 from pathlib import Path
 
+from meshpool_harness.core.swallowed import swallowed
+
 JOB_FILES = ("brief", "provenance", "recompute", "storyline", "facts", "qa", "slides")
 KEY_NAME = ".check-key"                    # also named in agent/core.py (_check_file) so the agent cannot touch it
 
@@ -235,7 +237,7 @@ def final_gate(path: str | Path) -> dict:
                 return {"file": p.name, "status": "fail", "why": nf, "not_finished": True,
                         "problems": _problems(fails)}
         except Exception as _e:  # noqa: BLE001
-            pass
+            swallowed(_e, "engines.forge.integrity.final_gate")
         rules = sorted({f["rule"] for f in fails})
         return {"file": p.name, "status": "fail",
                 "why": f"{len(fails)} problem{'s' if len(fails) != 1 else ''} ({', '.join(rules[:6])}): "

@@ -67,7 +67,9 @@ def test_publish_and_attach_hold_back_an_app_that_failed_on_apple_silicon():
     assert "mac-arm64-smoke" in wf["jobs"]["publish"]["needs"] and "mac-arm64-smoke" in wf["jobs"]["mac-arm64-attach"]["needs"]
     for job in ("publish", "mac-arm64-attach"):
         assert wf["jobs"][job]["permissions"] == {"contents": "write", "actions": "read"}
-    assert 'packaging/mac/arm64_smoke_status.sh' in pub and '[ "$smoke" != failed ]' in pub
+    # the release gate: publish needs the smoke test to have passed; not run only with the owner's skip_arm64_smoke
+    assert 'packaging/mac/arm64_smoke_status.sh' in pub and '[ "$smoke" = passed ]' in pub
+    assert '[ "$smoke" = not-run ] && [ "${{ inputs.skip_arm64_smoke }}" = true ]' in pub
     assert '[ "$smoke" = failed ]' in att and att.index('[ "$smoke" = failed ]') < att.index("Meshpool.dmg.uploading")
     # not started on Apple silicon: the release page says so, in the line the notes refresh keeps
     for run in (pub, att):

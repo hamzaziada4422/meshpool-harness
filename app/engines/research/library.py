@@ -33,6 +33,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 STORE = "sources.json"
 PASSAGE_CHARS = (300, 900)                 # merge paragraphs to at least / split above (characters)
 
@@ -741,8 +750,8 @@ def _to_docx(md: str, path: Path) -> str:
             t = d.add_table(rows=len(body), cols=width)
             try:
                 t.style = "Table Grid"
-            except Exception:                                  # noqa: BLE001 - template without that style
-                pass
+            except Exception as _e:                                  # noqa: BLE001 - template without that style
+                swallowed(_e, "engines.research.library._to_docx")
             for ri, r in enumerate(body):
                 for ci in range(width):
                     cell = t.cell(ri, ci)

@@ -4,6 +4,7 @@
 
 const _renderHero010 = renderHero;
 let hero010Token = 0;
+const SAMPLE_STARTERS = ["Turn sales figures into a slide", "Pull action items from meeting notes", "Find the top complaints in feedback"];
 renderHero = function () {
   _renderHero010.apply(this, arguments);
   if (S.mode === "code" || S.cur || S.view !== "chat") return;
@@ -26,7 +27,7 @@ async function fresh010(my) {
   $(".starters").addEventListener("click", async e => {
     const b = e.target.closest("button"); if (!b) return;
     if (b.dataset.fr === "more") { e.stopPropagation(); $(".starters").innerHTML = STARTERS.map(([a, c]) => `<button data-s="${esc(c)}">${esc(a)}</button>`).join(""); return; }
-    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
+    if (b.dataset.s) { store("firstrun_done", true); e.stopPropagation(); const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); if (typeof deckStarterHint === "function") deckStarterHint(b.dataset.s); }
   }, true);
 }
 /* The first thing a new user sees once a key or sign-in works: one large "Try it on a sample" card, which copies the

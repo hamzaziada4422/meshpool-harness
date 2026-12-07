@@ -173,7 +173,7 @@ def test_the_events_file_is_not_read_as_the_usage_ledger():
 
 def test_privacy_settings_link_where_data_goes_privacy_and_terms():
     from pathlib import Path
-    s2 = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings2.js").read_text(encoding="utf-8")
+    s2 = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "settings.js").read_text(encoding="utf-8")
     data = s2[s2.index('} else if (sec === "data") {'):]
     data = data[:data.index("} else if (sec ===", 10)]
     for url in ("https://github.com/hamzaziada4422/meshpool-harness/blob/main/docs/DATA.md",

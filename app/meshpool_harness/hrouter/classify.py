@@ -23,6 +23,15 @@ import os
 import re
 import threading
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 THRESHOLD = 0.7
 MAX_REQUEST_CHARS = 1500
 
@@ -146,8 +155,8 @@ def project_signals(workdir: str | None, route=None) -> str:
         lang = S.project_language(workdir)
         if lang:
             langs.append(lang)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "hrouter.classify.project_signals")
     if route is not None:
         langs += [k for k in ((route.signals or {}).get("languages") or {}) if k not in langs]
     if workdir and os.path.isdir(workdir):

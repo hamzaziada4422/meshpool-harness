@@ -26,6 +26,15 @@ import uuid
 from pathlib import Path
 
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 KINDS = ("stated", "learned", "noticed")
 CATEGORIES = ("about", "preferences", "people", "projects", "tools", "routines")
 CATEGORY_LABELS = {"about": "About you", "preferences": "How you like work", "people": "People",
@@ -208,8 +217,8 @@ def _export(facts: list[dict]) -> None:
             d = PS.root() / pid
             if (d / "project.json").is_file():
                 A._write(d / "memory.md", "\n".join(f["text"] for f in fs) + "\n")
-    except Exception:  # noqa: BLE001 - the export is a courtesy
-        pass
+    except Exception as _e:  # noqa: BLE001 - the export is a courtesy
+        swallowed(_e, "memstore._export")
 
 
 def _live(f: dict, at: float | None = None) -> bool:
@@ -261,8 +270,8 @@ def migrate() -> dict:
             if PS.root().is_dir():
                 for f in sorted(PS.root().glob("*/memory.md")):
                     sources.append((f"project:{f.parent.name}", f))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "memstore.migrate")
         if sources and not bk.exists():
             bk.mkdir(parents=True, exist_ok=True)
             for scope, f in sources:
@@ -869,8 +878,8 @@ def record_given(chat_id: str, turn: int, fact_ids: list[str], context: str = ""
             d = mdir() / "ctx"
             d.mkdir(parents=True, exist_ok=True)
             _A()._write(d / (re.sub(r"[^\w-]", "_", chat_id)[:80] + ".txt"), context)
-    except Exception:  # noqa: BLE001 - tracking never touches a turn
-        pass
+    except Exception as _e:  # noqa: BLE001 - tracking never touches a turn
+        swallowed(_e, "memstore.record_given")
 
 
 def given_for_chat(chat_id: str) -> list[dict]:
@@ -924,8 +933,8 @@ def attribute_since(ts: float, chat_id: str, quote: str = "") -> int:
                     n += 1
             if n:
                 _save(rows)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "memstore.attribute_since")
     return n
 
 

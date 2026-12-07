@@ -10,13 +10,16 @@ from test_ui_audit023 import app, page  # noqa: E402,F401  (the fixtures)
 
 
 def test_the_composer_buttons_and_chips_use_plain_words(page):
-    page.evaluate("() => { S.mode = 'chat'; syncMode?.(); newThread(); }")
-    got = page.evaluate("""() => Object.fromEntries(['#attBtn', '#xrayBtn', '#incogBtn', '#mPill', '#aPill'].map(s => {
+    # Polish 2026-12: Work's composer is +, send and the model chip; Incognito shows while on; access is on Code's.
+    page.evaluate("() => { S.mode = 'chat'; syncMode?.(); newThread(); S.draft.incognito = true; renderBar(); }")
+    got = page.evaluate("""() => Object.fromEntries(['#attBtn', '#incogBtn', '#mPill'].map(s => {
         const b = document.querySelector(s); return [s, b ? [b.getAttribute('aria-label') || '', b.dataset.tip || '', b.textContent.trim()] : null]; }))""")
     for sel, row in got.items():
         assert row and row[0] and row[1], (sel, row)                      # a tooltip and an accessible name on each
-    assert "remembers" in got["#xrayBtn"][1] and "Incognito" in got["#incogBtn"][1] and "files" in got["#attBtn"][1]
-    assert got["#aPill"][2] == "Asks before changes"
+    assert "Incognito" in got["#incogBtn"][1] and "files" in got["#attBtn"][1]
+    page.evaluate("() => { S.draft.incognito = false; S.mode = 'code'; syncMode?.(); newThread(); }")
+    page.wait_for_selector("#aPill")
+    assert page.evaluate("() => document.querySelector('#aPill').textContent.trim()") == "Asks before changes"
     for mode, word in (("edits", "Edits files freely"), ("auto", "Works on its own"), ("ask", "Asks before changes")):
         page.evaluate("m => { setMode(m); renderBar(); }", mode)
         assert page.evaluate("() => document.querySelector('#aPill').textContent.trim()") == word

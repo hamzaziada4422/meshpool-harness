@@ -3128,8 +3128,8 @@ def normalize(s: dict) -> dict:
     try:
         from .chart_auto import annotate_slide            # the annotation the message needs, from the data and takeaway
         s = annotate_slide(s)
-    except Exception:  # noqa: BLE001 - an annotation is never worth a lost slide
-        pass
+    except Exception as _e:  # noqa: BLE001 - an annotation is never worth a lost slide
+        swallowed(_e, "engines.forge.render.normalize")
     t = s.get("table")
     if isinstance(t, dict):
         t = dict(t)

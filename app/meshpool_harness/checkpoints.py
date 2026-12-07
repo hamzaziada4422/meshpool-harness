@@ -60,6 +60,15 @@ from pathlib import Path
 
 from meshpool_harness import fsio
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SKIP_DIRS = {".git", ".hg", ".svn", "node_modules", ".venv", "venv", "__pycache__", ".mypy_cache", ".pytest_cache",
              ".next", ".nuxt", "dist", "build", ".cache", ".turbo", ".gradle", "target", ".idea", ".DS_Store",
              "Pods", ".terraform", ".tox", "coverage"}
@@ -354,8 +363,8 @@ def note_foreign_write(root, path, actor: str = "", shared=None) -> None:
             if f.stat().st_size > 600_000:
                 keep = [x for x in _read_foreign_file(f) if x["time"] >= time.time() - FOREIGN_AGE][-FOREIGN_KEEP:]
                 fsio.atomic_write_text(f, "".join(json.dumps(x) + "\n" for x in keep), fsync=False, private=True)
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "checkpoints.note_foreign_write")
 
 
 def _read_foreign_file(f: Path) -> list:
@@ -661,8 +670,8 @@ class Checkpoints:
                 d[str(self.store)] = {"time": time.time(), "root": str(self.root)}
             fsio.update_json(self.shared / "chats.json", add, default={}, timeout=5, private=True)
             self._registered = True
-        except Exception:
-            pass
+        except Exception as _e:
+            swallowed(_e, "checkpoints.Checkpoints._register")
 
     @staticmethod
     def _done(t: dict) -> bool:

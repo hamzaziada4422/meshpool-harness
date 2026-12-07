@@ -27,6 +27,15 @@ import uuid
 import zipfile
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
@@ -124,8 +133,8 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
         try:                                          # the chat's working line: which engine step this is
             from meshpool_harness import checks as CK
             CK.stage(f"{label}: starting" + (f" (step {i + 1} of {len(r.engines)})" if len(r.engines) > 1 else ""))
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "cli._run_request")
         if name in ("code", "browser"):
             for k, v in ENGINE_FLAGS.items():     # explicit MH_* settings win
                 os.environ.setdefault(k, v)
@@ -368,8 +377,8 @@ def _nul_is_not_a_terminal() -> None:
         if sys.stdin.isatty() and not _stdin_is_console():
             import io
             sys.stdin = io.TextIOWrapper(io.BytesIO(b""), encoding="utf-8")   # end-of-file, not a tty, has .buffer
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "cli._nul_is_not_a_terminal")
 
 
 def _no_console() -> bool:
@@ -553,8 +562,8 @@ def _main(argv=None):
     try:
         from meshpool_harness.ui.desktop import _bundled_tools
         _bundled_tools()             # the shell, Git and browser engine that ship inside the app
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "cli._main")
     if argv and argv[0] in ("--version", "-V", "-v"):
         from meshpool_harness import __version__
         print(f"meshpool {__version__}")

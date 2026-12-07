@@ -11,6 +11,15 @@ import html
 import tempfile
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 IMAGES = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp"}
 WEB = {".html", ".htm", ".svg"}
 OFFICE = {".pptx", ".ppt", ".docx", ".doc", ".odt", ".odp", ".ods", ".xlsx", ".xls", ".rtf"}
@@ -66,8 +75,8 @@ def _pdf_pages(pdf: Path, pages, out: Path, stem: str, width: int = 1200) -> tup
             shots.append((f"page {i + 1} of {n}", f))
             try:
                 texts[f] = page.get_textpage().get_text_range().strip()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "view._pdf_pages")
         notes = [f"{n} page{'s' if n != 1 else ''} in all."] + ([f"Showing the first {MAX_PAGES}; ask for others with pages."] if n > MAX_PAGES and not pages else [])
         return shots, notes
     finally:
@@ -101,8 +110,8 @@ def _screenshot_page(launch, url: str, out_file: Path, width: int, full: bool = 
         page.screenshot(path=str(out_file), full_page=full)
         try:
             texts[out_file] = page.inner_text("body", timeout=3000).strip()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "view._screenshot_page")
         ctx.close()
     finally:
         browser.close()

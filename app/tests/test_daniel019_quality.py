@@ -260,7 +260,7 @@ def test_the_check_details_name_what_failed_in_plain_words(tmp_path, monkeypatch
 def test_the_word_memo_uses_real_heading_list_and_table_styles_and_clean_properties(tmp_path, monkeypatch):
     from docx import Document
     from meshpool_harness.agent import office_mcp_server as OS
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
     monkeypatch.setenv("MH_CLARITY", "0")
     monkeypatch.setattr(OS, "_project", lambda: tmp_path)

@@ -1,0 +1,92 @@
+"""A short report of how this copy of meshpool is set up, for the person to paste into a problem report.
+
+Made on this computer and shown to the person before they copy it; nothing here sends anything anywhere. It holds the
+version, the system, the model service's host (never the key), whether a key is saved, the default model, the data
+folder, free disk space and the last lines of the app log. No chat content. Every line goes through both secret
+removers, the saved key itself is cut out if it appears, and the home folder is shown as ~."""
+from __future__ import annotations
+
+import os
+import platform
+import re
+import shutil
+import sys
+from pathlib import Path
+
+from meshpool_harness import config as C
+
+LOG_LINES = 60
+_MAX_LINE = 400
+
+
+def _clean(text: str, key: str = "") -> str:
+    from meshpool_harness.redact import HIDDEN, _PATTERNS, _ASSIGN, _BEARER, _URL_PASS
+    s = str(text)
+    if key and len(key) >= 6:
+        s = s.replace(key, HIDDEN)
+    for p in _PATTERNS:                       # the remover's own patterns, applied even when MH_REDACT=0
+        s = p.sub(HIDDEN, s)
+    s = _BEARER.sub(lambda m: m.group(1) + HIDDEN, s)
+    s = _ASSIGN.sub(lambda m: m.group(1) + HIDDEN, s)
+    s = _URL_PASS.sub(lambda m: m.group(1) + HIDDEN + m.group(3), s)
+    s = C.redact_secrets(s) or s
+    s = re.sub(r"([?&](?:k|key|token|access_token)=)[^&\s]+", r"\1" + HIDDEN, s)   # one-time links and query keys
+    home = str(Path.home())
+    if len(home) > 1:
+        s = s.replace(home, "~")
+    return s
+
+
+def _free(path: Path) -> str:
+    try:
+        return f"{shutil.disk_usage(path).free / 1e9:.1f} GB free"
+    except OSError:
+        return "free space unknown"
+
+
+def _log_tail(path: Path, n: int = LOG_LINES) -> list[str]:
+    try:
+        with open(path, "rb") as f:
+            f.seek(0, os.SEEK_END)
+            f.seek(max(0, f.tell() - 64_000))
+            lines = f.read().decode("utf-8", "replace").splitlines()
+    except OSError:
+        return []
+    return [ln[:_MAX_LINE] for ln in lines[-n:]]
+
+
+def report() -> str:
+    import meshpool_harness as MH
+    from meshpool_harness import providers as PV
+    try:
+        C.load_into_env()
+    except Exception as e:  # noqa: BLE001 - an unreadable settings file is itself worth reporting
+        settings_note = f"could not be read ({type(e).__name__})"
+    else:
+        settings_note = "read"
+    try:
+        key, base = PV.key(), PV.key_base()
+    except Exception:  # noqa: BLE001 - the report still helps without the endpoint lines
+        key, base = "", ""
+    try:
+        model = PV.configured_model()
+    except Exception:  # noqa: BLE001
+        model = "unknown"
+    home = C.home()
+    log = C.runs_dir() / "app.log"
+    rows = [
+        f"meshpool {MH.__version__} ({'installed app' if C.packaged() else 'from source'})",
+        f"System: {platform.platform()} ({platform.machine() or 'unknown machine'})",
+        f"Python: {sys.version.split()[0]}",
+        f"Model service: {PV.host(base) if base else 'not set'}",
+        f"Key saved: {'yes' if key else 'no'}",
+        f"Default model: {model}",
+        f"Data folder: {home} ({_free(home)})",
+        f"Debug log lines: {'on' if os.environ.get('MH_DEBUG') == '1' else 'off'}",
+        f"Settings file: {settings_note}",
+        "",
+    ]
+    tail = _log_tail(log)
+    rows.append(f"Last {len(tail)} lines of {log.name}:" if tail else f"{log.name}: empty or not found")
+    rows += tail
+    return "\n".join(_clean(r, key) for r in rows) + "\n"

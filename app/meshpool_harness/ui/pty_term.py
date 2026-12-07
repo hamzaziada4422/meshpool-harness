@@ -22,6 +22,15 @@ import threading
 import time
 import uuid
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 BACKLOG = 1_000_000          # characters kept per shell, so a panel opened again shows what was printed
 MAX_LIVE = 12                # shells running at once
 MAX_INPUT = 65536            # characters in one /input request
@@ -139,8 +148,8 @@ def kill_tree(pid: int, grace: float = 1.0) -> None:
                 try:
                     import psutil
                     psutil.Process(k).kill()
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "ui.pty_term.kill_tree")
         return
     targets = [pid, *kids]
     for sig in (signal.SIGHUP, signal.SIGTERM, signal.SIGCONT):
@@ -227,8 +236,8 @@ class Pty:
         try:
             if self.kind == "ptyprocess" and not self._isalive():
                 self.proc.wait()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.pty_term.Pty._exit_code")
         st = getattr(self.proc, "exitstatus", None)
         sig = getattr(self.proc, "signalstatus", None)
         if st is not None:
@@ -283,8 +292,8 @@ class Pty:
         if self.rc is None:
             try:
                 self.proc.setwinsize(self.rows, self.cols)
-            except Exception:  # noqa: BLE001 - it ended in between
-                pass
+            except Exception as _e:  # noqa: BLE001 - it ended in between
+                swallowed(_e, "ui.pty_term.Pty.resize")
 
     def close(self, grace: float = 1.0):
         """End the shell and everything it started, and close the terminal."""
@@ -296,8 +305,8 @@ class Pty:
                 self.proc.close(force=True)
             else:
                 self.proc.terminate(True)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "ui.pty_term.Pty.close")
         with self.cond:                           # the reader sees its end once the terminal is closed
             end = time.time() + 3
             while self.rc is None and time.time() < end:

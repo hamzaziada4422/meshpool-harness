@@ -27,6 +27,15 @@ import threading
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ROUNDS = 2
 STEPS = 15
 SECONDS = 240
@@ -626,8 +635,8 @@ def draft_rubric(parent, goal: str, mode: str = "code", bar: float = 10, on_even
         elif isinstance(ev, dict) and ev.get("type") in ("tool_start", "status") and on_event:
             try:
                 on_event(ev)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.grader.draft_rubric.emit")
     try:
         steps = _num("MH_GOAL_RUBRIC_STEPS", 4, 1, 20)
         a = make_agent(parent, emit, lambda: bool(getattr(parent, "_stop", False)), system=RUBRIC_SYSTEM, steps=steps)
@@ -833,8 +842,8 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
         elif ev.get("type") in ("tool_start", "status") and on_event:
             try:
                 on_event(ev)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.grader.run.emit")
 
     def parent_stop():
         return bool(getattr(parent, "_stop", False))
@@ -854,8 +863,8 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
         try:
             info = dict(info)
             info["facts"] = "\n".join(x for x in (code_facts(info), smoke_evidence(info)) if x)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.grader.run")
         if rubric:
             a.messages.append({"role": "user", "content": goal_evidence(info, commands, rubric, gates) + "\n\n"
                                + GOAL_CHECK})
@@ -896,8 +905,8 @@ def run(parent, info: dict, commands: list, *, on_event=None, rubric: list | Non
         touched = []
         try:
             touched = _changed(root, snap) if snap else []
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.grader.run")
         if a is not None:
             shutil.rmtree(getattr(a, "_tmp", ""), ignore_errors=True)
             shutil.rmtree(a.dir, ignore_errors=True)

@@ -29,6 +29,15 @@ from meshpool_harness import providers as PV
 from meshpool_harness.core import anthropic_wire as AW
 from meshpool_harness.core import endpoint as EP
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 ANTHROPIC_BASE = "https://api.anthropic.com/v1"
 OPENAI_BASE = "https://api.openai.com/v1"
 FRESH_S = 600                       # how long a test result may vouch for a model list
@@ -77,8 +86,6 @@ def _candidates(base: str) -> list[str]:
     """The base itself, and with /v1 when the address has no path at all (many servers serve /v1/models only)."""
     p = urlparse(base)
     return [base] if p.path else [base, base + "/v1"]
-
-
 
 
 def _tls_kind(exc) -> str:
@@ -221,8 +228,8 @@ def _account_probe(res: tuple, base: str, model: str) -> None:
         if status == 200 and isinstance(data, dict):
             from meshpool_harness.core import usage
             usage.record(model, data.get("usage") or None, base=base, source="check", request_chars=4)
-    except Exception:  # noqa: BLE001 - accounting never breaks a connection test
-        pass
+    except Exception as _e:  # noqa: BLE001 - accounting never breaks a connection test
+        swallowed(_e, "provider_setup._account_probe")
 
 
 def _items(data) -> list | None:
@@ -541,8 +548,8 @@ def save(base_url: str, api_key=None, wire: str = "auto", default_model: str = "
     try:                                                 # the picker's cached list belonged to the old endpoint
         from meshpool_harness.ui import workbench as W
         W._MODELS.update(t=0, key="", rows=[], error="")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "provider_setup.save")
     with _LOCK:
         for k in [k for k in _TESTS if k[0] != base.rstrip("/").lower() or k[1] != _fp(key)]:
             _TESTS.pop(k, None)

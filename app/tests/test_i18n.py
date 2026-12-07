@@ -171,17 +171,22 @@ def test_arabic_onboarding_text_and_english_stays_left_to_right(tmp_path):
             b = _browser(pw)
             pg = b.new_page(viewport={"width": 1280, "height": 860})
             pg.goto(base + "/")
+            # a local endpoint counts as set up, and the folder step is optional (POLISH_DECISIONS.md D6), so the
+            # app opens on the home page; open the key step by hand, as Settings does
+            pg.wait_for_selector("#newThread", timeout=30000)
+            pg.evaluate("() => { if (!document.querySelector('#onb')) { store('onbFull', 1); showOnboarding(); } }")
             pg.wait_for_selector("#onb h1", timeout=30000)
-            # a local endpoint counts as set up, so onboarding opens on the folders step; either step is Arabic
-            assert pg.inner_text("#onb h1:visible") in ("اربط حساب meshpool", "اختر أين يمكن لـ meshpool أن يعمل")
+            assert pg.inner_text("#onb h1:visible") in ("اربط حساب meshpool", "اختر ما يعمل عليه meshpool")
             assert any(w in pg.inner_text("#onb") for w in ("متابعة", "ابدأ استخدام meshpool"))
             pg.screenshot(path=str(REPO / "docs" / "dev" / "rtl-onboarding.png"))
             (tmp_path / "en").mkdir()
             base_en, procs_en = _start(tmp_path / "en", "en", with_key=False)
             pg2 = b.new_page(viewport={"width": 1280, "height": 860})
             pg2.goto(base_en + "/")
+            pg2.wait_for_selector("#newThread", timeout=30000)
+            pg2.evaluate("() => { if (!document.querySelector('#onb')) { store('onbFull', 1); showOnboarding(); } }")
             pg2.wait_for_selector("#onb h1", timeout=30000)
-            assert pg2.inner_text("#onb h1:visible") in ("Connect your meshpool account", "Choose where meshpool can work")
+            assert pg2.inner_text("#onb h1:visible") in ("Connect your meshpool account", "Choose what meshpool runs on")
             assert pg2.evaluate("document.documentElement.dir") == "ltr"
             assert pg2.evaluate("document.documentElement.lang") == "en"
             b.close()

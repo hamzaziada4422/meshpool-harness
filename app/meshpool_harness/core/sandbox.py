@@ -20,6 +20,15 @@ import subprocess
 import sys
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 _SAID: set = set()
 _ON = ("1", "on", "true", "yes")
 _OFF = ("0", "off", "false", "no")
@@ -240,8 +249,8 @@ def _writable(root: Path, offline: bool = False) -> list[str]:
         from meshpool_harness import config as C
         if C.packaged():
             cands.append(str(C.pycache_dir()))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.sandbox._writable")
     extra = os.environ.get("MH_SANDBOX_WRITE", "")
     cands += [x for x in extra.split(os.pathsep) if x]
     return [c for c in dict.fromkeys(cands) if os.path.isdir(c)]
@@ -282,8 +291,8 @@ def _hidden(root: Path) -> tuple[list[str], list[str]]:
     try:
         from meshpool_harness import config as C
         files.append(Path(C.config_path()))
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.sandbox._hidden")
     r = os.path.realpath(str(root))
     keep = lambda p: not (_under(r, os.path.realpath(str(p))) or _under(os.path.realpath(str(p)), r))  # noqa: E731
     d = [os.path.realpath(str(p)) for p in dirs if p.is_dir() and keep(p)]

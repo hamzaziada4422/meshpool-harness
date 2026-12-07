@@ -25,6 +25,15 @@ import threading
 import time
 from urllib.parse import urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 PROBE_REUSE_S = 15
 BACKOFF_S = 10                                      # gaps between probes while down: 10, 20 ... 60 s
 
@@ -376,16 +385,16 @@ class Health:
                 json.dump({"since": self.down_since or time.time(), "next_probe": self.next_probe,
                            "pid": os.getpid()}, f)
             os.replace(tmp, path)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "core.gateway.Health._write_marker")
 
     def _clear_marker(self):
         path = self._marker_path()
         if path:
             try:
                 os.remove(path)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "core.gateway.Health._clear_marker")
 
     def _marker_fresh(self) -> bool:
         path = self._marker_path()

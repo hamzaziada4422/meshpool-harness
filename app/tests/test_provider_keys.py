@@ -543,7 +543,7 @@ def test_agent_post_and_probe_go_through_the_builder(home, mk, tmp_path):
 
 def test_ping_and_spend_work_for_azure(home, mk):
     from meshpool_harness import cli
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     p = mk("azure-classic")
     use(p)
     r = cli.ping("my-gpt4o")

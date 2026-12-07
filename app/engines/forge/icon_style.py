@@ -11,6 +11,7 @@ import hashlib
 import json
 import re
 from pathlib import Path
+from meshpool_harness.core.swallowed import swallowed
 
 SAMPLE = 40
 _MEM: dict = {}
@@ -70,8 +71,8 @@ def library_svgs() -> list[str]:
                 out.append((Path(row["root"]) / row["file"]).read_text(encoding="utf-8", errors="replace"))
             except OSError:
                 pass
-    except Exception:                                      # noqa: BLE001 - no library, no measurement
-        pass
+    except Exception as _e:                                      # noqa: BLE001 - no library, no measurement
+        swallowed(_e, "engines.forge.icon_style.library_svgs")
     return out
 
 

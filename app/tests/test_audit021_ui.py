@@ -31,7 +31,7 @@ def test_outage_line_names_the_host_and_offers_retry_stop_and_settings(page):  #
         applyEv({type: 'status', down: false, i: 2, host: 'llm.meshpool.ai', text: 'The model endpoint is answering again. Picking up where it left off.'});
         return {text, buttons, afterRetry, opened, back: line.querySelector('.dn').textContent,
                 left: line.querySelectorAll('button').length}; }""")
-    assert got["text"] == "Can't reach llm.meshpool.ai. Trying again in 20 s.", got
+    assert got["text"] == "Can't reach llm.meshpool.ai. Check your internet connection. Trying again in 20 s.", got
     assert got["buttons"] == ["Retry now", "Stop", "Open Settings"], got
     assert any(c.endswith("/probe") for c in calls) and got["afterRetry"].endswith("Checking now."), (calls, got)
     assert got["opened"] == "general", got

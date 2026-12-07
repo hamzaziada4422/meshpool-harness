@@ -137,14 +137,14 @@ def test_the_old_names_still_read_in_older_workbooks_and_the_new_ones_win():
 
 
 def test_prepared_by_is_the_profile_name_else_meshpool(tmp_path, monkeypatch):
-    from meshpool_harness.ui import settings_v2
-    monkeypatch.setattr(settings_v2, "profile", lambda: {"name": "Dana Lee"})
+    from meshpool_harness.ui import account_api
+    monkeypatch.setattr(account_api, "profile", lambda: {"name": "Dana Lee"})
     res, v = build(tmp_path, monkeypatch)
     assert v["Cover"]["C5"].value == "Dana Lee"
-    monkeypatch.setattr(settings_v2, "profile", lambda: {"name": ""})
+    monkeypatch.setattr(account_api, "profile", lambda: {"name": ""})
     res, v = build(tmp_path, monkeypatch, name="m2.xlsx")
     assert v["Cover"]["C5"].value == "meshpool"
-    monkeypatch.setattr(settings_v2, "profile", lambda: (_ for _ in ()).throw(RuntimeError("no profile")))
+    monkeypatch.setattr(account_api, "profile", lambda: (_ for _ in ()).throw(RuntimeError("no profile")))
     assert R.prepared_by() == "meshpool"
 
 

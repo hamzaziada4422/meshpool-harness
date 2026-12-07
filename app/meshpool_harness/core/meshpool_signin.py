@@ -28,6 +28,7 @@ import urllib.parse
 import urllib.request
 
 from meshpool_harness import config as C
+from meshpool_harness.core.swallowed import swallowed
 
 LOG = logging.getLogger("meshpool.signin")
 
@@ -311,8 +312,8 @@ def browser_login(open_browser=None, timeout: float = 300, say=print) -> dict:
             open_browser = webbrowser.open
         try:
             open_browser(url)
-        except Exception:  # noqa: BLE001 - the printed link still works
-            pass
+        except Exception as _e:  # noqa: BLE001 - the printed link still works
+            swallowed(_e, "core.meshpool_signin.browser_login")
         if not done.wait(timeout):
             cancel()
             raise SigninError(EXPIRED)

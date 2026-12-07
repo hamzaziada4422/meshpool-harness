@@ -10,6 +10,15 @@ from __future__ import annotations
 import importlib
 import os
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 REGISTRY: dict[str, type] = {}
 
 
@@ -30,8 +39,8 @@ def _load_plugins():
         from importlib.metadata import entry_points
         for ep in entry_points(group="meshpool_harness.connectors"):
             ep.load()
-    except Exception:
-        pass
+    except Exception as _e:
+        swallowed(_e, "connectors.__init__._load_plugins")
 
 
 def get(spec: str):

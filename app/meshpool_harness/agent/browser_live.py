@@ -31,6 +31,15 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 JPEG_QUALITY = 55
 FRAME_MIN_GAP = 0.25            # seconds: frames are shared between viewers, so a busy panel costs one screenshot per gap
 KEYS = {"Enter", "Tab", "Escape", "Backspace", "Delete", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End",
@@ -275,8 +284,8 @@ class LiveServer:
         try:
             if self.httpd:
                 self.httpd.shutdown()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_live.LiveServer.stop")
 
 
 # ---------- the app's side: find a chat's browser and talk to it -------------------------------------------------------

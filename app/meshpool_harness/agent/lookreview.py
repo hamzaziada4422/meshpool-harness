@@ -24,6 +24,15 @@ import threading
 import time
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 MAX_ACTIONS = 4
 MAX_PROBLEMS = 10
 MAX_REVIEW_IMAGES = 4          # pictures in one reviewer call
@@ -395,8 +404,8 @@ def _find_click(page, target: str):
             loc = page.locator(sel)
             if loc.count() and loc.first.is_visible():
                 return loc.first
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.lookreview._find_click")
     loc = page.get_by_text(rx)
     for i in range(min(loc.count(), 4)):
         if loc.nth(i).is_visible():
@@ -415,8 +424,8 @@ def _find_field(page, target: str):
             for i in range(min(loc.count(), 3)):
                 if loc.nth(i).is_visible():
                     return loc.nth(i)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.lookreview._find_field")
     word = re.sub(r"\s*(field|input|box|form)s?\b", "", t).strip()
     for sel in ([f"input[type={word}]"] if word in ("email", "tel", "date", "number", "password", "search", "url", "time")
                 else []) + ([f"[name*='{word[:30]}' i], [id*='{word[:30]}' i]"] if word else []) + (
@@ -426,8 +435,8 @@ def _find_field(page, target: str):
             for i in range(min(loc.count(), 3)):
                 if loc.nth(i).is_visible():
                     return loc.nth(i)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.lookreview._find_field")
     return None
 
 
@@ -466,8 +475,8 @@ def _submit(page, scope) -> bool:
         if btn.count() and btn.is_visible():
             btn.click(timeout=2500)
             return True
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.lookreview._submit")
     try:
         page.keyboard.press("Enter")
         return True
@@ -595,8 +604,8 @@ def run_actions(browser, url: str, actions: list, out_dir, tag: str, deadline_s:
                         seen = el.evaluate("e => ((e.closest('section,article,form,main,aside,footer') || e).innerText || '')"
                                            ".replace(/\\s+/g, ' ').trim()")
                         note_pre = ("it shows: " + seen[:260] + "; ") if seen else ""
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "agent.lookreview.run_actions")
                 elif a["target"]:
                     ok, note_pre = False, f"could not find '{a['target']}' on the page"
             page.wait_for_timeout(450)
@@ -611,8 +620,8 @@ def run_actions(browser, url: str, actions: list, out_dir, tag: str, deadline_s:
                 f = Path(out_dir) / f"{tag}-act{n}.jpg"
                 page.screenshot(path=str(f), type="jpeg", quality=60, timeout=5000)
                 shot = str(f)
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.lookreview.run_actions")
             out.append({"action": text, "ok": ok, "note": (note_pre + (note or "")).strip("; ")[:420], "shot": shot})
         except L.Frozen:
             out.append({"action": text, "ok": False, "note": "could not do it: the page froze", "shot": None})
@@ -624,8 +633,8 @@ def run_actions(browser, url: str, actions: list, out_dir, tag: str, deadline_s:
             try:
                 if ctx is not None:
                     ctx.close()
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "agent.lookreview.run_actions")
     return out
 
 
@@ -951,7 +960,6 @@ def _phrase(p: dict, limit: int = 80) -> str:
 def _join(xs: list) -> str:
     from meshpool_harness.agent import look as L
     return L._join(xs)
-
 
 
 # ---------- the line the user reads: a fixed template over structured data -----------------------------------------------

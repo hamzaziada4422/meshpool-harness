@@ -135,7 +135,7 @@ def test_save_rejects_a_bad_header_name(home):
 
 
 def test_key_spend_probe_uses_the_header(home):
-    from meshpool_harness.ui import settings_v2 as S2
+    from meshpool_harness.ui import account_api as S2
     f = Fake(_ok_chat)
     try:
         PS.save(f.url + "/v1", "k.1", "auto", "m1", auth_header="x-token", auth_scheme="raw")

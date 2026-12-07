@@ -6,7 +6,7 @@ from __future__ import annotations
 
 
 def summary(days: int = 30, since: float = 0.0, fresh: bool = False, parts=("usage", "days", "key")) -> dict:
-    from meshpool_harness.ui import settings_v2 as SV
+    from meshpool_harness.ui import account_api as SV
     from meshpool_harness.ui import workbench as W
     out = {}
     if "usage" in parts:

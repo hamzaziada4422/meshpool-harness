@@ -8,7 +8,7 @@ import pytest
 from meshpool_harness import assistant as AS
 from meshpool_harness import config as C
 from meshpool_harness.agent import mcp as M
-from meshpool_harness.ui import settings_v2 as SV
+from meshpool_harness.ui import account_api as SV
 
 
 @pytest.fixture

@@ -12,6 +12,14 @@ import threading
 from typing import Callable
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 class ToolFailed(Exception):
     pass
 
@@ -138,8 +146,8 @@ def _protocol_streams():
             k32 = ctypes.windll.kernel32
             k32.SetStdHandle(-10, msvcrt.get_osfhandle(0))    # STD_INPUT_HANDLE
             k32.SetStdHandle(-11, msvcrt.get_osfhandle(1))    # STD_OUTPUT_HANDLE
-        except Exception:  # noqa: BLE001 - fd 0 and 1 are already moved
-            pass
+        except Exception as _e:  # noqa: BLE001 - fd 0 and 1 are already moved
+            swallowed(_e, "agent.mcp_stdio._protocol_streams")
     return reader, writer
 
 
@@ -149,8 +157,8 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
     try:
         from meshpool_harness.core import http as _mhttp
         _mhttp.use_system_trust()                        # the system's certificates (a company proxy's) for all HTTPS
-    except Exception:  # noqa: BLE001 - never stop a server from starting
-        pass
+    except Exception as _e:  # noqa: BLE001 - never stop a server from starting
+        swallowed(_e, "agent.mcp_stdio.serve")
     out_lock, call_lock = threading.Lock(), threading.Lock()
     running: dict = {}                                   # request id -> Event, set on notifications/cancelled
     rin, wout = _protocol_streams() or (None, None)
@@ -249,6 +257,11 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             threading.Thread(target=handle, args=(msg,), daemon=True).start()
     except (KeyboardInterrupt, BrokenPipeError, ConnectionResetError):
         pass                                             # stopped (Ctrl+C, app quit) or the app closed the pipe
+    except RuntimeError as e:
+        # Ctrl+C inside Thread.start(): a handler can reply before start() returns, so the interrupt can land in
+        # threading's own lock code, which then raises "release unlocked lock" while handling it. Still a Ctrl+C.
+        if not isinstance(e.__context__, KeyboardInterrupt):
+            raise
     _quiet_exit(wout)
 
 

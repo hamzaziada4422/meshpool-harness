@@ -17,6 +17,15 @@ from __future__ import annotations
 import re
 from pathlib import Path
 
+
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 SEP = "​"
 IMG = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".svg"}
 
@@ -112,8 +121,8 @@ def found_lines(st: dict | None, run_id: str = "") -> list[str]:
         try:
             from meshpool_harness import checks as CK
             out += CK.summary(run_id).get("details") or []
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.claims.found_lines")
     return [x.strip() for x in out if x and x.strip()]
 
 
@@ -253,8 +262,8 @@ def deck_signature(path) -> dict | None:
                         mk.setdefault("legend", []).append("the chart legend")
                     if re.search(r'<c:showVal val="1"\s*/>', xml):
                         mk.setdefault("data labels", []).append("the chart's value labels")
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "agent.claims.deck_signature")
         slides.append(recs)
         paras.append([x for x in ps if x])
         grid.append(g)

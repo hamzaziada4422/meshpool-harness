@@ -15,6 +15,14 @@ import time
 from pathlib import Path
 
 
+def swallowed(exc, where):                 # one debug-log line for an error carried on after (core/swallowed.py);
+    try:                                   # imported here, when used, so importing this module stays as it was
+        from meshpool_harness.core.swallowed import swallowed as _note
+    except ImportError:                    # run on its own, outside the app: no debug log to write to
+        return
+    _note(exc, where)
+
+
 OUTPUT_HEAD, OUTPUT_TAIL, OUTPUT_KILL_CHARS = 200_000, 200_000, 64_000_000
 SKIP_DIRS = frozenset({".git", ".jj", ".sl", ".hg", "node_modules", "__pycache__", ".venv", "venv", "build", "dist", "target"})   # H-11
 MAX_GREP_FILE = 5_000_000                       # H-11: bytes read per file by grep
@@ -56,8 +64,8 @@ def fix_nul_redirect(command: str) -> str:
 def _quiet_close(f) -> None:
     try:
         f.close()
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.tools._quiet_close")
 
 
 class _Capped:
@@ -702,8 +710,8 @@ def _kill_tree(p) -> None:
     except Exception:  # noqa: BLE001
         try:
             p.kill()
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "core.tools._kill_tree")
 
 
 def _kill_sessions(sessions: dict) -> None:
@@ -787,7 +795,7 @@ SCHEMAS = {
                 {"command": S, "timeout_s": I}, ["command"]),
     "bash_start": _fn("bash_start", "Start a long-running command in the background (a dev server, a watcher, a slow "
                                     "build) and return at once with an id. Read what it prints with bash_output and end "
-                                    "it with bash_stop. It keeps running between turns until stopped or Meshpool closes.",
+                                    "it with bash_stop. It keeps running between turns until stopped or meshpool closes.",
                       {"command": S, "name": S}, ["command"]),
     "bash_output": _fn("bash_output", "Read the new output of a background command started with bash_start, and say "
                                       "whether it is still running (or its exit code). `wait_s` waits up to that many "
@@ -1109,7 +1117,6 @@ def validate(name: str, raw_args, allowed: list[str]) -> dict:
     return args
 
 
-
 _PY_VERSIONS: dict = {}
 _NODE_CHECKS: dict = {}            # (extension, node, sha1 of the text) -> its node --check answer, oldest first
 _NODE_LOCK = threading.Lock()
@@ -1187,8 +1194,8 @@ def _drop_pyc(p: Path) -> None:
         if len(head) > 1 and head[1] == ":":           # Windows drops the drive letter, as importlib does
             head = head[2:]
         dirs += [Path(x) / head.lstrip("\\/") for x in dict.fromkeys(prefixes) if x]
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.tools._drop_pyc")
     for d in dirs:
         try:
             for c in d.glob(p.stem + ".*.pyc"):
@@ -1248,8 +1255,8 @@ def _newer_pythons(path: Path) -> list:
         np_ = newest_python()
         if np_:
             cands.append(np_)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "core.tools._newer_pythons")
     out = []
     for exe in dict.fromkeys(cands):
         if exe not in _PY_VERSIONS:
@@ -1276,7 +1283,6 @@ def _parses_with_newer_python(path: Path, text: str) -> bool:
     return False
 
 _LIVE = threading.local()          # the tool call whose command is running in this thread
-
 
 
 def _squeeze(text: str, keep: int = 2) -> str:
@@ -1985,8 +1991,8 @@ class Workspace:
             for pth, p, before, fmt in done:
                 try:
                     self._cwrite(pth, before) if p is None else write_src(p, before, *fmt)
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "core.tools.Workspace.edit")
             raise ToolError(f"edit failed while writing ({e}); files already written were restored") from None
         for pth, key, p, before, after, _n, _c, _f in plans:
             self.seen[key] = self._hash(after)
@@ -2184,8 +2190,8 @@ class Workspace:
                 got, live_q[:] = "".join(live_q), []
                 try:
                     live(cid, got[-4000:])
-                except Exception:  # noqa: BLE001 - showing progress must never break the command
-                    pass
+                except Exception as _e:  # noqa: BLE001 - showing progress must never break the command
+                    swallowed(_e, "core.tools.Workspace._proc")
                 t_live = time.time() + 0.4
             if th.is_alive() and self.should_stop and self.should_stop():
                 why = "stopped"
@@ -2565,8 +2571,8 @@ class Workspace:
         try:
             from .applypatch import parse
             parse(script)
-        except Exception:  # noqa: BLE001 - not a patch: an ordinary command
-            pass
+        except Exception as _e:  # noqa: BLE001 - not a patch: an ordinary command
+            swallowed(_e, "core.tools.Workspace.shell")
         else:
             raise ToolError("patch detected without explicit call to apply_patch. Rerun as apply_patch with the "
                             "patch as `input` (or [\"apply_patch\", \"<patch>\"] here).")
@@ -2958,8 +2964,8 @@ class Workspace:
                     else:
                         p.parent.mkdir(parents=True, exist_ok=True)
                         p.write_bytes(raw(key, before))
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "core.tools.Workspace.apply_patch")
             raise ToolError(f"apply_patch failed while writing ({e}); the files written so far were restored") from None
         for key in done:
             p, before, after = files[key]
@@ -3038,7 +3044,7 @@ class Workspace:
         out = str(out)
         if len(out) > 4000:
             out = out[:1500] + "\n[...]\n" + out[-2000:]
-        return (f"\n\n[Meshpool re-ran your last check after this edit: `{c['cmd'][:200]}`]\n{out}\n"
+        return (f"\n\n[meshpool re-ran your last check after this edit: `{c['cmd'][:200]}`]\n{out}\n"
                 "(Do not run that check again yourself unless you change it.)")
 
     def all_output(self) -> str:
