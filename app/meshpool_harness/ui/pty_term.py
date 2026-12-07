@@ -183,11 +183,17 @@ def kill_tree(pid: int, grace: float = 1.0) -> None:
 # ---------------------------------------------------------------- the pseudo-terminal on Mac and Linux
 # Run by a new Python after exec (never in a forked copy of the app): it already leads a new session
 # (start_new_session), takes the terminal on its stdin as its controlling terminal so job control and Ctrl+C work,
-# puts back the signals Python ignores at start (a shell must not inherit SIGPIPE ignored), and becomes the shell.
+# puts back every signal to its default and unblocks them all, and becomes the shell. A shell must not inherit SIGPIPE
+# ignored (Python ignores it at start), nor SIGINT ignored: an app started with SIGINT ignored (a GUI launch, a test
+# runner's worker) passed that on, and Ctrl+C never reached the program in front (a shell cannot undo it itself).
 _CTTY_HELPER = ("import fcntl, os, signal, sys, termios\n"
-                "for n in ('SIGPIPE', 'SIGXFSZ', 'SIGXFZ'):\n"
-                "    if hasattr(signal, n):\n"
-                "        signal.signal(getattr(signal, n), signal.SIG_DFL)\n"
+                "for s in signal.valid_signals():\n"
+                "    try:\n"
+                "        signal.signal(s, signal.SIG_DFL)\n"
+                "    except (OSError, ValueError):\n"
+                "        pass\n"
+                "if hasattr(signal, 'pthread_sigmask'):\n"
+                "    signal.pthread_sigmask(signal.SIG_SETMASK, [])\n"
                 "try:\n"
                 "    fcntl.ioctl(0, termios.TIOCSCTTY, 0)\n"
                 "except OSError:\n"

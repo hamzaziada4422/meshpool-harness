@@ -209,14 +209,21 @@ def test_the_shell_starts_without_python_running_in_a_forked_child(folder, monke
 
 
 @posix
-@pytest.mark.parametrize("helper", ["python", "sh"])
+@pytest.mark.parametrize("helper", ["python", "sh", "python, the app ignoring SIGINT"])
 def test_ctrl_c_and_job_control_reach_the_program_in_front(folder, monkeypatch, helper):
     """The terminal is the shell's controlling terminal (set after exec by the Python helper, or by /bin/sh when no
-    Python is there): Ctrl+C interrupts the foreground command and the shell carries on."""
+    Python is there): Ctrl+C interrupts the foreground command and the shell carries on. An app that runs with SIGINT
+    ignored (a GUI launch; here a test worker once an earlier test left it so) does not pass that on to the shell."""
+    import signal
     _needs_pty()
     if helper == "sh":
         monkeypatch.setattr(PT, "_helper_python", lambda: "")
-    v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
+    old = signal.signal(signal.SIGINT, signal.SIG_IGN) if "ignoring" in helper else None
+    try:
+        v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
+    finally:
+        if old is not None:
+            signal.signal(signal.SIGINT, old)
     PT.write(v["id"], "sleep 60; echo after-$((1+1))\r")
     # Ctrl+C only once sleep runs in front: on a busy machine the shell was still starting after a fixed 0.8 s, the
     # Ctrl+C reached the shell at its prompt, and sleep 60 then ran past the test's 10 s
