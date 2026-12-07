@@ -14,6 +14,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 UI = Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui"
 
 
+def _ui(*names: str) -> str:
+    """A page script by its current name (settings2.js became settings.js, chat010.js chat.js)."""
+    for n in names:
+        if (UI / n).is_file():
+            return (UI / n).read_text(encoding="utf-8")
+    raise FileNotFoundError(names[0])
+
+
 @pytest.fixture(autouse=True)
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
@@ -95,7 +103,7 @@ def test_a_local_server_loading_a_model_has_no_silence_limit(monkeypatch):
 # ---- Provider switching ---------------------------------------------------------------------------------------------
 
 def test_a_new_address_in_settings_never_keeps_the_old_protocol():
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = _ui("settings.js", "settings2.js")
     base_input = js[js.index('$("#pvBase", b).oninput'):][:200]
     kind_change = js[js.index('$("#pvKind", b).onchange'):][:200]
     assert 'st.wire = "auto"' in base_input and 'st.wire = "auto"' in kind_change
@@ -205,7 +213,7 @@ def test_a_refused_model_is_said_after_save(monkeypatch):
 
 
 def test_the_settings_page_shows_the_check(monkeypatch):
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = _ui("settings.js", "settings2.js")
     assert "sv.refused" in js and "sv.verified" in js
     src = (UI / "server.py").read_text(encoding="utf-8")
     assert 'auth_scheme=j.get("auth_scheme"), check=True)' in src
@@ -218,7 +226,7 @@ def test_model_names_in_the_picker_are_unique():
     rows = [{"id": "gpt-4o", "name": "GPT 4o"}, {"id": "gpt-4o-2024-08-06", "name": "GPT 4o"},
             {"id": "gpt-4o", "name": "GPT 4o"}]
     assert [r["id"] for r in W._unique_names(rows)] == ["gpt-4o", "gpt-4o-2024-08-06"]
-    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    js = _ui("settings.js", "settings2.js")
     assert "pvTwin(m, st.models)" in js                 # a shared name in Settings shows each model's id
     app = (UI / "app.js").read_text(encoding="utf-8")
     assert "function modelLabel(id, list)" in app       # the picker tells shared names apart by where they come from
@@ -250,7 +258,7 @@ def test_a_narrow_window_keeps_export_progress_and_undo_on_screen():
 
 def test_a_screen_reader_hears_the_end_a_warning_and_undo_not_the_timer():
     app = (UI / "app.js").read_text(encoding="utf-8")
-    chat = (UI / "chat010.js").read_text(encoding="utf-8")
+    chat = _ui("chat.js", "chat010.js")
     assert "function announce(msg, urgent)" in app and 'aria-live", urgent ? "assertive" : "polite"' in app
     assert 'announce(undoWords(r.undone))' in app and 'announce("Undo did not work. "' in app
     assert '<span class="el" aria-hidden="true">' in app          # the ticking timer is not read out
