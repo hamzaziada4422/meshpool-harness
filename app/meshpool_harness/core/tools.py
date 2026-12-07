@@ -2102,6 +2102,8 @@ class Workspace:
         _BG_ALL.add(p)                                   # killed at exit too if this process ends mid-command
         _confine(p)                                      # Windows: a memory ceiling for this command and its children
         box: dict = {}
+        from meshpool_harness.core import hang as _hang
+        watch = _hang.HangWatch(p.pid) if _hang.enabled() and not self.container else None   # no host pid in a container
         bufs = {"out": _Capped(), "err": _Capped()}
         cid, live = getattr(_LIVE, "cid", ""), self.on_output
         live_q = [] if (live and cid) else None           # what came since the last look, for the step's card
@@ -2122,6 +2124,8 @@ class Workspace:
                     if not chunk:
                         continue
                     buf.add(chunk)
+                    if watch:
+                        watch.output()
                     if live_q is not None and not box.get("detached"):
                         live_q.append(chunk)
                     if pend is not None:                  # in arrival order, for the session's polls
@@ -2168,6 +2172,8 @@ class Workspace:
         t_live = time.time() + 0.6                      # a quick command shows its output once, at the end
         while th.is_alive():
             th.join(0.2)
+            if watch:
+                watch.check()                           # samples at most every few seconds; never blocks
             if live_q and time.time() >= t_live:        # what arrived since the last look, for the step's card
                 got, live_q[:] = "".join(live_q), []
                 try:
@@ -2182,7 +2188,8 @@ class Workspace:
                 if detach is not None:                  # still running at the end of the wait: keep it, as a session
                     box["detached"] = True
                     raise _Detached({**detach, "p": p, "th": th, "box": box, "bufs": bufs, "over": over, "pend": pend,
-                                     "plock": plock, "pcount": pcount, "tty": bool(stdin_pipe), "t0": t0_proc})
+                                     "plock": plock, "pcount": pcount, "tty": bool(stdin_pipe), "t0": t0_proc,
+                                     "watch": watch})
             if why:
                 try:
                     if os.name == "nt":
@@ -2199,7 +2206,10 @@ class Workspace:
         _BG_ALL.discard(p)                              # finished, stopped or timed out: no longer ours to kill
         out, err = box.get("out") or "", box.get("err") or ""
         if why == "timeout":
-            raise subprocess.TimeoutExpired(args, timeout_s, output=out)
+            te = subprocess.TimeoutExpired(args, timeout_s, output=out)
+            kind = watch.check() if watch else ""
+            te.hang_note = _hang.note(kind, watch.quiet_for(), p.pid) if kind else ""   # only explains; nothing is killed earlier
+            raise te
         rc = 130 if why == "stopped" else p.returncode
         if over.is_set():
             err = (err + f"\n[output stopped after {OUTPUT_KILL_CHARS // 1_000_000} million characters]").lstrip()
@@ -2341,7 +2351,7 @@ class Workspace:
             from meshpool_harness import config as _C
             code = 124                           # OSS-29: what a command printed before its timeout is redacted too
             out = _C.redact_secrets((e.stdout or "") if isinstance(e.stdout, str) else "") + \
-                f"\n[timed out after {timeout_s}s]"
+                f"\n[timed out after {timeout_s}s]" + (f"\n{e.hang_note}" if getattr(e, "hang_note", "") else "")
         if not record:
             return self._cap(out or "no matches", kind), code
         self._log_command(command, code, kind, self.edits, time.time() - t0, out, cwd)
@@ -2647,7 +2657,8 @@ class Workspace:
                                    if sessions else None, stdin_pipe=bool(tty) and sessions)
         except _Detached as d:
             sid = self._exec_register(d.sess)
-            return exec_result(pre + self._exec_take(d.sess), None, time.time() - t0, max_output_tokens, session_id=sid)
+            return exec_result(pre + self._exec_take(d.sess), None, time.time() - t0, max_output_tokens, session_id=sid) \
+                + self._hang_line(d.sess)
         out = text.split("\n", 1)[1] if text.startswith("[exit ") and "\n" in text else text
         return exec_result(pre + out, code, time.time() - t0, max_output_tokens)
 
@@ -2748,6 +2759,8 @@ class Workspace:
                 break
             if self.should_stop and self.should_stop():
                 break
+            if x.get("watch"):
+                x["watch"].check()                                     # keeps the CPU samples coming while polled
             time.sleep(0.05)
         if not x["th"].is_alive():
             x["th"].join(1)
@@ -2758,7 +2771,20 @@ class Workspace:
             xs.pop(sid, None)
             code = x["p"].returncode
             return exec_result(out, 137 if code is None else code, time.time() - t0, max_output_tokens)
-        return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid)
+        return exec_result(out, None, time.time() - t0, max_output_tokens, session_id=sid) + self._hang_line(x)
+
+    def _hang_line(self, sess: dict) -> str:
+        """MH_HANG_NOTE: one line, once per session, when a running session has printed nothing for a long while and
+        either burns a full core (hung) or uses none (waiting). Rides on the result, no extra round."""
+        w = sess.get("watch")
+        if not w or sess.get("hang_noted"):
+            return ""
+        kind = w.check()
+        if not kind:
+            return ""
+        sess["hang_noted"] = True
+        from meshpool_harness.core import hang as _hang
+        return "\n" + _hang.note(kind, w.quiet_for(), w.pid)
 
     # -- subsumed retrieval: a whole-file read of text the model already has, unchanged, is answered from memory.
     # Measured on coding agents, re-reading code already in context occurs 2-6 times per task (arXiv 2609.30725);
