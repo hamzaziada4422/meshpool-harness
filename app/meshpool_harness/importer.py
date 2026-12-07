@@ -514,7 +514,7 @@ def _openers(convs: list, kind: str, limit: int = 80) -> list[str]:
     return [r for _, r in rows[:limit]]
 
 
-def import_export(path: str, client=None) -> dict:
+def import_export(path: str, client=None, model: bool = True) -> dict:
     """Read a ChatGPT or Claude data export (.zip). Claude projects (their instructions and knowledge files) become
     skills; lasting facts about the user, distilled by a small model from recent conversation titles and openers,
     become memory. Conversations themselves are not copied."""
@@ -543,7 +543,7 @@ def import_export(path: str, client=None) -> dict:
                 (SK.folder() / slug / fn).write_text(d.get("content") or "", encoding="utf-8")
             done["skills"].append(slug)
     convs = _read_json(z, "conversations.json") or []
-    lines = _openers(convs, kind)
+    lines = _openers(convs, kind) if model else []
     if lines:
         try:
             from meshpool_harness.core.client import LiveClient

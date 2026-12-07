@@ -229,6 +229,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_HARNESS_ROUTER` |  | `hrouter/harness_select.py`, `hrouter/route.py` | why; set only when MH_HARNESS_ROUTER=1 |
 | `MH_HARNESS_SCORECARD` |  | `hrouter/harness_select.py` | Path of an extra harness scorecard JSON, merged after the shipped file and the data folder's. |
 | `MH_HISTORY` | `1` | `agent/tui_more.py` | 0: the terminal does not save or recall earlier prompts. |
+| `MH_HOSTED_SEARCH` | `1` | `web.py` | Hosted search that needs no account: three services that publish a keyless tier for programs on a user's own machine (You.com about 100 searches a day per... |
 | `MH_HROUTER` | `1` | `api.py` | the specialised harness, as the app picks it (0: the base agent) |
 | `MH_HTTP_RESULT_URL` |  | `connectors/generic.py` | Where the http connector POSTs a task's result. Default: the task URL plus /result. |
 | `MH_HTTP_TOKEN` |  | `connectors/generic.py` | Optional Bearer token the http connector sends with its requests. |
@@ -389,6 +390,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SCRATCH_NOTE` | `1` | `agent/agent_guards.py` | 0 turns off the note when the agent rewrites the same scratch file 3 times with no project change. |
 | `MH_SCRATCH_RM` | `1` | `agent/core.py` | 0: every recursive delete counts as destructive, even one that only clears scratch files or caches. |
 | `MH_SCREEN_MAX_W` | `1366` | `agent/computer_mcp_server.py` | Width in pixels computer use screenshots are scaled down to (default 1366). |
+| `MH_SEARCH_CACHE_S` | `600` | `web.py` | Answers are kept for ten minutes (MH_SEARCH_CACHE_S, 0 turns it off): the same question asked again, by the agent or by a retry, costs no query. Keyed on... |
 | `MH_SEARCH_IGNORED` |  | `core/tools.py` | 1: search also looks in files git ignores. |
 | `MH_SEARCH_S` | `6` | `web.py` | MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6). |
 | `MH_SESSION_HEADERS` |  | `core/wire.py` | 1 adds a session_id header, from the task id, to model requests. |

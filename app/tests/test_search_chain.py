@@ -11,9 +11,10 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
+from meshpool_harness import open_data  # noqa: E402
 from meshpool_harness import web as W  # noqa: E402
 
-NAMES = ("_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia")
+NAMES = ("_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia")
 
 
 def rows(tag, n=4, q="nvidia data center revenue"):
@@ -188,6 +189,8 @@ def test_research_skips_edgar_for_a_question_not_about_company_numbers(monkeypat
     called = []
     monkeypatch.setattr(W, "_wikipedia", lambda q, n, *a: called.append("wiki") or [])
     monkeypatch.setattr(W, "_edgar", lambda q, n=4: called.append("edgar") or [])
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: [])
     monkeypatch.setattr(W, "_COOL", {})
     out = W.research("How do hummingbirds hover?")
     assert called == ["wiki"] and out.startswith("No results")
@@ -195,7 +198,10 @@ def test_research_skips_edgar_for_a_question_not_about_company_numbers(monkeypat
 
 def test_research_with_enough_engine_results_does_not_add_the_extras(monkeypatch):
     monkeypatch.setattr(W, "search", lambda q, *a, **k: rows("Bing", 8, q))
-    monkeypatch.setattr(W, "_extra_sources", lambda *a: pytest.fail("not needed"))
+    monkeypatch.setattr(W, "_wikipedia", lambda *a: pytest.fail("not needed"))
+    monkeypatch.setattr(W, "_edgar", lambda *a, **k: pytest.fail("not needed"))
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: pytest.fail("not needed"))
     monkeypatch.setattr(W, "fetch", _page)
     assert "Read 6 sources" in W.research("how do hummingbirds hover in autodesk")
 
@@ -207,6 +213,7 @@ def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(
                                                      "https://www.sec.gov/Archives/edgar/data/769397/1/a.htm"}])
     monkeypatch.setattr(W, "fetch", _page)
     monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setenv("MH_RESEARCH_S", "120")                 # a loaded test worker must not cut the page reads short
     out = W.research("What did Autodesk report for fiscal 2026 revenue?")
     assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")
 
@@ -299,3 +306,75 @@ def test_relevance_keeps_results_from_the_site_named_in_the_query():
     assert web._relevant(rows, "autodesk fiscal 2026 revenue growth") == rows
     junk = [{"title": "HP Inc", "snippet": "printers", "url": "https://en.wikipedia.org/wiki/HP_Inc."}]
     assert web._relevant(junk, "autodesk fiscal 2026 revenue growth") == []
+
+
+# ---------- hosted keyless search first, scraped engines only when it brings too little ----------------------------------
+def _json_get(payload, status=200, seen=None):
+    def get(url, data=None, headers=None, timeout=20, **k):
+        if seen is not None:
+            seen.append((url, data, headers))
+        return status, {"content-type": "application/json"}, json.dumps(payload).encode(), url
+    return get
+
+
+def test_you_tavily_and_context_rows_are_read(monkeypatch):
+    seen = []
+    monkeypatch.setattr(W, "_get", _json_get({"results": {"web": [{"url": "https://a.example.com/x", "title": "A",
+                                                                    "snippets": ["alpha beta"]}]}}, seen=seen))
+    assert W._you("databricks funding", 5) == [{"title": "A", "url": "https://a.example.com/x", "snippet": "alpha beta",
+                                                 "date": ""}]
+    assert seen[0][0].startswith("https://api.you.com/v1/agents/search?") and "X-API-Key" not in seen[0][2]
+    monkeypatch.setattr(W, "_get", _json_get({"results": [{"url": "https://b.example.com", "title": "B", "content": "c"}]},
+                                             seen=seen))
+    assert W._tavily_keyless("q", 3)[0]["url"] == "https://b.example.com"
+    assert seen[-1][2]["X-Tavily-Access-Mode"] == "keyless" and json.loads(seen[-1][1])["query"] == "q"
+    monkeypatch.setattr(W, "_get", _json_get({"results": [{"url": "https://c.example.com", "title": "C",
+                                                            "description": "d"}]}, seen=seen))
+    assert W._context("q", 3)[0]["snippet"] == "d" and "Authorization" not in seen[-1][2]
+
+
+def test_hosted_search_can_be_switched_off_and_a_429_rests_it(monkeypatch):
+    monkeypatch.setenv("MH_HOSTED_SEARCH", "0")
+    with pytest.raises(W.WebError, match="switched off"):
+        W._you("q", 3)
+    monkeypatch.setenv("MH_HOSTED_SEARCH", "1")
+    monkeypatch.setattr(W, "_get", _json_get({}, status=429))
+    monkeypatch.setattr(W, "_COOL", {})
+    with pytest.raises(W.WebError, match="429"):
+        W._try("You.com", W._you, "q", 3)
+    assert W._COOL["You.com"] - time.time() > 3000          # a daily allowance rests for an hour, not five minutes
+
+
+def test_hosted_results_are_enough_the_scraped_engines_are_not_asked(engines):
+    engines("_you", rows("You"))
+    engines("_tavily_keyless", rows("Tavily"))
+    out = W.search("nvidia data center revenue", 8)
+    assert len(out) == 8
+    assert not {"_bing", "_yahoo", "_ddgs", "_ddg", "_brave_html"} & set(engines.calls)
+
+
+def test_junk_from_an_engine_rests_it_and_a_repeat_question_is_answered_from_memory(engines):
+    engines("_bing", [{"title": "Free Online Games", "url": "https://poki.example.com", "snippet": "play"}] * 4)
+    engines("_yahoo", rows("Yahoo"))
+    first = W.search("nvidia data center revenue", 4)
+    assert first and "Bing" in W._COOL and W._COOL["Bing"] - time.time() > 500
+    n = len(engines.calls)
+    assert W.search("nvidia data center revenue", 4) == first and len(engines.calls) == n     # no query the second time
+
+
+def test_calls_to_one_engine_are_spaced(monkeypatch):
+    monkeypatch.setattr(W, "_PACE_AT", {})
+    t = time.time()
+    W._pace("bing.com")
+    W._pace("bing.com")
+    assert time.time() - t >= W._PACE["bing.com"] - 0.05
+
+
+def test_macro_questions_get_the_data_series_from_the_official_sources(monkeypatch):
+    monkeypatch.setattr(open_data, "_countries", lambda: [("Egypt, Arab Rep.", "EGY"), ("United States", "USA")])
+    us = [r["url"] for r in open_data.macro("What is the current US federal funds rate and the latest CPI inflation?")]
+    assert any("markets.newyorkfed.org" in u for u in us) and any("api.bls.gov" in u for u in us)
+    eg = [r["url"] for r in open_data.macro("What is Egypt's inflation rate and the Egyptian pound to dollar rate?")]
+    assert any("api.worldbank.org/v2/country/EGY/indicator/FP.CPI.TOTL.ZG" in u for u in eg)
+    assert any("open.er-api.com" in u for u in eg) and not any("bls.gov" in u for u in eg)
+    assert open_data.macro("How do hummingbirds hover?") == []

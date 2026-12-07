@@ -14,7 +14,7 @@ import os
 import threading
 import urllib.parse
 
-from meshpool_harness.core.swallowed import swallowed
+from meshpool_harness.web import swallowed
 
 _ONE = threading.Lock()
 _HOSTS: dict[str, bool] = {}
@@ -73,7 +73,7 @@ def render(url: str, timeout: float = 25.0) -> tuple[str, str, int] | None:
                 try:                                       # a challenge page redirects itself, a price page fills in
                     page.wait_for_load_state("networkidle", timeout=6000)
                 except Exception as _e:                    # noqa: BLE001 - chatty pages never go idle: take what is there
-                    swallowed(_e, "browser_fetch.networkidle")
+                    swallowed(_e, "browser_fetch.idle")
                 html = page.content()
                 return page.url, html, resp.status if resp else 200
             finally:
