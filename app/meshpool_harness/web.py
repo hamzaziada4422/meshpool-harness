@@ -1138,10 +1138,10 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
     if len(ranked) < max_sources + 2:              # few or no engine results: add the free reference sources
         extra, errs = _extra_sources(question, qs)
         errors += errs
-        for r in extra:
+        for r in sorted(extra, key=lambda r: "sec.gov" not in r["url"]):      # a company's own filings first
             if _norm(r["url"]) not in seen:
                 seen.add(_norm(r["url"]))
-                ranked.append(r)
+                ranked.insert(0, r) if "sec.gov" in r["url"] else ranked.append(r)
     if not ranked:
         return "No results. " + ("; ".join(errors) if errors else "Try other words.")
     terms = _terms(question + " " + " ".join(qs))

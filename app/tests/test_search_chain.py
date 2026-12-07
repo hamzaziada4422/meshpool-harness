@@ -180,6 +180,7 @@ def test_research_uses_wikipedia_and_edgar_when_the_engines_fail(monkeypatch):
     out = W.research("What did Autodesk report for fiscal 2026 total revenue?")
     assert asked["edgar"] == "Autodesk" and "autodesk" in asked["wiki"]
     assert "Read 2 sources" in out and "wikipedia.org/wiki/Autodesk" in out and "sec.gov/Archives" in out
+    assert out.index("sec.gov/Archives") < out.index("wikipedia.org/wiki/Autodesk")      # the filing comes first
 
 
 def test_research_skips_edgar_for_a_question_not_about_company_numbers(monkeypatch):
