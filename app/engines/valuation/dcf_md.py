@@ -712,6 +712,18 @@ BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from driv
          "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_source\": \"peer set or Damodaran US table, with date\"}.")
 
 
+HOUSE_RULES = (
+    "House rules an MD applies: (1) the unlevered beta comes from developed-market peers for a developed-market company, "
+    "relevered at the target debt weight, never an emerging-market figure; (2) revenue drivers are the ones the company "
+    "reports (subscriptions and net revenue retention, units and price, capacity and utilisation), each sourced; "
+    "(3) growth fades to the terminal rate by the last forecast year and terminal growth stays below the risk-free rate; "
+    "(4) show Gordon and exit-multiple values side by side with the implied multiple and implied growth, never their "
+    "average as one answer; (5) bull, base and bear differ in the drivers, and bull is above base is above bear; "
+    "(6) stock-based pay is a cash-like cost, not added back, for software and similar; (7) terminal value above about "
+    "75% of enterprise value is said out loud and tested; (8) the bridge to equity shows debt, leases, cash, minorities "
+    "and the share count (diluted), each sourced.")
+
+
 def brief() -> str:
     """What the builder is told before it starts: the rubric in one paragraph, plus the lessons earlier reviews left."""
     try:
@@ -719,4 +731,4 @@ def brief() -> str:
         les = lessons_block("excel")
     except Exception:  # noqa: BLE001
         les = ""
-    return BRIEF + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
+    return BRIEF + " " + HOUSE_RULES + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
