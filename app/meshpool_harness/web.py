@@ -425,6 +425,27 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
     return out
 
 
+def _mojeek(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Mojeek: an independent index with plain HTML and no bot wall, reachable where the big engines are not."""
+    st, hdr, body, _ = _engine_get("https://www.mojeek.com/search?" + urllib.parse.urlencode({"q": q}), timeout=12)
+    page = _decode(body, hdr.get("content-type", ""))
+    if st != 200:
+        raise WebError(f"Mojeek answered {st}")
+    out = []
+    for blk in page.split('<li')[1:]:
+        a = re.search(r'<a[^>]+class="[^"]*\btitle\b[^"]*"[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', blk, re.S) \
+            or re.search(r'<a[^>]+href="(https?://[^"]+)"[^>]+class="[^"]*\btitle\b[^"]*"[^>]*>(.*?)</a>', blk, re.S)
+        if not a:
+            continue
+        sn = re.search(r'<p class="s"[^>]*>(.*?)</p>', blk, re.S)
+        out.append({"title": _strip(a.group(2)), "url": html.unescape(a.group(1)), "snippet": _strip(sn.group(1)) if sn else ""})
+        if len(out) >= n:
+            break
+    if not out:
+        raise WebError("Mojeek returned no readable results")
+    return out
+
+
 def _yahoo_url(href: str) -> str:
     """Yahoo wraps each link in r.search.yahoo.com/.../RU=<the address>/RK=..."""
     m = re.search(r"/RU=([^/]+)/R[KS]=", href)
@@ -579,9 +600,9 @@ def _norm(u: str) -> str:
     return (p.netloc.lower().removeprefix("www.") + p.path.rstrip("/")).lower()
 
 
-ENGINES = {"metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
+ENGINES = {"metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg", "Mojeek": "_mojeek",
            "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
-KEYLESS_TIERS = (("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo"), ("Wikipedia",))
+KEYLESS_TIERS = (("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo", "Mojeek"), ("Wikipedia",))
 
 
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:

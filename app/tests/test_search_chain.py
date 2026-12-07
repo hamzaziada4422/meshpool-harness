@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from meshpool_harness import web as W  # noqa: E402
 
-NAMES = ("_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia")
+NAMES = ("_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
 
 
 def rows(tag, n=4, q="nvidia data center revenue"):
@@ -218,3 +218,12 @@ def test_a_possessive_company_name_still_finds_its_filings(monkeypatch):
     W._extra_sources("How did Nvidia's data center revenue change in its most recent quarter?", ["x"], few=False)
     W._extra_sources("How did Nvidia\u2019s data center revenue change?", ["x"], few=False)
     assert asked == ["Nvidia", "Nvidia"]
+
+
+def test_mojeek_page_is_parsed(monkeypatch):
+    page = ('<ul class="results-standard"><li><h2><a class="title" href="https://example.com/a">Autodesk &amp; revenue</a>'
+            '</h2><p class="s">Revenue grew 12%.</p></li><li><a class="title" href="https://example.org/b">Second</a></li></ul>')
+    monkeypatch.setattr(W, "_engine_get", lambda *a, **k: (200, {"content-type": "text/html"}, page.encode(), ""))
+    got = W._mojeek("autodesk revenue", 5)
+    assert [r["url"] for r in got] == ["https://example.com/a", "https://example.org/b"]
+    assert got[0]["snippet"] == "Revenue grew 12%." and "&" in got[0]["title"]

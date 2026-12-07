@@ -3086,6 +3086,26 @@ supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if s
     else:
         sb["off"] = "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)" if not insert else \
             "slides added to an existing deck"
+    if story.get("slides") and not insert:       # the MD sees the finished storyline with the whole engagement in view
+        try:
+            from engines.review import deck_md as _DM
+            from engines.review import engagement as _EG
+            _proj = os.environ.get("MH_PROJECT") or str(out.parent)
+            _EG.note(_proj, "plan", f"deck: {(syn or {}).get('governing_thought') or brief[:200]}", "deck")
+            _mdv = _DM.story_consult(lambda sys_, user_, tid_, b_: _call(client, STORY_MODEL, sys_, user_, tid_, b_),
+                                     story, brief, _proj, SY.block(syn) if syn else "", task_id)
+            calls += 1 if _mdv else 0
+            if _mdv and not _mdv["accept"]:
+                _again = replan_storyline(client, story_sys, story, _DM.as_panel(_mdv), [], None, brief, facts,
+                                          narrative_n, f"{task_id}-story-md")
+                calls += 1
+                if _again and len(_again.get("slides") or []) >= 1:
+                    story = _again
+                from engines.review import memory as _MEM3
+                _MEM3.record("slides", [f"The MD sent a storyline back: {o['issue']} Fix: {o.get('fix', '')}"[:260]
+                                        for o in _mdv["objections"][:3]], "md one-on-one")
+        except Exception as _mdx:  # noqa: BLE001 - supervision is advice; the build goes on
+            swallowed(_mdx, "forge.build.md_story")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
     nodes = [{"id": s.get("node"), "title": s.get("title")} for s in story.get("slides", [])]
 
