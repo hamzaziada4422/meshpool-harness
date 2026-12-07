@@ -48,6 +48,8 @@ def recalc(xlsx_path: str, out_dir: str | None = None) -> str:
     t0 = time.time()
     from meshpool_harness.lo_run import RunFailed, run_soffice
     with tempfile.TemporaryDirectory() as profile:
+        from meshpool_harness.xl_values import _recalc_profile
+        _recalc_profile(Path(profile))       # recalculate on load: else LibreOffice keeps the workbook's cached values
         # its own process group, killed whole on a timeout (soffice.bin outlives a plain kill of soffice), in the
         # clean environment, a slow first start tried once more
         r = run_soffice([soffice, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--calc",

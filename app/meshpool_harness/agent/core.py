@@ -3115,6 +3115,8 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         made = lo_session.convert(exe, str(path), "xlsx", str(out), max(1, timeout), recalc=True)
         if made is None:
             prof = Path(tmp) / "lo-profile"               # its own profile: never blocked by a LibreOffice already open
+            from meshpool_harness.xl_values import _recalc_profile
+            _recalc_profile(prof)                         # recalculate on load, else the cached values come back
             lo_run.run_soffice([exe, f"-env:UserInstallation={prof.as_uri()}", "--headless", "--calc",   # clean env
                                 "--convert-to", "xlsx", "--outdir", str(out), str(path)], max(1, timeout))
             made = out / (Path(path).stem + ".xlsx")
