@@ -177,7 +177,8 @@ class ResearchEngine:
 
     # ---- the run
     def research(self, company: CompanyProfile, statements: HistoricalStatements | None = None,
-                 overrides: dict | None = None, yardsticks: _rules.Yardsticks | None = None) -> AssumptionSet:
+                 overrides: dict | None = None, yardsticks: _rules.Yardsticks | None = None,
+                 why: dict | None = None) -> AssumptionSet:
         """The assumption set for the company. overrides: {key: value} the user gave; they are used as given
         (status USER) and still checked by the rules. A key no deriver can set is MISSING, never filled in."""
         hist = history_evidence(statements) if statements else {}
@@ -198,7 +199,8 @@ class ResearchEngine:
                 continue                            # not part of this valuation path
             if key in overrides:
                 ctx.done[key] = aset.add(Assumption(key, overrides[key], unit=unit, method="user",
-                                                    reason="Given by the user.", status=Status.USER))
+                                                    reason=(why or {}).get(key) or "Given by the user.",
+                                                    status=Status.USER))
                 continue
             fn = self.derivers.get(key)
             a = None
@@ -252,11 +254,13 @@ def research_assumptions(fin=None, company: str = "", country: str = "", currenc
                              industry=industry or "",
                              revenue_mix={str(k): float(v) for k, v in (revenue_mix or {}).items()
                                           if isinstance(v, (int, float)) and v > 0})
-    known = {k: v for k, v in (given or {}).items() if k in ASSUMPTION_KEYS and v is not None}
+    given = dict(given or {})
+    why = given.pop("_why", None) or {}                  # the source or reason that came with a given value
+    known = {k: v for k, v in given.items() if k in ASSUMPTION_KEYS and v is not None}
     if live is None:
         live = os.environ.get("MH_VALUATION_LIVE", "1") != "0"
     fx = fetchers if fetchers is not None else _F.default_fetchers(live=live)
-    return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known)
+    return ResearchEngine(fetchers=fx, today=today, years=years).research(profile, st, overrides=known, why=why)
 
 
 def reference_us_rate(live: bool | None = None) -> Figure | None:

@@ -709,7 +709,7 @@ if __name__ == "__main__":
 BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
          "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
          "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
-         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit.")
+         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_source\": \"peer set or Damodaran US table, with date\"}.")
 
 
 def brief() -> str:

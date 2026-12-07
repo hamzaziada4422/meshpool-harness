@@ -944,13 +944,33 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     try:
         from engines.sheets import scanned
         fin = fin_spec if financials is not None else scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "dcf.xlsx", ".xlsx")
+        okey = (str(_project()), str(company or "").strip().lower())
+        prev = _ENGINE_OUT.get(okey) if okey[1] else None
+        # the engine's own earlier build of this company is replaced by the rebuild (not "name (2).xlsx" beside it)
+        dest = Path(prev) if prev and Path(prev).exists() else _dest(filename, "dcf.xlsx", ".xlsx")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         gdocs = _GUIDANCE_DOCS.pop(company or "", [])
 
+        given_a, why_a = {}, {}
+        ans0 = dict(answers or {})
+        if ans0.get("beta_unlevered") not in (None, ""):          # the company's own or a peer-set beta, with its source
+            try:
+                bu = float(ans0.pop("beta_unlevered"))
+            except (TypeError, ValueError):
+                bu = 0.0
+            src = str(ans0.pop("beta_source", "") or "").strip()
+            if not 0.2 <= bu <= 3.0:
+                return "Not built: beta_unlevered must be a number between 0.2 and 3 (the unlevered asset beta).", True
+            if len(src) < 30:
+                return ("Not built: give beta_source: where the unlevered beta comes from (the peer set and date, or "
+                        "Damodaran's US industry table and its date), in a sentence.", True)
+            given_a["beta_unlevered"], why_a["beta_unlevered"] = bu, f"Given by the user, sourced: {src[:400]}"
+            given_a["_why"] = why_a
+        answers = ans0
+
         def _build(ans):
-            return scanned.build_dcf(fin, dest, company=company or "", market={**given, "market_file": mf,
+            return scanned.build_dcf(fin, dest, assumptions=given_a or None, company=company or "", market={**given, "market_file": mf,
                                      "lookup": bool(set(given) - {"revenue_mix", "revenue_build"} or mf), "answers": ans,
                                      "guidance_docs": gdocs},
                                      statements_url=src_url if statements_url else "",
@@ -963,6 +983,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
         return f"Could not build the DCF from {p.name}: {e}", True
+    if okey[1]:
+        _ENGINE_OUT[okey] = res["path"]
     a = res.get("assumptions") or {}
     missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
     review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
@@ -1015,12 +1037,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             out += " " + note
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
+    asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
+    out += (f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
+            "better inputs, never by editing its cells or building another by hand."
+            + (f" (A different file named {asked_name} was already there and is untouched.)"
+               if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
 
 _CONSULTED: set = set()
+_ENGINE_OUT: dict = {}                           # (project, company) -> the workbook the DCF engine last built for it
 
 
 def _dcf_consult(company, financials, revenue_build, answers) -> str:

@@ -8220,12 +8220,16 @@ class Agent(GuardsMixin):
         dcf = Agent._dcf_engine_first(self, name)     # a plain object in tests: called on the class
         if dcf:
             return dcf
-        if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
+        if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command",
+                        "mcp__filesystem__write_file", "mcp__filesystem__append_file", "mcp__filesystem__edit_file"):
             return ""
         cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
         text = " ".join(str(v or "") for v in (" ".join(map(str, cmd)) if isinstance(cmd, list) else cmd,
                                                 args.get("content"), args.get("new"), args.get("input"))) + \
             " ".join(str(c) for c in args.get("commands") or [])
+        hand = Agent._dcf_by_hand(self, text)         # a plain object in tests: called on the class
+        if hand:
+            return hand
         slide_note = self._slide_by_hand(text)
         if slide_note:                               # phase 2: on every route, never a slide drawn or patched by hand
             return slide_note
@@ -8252,6 +8256,25 @@ class Agent(GuardsMixin):
                 "Not run: workbooks are never built by hand here. Use make_spreadsheet (or office_task) for a new "
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
+
+    _XLSX_CODE = re.compile(r"\bWorkbook\(|xlsxwriter|\.to_excel\(|openpyxl[^\n]{0,80}\.save\(|\bwb\.save\(")
+
+    def _dcf_by_hand(self, text: str) -> str:
+        """On a valuation turn the DCF engine's workbook is the deliverable: code that writes a workbook (openpyxl,
+        xlsxwriter, pandas) is not run. In the app (Dec 2026, Autodesk round 3) the model made six engine workbooks, then
+        overwrote the first with a script of its own: 103 error cells, no exit-multiple terminal value. MH_DCF_ENGINE_FIRST=0 off."""
+        if os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0" or not Agent._XLSX_CODE.search(text or ""):
+            return ""
+        try:
+            from meshpool_harness.office_intent import valuation_job
+            if not valuation_job(str(getattr(self, "_asked_text", "") or "")):
+                return ""
+        except Exception as e:  # noqa: BLE001 - the guard never stops a turn
+            swallowed(e, "agent.dcf_by_hand")
+            return ""
+        return ("Not run: a DCF is built by dcf_from_scanned, never by a script that writes the workbook. Call "
+                "dcf_from_scanned again with better inputs (financials, revenue_build, answers such as beta_unlevered "
+                "with beta_source); it rebuilds the same file. Ask the MD with ask_md if unsure what to change.")
 
     def _dcf_engine_first(self, name: str) -> str:
         """A DCF or valuation of a company is built by the DCF engine (dcf_from_scanned), never by make_spreadsheet or

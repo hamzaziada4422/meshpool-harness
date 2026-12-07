@@ -428,3 +428,39 @@ def test_the_md_answers_a_mid_build_question_with_the_whole_engagement_in_view(m
     assert "Is a 12x exit fair?" in again and "Use 11x" in again          # the next question sees this one
     monkeypatch.setenv("MH_MD_ENGAGEMENT", "0")
     assert EG.view(proj) == "" and CS.ask(None, "m", "q") == ""
+
+
+@lo
+def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path, monkeypatch):
+    import json
+    import zipfile
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    kw = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
+              financials=spec, revenue_build=dict(SPEC_BUILD))
+    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 1.1}, **kw)
+    assert failed and "beta_source" in text
+    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_source": "x" * 40}, **kw)
+    assert failed and "between 0.2 and 3" in text
+    text, failed = O._dcf_from_scanned_now(None, answers={
+        "beta_unlevered": 1.1, "beta_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)"}, **kw)
+    assert not failed, text
+    xml = " ".join(zipfile.ZipFile(proj / "ex.xlsx").read(n).decode("utf8", "ignore")
+                   for n in zipfile.ZipFile(proj / "ex.xlsx").namelist() if n.startswith("xl/") and n.endswith(".xml"))
+    assert "Damodaran US Machinery unlevered beta" in xml and "1.1" in xml
+
+
+def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn():
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel, then a deck")
+    code = "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('Autodesk_DCF_Valuation.xlsx')"
+    assert Agent._dcf_by_hand(me, code).startswith("Not run: a DCF is built by dcf_from_scanned")
+    assert Agent._dcf_by_hand(me, "print(1)") == ""
+    other = SimpleNamespace(_asked_text="sort the values in column B of budget.xlsx")
+    assert Agent._dcf_by_hand(other, code) == ""
