@@ -117,7 +117,9 @@ def _json_route(page, pattern: str, body, status: int = 200, seen: list | None =
 
 def _fake_chat(page, cid: str = "t-ledger"):
     """An open chat with no server behind it: applyEv draws into it as a live chat would."""
-    page.evaluate("""cid => { openThread(cid, true); if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); }
+    page.evaluate("cid => { openThread(cid, true); }", cid)
+    page.wait_for_function("cid => S.cur && S.cur.id === cid && !S.cur.stage", arg=cid, timeout=30000)   # the first poll (404) lands first: see test_ux018._fake_chat
+    page.evaluate("""cid => { if (S.cur.pollT) { clearTimeout(S.cur.pollT); clearInterval(S.cur.pollT); }
         S.cur.pollT = null; }""", cid)
 
 
