@@ -26,9 +26,15 @@ def _home(tmp_path, monkeypatch):
 
 
 def _prefix_tokens(agent) -> float:
+    """The prefix meshpool itself adds. The project folder's path is counted as one short name: its length depends on
+    where the test runs (pytest's basetemp is longer under xdist, popen-gw3/...), which once made the same prompt
+    measure 7,992 tokens in one process and 8,000 in a full parallel run."""
     body = agent._body()
-    chars = sum(len(m.get("content") or "") for m in body["messages"] if m["role"] == "system")
-    return (chars + len(json.dumps(body.get("tools") or []))) / 3.5
+    root = str(agent.root) if getattr(agent, "root", None) else ""
+    text = [m.get("content") or "" for m in body["messages"] if m["role"] == "system"]
+    if root:
+        text = [t.replace(root, "/project") for t in text]
+    return (sum(len(t) for t in text) + len(json.dumps(body.get("tools") or []))) / 3.5
 
 
 def _agent(tmp_path, profile="code"):

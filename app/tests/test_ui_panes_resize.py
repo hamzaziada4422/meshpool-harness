@@ -363,6 +363,9 @@ def _png(path: Path, w: int, h: int) -> None:
 
 
 def test_a_picture_in_the_preview_keeps_its_shape_while_the_preview_is_resized(app, page):
+    # the work folder is one of the user's projects only once a chat has run in it (made once per module): run alone,
+    # or first on an xdist worker, the preview answered "That folder is not one of your projects" and drew no picture
+    _chats(app, page, 1)
     _png(Path(app["work"]) / "wide-chart.png", 1500, 900)
     _size(page, 1600)
     _chat_view(page, app["work"])
