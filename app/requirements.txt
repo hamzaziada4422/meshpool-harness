@@ -23,5 +23,6 @@ pywinpty>=2.0.15; sys_platform == "win32"
 # tests
 pytest>=8.0
 ddgs>=9.0
+curl_cffi>=0.17   # MH_SHARP_FETCH: pages behind bot checks (meshpool_harness/sharp_fetch.py)
 ruff>=0.8      # diagnostics tool: bug rules (pyflakes) for the code harnesses
 duckdb>=1.1      # data harness: SQL over CSV/Parquet/Excel without loading it into the prompt

@@ -43,6 +43,11 @@
    "minos": null,
    "worst": null
   },
+  "certifi==2026.11.20": {
+   "file": "certifi-2026.11.20-py3-none-any.whl",
+   "minos": null,
+   "worst": null
+  },
   "cffi==2.1.1": {
    "file": "cffi-2.1.1-cp312-cp312-macosx_11_0_arm64.whl",
    "minos": [
@@ -102,6 +107,14 @@
     0
    ],
    "worst": "ctranslate2/_ext.cpython-312-darwin.so"
+  },
+  "curl-cffi==0.17.0": {
+   "file": "curl_cffi-0.17.0-cp310-abi3-macosx_11_0_arm64.whl",
+   "minos": [
+    11,
+    0
+   ],
+   "worst": "curl_cffi/_wrapper.abi3.so"
   },
   "cycler==0.12.1": {
    "file": "cycler-0.12.1-py3-none-any.whl",
@@ -872,6 +885,11 @@
    "minos": null,
    "worst": null
   },
+  "certifi==2026.11.20": {
+   "file": "certifi-2026.11.20-py3-none-any.whl",
+   "minos": null,
+   "worst": null
+  },
   "cffi==2.1.1": {
    "file": "cffi-2.1.1-cp312-cp312-macosx_10_15_x86_64.whl",
    "minos": [
@@ -931,6 +949,14 @@
     0
    ],
    "worst": "ctranslate2/_ext.cpython-312-darwin.so"
+  },
+  "curl-cffi==0.17.0": {
+   "file": "curl_cffi-0.17.0-cp310-abi3-macosx_10_9_x86_64.whl",
+   "minos": [
+    10,
+    9
+   ],
+   "worst": "curl_cffi/_wrapper.abi3.so"
   },
   "cycler==0.12.1": {
    "file": "cycler-0.12.1-py3-none-any.whl",

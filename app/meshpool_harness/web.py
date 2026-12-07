@@ -276,6 +276,27 @@ def _strip(s: str) -> str:
 
 # ---------- search -------------------------------------------------------------------------------------------------
 
+def _engine_get(url: str, timeout: float = 20, headers: dict | None = None) -> tuple[int, dict, bytes, str]:
+    """A search engine's result page. When the engine refuses the plain request (or the connection fails) and the
+    bot-check loader is on (MH_SHARP_FETCH), the page is asked for once more as Safari."""
+    from meshpool_harness import sharp_fetch
+    on = sharp_fetch.mode() != "off" and sharp_fetch.available()
+    try:
+        got = _get(url, headers=headers, timeout=timeout)
+    except WebError:
+        if not on:
+            raise
+        return sharp_fetch.browser_get(url, timeout)
+    if on and got[0] != 200:
+        try:
+            other = sharp_fetch.browser_get(url, timeout)
+            if other[0] == 200:
+                return other
+        except WebError:
+            pass
+    return got
+
+
 def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     """The free metasearch library (DuckDuckGo first, then the other engines it rotates through): sturdier against
     bot checks than one scraped page. Optional: without the package installed this backend is skipped."""
@@ -303,8 +324,17 @@ def _ddg(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
                                 headers={"Content-Type": "application/x-www-form-urlencoded",
                                          "Referer": "https://html.duckduckgo.com/"}, timeout=12)
     except WebError:
-        st, hdr, body, _ = _get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
+        st, hdr, body, _ = _engine_get("https://html.duckduckgo.com/html/?" + urllib.parse.urlencode(form), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
+    if st != 200 or "result__a" not in page:
+        from meshpool_harness import sharp_fetch
+        if sharp_fetch.mode() != "off" and sharp_fetch.available():   # a check for scripts: ask once more as Safari
+            try:
+                st, hdr, body, _ = sharp_fetch.browser_get("https://html.duckduckgo.com/html/?"
+                                                           + urllib.parse.urlencode(form), 12)
+                page = _decode(body, hdr.get("content-type", ""))
+            except WebError:
+                pass
     if st != 200 or "result__a" not in page:
         raise WebError(f"DuckDuckGo asked for a check (HTTP {st})")
     out = []
@@ -339,8 +369,8 @@ def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         params["filters"] = RECENCY[recency][1]
     if region:
         params["cc"] = region.split("-")[0]
-    st, hdr, body, _ = _get("https://www.bing.com/search?" + urllib.parse.urlencode(params),
-                            headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
+    st, hdr, body, _ = _engine_get("https://www.bing.com/search?" + urllib.parse.urlencode(params),
+                                   headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Bing answered {st}")
@@ -361,7 +391,7 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
     p = {"q": q, "source": "web"}
     if recency in RECENCY:
         p["tf"] = "p" + RECENCY[recency][0]
-    st, hdr, body, _ = _get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
+    st, hdr, body, _ = _engine_get("https://search.brave.com/search?" + urllib.parse.urlencode(p), timeout=12)
     page = _decode(body, hdr.get("content-type", ""))
     if st != 200:
         raise WebError(f"Brave answered {st}")
@@ -746,6 +776,42 @@ def _doc_ext(ctype: str, body: bytes, path: str) -> str:
     return next((e for key, e in CTYPE_EXT if key in ctype), ext or ".bin")
 
 
+def _sharp_retry(status: int, body: bytes, text_len: int | None = None) -> bool:
+    """Whether the bot-check loader (sharp_fetch, MH_SHARP_FETCH=fallback) should try a page the plain fetch got."""
+    from meshpool_harness import sharp_fetch
+    return sharp_fetch.mode() == "fallback" and sharp_fetch.available() and sharp_fetch.worth_retry(status, body, text_len)
+
+
+def _load_page(url: str) -> tuple[int, dict, bytes, str, str]:
+    """(status, headers, body, final url, "plain" or "sharp"). MH_SHARP_FETCH chooses whether the bot-check loader
+    goes first, steps in when the plain fetch was refused or could not connect, or is not used (the default)."""
+    from meshpool_harness import sharp_fetch
+    m = sharp_fetch.mode() if sharp_fetch.available() else "off"
+    if m == "first":
+        try:
+            return (*sharp_fetch.get(url), "sharp")
+        except WebError as e:
+            if str(e).startswith("refused"):
+                raise
+    try:
+        got = _get(url, timeout=30, public_only=True)
+    except WebError as e:
+        if m != "fallback" or str(e).startswith(("refused", "too many redirects")):
+            raise
+        try:                                          # a reset handshake is a common answer to a script's TLS
+            return (*sharp_fetch.get(url), "sharp")
+        except WebError:
+            raise e from None
+    if m == "fallback" and sharp_fetch.blocked(got[0], got[2]):
+        try:
+            other = sharp_fetch.get(url)
+            if other[0] < 400 and not sharp_fetch.blocked(other[0], other[2]):
+                return (*other, "sharp")
+        except WebError:
+            pass
+    return (*got, "plain")
+
+
 def fetch(url: str, refresh: bool = False) -> dict:
     """Fetch a URL and return {url, status, type, title, date, description, text, links}. Cached for 15 minutes."""
     url = (url or "").strip()
@@ -758,7 +824,7 @@ def fetch(url: str, refresh: bool = False) -> dict:
         hit = _CACHE.get(url)
     if hit and not refresh and time.time() - hit[0] < 900:
         return hit[1]
-    st, hdr, body, final = _get(url, timeout=30, public_only=True)
+    st, hdr, body, final, via = _load_page(url)
     ctype = hdr.get("content-type", "").lower()
     if st >= 400:
         raise WebError(f"HTTP {st} from {url}" + (" (the site blocks automated reading; try another source)" if st in (401, 403, 429) else ""))
@@ -785,6 +851,18 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = txt
     elif "html" in ctype or "xml" in ctype or body.lstrip()[:15].lower().startswith((b"<!doctype", b"<html")):
         res.update(html_to_text(_decode(body, ctype), final, links=True))
+        if via == "plain" and _sharp_retry(st, body, len(res["text"])):
+            try:                                         # a near-empty page with scripts: often a bot check
+                from meshpool_harness import sharp_fetch
+                st2, hdr2, body2, final2 = sharp_fetch.get(url)
+                ctype2 = hdr2.get("content-type", "").lower()
+                if st2 < 400 and ("html" in ctype2 or "xml" in ctype2):
+                    other = html_to_text(_decode(body2, ctype2), final2, links=True)
+                    if len(other["text"]) > len(res["text"]):
+                        res.update(other, url=final2, status=st2)
+                        via = "sharp"
+            except WebError:
+                pass
         if len(res["text"]) < 250:
             res["note"] = ("This page shows little text without JavaScript. If you need what it renders, open it with "
                            "the browser tools, or find the same facts on another source.")
@@ -792,6 +870,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = f"[image, {len(body)} bytes; download it with bash if you need to look at it]"
     else:
         res["text"] = _decode(body, ctype)
+    if via == "sharp":
+        res["via"] = "sharp"
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
