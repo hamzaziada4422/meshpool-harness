@@ -12,9 +12,8 @@ from pathlib import Path
 
 def _cexec(container, cdir, cmd, timeout=60):
     try:
-        from meshpool_harness import proctree     # a timeout ends the docker client and whatever it started
-        r = proctree.run(["docker", "exec", "-w", cdir, container, "bash", "-lc", cmd], capture_output=True,
-                         text=True, timeout=timeout)
+        from meshpool_harness import proctree     # a timeout ends the docker client here and the command there
+        r = proctree.docker_exec(container, cdir, cmd, timeout, capture_output=True, text=True)
         return r.returncode
     except subprocess.TimeoutExpired:
         return 124
