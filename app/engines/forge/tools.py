@@ -108,7 +108,12 @@ def check_workbook(path: str) -> tuple[str, bool]:
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
-    return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook")
+    errs = any(f.get("status") == "fail" and f.get("severity") == "error" and f.get("fix_scope", "content") == "content"
+               for f in res.get("failures", []))
+    # Deere in the app (Dec 2026): the model called the remaining errors "style preferences" and delivered
+    must = ("\nEvery /content/error above is a defect a reviewer sends back, not a style preference: fix each, then "
+            "check again before you deliver." if errs else "")
+    return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook") + must
             + _dcf_note(str(p))), False
 
 
@@ -323,8 +328,8 @@ def slide_layouts(message: str, kind: str = "all", show_references: bool | None 
 S = {"type": "string"}
 TOOLS = {
     "check_deck": (check_deck, "Check a .pptx against Meshpool's deck rules (opens without repair, native charts, text "
-                   "fit, density, action titles, sourced numbers, alt text). Returns each failure as a fix "
-                   "instruction. `data_files` and `request` also check the charts against the data.",
+                   "fit, density, action titles, sourced numbers, alt text). Each failure comes as a fix. "
+                   "`data_files` and `request` also check the charts against the data.",
                    {"path": S, "slide_count": {"type": "integer"}, "data_files": {"type": "array", "items": S},
                     "request": S}, ["path"]),
     "check_workbook": (check_workbook, "Check an .xlsx after recalculating it against Meshpool's financial-model rules "
