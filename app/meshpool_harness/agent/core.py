@@ -4801,6 +4801,7 @@ class Agent(GuardsMixin):
             body += AUTO_NOTE                        # Full access: no check-ins (hidden, like RESUME_NOTE), once per
                                                      # chat. Codex-style lanes carry approval_policy "never" instead
         body += self._ci_note(text)
+        body += self._repro_note(text)
         body += self._attempt_note()                 # failed attempts of earlier turns, before RESUME_NOTE
         if getattr(self, "unfinished", False):
             self.unfinished = False
@@ -5309,6 +5310,28 @@ class Agent(GuardsMixin):
                             self._nudged(g, "check")
                             self.messages.append({"role": "user", "content": why})
                             continue
+                    if (self.profile == "code" and not self.plan and not tools_off and not self._pace_wrapped
+                            and not g.get("repro_nudged") and self._turn_ask_is_own(g)
+                            and not getattr(self, "_delegate_depth", 0) and not getattr(self, "reports_to_agent", False)
+                            and not getattr(self, "_is_grader", False) and _CRITIC.enabled_verify()
+                            and os.environ.get("MH_REPRO_FIRST", "1") != "0"
+                            and (self.ws.edits > g["edits0"] or self.ws.turn_files)   # files_changed reads mtimes 1 s back
+                            and _CRITIC.is_bug_report(getattr(self, "_asked_text", ""))
+                            and not self._look_only(g) and self._nudge_ok(g, "repro")):
+                        # MH_REPRO_FIRST: a bug fix needs a check that failed before the fix and passes after it. No
+                        # model call; once per turn, and never when the reply says the bug could not be reproduced.
+                        try:
+                            from meshpool_harness.agent import grader as GR
+                            changed = GR.files_changed(self.root, g.get("t0", self.created), self.ws.turn_files)
+                            why = _CRITIC.repro_verdict(changed, self.ws.commands[g.get("cmds0", 0):], self.ws.edits,
+                                                        _is_test_cmd, final)
+                        except Exception:  # noqa: BLE001 - a finish check never breaks a turn
+                            why = ""
+                        if why:
+                            g["repro_nudged"] = True
+                            self._nudged(g, "repro")
+                            self.messages.append({"role": "user", "content": why})
+                            continue
                     left = [t["content"] for t in getattr(self, "_todos", []) if t.get("status") != "completed"]
                     if (V3 or self._plan_needed) and left and self._todo_touched and not g["todo_nudged"] \
                             and not self.plan and not cx \
@@ -5791,7 +5814,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope"})
+                             "mutation", "scope", "repro"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -6419,7 +6442,7 @@ class Agent(GuardsMixin):
         if e0 is None:
             return None
         before = [c for c in ws.commands[c0:] if c.get("after_edit", -1) <= e0 and _is_test_cmd(c["cmd"])
-                  and c.get("kind") != "flake-rerun"
+                  and c.get("kind") not in ("flake-rerun", "base-check")
                   and _test_summary(c["cmd"], c.get("tail", ""))]
         return set(_fails_of(before[-1])) if before else None
 
@@ -8510,6 +8533,29 @@ class Agent(GuardsMixin):
         except Exception:  # noqa: BLE001 - a note never breaks a request
             return ""
 
+    def _envfail_note(self, last: dict, out: str) -> str | None:
+        """agent/envfail.py: a failure caused by the environment (a declared package not installed, a missing program, the
+        wrong Python) needs an install, not an edit. Once per (kind, name) per chat; it rides on the tool result, and the
+        check still counts as failed. None: not an environment failure (the stuck note may run); "": one the model
+        already has the note for (no stuck note either). MH_ENV_FAIL=0 turns it off."""
+        from meshpool_harness.agent import envfail as EF
+        try:
+            cmd = str(last.get("cmd", ""))
+            if (not EF.enabled() or last.get("code") in (0, None) or getattr(self, "_is_grader", False)
+                    or T.read_only(cmd)):
+                return None
+            info = EF.classify(cmd, out, self.root, last.get("code"))
+            if not info:
+                return None
+            seen = self.__dict__.setdefault("_envfail_seen", set())
+            key = (info["kind"], info["name"])
+            if key in seen:
+                return ""
+            seen.add(key)
+            return "\n\n" + EF.note(info)
+        except Exception:  # noqa: BLE001 - a hint must never break a tool call
+            return None
+
     def _stuck_note(self, last: dict, out: str) -> str:
         """agent/stuck.py: a check that fails the same way after an edit says the edit missed the cause. The note rides
         on the tool result (no extra model round). MH_STUCK_NOTE=0 turns it off."""
@@ -8540,7 +8586,7 @@ class Agent(GuardsMixin):
                 ST.record_failure(att, sig, cmd, out, getattr(self, "_turn_no", 0), files, self.ws.edits)
             hit = ST.observe(ost if chat_log else st, sig, self.ws.edits)
             if hit == "repeat":
-                return "\n\n" + ST.REPEAT_NOTE
+                return "\n\n" + ST.REPEAT_NOTE + self._base_check(last, out, sig)
             if hit == "third" and not st.get("third"):
                 st["third"] = True                 # once per turn
                 model = ST.escalation_model()
@@ -8554,6 +8600,38 @@ class Agent(GuardsMixin):
         except Exception:  # noqa: BLE001 - a note never breaks a tool call
             return ""
         return ""
+
+    def _base_check(self, last: dict, out: str, sig: str) -> str:
+        """agent/basecheck.py: at the first repeat of a failing check, the same command runs once on the base commit (a
+        temporary worktree, through this agent's own runner) to tell a failure the edits caused from one that was
+        already there. Once per failure and twice per chat, skipped for slow checks. MH_BASE_CHECK=0 turns it off."""
+        from meshpool_harness.agent import basecheck as BC
+        try:
+            seen = self.__dict__.setdefault("_base_res", {})
+            if (not BC.enabled() or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
+                    or getattr(self.ws, "container", None) or sig in seen
+                    or len(seen) >= BC.MAX_PER_CHAT or float(last.get("secs") or 0) > BC.max_secs()):
+                return ""
+            cmd = str(last.get("cmd", ""))
+            ref = BC.base_ref(self.root)
+            rel = BC.cwd_rel(self.root, last.get("cwd")) if ref else None
+            if not ref or rel is None:
+                return ""
+            self.emit({"type": "status", "text": BC.STATUS})
+            kept, edits0 = len(self.ws.commands), self.ws.edits
+            res = BC.run_on_base(self.root, ref, cmd, rel, BC.timeout_s(last),
+                                 lambda c, cwd, t: self.ws._run(c, t, BC.KIND, ctx=False, cwd=cwd))
+            for c in self.ws.commands[kept:]:
+                c["after_edit"] = -1                     # a run on the base is never the check that covers an edit
+            self.ws.edits = edits0
+            verdict = BC.compare(cmd, out, res)
+            seen[sig] = (ref, verdict)
+            text = BC.note(verdict, ref, res)
+            return ("\n\n" + text) if text else ""
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return ""
 
     def _fresh_diag(self, cmd: str, out: str, sig: str) -> str:
         """The third repeat: one read-only sub-agent on this chat's own model, given only the error, the attempt record
@@ -8571,7 +8649,10 @@ class Agent(GuardsMixin):
             self.emit({"type": "status", "text": ST.FRESH_STATUS})
             diff = "" if getattr(self.ws, "container", None) else ST.diff_context(self.root, ST.record_files(att, sig))
             note = ST.attempts_summary({sig: att[sig]}, getattr(self, "_turn_no", 0), recent=0) if sig in att else ""
-            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff))
+            from meshpool_harness.agent import basecheck as BC
+            ref, verdict = self.__dict__.get("_base_res", {}).get(sig, ("", ""))
+            base = BC.context_line(verdict, ref) if ref else ""
+            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff, base))
             return ("\n\n" + ST.FRESH_HEAD + "\n" + report.strip()[:2500]) if str(report or "").strip() else ""
         except (Interrupted, KeyboardInterrupt):
             raise
@@ -8677,6 +8758,19 @@ class Agent(GuardsMixin):
             else f"{len(res['findings'])} finding(s), nothing blocking.")})
         text = CI.report(res, blocking)
         return (text, "") if blocking else ("", text)
+
+    def _repro_note(self, text: str) -> str:
+        """A bug report on the code profile: reproduce it with a failing test first (critic.is_bug_report), as a hidden
+        note on the user's message. The fix is then shown to turn that same check green. Once per turn."""
+        if (os.environ.get("MH_REPRO_FIRST", "1") == "0" or self.profile != "code" or self.plan
+                or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)):
+            return ""
+        try:
+            if not _CRITIC.is_bug_report(text):
+                return ""
+        except Exception:  # noqa: BLE001 - extra context: never fail the request over it
+            return ""
+        return "\n\n\u200b" + _CRITIC.REPRO_NOTE
 
     def _ci_note(self, text: str) -> str:
         """A request about CI ("why is CI failing", "fix the build"): how this branch's latest GitHub Actions runs
@@ -9157,7 +9251,9 @@ class Agent(GuardsMixin):
         if ci_note:
             out += "\n\n" + ci_note
         if name in ("bash", "shell", "exec_command") and not denied and not bad and len(self.ws.commands) > n_cmds0:
-            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note)
+            # an environment failure (plan G) first: it needs an install, so no flaky rerun and no stuck note
+            _envn = self._envfail_note(self.ws.commands[-1], out)
+            out += self._flake_note(self.ws.commands[-1], out, self._stuck_note) if _envn is None else _envn
         if ok and not denied and not bad and name in ("bash", "shell", "exec_command", "bash_many"):
             out += self._ci_after(name, args, t0)      # a push or workflow run: its GitHub Actions runs, waited for
         if cp_on and ok and not denied and "Call office_job_status with this id" in out:

@@ -47,7 +47,7 @@ def verdict(asked: str, changed: list, commands: list, edits: int, is_test) -> s
     if not changed:
         return ("[meshpool] You were asked to change code, but no file has changed. Make the change now. If none is "
                 "needed, say why in one line.") if asks_for_change(asked) else ""
-    commands = [c for c in commands if c.get("kind") != "flake-rerun"]      # a re-run of a subset is not the check
+    commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
     tests = [c for c in commands if is_test(str(c.get("cmd", "")))]
     if tests and tests[-1].get("after_edit", edits) < edits and any(_source(f) for f in changed):
         return ("[meshpool] You changed source files after the last test run, so it does not cover them. Run the "
@@ -93,8 +93,73 @@ def unchecked_verdict(changed: list, commands: list, edits: int, is_test, root) 
     (a failed check is core.py's own "last check failed" nudge). Else ""."""
     if not changed or not any(_source(f) for f in changed) or not has_check(root):
         return ""
-    commands = [c for c in commands if c.get("kind") != "flake-rerun"]      # a re-run of a subset is not the check
+    commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
     if any(is_test(str(c.get("cmd", ""))) and c.get("after_edit", -1) >= edits for c in commands):
         return ""
     return ("[meshpool] You changed source files and have not run anything that checks them. Run the project's tests "
             "(or its build or lint) now. If they cannot run here, say why in one line.")
+
+
+# Plan J: a bug report is fixed by showing the bug first. A word that names a defect, or a pasted failure.
+_BUG = re.compile(
+    r"\b(bugs?|crash(?:es|ed|ing)?|broken|breaks?|fails?|failed|failing|failures?|errors?|exceptions?|tracebacks?|"
+    r"regress(?:ion|ed|es)?|segfaults?|hangs?|freez(?:es|ing)|panics?|"
+    r"wrong (?:result|output|value|answer|total|number|order)s?|"
+    r"(?:doesn'?t|does not|don'?t|do not|won'?t|will not|isn'?t|is not|not) (?:work|working|run|start|load|show|save|"
+    r"return|compile|build|parse|match)|"
+    r"(?:returns?|gives?|shows?|prints?|outputs?) .{1,60}? instead of)\b", re.I)
+_TRACE = re.compile(r"Traceback \(most recent call last\)|^\s*File \"[^\"]+\", line \d+|^\s*at \S+ \([^)]+:\d+:\d+\)|"
+                    r"^\s*\w*(?:Error|Exception):\s", re.M)
+# a question that only wants an explanation or a look, never a defect to fix
+_FAILING_TESTS = re.compile(r"\b(?:failing|failed|broken|red)\s+(?:\w+\s+)?(?:tests?|specs?|checks?|builds?)\b|"
+                            r"\btests?\s+(?:that\s+)?(?:fail|are failing)\b", re.I)
+_PLAIN_ASK = re.compile(r"^\s*(?:what|which|can you explain|could you explain|explain|is there|are there|tell me|show me|"
+                        r"review|summari[sz]e|describe)\b", re.I)
+
+
+def is_bug_report(text: str) -> bool:
+    """The request describes a defect (a bug, a crash, a wrong result, a pasted traceback). A question about a defect
+    ("why does X crash?") counts: it is read before it is fixed. Not a plain ask to explain or look, or a CI
+    request (cicd.py has its own start for those). pace.report_only is not asked here: it reads "why does X crash?"
+    as look-only; the finish nudge asks it (core.py) and needs a changed source file anyway."""
+    t = (text or "").split("\n\n\u200b")[0].strip()[:6000]
+    if not t:
+        return False
+    from meshpool_harness import cicd
+    if cicd.CI_ASK.search(t):
+        return False
+    if _TRACE.search(t):
+        return True
+    t = _FAILING_TESTS.sub(" ", t)       # "fix the failing tests": the failure is already shown by the tests themselves
+    return bool(_BUG.search(t)) and not _PLAIN_ASK.match(t)
+
+
+REPRO_NOTE = ("[meshpool] This is a bug report. First reproduce it: write a small test (or a command) that fails "
+              "because of this bug, and run it to see it fail. Then fix the code and run the same test to see it "
+              "pass. If it cannot be reproduced here, say so and say what you tried.")
+_NO_REPRO = re.compile(r"\b(?:could not|couldn'?t|cannot|can'?t|unable to|did not|didn'?t|was not able to) "
+                       r"(?:reproduce|repro)\b|\bno reproduction\b", re.I)
+
+
+def _same(cmd: str) -> str:
+    return re.sub(r"\s+", " ", str(cmd or "")).strip()
+
+
+def repro_verdict(changed: list, commands: list, edits: int, is_test, reply: str) -> str:
+    """A bug fix with no failing check shown first: source changed, and no check command failed before the last edit
+    and then passed (the same command, or a command that names a test id that failed) after it. "" when there is
+    one, or when the reply says it could not reproduce the bug."""
+    if not changed or not any(_source(f) for f in changed) or _NO_REPRO.search(reply or ""):
+        return ""
+    checks = [c for c in commands if is_test(str(c.get("cmd", ""))) and c.get("kind") not in ("flake-rerun", "base-check")]
+    for i, bad in enumerate(checks):
+        if bad.get("code") in (0, None) or bad.get("after_edit", edits) >= edits:
+            continue
+        ids = [str(x) for x in (bad.get("fails") or [])]
+        for ok in checks[i + 1:]:
+            if ok.get("code") != 0 or ok.get("after_edit", -1) < edits:
+                continue
+            if _same(ok.get("cmd")) == _same(bad.get("cmd")) or any(x and x in str(ok.get("cmd", "")) for x in ids):
+                return ""
+    return ("[meshpool] You fixed a reported bug without showing it fail first. Add or name a test that fails without "
+            "your fix and passes with it, and run it. If you cannot reproduce it, say so in one line.")
