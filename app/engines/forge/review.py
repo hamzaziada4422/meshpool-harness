@@ -292,13 +292,15 @@ def _with_timeout(fn, timeout: float):
     box: dict = {}
 
     def run():
+        from meshpool_harness.core import wire as W
         try:
-            box["v"] = fn()
+            with W.deadline(timeout):                  # the model call itself ends at the limit, not just our wait
+                box["v"] = fn()
         except BaseException as e:  # noqa: BLE001 (reported to the caller as a failed call)
             box["e"] = e
     t = threading.Thread(target=run, daemon=True)
     t.start()
-    t.join(timeout)
+    t.join(timeout + 2.0)                              # the call closes itself at timeout; a little room to unwind
     if t.is_alive():
         raise TimeoutError(f"no answer in {timeout:.0f}s")
     if "e" in box:

@@ -3,11 +3,13 @@ Env: MESHPOOL_BASE_URL and MESHPOOL_API_KEY (or OPENAI_BASE_URL with OPENAI_API_
 A model id's provider prefix (providers.py) sends the call to the ChatGPT sign-in."""
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import http.client
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -264,6 +266,51 @@ def log_usage_line(tag: str, model: str, usage: dict) -> None:
     with open(path, "a") as f:
         f.write(f"{time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())},{tag},{model},{usage.get('prompt_tokens', 0)},"
                 f"{(usage.get('prompt_tokens_details') or {}).get('cached_tokens', 0)},{usage.get('completion_tokens', 0)}\n")
+
+
+
+
+# ---------------------------------------------------------------- a wall-clock limit for one model call
+# The socket timeout bounds each read, not the call: a reply that trickles in keeps a call alive for as long as the
+# server likes. A caller that gave up on a call (a reviewer past its limit) left it running in an abandoned thread,
+# and paid for it, while the next model was tried. Inside `with deadline(s):` every model call made on this thread
+# ends when the time is up: its connection is closed and it raises like a timed-out call, and no retry starts after.
+_DL = threading.local()
+
+
+@contextlib.contextmanager
+def deadline(seconds: float):
+    prev = getattr(_DL, "at", None)
+    at = time.monotonic() + max(0.0, float(seconds))
+    _DL.at = at if prev is None else min(prev, at)
+    try:
+        yield
+    finally:
+        _DL.at = prev
+
+
+def time_left() -> float | None:
+    """Seconds this thread's deadline leaves, or None when no deadline is set."""
+    at = getattr(_DL, "at", None)
+    return None if at is None else at - time.monotonic()
+
+
+def _cut_at_deadline(r, left: float):
+    """A timer that closes r's connection when the deadline passes (the blocked read then raises). None: no deadline."""
+    def cut():
+        try:
+            import socket
+            r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
+        except Exception:  # noqa: BLE001, S110 - best effort; close() below still ends it
+            pass
+        try:
+            r.close()
+        except Exception:  # noqa: BLE001, S110
+            pass
+    t = threading.Timer(max(0.0, left), cut)
+    t.daemon = True
+    t.start()
+    return t
 
 
 def _first_then_idle(r, idle):
@@ -539,8 +586,14 @@ class SimpleLedger:
             the retry loop below reads the status from it."""
             nonlocal sse_reply
             st, rw, ra = 0, b"", ""
+            left = time_left()
+            if left is not None and left <= 0:
+                raise _Attempt(0, b"timed out: the call's time limit passed", "")
+            cutter = None
             try:
-                with EP.urlopen(req, timeout) as r:
+                with EP.urlopen(req, timeout if left is None else max(1.0, min(timeout, left))) as r:
+                    if left is not None:
+                        cutter = _cut_at_deadline(r, time_left() or 0.0)
                     st = r.status
                     sse_reply = stream and st == 200 and (
                         not anthropic or "event-stream" in (r.headers.get("Content-Type") or "").lower())
@@ -559,8 +612,15 @@ class SimpleLedger:
                 rw, st = e.read(), e.code
                 ra_s = ST.retry_after_seconds(getattr(e, "headers", None))
                 ra = f" [retry-after: {ra_s:g}]" if ra_s is not None else ""
-            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError) as e:
-                rw, st = f"timed out or connection lost: {_mhttp.explain(e, url)}".encode(), 0   # HTTPException: IncompleteRead
+            except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException, OSError,
+                    ValueError, AttributeError) as e:   # ValueError/AttributeError: read on a response the deadline closed
+                late = time_left() is not None and (time_left() or 0) <= 0
+                rw = (b"timed out: the call's time limit passed" if late
+                      else f"timed out or connection lost: {_mhttp.explain(e, url)}".encode())
+                st = 0   # HTTPException: IncompleteRead
+            finally:
+                if cutter is not None:
+                    cutter.cancel()
             if st != 200:
                 raise _Attempt(st, rw, ra)
             return st, rw, ra
@@ -577,6 +637,8 @@ class SimpleLedger:
                 continue
             if status in (200, 429):
                 break
+            if time_left() is not None and (time_left() or 0) <= 1.0:
+                break                                    # the caller's time limit: no retry after it
             if gw_tries < 3 and is_gateway_blip(status, raw):
                 gw_tries += 1                            # the gateway's own auth lookup failed for a moment: retry
                 time.sleep(1.0 * gw_tries)
