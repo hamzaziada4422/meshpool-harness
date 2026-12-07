@@ -408,6 +408,49 @@ def _icon_names() -> tuple:
     return IC.names("lucide")
 
 
+EXTRA_SET = "tabler"            # the second source: 4,855 outline icons drawn like Lucide (2px stroke, rounded ends)
+
+
+@lru_cache(maxsize=1)
+def _extra_names() -> frozenset:
+    try:
+        from engines import icons as IC
+        return frozenset(IC.names(EXTRA_SET))
+    except Exception:                                      # noqa: BLE001 - Lucide alone still works
+        return frozenset()
+
+
+def split_icon(key) -> tuple[str | None, str]:
+    """("tabler", "stethoscope") for "tabler:stethoscope"; (None, key) for a plain Lucide name or meaning."""
+    k = str(key or "")
+    if ":" in k:
+        st, nm = k.split(":", 1)
+        if st in (EXTRA_SET,):
+            return st, nm
+    return None, k
+
+
+# words that name an icon but not a business idea: an exact name match on these is no picture of the point
+_NAME_NOISE = set("point points line lines mark marks shape shapes form forms number numbers letter list file files "
+                  "folder home world view views option options item items layer layers note float filter section "
+                  "sections page pages frame frames container box border focus status label label tag tags table "
+                  "chart charts graph square circle triangle hexagon pentagon octagon star stars heart number "
+                  "minus plus check cross arrow arrows bell point".split())
+
+
+def _extra_icon(word: str) -> str | None:
+    """A Tabler icon whose whole name is this word (stethoscope, tractor, pill), when Lucide has none: the library
+    is used beyond Lucide's 1,539 icons in the same drawing style."""
+    w = (word or "").strip().lower()
+    if len(w) < 4 or w in _NAME_NOISE or w in _ICON_STOP or _UI_ICON.match(w):
+        return None
+    if w in _extra_names():
+        return f"{EXTRA_SET}:{w}"
+    if w.endswith("s") and w[:-1] in _extra_names() and w[:-1] not in _NAME_NOISE:
+        return f"{EXTRA_SET}:{w[:-1]}"
+    return None
+
+
 @lru_cache(maxsize=1)
 def _concepts() -> dict:
     """Business concepts -> Lucide icon names (engines/forge/data/icon_concepts.json): the words decks use for their
@@ -460,6 +503,12 @@ def icon_concept(key: str | None) -> str | None:
     for w in words:
         if w in names and not _UI_ICON.match(w):
             return w
+    if slug in _extra_names() and not _UI_ICON.match(slug):
+        return f"{EXTRA_SET}:{slug}"
+    for w in words:
+        hit = _extra_icon(w)
+        if hit:
+            return hit
     got = _searched_icon(slug)
     return got if got and not _UI_ICON.match(got) else None
 
@@ -477,15 +526,24 @@ def text_icon(text: str, words_max: int = 8) -> str | None:
     hours a day on notes" -> stethoscope. None when no early word is one (the point then keeps its number)."""
     t = re.sub(r"\*\*|\^\w+", "", str(text or "")).lower()
     words = [w for w in re.findall(r"[a-z][a-z&-]+", t) if w not in _ICON_STOP][:words_max]
-    for w in words:
+    for i, w in enumerate(words):                        # the first word that pictures the point wins
         hit = _concept_word(w)
         if hit:
             return hit
+        if i < 4 and len(w) >= 5 and w not in _NAME_NOISE and not _UI_ICON.match(w):
+            if w in _icon_names():                       # a concrete object named early: "Tractors ..." -> tractor
+                return w
+            hit = _extra_icon(w)
+            if hit:
+                return hit
     return None
 
 
 def icon_name(key: str | None) -> str:
-    """The Lucide icon for a meaning or name: deck meanings first, then aliases, then the closest icon name."""
+    """The Lucide icon for a meaning or name: deck meanings first, then aliases, then the closest icon name. A name
+    from the second set ("tabler:stethoscope") is kept as it is."""
+    if split_icon(key)[0]:
+        return str(key)
     k = (key or "").strip().lower().replace("_", "-").replace(" ", "-")
     for w in re.split(r"[-\s]+", k):
         if w in ICON_MEANINGS and _has_lucide(ICON_MEANINGS[w]):
@@ -531,11 +589,12 @@ def _icon_png(name: str, hexcolor: str) -> str | None:
     """The icon as a PNG in the colour asked for, drawn on first use from the bundled Lucide SVG with Pillow
     (engines/icons/raster.py) into the forge's private cache folder. The Cairo library cairosvg needs is not on Mac
     or Windows, and decks there came out with no icons at all."""
-    nm = icon_name(name)
-    out = _icon_cache() / f"{nm}-{hexcolor}.png"
+    xs, xn = split_icon(name)
+    nm = xn if xs else icon_name(name)
+    out = _icon_cache() / f"{xs + '-' if xs else ''}{nm}-{hexcolor}.png"
     if out.exists():
         return str(out)
-    svg = _icon_svg(nm, hexcolor, "lucide")
+    svg = _icon_svg(nm, hexcolor, xs or "lucide")
     if not svg:
         return None
     from engines.icons.raster import png_bytes
@@ -570,6 +629,11 @@ def icon_ref(key: str | None, icon_set: str | None = None) -> tuple[str, str]:
     meaning together with the Lucide icon it maps to and that icon's tags, so "risk" finds each set's warning sign
     and "congestion" its traffic cone."""
     s = icon_set or "lucide"
+    xs, xn = split_icon(key)
+    if xs and s in ("lucide", xs):                         # a Tabler icon in a Lucide deck: same drawing style
+        return xs, xn
+    if xs:
+        key = xn                                           # another set asked for: find the meaning there
     lucide = icon_name(key)
     if s == "lucide":
         return "lucide", lucide
@@ -757,7 +821,8 @@ def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=Non
     text = icon_svg_text(nm, iset) if nm else None
     if not text:
         return None
-    label = f"icon:lucide:{key}:{meaning or key}" if chosen is None else f"icon:{iset}:{nm}:{meaning or key}"
+    label = (f"icon:lucide:{key}:{meaning or key}" if chosen is None and iset == "lucide"
+             else f"icon:{iset}:{nm}:{meaning or key}")
     return add_svg(sl, text, x, y, d, d, shape_name or f"ov_Icon_{key}", color, alt=label, stroke_scale=0.625)
 
 

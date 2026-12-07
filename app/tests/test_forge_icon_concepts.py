@@ -53,3 +53,21 @@ def test_closing_steps_carry_an_icon_under_each_bar(tmp_path):
     from pptx import Presentation
     names = [sh.name for sh in Presentation(str(out)).slides[0].shapes]
     assert sum(1 for n in names if n.startswith("ov_Icon")) == 3, names
+
+
+def test_second_set_fills_what_lucide_lacks(tmp_path):
+    from pptx import Presentation
+
+    from engines.forge import render as R
+    assert R.icon_concept("vaccine") == "tabler:vaccine"           # not in Lucide, drawn like it
+    assert R.icon_concept("stethoscope") == "stethoscope"          # Lucide first when it has one
+    assert R.text_icon("Drones cut delivery time to remote clinics") == "tabler:drone"
+    assert R.text_icon("Doctors spend two hours a day on notes") == "stethoscope"   # the lexicon still leads
+    assert R.icon_ref("tabler:vaccine") == ("tabler", "vaccine")
+    assert R._extra_icon("point") is None and R._extra_icon("list") is None    # names that picture nothing
+    prs = Presentation()
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    R.draw_icon(sl, "tabler:vaccine", 1, 1, 0.5, R.TC.ACCENT_1, "vaccine uptake")
+    descr = [sh._element.find(".//{http://schemas.openxmlformats.org/presentationml/2006/main}cNvPr").get("descr")
+             for sh in sl.shapes]
+    assert descr == ["icon:tabler:vaccine:vaccine uptake"], descr

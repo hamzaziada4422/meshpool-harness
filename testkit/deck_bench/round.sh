@@ -34,7 +34,7 @@ echo "== diagnostic"
 for k in a b c d e; do
   echo "== deck $k"
   mkdir -p "$OUT/$k"
-  "$PY" -P "$BASE/code/testkit/deck_bench/run_deck.py" "$k" "$OUT/$k" "$BUDGET" > "$OUT/$k/stdout.log" 2> "$OUT/$k/stderr.log"
+  MH_LLM_TRACE="$OUT/$k/trace.jsonl" "$PY" -P "$BASE/code/testkit/deck_bench/run_deck.py" "$k" "$OUT/$k" "$BUDGET" > "$OUT/$k/stdout.log" 2> "$OUT/$k/stderr.log"
   tail -c 600 "$OUT/$k/stdout.log"; echo
   W="$OUT/$k/work"
   for f in qa.json review.json slides.json storyline.json synthesis.json frame.json; do
@@ -60,6 +60,9 @@ for k in a b c d e; do
 done
 # no personal paths in the repo (tests/test_fix_packaging_skills.py): the home folder becomes ~
 grep -rIl -- "$HOME" "$DEST" 2>/dev/null | while read -r f; do H="$HOME" perl -pi -e 's#\Q$ENV{H}\E#~#g' "$f"; done
+for k in a b c d e; do                                # every prompt and reply of the run, compressed
+  [ -f "$OUT/$k/trace.jsonl" ] && H="$HOME" perl -pe 's#\Q$ENV{H}\E#~#g' "$OUT/$k/trace.jsonl" | gzip -9 > "$DEST/$k/trace.jsonl.gz"
+done
 if grep -rIl -E "sk-[A-Za-z0-9]{16,}|Bearer [A-Za-z0-9._-]{20,}" "$DEST" >/dev/null 2>&1; then
   echo "a file looks like it holds a key; not pushing"; exit 5
 fi
