@@ -792,24 +792,47 @@ def _mac_notify(title: str, body: str) -> bool:
                 import contextlib
                 pool = contextlib.nullcontext()
             with pool:
-                center = NSUserNotificationCenter.defaultUserNotificationCenter()
-                if center is None:
-                    return
-                n = NSUserNotification.alloc().init()
-                n.setTitle_(title)
-                if body:
-                    n.setInformativeText_(body)
-                center.deliverNotification_(n)
+                try:                               # an exception here must never reach the run loop
+                    center = NSUserNotificationCenter.defaultUserNotificationCenter()
+                    if center is None:
+                        return
+                    n = NSUserNotification.alloc().init()
+                    n.setTitle_(title)
+                    if body:
+                        n.setInformativeText_(body)
+                    center.deliverNotification_(n)
+                except Exception as e:  # noqa: BLE001
+                    print(f"Notification failed: {type(e).__name__}: {e}")
 
-    if threading.current_thread() is threading.main_thread():
-        post()
+    return _on_main_thread(post)
+
+
+def _on_main_thread(fn) -> bool:
+    """Run fn on the Cocoa main thread: at once when this is it, else queued on its run loop and returned from
+    straight away. notify() is called from agent threads (an approval, a question, a finished task), and touching
+    Foundation's notification centre or AppKit off the main thread can crash the app natively. False when nothing
+    could take it."""
+    main = threading.current_thread() is threading.main_thread()   # pywebview runs Cocoa's loop on Python's main thread
+    try:
+        from Foundation import NSThread
+        main = main and bool(NSThread.isMainThread())
+    except Exception:  # noqa: BLE001 - no NSThread: Python's answer stands
+        pass
+    if main:
+        fn()
         return True
     try:
-        from PyObjCTools import AppHelper
-    except Exception:  # noqa: BLE001 - nothing to hand it to: no notification, never a call off the main thread
+        from PyObjCTools import AppHelper           # pyobjc-framework-Cocoa, which pywebview needs on macOS
+        AppHelper.callAfter(fn)
+        return True
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        from Foundation import NSOperationQueue
+        NSOperationQueue.mainQueue().addOperationWithBlock_(fn)
+        return True
+    except Exception:  # noqa: BLE001
         return False
-    AppHelper.callAfter(post)                      # queued on the main run loop (the window's), never run here
-    return True
 
 
 _MAC_NOTE_LOCK = threading.Lock()

@@ -237,7 +237,6 @@ def _git_files(root: Path) -> list | None:
     show."""
     if os.environ.get("MH_PICKER_IGNORED") == "1":
         return None
-    import shutil
     import subprocess
     import threading
 

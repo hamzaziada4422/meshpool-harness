@@ -305,7 +305,6 @@ SUBS = {"chatgpt": ("ChatGPT", "ChatGPT Plus, Pro or Business", None)}   # None:
 
 def sub_step(st, which: str) -> bool:
     """Sign in to a ChatGPT subscription with the official Codex sign-in, right here."""
-    import shutil
     import subprocess
     from meshpool_harness import harnesses as HR
     name, plans, pkg = SUBS[which]
