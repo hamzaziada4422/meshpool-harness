@@ -305,11 +305,14 @@ def _ddgs(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
         from ddgs import DDGS
     except ImportError as e:
         raise WebError("ddgs is not installed") from e
-    kw = {"max_results": n, "region": region or "wt-wt", "backend": "auto"}
+    # Named backends, not "auto": auto starts with DuckDuckGo (it hung for the whole timeout on a network that cannot
+    # reach it) and with Wikipedia, which ddgs asks at wt.wikipedia.org for the world region, a host that does not
+    # exist, failing the whole call. Both are asked by meshpool itself (_ddg, _wikipedia).
+    kw = {"max_results": n, "region": region or "wt-wt", "backend": "brave,yahoo,mojeek,startpage"}
     if recency in RECENCY:
         kw["timelimit"] = RECENCY[recency][0]
     try:
-        rows = DDGS(timeout=12).text(q, **kw) or []
+        rows = DDGS(timeout=8).text(q, **kw) or []
     except Exception as e:  # noqa: BLE001 - the library raises its own types for blocks and empty answers
         raise WebError(f"free metasearch: {str(e)[:120]}") from e
     return [{"title": _strip(r.get("title", "")), "url": r.get("href") or r.get("url", ""),
@@ -375,6 +378,8 @@ def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
     if sharp_fetch.mode() != "off" and sharp_fetch.available():
         try:                                       # Bing answers scripts with a few navigational links, not results
             st, hdr, body, _ = sharp_fetch.browser_get(url, 12)
+            if b"b_algo" not in body:                  # some answers to Safari are a script-built page: ask plainly
+                st, hdr, body, _ = _engine_get(url, headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
         except WebError:
             st, hdr, body, _ = _engine_get(url, headers={"Cookie": "SRCHHPGUSR=ADLT=MODERATE"})
     else:
@@ -608,7 +613,7 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
         got = {}
         try:
             try:
-                for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "15"))):
+                for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "6"))):
                     try:
                         rows = f.result()
                         got[futs[f]] = rows if futs[f] == "Wikipedia" else _relevant(rows, query)
@@ -616,8 +621,11 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                             errors.append(f"{futs[f]}: unrelated results")
                     except (WebError, ValueError) as e:
                         errors.append(f"{futs[f]}: {e}")
-            except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for
-                errors += [f"{name}: could not reach it, timed out" for name in futs.values() if name not in got]
+            except (TimeoutError, _FutTimeout):     # an engine that hangs (unreachable host) is not waited for,
+                for name in futs.values():           # and is skipped for five minutes
+                    if name not in got and not any(e.startswith(name + ":") for e in errors):
+                        errors.append(f"{name}: could not reach it, timed out")
+                        _COOL[name] = time.time() + 300
         finally:
             ex.shutdown(wait=False, cancel_futures=True)
         lists += [got[name] for name in tier if got.get(name)]
