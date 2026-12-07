@@ -116,3 +116,18 @@ def test_each_release_step_that_runs_the_check_has_time_for_it():
     for job, s in steps:
         limit = s.get("timeout-minutes", wf["jobs"][job].get("timeout-minutes", 360))
         assert limit >= 30, (job, s.get("name"), limit)
+
+
+def test_every_core_tool_has_a_release_health_check():
+    """The release smoke (packaging/tool_health.py) fails any tool it has no check for. write_stdin reached the 0.0.29
+    release run without one and failed all three platforms; catch that here, in the normal test run."""
+    import re
+    from pathlib import Path
+    from meshpool_harness.core import tools as T
+    src = (Path(__file__).resolve().parents[2] / "packaging" / "tool_health.py").read_text(encoding="utf-8")
+    checked = set(re.findall(r"""\.check\(\s*["']([A-Za-z0-9_]+)["']""", src))
+    checked |= set(re.findall(r"""checked\.add\(\s*["']([A-Za-z0-9_]+)["']""", src))
+    loop = re.search(r"""for n in \(([^)]*)\):\s*\n(?:[^\n]*\n){0,3}?[^\n]*checked\.add\(n\)""", src)
+    checked |= set(re.findall(r"""["']([A-Za-z0-9_]+)["']""", loop.group(1))) if loop else set()
+    missing = sorted(n for n in T.SCHEMAS if n not in checked)
+    assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
