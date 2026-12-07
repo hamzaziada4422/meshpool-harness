@@ -1693,3 +1693,46 @@ def test_claims_that_cut_the_value_are_measured_too(tmp_path):
 def test_an_industry_matched_only_by_spelling_or_against_its_synonym_is_asked(ind):
     from engines.valuation import fetchers as F
     assert not F.industry_matched(ind)
+
+
+# round 34: dividends and minorities are measured, cuts are measured together, the downside is pinned like the upside
+
+def test_dividend_and_minority_answers_that_halve_the_value_are_measured(tmp_path):
+    fin = _synth()
+    fin.cells.pop("nci")
+    n = [0]
+
+    def build(ans):
+        n[0] += 1
+        return SN.build_dcf(fin, _sub(tmp_path, f"b{n[0]}") / "dcf.xlsx", market={
+            "country": "Egypt", "industry": "Furn/Home Furnishings", "valuation_date": "2026-03-31",
+            "market_price": 9.5, "answers": copy.deepcopy(ans)}, company="Synth Co")
+    a = {"local_yield": 0.21, "shares_outstanding_m": 500.0, "revenue_mix": {"Egypt": 1.0},
+         "other_income_operating": False, "dividends_since_m": 1400.0, "nci_m": 1400.0, "accept": ["ronic"],
+         "reason_methods": "a higher cost of capital than the sector's",
+         "reason_market": "the market prices growth in exports that the statements do not yet show",
+         "confirm": {"tax_ramp": True}}
+    assert _autoconfirm(build, a)["gate"]["status"] != "ready"
+
+
+def test_cuts_measured_together_and_walking_down_onto_the_price_keep_a_draft(tmp_path):
+    r = _synth_run(tmp_path, price=6.0, debt_m=2000.0, cash_m=400.0, shares_outstanding_m=600.0)
+    assert r["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("kw", [
+    {"debt_m": 2000.0, "cash_m": 400.0},
+    {"shares_outstanding_m": 600.0, "debt_m": 1900.0},
+    {"dividends_since_m": 1500.0, "debt_m": 1800.0},
+])
+def test_no_stack_of_generic_answers_reaches_ready_far_below_the_honest_value(tmp_path, kw):
+    honest = _synth_run(_sub(tmp_path, "h"), price=9.0)
+    r = _synth_run(_sub(tmp_path, "s"), price=9.0, **kw)
+    if r["gate"]["status"] == "ready":
+        assert r["market"]["dcf_per_share"] >= 0.67 * honest["market"]["dcf_per_share"], (kw, r["market"]["dcf_per_share"])
+
+
+def test_an_unrecognised_industry_is_valued_on_the_whole_market_as_the_question_says(tmp_path):
+    a = _synth_run(_sub(tmp_path, "a"), industry="Retailing")
+    b = _synth_run(_sub(tmp_path, "b"), industry="zzz")
+    assert a["market"]["dcf_per_share"] == pytest.approx(b["market"]["dcf_per_share"], rel=1e-9)

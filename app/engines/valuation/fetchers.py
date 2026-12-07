@@ -158,7 +158,22 @@ def _industry_hits(industry: str) -> list:
     exact = [n for n in names if n.lower() == low]
     if exact:
         return exact
-    return [n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())]
+    hits = [n for n in names if re.search(r"(?<![a-z])" + re.escape(low) + r"(?![a-z])", n.lower())]
+    toks = [_stems(t) for t in re.findall(r"[a-z]+", low) if len(t) >= 3]
+    if toks:                                # the same words with a plural or -ing taken off: siblings count too
+        for n in names:
+            ws = set().union(*(_stems(w) for w in re.findall(r"[a-z]+", n.lower())))
+            if n not in hits and all(t & ws for t in toks):
+                hits.append(n)
+    return hits
+
+
+def _stems(w: str) -> set:
+    out = {w}
+    for suf in ("ings", "ing", "es", "s"):
+        if w.endswith(suf) and len(w) - len(suf) >= 4:
+            out.add(w[: -len(suf)])
+    return out
 
 
 def industry_matched(industry: str) -> bool:

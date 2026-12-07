@@ -773,13 +773,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     ind_given = str(market.get("industry") or answers.get("industry") or "").strip()
     if ind_given and not _VFm.industry_matched(ind_given):
         close_ = _VFm.industry_close(ind_given)
+        market["industry"] = None               # valued on the whole market, as the question says
         questions_pre_ind = [{"key": "industry", "ask": f"The industry \"{ind_given}\" matches none of Damodaran's "
                               "industries, so the whole market's figures were used. Which is it"
                               + (f" (closest: {', '.join(close_)})" if close_ else "") + "?",
                               "used": "the whole market's figures: a draft until given"}]
     else:
         questions_pre_ind = []
-    if not str(market.get("industry") or "").strip() and answers.get("industry") is None:
+    if not ind_given and not str(market.get("industry") or "").strip() and answers.get("industry") is None:
         questions_pre = [{"key": "industry", "ask": "What industry is the company in (for example Furn/Home "
                           "Furnishings)? It sets the beta, the debt weight and the margin the forecast moves toward.",
                           "used": "the whole market's figures: a draft until given"}]
@@ -1238,6 +1239,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     te = fin.value("total_equity", last)
     nci_v = fin.value("nci", last) if fin.value("nci", last) is not None else A.get("_nci_m")
     if nci_v and te and abs(te) > 0:
+        if fin.value("nci", last) is None:
+            A["_nci_answered"] = True           # the minorities' share rests on an answer: measured as a lever
         nb = abs(nci_v) * (fin.scale / 1e6 if fin.value("nci", last) is not None else 1.0)
         A["_nci_share"] = round(min(0.9, nb / (abs(te) * fin.scale / 1e6)), 12)
         book.add("Minorities' share of the equity value (their book share of total equity)", A["_nci_share"], "pct",
@@ -1324,6 +1327,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
               "the equity is then rolled to the valuation date at the cost of equity, up to one year.")
     if A["_stub"] > 0:
         dvs = _dividends_since(fin, answers, A["_stub"], A.get("_profit_share"))
+        if answers.get("dividends_since_m") is not None:     # the estimate without the answer, to measure it against
+            A["_div_default"] = _dividends_since(fin, {}, A["_stub"], A.get("_profit_share"))[0]
         A["_div_stub"] = dvs[0]
         book.add("Dividends paid since the year end (millions)", round(dvs[0], 6), "usd", "dividends_since_fye",
                  dvs[1], "Cash paid to shareholders after the balance sheet date left the company, so it comes off the "
@@ -1776,6 +1781,10 @@ def _lever_value(p, A, ans, applied: set):
         q.rf += d_                               # the long-run rate plus default risk, as without the low yield
         if q.rft is not None:
             q.rft += d_
+    if "answer_dividends_since_m" not in applied and A.get("_div_default") is not None:
+        q.div = A["_div_default"]               # the dividend the statements imply, as without the answer
+    if "answer_nci_m" not in applied and A.get("_nci_answered"):
+        q.nci_s, q.nci_b = 0.0, 0.0             # no minorities, as without the answer
     if "shares_outstanding_m" not in applied and A.get("_shares_read") and A.get("_shares_used_lever"):
         q.shares = A["_shares_read"]            # the shares the statements give
     try:
@@ -2400,6 +2409,10 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
     if A.get("_yield_low"):
         lev.append("local_yield")
     lev += [f"answer_{k_}" for k_, v_ in A.get("_bridge_answered") or []]
+    if A.get("_div_default") is not None and abs(p.div - A["_div_default"]) > 0.01 * max(abs(A["_div_default"]), 1.0):
+        lev.append("answer_dividends_since_m")
+    if A.get("_nci_answered") and p.nci_s:
+        lev.append("answer_nci_m")
     if A.get("_pre_analyst"):
         lev.append("analyst")                   # the analyst model's choices, steered by the brief: measured
     if A.get("_pre_review"):
@@ -2458,15 +2471,18 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             for v_ in (vall, base_ps):          # all of them together, and the file's own value
                 if v_ is not None and ref_stack > 0 and v_ / ref_stack - 1 > LEVER_LIMIT:
                     flag(unv)
+            if vall is not None and ref > 0 and vall / ref - 1 < -DOWN_LIMIT:
+                # cuts measured together too: the ones that lower the value on their own are flagged
+                flag([k_ for k_ in unv if (fin_(_lever_value(p, A, ans_, {k_} | base_set | ver)) or ref) < ref])
             if (v0r is None or v0r <= 0) and vall is not None and vall > 0:
                 flag(unv)                       # from a researched value at or below zero, no unverified answer helps
         A["_lever_base"] = v0
         fr = (base_ps - v0) / (px0 - v0) if user_lev and px0 and v0 and v0 > 0 and base_ps and \
             abs(px0 - v0) > 0.02 * px0 else None   # the signed share of the gap to the price closed, overshoot included
         moved = base_ps / v0 - 1 if v0 and v0 > 0 and base_ps else 0.0
-        if fr is not None and fr > 0.5 and moved > 0.05:
+        if fr is not None and fr > 0.5 and abs(moved) > 0.05:
             A["_levers_close_gap"] = (v0, base_ps, px0)
-            if unv and fr > 0.75 and moved > 0.15:
+            if unv and fr > 0.75 and abs(moved) > 0.15:
                 A["_levers_close_gap_open"] = True      # unverified answers walked the value onto the price, or past
         if user_lev and unv and px0 and v0 and v0 > 0 and base_ps:
             # from at or near the price, crossing it by more than 15% either way on unverified answers is a draft too
