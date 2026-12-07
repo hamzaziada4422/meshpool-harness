@@ -8,6 +8,7 @@ import os
 import re
 import shutil
 import subprocess
+import time
 from functools import lru_cache
 from pathlib import Path
 
@@ -210,7 +211,6 @@ def replace_file(tmp, out, same: bool = True) -> None:
     another build is replacing or reading the same file. same=True (a file keyed by its content): the bytes are the
     same either way, so once the other copy is in place, take that. same=False (a file the user gets): keep trying,
     and raise if it stays locked, so an older copy is never passed off as the new one."""
-    import time
     for i in range(6):
         try:
             os.replace(tmp, out)
