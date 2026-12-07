@@ -46,6 +46,8 @@ NOT_BUG = [
     "tell me about the test suite",
     "refactor the parser into two functions",
     "update the version number to 2.0",
+    "fix the two failing tests",
+    "make the failing build pass",
 ]
 
 

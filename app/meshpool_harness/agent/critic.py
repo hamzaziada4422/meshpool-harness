@@ -111,6 +111,8 @@ _BUG = re.compile(
 _TRACE = re.compile(r"Traceback \(most recent call last\)|^\s*File \"[^\"]+\", line \d+|^\s*at \S+ \([^)]+:\d+:\d+\)|"
                     r"^\s*\w*(?:Error|Exception):\s", re.M)
 # a question that only wants an explanation or a look, never a defect to fix
+_FAILING_TESTS = re.compile(r"\b(?:failing|failed|broken|red)\s+(?:\w+\s+)?(?:tests?|specs?|checks?|builds?)\b|"
+                            r"\btests?\s+(?:that\s+)?(?:fail|are failing)\b", re.I)
 _PLAIN_ASK = re.compile(r"^\s*(?:what|which|can you explain|could you explain|explain|is there|are there|tell me|show me|"
                         r"review|summari[sz]e|describe)\b", re.I)
 
@@ -128,6 +130,7 @@ def is_bug_report(text: str) -> bool:
         return False
     if _TRACE.search(t):
         return True
+    t = _FAILING_TESTS.sub(" ", t)       # "fix the failing tests": the failure is already shown by the tests themselves
     return bool(_BUG.search(t)) and not _PLAIN_ASK.match(t)
 
 
