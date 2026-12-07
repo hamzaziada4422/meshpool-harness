@@ -286,3 +286,39 @@ def test_the_undo_dialog_asks_for_the_plan_first():
     body = app[app.index("async function undoTurn(n)"):][:3000]
     assert "/undo_plan`" in body and "stays as it is, it changed after this reply" in body
     assert body.index("/undo_plan`") < body.index('title: "Undo this reply?"')
+
+
+# ---- A source that could not be read is flagged -----------------------------------------------------------------------
+
+def test_an_unreadable_source_is_said_and_never_all_good(tmp_path, monkeypatch):
+    from meshpool_harness import checks as CK
+    from meshpool_harness.agent import core
+    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_s")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    monkeypatch.setenv("MH_LEAN_WORK", "0")               # the Cowork lane, whose read_file reads documents
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "brief.docx").write_bytes(b"PK\x03\x04 this is not a real document")
+    a = core.Agent(str(work), mode="auto", profile="work")
+    seen = []
+
+    def post(base, key, body, stream):
+        seen.append(body["messages"])
+        if len(seen) == 1:
+            return {"choices": [{"message": {"role": "assistant", "content": "", "tool_calls": [
+                {"id": "c1", "type": "function", "function": {"name": "read_file",
+                                                               "arguments": '{"path": "brief.docx"}'}}]},
+                                 "finish_reason": "tool_calls"}], "usage": {}}, False
+        if len(seen) == 2:
+            return {"choices": [{"message": {"role": "assistant", "content": "Here is the summary of the brief."},
+                                 "finish_reason": "stop"}], "usage": {}}, False
+        return {"choices": [{"message": {"role": "assistant", "content": "I could not read brief.docx."},
+                             "finish_reason": "stop"}], "usage": {}}, False
+    a._post = post
+    CK.begin("unread1")
+    a.send("Summarise brief.docx.")
+    note = [m for m in seen[-1] if m.get("role") == "user" and "could not be read: brief.docx" in str(m.get("content"))]
+    assert note
+    line = CK.summary("unread1")["line"]
+    assert "could not read brief.docx" in line and "all good" not in line.lower()

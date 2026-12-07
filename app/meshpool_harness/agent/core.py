@@ -3116,6 +3116,18 @@ def _recalc_formulas(path, tmp: str, forms: dict | None = None, timeout: float =
         return None
 
 
+def _record_unread(paths: list) -> None:
+    """A turn that could not read some of its sources: a failed check, so the line under the reply never says all
+    good (QA report: an unreadable source was not flagged)."""
+    try:
+        from meshpool_harness import checks as CK
+        names = ", ".join(Path(p).name for p in paths[:6])
+        CK.failed("sources_read", "that every source could be read", subject=names)
+        CK._detail("sources_read", names, [f"R1: could not read {Path(p).name}" for p in paths[:6]])
+    except Exception as _swx:  # noqa: BLE001
+        swallowed(_swx, "agent.core._record_unread")
+
+
 def _check_figures(root, since: float, cp=None) -> list:
     """MP-04: a turn that wrote a workbook and a memo, report or deck from it: the documents' figures are compared with
     the workbook's values (figures_match.py) and the result goes into the turn's checks, so the line under the reply
@@ -4988,6 +5000,7 @@ class Agent(GuardsMixin):
         self._last_g, self._last_final = g, ""
         self._turn_steps = []                         # each step of this turn: True when it worked (or was denied)
         self._turn_office_fails = {}                  # office / LibreOffice steps that failed and did not work after
+        self._turn_unread = []                        # sources read_file could not read this turn (QA report)
         try:      # the pictures of an earlier turn's look review are stale: they stay out of every later request
             from meshpool_harness.agent import look as _LK      # (round 4: they rode on each follow-up turn)
             _LK.drop_look_images(self.messages[:-1])
@@ -5226,6 +5239,17 @@ class Agent(GuardsMixin):
                                 + ". Check which is right and fix the document or the workbook. If they are meant "
                                 "to differ, say so in one plain sentence. Do not say the figures were checked or "
                                 "verified while they disagree.")})
+                            continue
+                    unread = list(getattr(self, "_turn_unread", None) or [])
+                    if unread and not g.get("unread_checked"):
+                        g["unread_checked"] = True        # the line under the reply says it, and the model hears it once
+                        _record_unread(unread)
+                        if self._nudge_ok(g, "unread"):
+                            self._nudged(g, "unread")
+                            self.messages.append({"role": "user", "content": (
+                                "[meshpool] These sources could not be read: " + ", ".join(unread[:8]) + ". Say so "
+                                "plainly in your answer, name each one, and do not present the work as complete or "
+                                "checked where it depends on them.")})
                             continue
                     if self._office_direct() and not g.get("office_check_nudged") \
                             and os.environ.get("MH_OFFICE_FINISH_CHECK", "1") != "0":
@@ -5860,7 +5884,7 @@ class Agent(GuardsMixin):
     # turned on. The budget never skips these (a turn that spent it on "go ahead" ended with a check still failing)
     # and they do not spend it. The budget is for the nudges about how a reply is worded or whether to go on.
     _NUDGE_WORK = frozenset({"verify", "check", "critic", "finish", "fail", "unchecked", "todo", "review", "autocheck",
-                             "mutation", "scope", "figures"})
+                             "mutation", "scope", "figures", "unread"})
 
     def _look_only(self, g) -> bool:
         """This turn's request only asks to look, check, explain or report (pace.report_only), and no steer arrived
@@ -9111,6 +9135,13 @@ class Agent(GuardsMixin):
             except Exception as _swx:  # noqa: BLE001
                 swallowed(_swx, "agent.core._run_tool")
         self._open_calls.pop(cid, None)
+        if name == "read_file" and isinstance(args, dict) and isinstance(getattr(self, "_turn_unread", None), list):
+            src = str(args.get("path") or "")            # QA report: a source that could not be read went unflagged
+            if src and isinstance(out, str) and out.lstrip().startswith(("Could not read ", "meshpool cannot read")):
+                if src not in self._turn_unread:
+                    self._turn_unread.append(src)
+            elif src in self._turn_unread and ok:
+                self._turn_unread.remove(src)            # read after all (a later try or another page range)
         if isinstance(getattr(self, "_turn_steps", None), list) and name != "ask_user":
             self._turn_steps.append(bool(ok) or bool(denied))
         try:
