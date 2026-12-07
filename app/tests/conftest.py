@@ -3,6 +3,7 @@ import os
 import sys
 
 os.environ.setdefault("MH_FAILURES_LOG", "off")
+os.environ.setdefault("MH_INCIDENTS", "off")      # the incident log has its own tests (test_incidents.py)
 os.environ.setdefault("MH_RECOVER_MIN", "0")        # an outage in a test fails at once instead of waiting 30 min
 os.environ.setdefault("MH_GRADER", "0")            # the independent grader has its own tests (test_grader.py); off elsewhere
 os.environ.setdefault("MH_LEARN", "0")
@@ -17,8 +18,25 @@ def pytest_configure(config):
     config.addinivalue_line("markers", "needs_kb: needs the private slide knowledge base (MESHPOOL_KB); skipped when absent")
 
 
+def _fast_files():
+    """Test file names listed in tests/fast_tests.txt (one per line, # comments allowed)."""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fast_tests.txt")
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = [ln.split("#", 1)[0].strip() for ln in fh]
+    except OSError:
+        return set()
+    return {ln for ln in lines if ln}
+
+
 def pytest_collection_modifyitems(config, items):
-    """Tests marked needs_kb are skipped when MESHPOOL_KB is unset or missing, so CI stays green without it."""
+    """Tests marked needs_kb are skipped when MESHPOOL_KB is unset or missing, so CI stays green without it.
+    Tests in the files listed in fast_tests.txt get the fast marker (the pull-request job runs only those)."""
+    fast = _fast_files()
+    if fast:
+        for it in items:
+            if os.path.basename(str(getattr(it, "path", it.fspath))) in fast:
+                it.add_marker(pytest.mark.fast)
     kb = os.environ.get("MESHPOOL_KB", "")
     if kb and os.path.isdir(kb):
         return
@@ -112,6 +130,10 @@ def _offline_gateway(monkeypatch, tmp_path):
     iso.mkdir(exist_ok=True)
     monkeypatch.setenv("MESHPOOL_HOME", str(iso))
     monkeypatch.setenv("MH_SLOTS_DIR", str(tmp_path / "gateway-slots"))   # never the machine's real temp folder
+    # the shared LibreOffice (lo_shared.py) outlives a test and is shared by every process: tests that stub the
+    # one-off run or count LibreOffice starts get the per-process paths; test_lo_shared turns it on in a folder of its own
+    monkeypatch.setenv("MH_LO_SHARED", "0")
+    monkeypatch.setenv("MH_LO_SHARED_DIR", str(tmp_path / "lo-shared"))
     monkeypatch.setenv("MH_REVIEW_CALIBRATION", "0")    # reviewer tests grade raw; the calibration has its own test
     monkeypatch.setattr(Agent, "_probe", lambda self, base, key, model: "HTTP 0: offline in tests")
     yield

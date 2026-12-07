@@ -182,13 +182,12 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
                 key = re.sub(r"\s+", "", text)[:14]
                 if skip_text and key and key in skip_text:
                     continue
-                cx, cy = (x0 + x1) / 2, (y0 + y1) / 2
+                _cx, _cy = (x0 + x1) / 2, (y0 + y1) / 2
                 px0, py0 = max(0, int(x0 * SCALE) + 1), max(0, int(y0 * SCALE) + 1)
                 px1, py1 = min(W, int(x1 * SCALE) - 1), min(H, int(y1 * SCALE) - 1)
                 if px1 - px0 < 3 or py1 - py0 < 3:
                     continue
                 reg_b = bare[py0:py1, px0:px1]
-                reg_f = full[py0:py1, px0:px1]
                 bg, share = _mode_color(reg_b)
                 d_b = np.abs(reg_b.astype(np.int16) - np.array(bg, dtype=np.int16)).sum(axis=2)
                 other = d_b > INK_DIST

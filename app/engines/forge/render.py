@@ -623,6 +623,46 @@ def _one_icon_source(sl) -> int:
     return len(lib)
 
 
+def _one_icon_family(prs) -> int:
+    """One look per deck. _one_icon_source keeps a slide to one source; this keeps the deck to one: when some slides
+    drew library icons and others drew a bundled set, every icon is redrawn in the bundled set closest in stroke
+    style to the library (forge/icon_style.py). Returns how many icons were redrawn."""
+    marks = []
+    for sl in prs.slides:
+        for sh in sl.shapes:
+            d = sh._element.find(".//" + qn("p:cNvPr")).get("descr") or ""
+            if d.startswith("icon:"):
+                marks.append((sl, sh, d))
+    srcs = {d.split(":", 2)[1] for _, _, d in marks}
+    if "library" not in srcs or len(srcs) < 2:
+        return 0
+    try:
+        from .icon_style import closest_set
+        target = closest_set()
+    except Exception:                                     # noqa: BLE001 - Lucide is always there
+        target = "lucide"
+    slot = {"accent1": TC.ACCENT_1, "accent2": TC.ACCENT_2, "accent3": TC.ACCENT_3, "accent4": TC.ACCENT_4,
+            "accent5": TC.ACCENT_5, "accent6": TC.ACCENT_6, "tx1": TC.TEXT_1, "tx2": TC.TEXT_2,
+            "bg1": TC.BACKGROUND_1, "bg2": TC.BACKGROUND_2}
+    n = 0
+    for sl, sh, d in marks:
+        parts = d.split(":", 3)
+        if parts[1] == target:
+            continue
+        el = sh._element
+        c = el.find(".//" + qn("a:schemeClr"))
+        meaning = parts[2] if parts[1] == "library" else (parts[3] if len(parts) > 3 else parts[2])
+        key = sh.name[len("ov_Icon_"):] if sh.name.startswith("ov_Icon_") else (parts[2] if parts[1] != "library" else meaning)
+        new = draw_icon(sl, key, Emu(sh.left).inches, Emu(sh.top).inches, Emu(max(sh.width, sh.height)).inches,
+                        slot.get(c.get("val") if c is not None else "", TC.ACCENT_1), meaning, sh.name,
+                        icon_set=target)
+        if new is not None:
+            el.addprevious(new._element)
+            el.getparent().remove(el)
+            n += 1
+    return n
+
+
 def draw_icon(sl, key, x, y, d, color, meaning="", shape_name=None, icon_set=None):
     """A line icon as one native vector shape (engines/forge/vector.py) in a theme colour: no picture, editable, and
     it recolours with the theme. Alt text icon:<set>:<name>:<meaning> (P9 counts icons by it). None when the set has
@@ -666,7 +706,7 @@ def _font(role: str, bold: bool = False):
 def _need(blocks, w, safety: float = 0.98) -> float:
     """Height the blocks need at their set sizes (Arial metrics via Liberation Sans). Rows ruled underneath measure
     with safety 0.94: the renderer can set a line about 5% wider than measured, and a wrap there crosses the rule."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     reg, bold = _font("body"), _font("body", True)
     h = 0.05
     for b in blocks:
@@ -733,7 +773,7 @@ def _balanced(text: str, width: float, size: float) -> tuple[str, str]:
 
 def _title_size(text: str, width: float, lines_max: int = 2):
     """25 pt, then 22, then 20: the largest size at which the title fits in two lines (Georgia Bold metrics)."""
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     for size in (T["title"], 22, 20):
         if wrap_lines(text, width - 0.2, size, f, 0.97) <= lines_max:
@@ -1402,7 +1442,7 @@ def _place(p, i, size, focus, cx, cy, r, circles, occupied, leaders, cost):
 
 
 def _need_w(text, size, bold=False) -> float:
-    from .common import font_file, text_width_in
+    from .common import text_width_in
     f = _font("body", bold)
     return text_width_in(re.sub(r"\*\*|\^\w+", "", text), size, f)
 
@@ -1939,6 +1979,12 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
         ch.legend.include_in_layout = False
     try:
         plot.gap_width = _gap_for(kind, len(cats), len(series), w, h)
+        if kind == "waterfall" and not c.get("_no_preset"):
+            try:                                          # a library stacked column style lends its gap only
+                from .library import style_chart
+                style_chart(sl, gf, "waterfall", 1)
+            except Exception as _swx:                     # noqa: BLE001 - a preset never breaks the chart
+                swallowed(_swx, "forge.render._chart")
         c["_gap"] = plot.gap_width / 100                  # the annotations need each bar's real width
         va = ch.value_axis
         va.has_major_gridlines = False
@@ -2030,7 +2076,6 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
         else:                                             # inside a stacked segment: the colour that reads on its fill
-            from .chartforms import ink as _ink
             s.data_labels.font.color.theme_color = ink_for(palette[k % 4])
     try:                                                  # the user's slide library: a chart preset of this kind
         from .library import style_chart                  # styles it (colours as theme slots, gap); the numbers,
@@ -2667,7 +2712,7 @@ def _table(ctx, sl, n, t, x, y, w, h, dry=False):
     hdr = 2 if groups else 1
     nrows = hdr + len(rows)
     size_ = t.get("size") or T["cell"]
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f_reg, f_bold = _font("body"), _font("body", True)
     lf = _line_factor(f_reg)                                      # 1.15 for Arial; taller faces (Segoe UI) more
     pad_r = 0.045
@@ -3003,7 +3048,6 @@ def _table_gaps(t: dict, s: dict) -> dict:
     na = lambda c: _is_na(c)                               # noqa: E731
     keyval = len(cols) <= 4 and any(_VALUE_HEAD.match(c) for c in cols[1:2])
     note = lambda m: NT.qa(s, m)  # noqa: E731
-    hl = set(t.get("highlight_rows") or [])
     keep, gone = [], []
     for i, r in enumerate(rows):
         vals = r[1:len(cols)]
@@ -3581,7 +3625,7 @@ def a_cover(ctx, s, sl, n):
     mets = [m for m in (s.get("metrics") or []) if isinstance(m, dict) and str(m.get("value") or "").strip()][:3]
     mets = [] if secs else mets                            # the sections list owns the right half when it is there
     x, w = LEFT, (colx24(14) if secs else colx24(15 if mets else 17)) - LEFT   # the title keeps the left
-    from .common import font_file, wrap_lines
+    from .common import wrap_lines
     f = _font("head", True)
     size = next((z for z in ((52, 48, 44, 40, 36, 32, 28) if COVER_DARK and secs else
                              (44, 40, 36, 32, 28) if COVER_DARK else (36, 32, 28))
@@ -5798,6 +5842,7 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
             errors.append(f"slide {n}: rows carried to a continuation slide (content longer than one slide); "
                           f"{len(left)} rows left out because the slide count is fixed")
     errors += ctx.overflow
+    _one_icon_family(prs)                                   # library icons and a set's icons never share a deck
     from .chrome import finish_agendas
     finish_agendas(ctx)                                     # the agenda's "03 - 07" from the deck as built
     apply_rtl(prs)

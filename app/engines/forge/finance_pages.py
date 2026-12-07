@@ -330,18 +330,6 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
     for c, nm in (("Sum of PV of free cash flow ($m)", "sum_pv"), ("PV of terminal value ($m)", "pv_tv")):
         if lab.get(c) is None and _num(bk.name(f"{prefix}{nm}")) is not None:
             lab[c] = _num(bk.name(f"{prefix}{nm}"))   # the named output when the label differs
-    bridge = [("Sum of PV of free cash flow ($m)", "PV of free cash flow, forecast years", _usd),
-              ("PV of terminal value ($m)", "PV of terminal value (Gordon growth)", _usd),
-              ("Enterprise value ($m)", "Enterprise value", _usd),
-              ("Less: total debt ($m)", "Less: debt", _usd), ("Plus: cash ($m)", "Plus: cash", _usd),
-              ("Less: minorities and preferred ($m)", "Less: minorities and preferred", _usd),
-              ("Equity value ($m)", "Equity value", _usd), ("Diluted shares (m)", "Diluted shares (m)",
-                                                            lambda v: _usd(v, 1)),
-              ("Value per share ($)", "Value per share ($)", lambda v: fmt_value(v, "$")),
-              ("Value per share, exit multiple ($)", "Cross-check: exit multiple ($ per share)",
-               lambda v: fmt_value(v, "$")),
-              ("Implied exit multiple from Gordon value (x)", "Implied EV / EBITDA at exit (x)", _x)]
-    rows = [[short, f(lab[k])] for k, short, f in bridge if k in lab and lab[k] is not None]
     steps = [("Sum of PV of free cash flow ($m)", "PV of free cash flow"), ("PV of terminal value ($m)",
              "PV of terminal value"), ("Less: total debt ($m)", "Debt"), ("Plus: cash ($m)", "Cash")]
     steps += [(k, k.split(": ", 1)[1].replace(" ($m)", "").capitalize()) for k in lab
@@ -443,7 +431,7 @@ def financial_summary(bk: Book, sheet: str = "Model") -> dict | None:
     r0, r1 = _num(ws.cell(row=rr, column=2).value), _num(ws.cell(row=rr, column=last).value)
     n = len(years) - 1
     cagr = (r1 / r0) ** (1 / n) - 1 if r0 and r1 and r0 > 0 and n > 0 else None
-    m0, m1 = _num(ws.cell(row=er, column=first_f).value), _num(ws.cell(row=er, column=last).value)
+    _m0, _m1 = _num(ws.cell(row=er, column=first_f).value), _num(ws.cell(row=er, column=last).value)
     prov = [bk.fact(f"Revenue grows from ${_usd(r0)}m ({years[0]}) to ${_usd(r1)}m ({years[-1]}), "
                     f"{_pct(cagr)} a year", f"{sheet} revenue row")]
     title = f"Revenue compounds {_pct(cagr)} a year to ${_usd(r1)}m by {years[-1]}" if cagr is not None else \

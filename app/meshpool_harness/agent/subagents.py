@@ -90,8 +90,10 @@ def remove_shipped() -> list[str]:
 
 def definitions(root) -> dict[str, dict]:
     """name -> {name, description, tools (None for all), model, prompt, path}."""
+    from meshpool_harness import product
     from meshpool_harness import skills as SK
     out: dict[str, dict] = {}
+    ecc = {f.name: f for f in shipped()} if product.ecc_off() else {}   # teams profile: ECC sub-agents are off
     for d in folders(root):
         try:
             files = sorted(d.glob("*.md"))
@@ -100,6 +102,11 @@ def definitions(root) -> dict[str, dict]:
         for f in files:
             if SK.junk_name(f.name) or f.is_symlink() or not f.is_file():   # ._x: macOS metadata; never follow a link
                 continue
+            try:
+                if f.name in ecc and f.read_bytes() == ecc[f.name].read_bytes():
+                    continue
+            except OSError:
+                pass
             try:
                 text = SK.clean(f.read_text(encoding="utf-8", errors="replace")[:60000])
                 meta, body = SK.parse(text)

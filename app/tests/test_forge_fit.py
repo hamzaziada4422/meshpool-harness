@@ -187,3 +187,64 @@ def test_a_box_is_never_left_as_a_stub(tmp_path):
     assert not FT._clean_cut("The plan is EGP 1.5bn, close to the EGP 1,392.8mn already spent.",
                              "The plan is EGP 1.5bn, close")
     assert FT._clean_cut(LONG, "North revenue reached $120m in 2025")
+
+
+def _two_boxes(path, long_text, short_text):
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    s = p.slides.add_slide(p.slide_layouts[5])
+    s.shapes.title.text = "North leads the group"
+    a = s.shapes.add_textbox(Inches(0.6), Inches(1.6), Inches(6), Inches(2))
+    a.text_frame.word_wrap = True
+    a.text_frame.text = long_text
+    b = s.shapes.add_textbox(Inches(0.6), Inches(3.4), Inches(6), Inches(1))
+    b.text_frame.word_wrap = True
+    b.text_frame.text = short_text
+    p.save(path)
+    return a.name, b.name
+
+
+def _notes(path):
+    s = Presentation(path).slides[0]
+    return s.notes_slide.notes_text_frame.text if s.has_notes_slide else ""
+
+
+def test_text_that_grows_off_the_slide_is_cut_and_kept_in_the_notes(tmp_path):
+    deck = tmp_path / "g.pptx"
+    long_text = " ".join(f"Sentence {i} explains the regional plan and what it costs in 2025." for i in range(12))
+    name, _ = _two_boxes(deck, long_text, "Margins widened by 3 points.")
+    before = len(long_text.split())
+    done = FT.apply(str(deck), [{"rule": "P5", "check": "autogrow_off_slide", "status": "fail", "slide": 1,
+                                 "shape": name}], load_rules())
+    box = next(sh for sh in Presentation(deck).slides[0].shapes if sh.name == name)
+    after = len(box.text_frame.text.split())
+    assert done and after <= int(before * 0.7) and after > 0
+    assert FT.NOTE_HEAD in _notes(deck)
+
+
+def test_text_that_runs_into_other_text_on_the_page_is_cut_by_a_third(tmp_path):
+    deck = tmp_path / "c.pptx"
+    long_text = ("North revenue reached $120m in 2025, the largest region of the group. Store openings added 14 sites. "
+                 "Rents rose sharply in the south, which held flat. Online orders doubled in the second half.")
+    short_text = "Margins widened by 3 points."
+    name, other = _two_boxes(deck, long_text, short_text)
+    msg = "Rendered text collides: 'North revenue reached' x 'Margins widened by'"
+    done = FT.apply(str(deck), [{"rule": "P1", "check": "render_collision", "status": "fail", "slide": 1,
+                                 "message": msg}], load_rules())
+    shapes = {sh.name: sh for sh in Presentation(deck).slides[0].shapes}
+    assert done and "ran into other text" in done[0]
+    assert len(shapes[name].text_frame.text.split()) <= int(len(long_text.split()) * 0.67) + 1
+    assert shapes[other].text_frame.text == short_text                  # the shorter of the two is left alone
+    assert FT.NOTE_HEAD in _notes(deck)
+
+
+def test_the_fit_step_takes_every_failure_it_can_fix_and_only_those():
+    kinds = [("P11", "title_words"), ("P11", "title_lines"), ("P10", "body_words"), ("P10", "bullets"),
+             ("P5", "text_overflow"), ("P5", "font_below_minimum"), ("P5", "autogrow_off_slide"), ("P8", "overlap"),
+             ("P1", "render_collision")]
+    res = {"failures": [{"rule": r, "check": c, "status": "fail", "slide": 2} for r, c in kinds]
+           + [{"rule": "P13", "check": "source", "status": "fail", "slide": 2},          # a missing source: not cut
+              {"rule": "P10", "check": "bullets", "status": "pass", "slide": 2},
+              {"rule": "P10", "check": "bullets", "status": "fail", "slide": "deck"}]}
+    assert [(f["rule"], f["check"]) for f in FT.fixable(res)] == kinds
+    assert FT.fixable(res, skip=lambda i: i == 1) == []                                 # the user's own page

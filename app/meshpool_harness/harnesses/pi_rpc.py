@@ -19,7 +19,6 @@ import json
 import queue
 import re
 import os
-import shutil
 import subprocess
 import sys
 import threading

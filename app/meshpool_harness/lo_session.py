@@ -51,11 +51,13 @@ WORKER = Path(__file__).with_name("lo_worker.py")
 
 
 def enabled() -> bool:
-    """The kept session (and so LibreOffice's Python) is used: MH_LO_RESIDENT=1 or 0 when set, else Linux only."""
+    """The per-process kept session (and so LibreOffice's Python) is used: MH_LO_RESIDENT=1 or 0 when set; else
+    Linux only, and only when the shared LibreOffice (lo_shared.py, one for every process) is turned off."""
     v = os.environ.get("MH_LO_RESIDENT", "").strip()
     if v in ("0", "1"):
         return v == "1"
-    return sys.platform.startswith("linux")
+    from meshpool_harness import lo_shared
+    return sys.platform.startswith("linux") and not lo_shared.enabled()
 
 
 def idle_s() -> float:
@@ -173,6 +175,8 @@ class Session:
             [self.exe, f"-env:UserInstallation={self.profile.as_uri()}", "--headless", "--invisible", "--norestore",
              "--nologo", "--nodefault", "--nolockcheck", f"--accept=pipe,name={pipe};urp;StarOffice.ComponentContext"],
             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env, **_group_kw())
+        from meshpool_harness.lo_run import trace
+        trace("session", None, self.office.pid)
         self.worker = subprocess.Popen([self.py, str(WORKER), pipe, str(wait)], stdin=subprocess.PIPE,
                                        stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
                                        bufsize=1, env=env, **_group_kw())
@@ -266,21 +270,35 @@ class Session:
     def _convert(self, src, out, ext, filt, options, infilter, recalc, timeout) -> None:
         if time.time() < self.broken_until:
             raise ConvertError("the LibreOffice session failed recently")
+        from meshpool_harness import incidents as IN
         if not self.alive():
             self._stop()
             try:
                 self._start()
-            except Exception:
+            except Exception as e:
                 self.broken_until = time.time() + LO_RETRY_S
+                IN.record("libreoffice", "session-start", "start", e, recovered=False,
+                          action=f"one-off conversions for {int(LO_RETRY_S // 60)} minutes")
                 raise
         try:
             self._send(src, out, ext, filt, options, infilter, recalc, timeout)
         except ConvertError as e:
+            if str(e) == STUCK:
+                IN.record("libreoffice", "session-stuck", "convert", e, recovered=False,
+                          action="restarts on next use; this file converts one-off")
+                raise
             if not (_BROKEN_LINK.search(str(e)) or str(e).startswith("the LibreOffice session stopped:")):
                 raise
             self._stop()                                 # LibreOffice went away under the worker: once more, afresh
-            self._start()
-            self._send(src, out, ext, filt, options, infilter, recalc, timeout)
+            try:
+                self._start()
+                self._send(src, out, ext, filt, options, infilter, recalc, timeout)
+            except Exception as e2:
+                IN.record("libreoffice", "session-broken", "convert", e2, recovered=False,
+                          action="started it again and resent the job")
+                raise
+            IN.record("libreoffice", "session-broken", "convert", e, recovered=True,
+                      action="started it again and resent the job")
 
     def _send(self, src, out, ext, filt, options, infilter, recalc, timeout) -> None:
         self.next_id += 1
@@ -296,7 +314,7 @@ class Session:
         self.last = time.time()
         if rep is None or rep.get("id") != req["id"]:
             self._stop()                                 # stuck on a file, or gone: the next call starts afresh
-            raise ConvertError("the LibreOffice session stopped answering")
+            raise ConvertError(STUCK)
         self._arm_idle()
         if not rep.get("ok"):
             err = str(rep.get("error") or "conversion failed")
@@ -314,10 +332,32 @@ _BROKEN_LINK = re.compile(r"DisposedException|Binary URP bridge|already disposed
 _SESSIONS: dict = {}
 _LOCK = threading.Lock()
 BUSY_WAIT_S = 30.0
+STUCK = "the LibreOffice session stopped answering"
+# self-healing from the incident log: a kept session that broke this many times in a day on this computer is turned
+# off for the rest of that day; every conversion is then the one-off run, which has no LibreOffice Python in it
+BREAK_LIMIT = 3
+BREAK_WINDOW_S = 86400.0
+_OFF_SAID: list = []
+
+
+def tripped() -> bool:
+    """The kept session broke BREAK_LIMIT times in BREAK_WINDOW_S (any meshpool process): leave it off for now.
+    MH_LO_RESIDENT=1 set by hand keeps it on regardless."""
+    if os.environ.get("MH_LO_RESIDENT", "").strip() == "1":
+        return False
+    from meshpool_harness import incidents as IN
+    if not IN.tripped("libreoffice", ("session-start", "session-broken", "session-stuck"), BREAK_LIMIT,
+                      BREAK_WINDOW_S):
+        return False
+    if not _OFF_SAID:
+        _OFF_SAID.append(True)
+        IN.record("libreoffice", "session-off", "breaker", recovered=True,
+                  action="one-off conversions until the failures are a day old")
+    return True
 
 
 def session(exe: str) -> Session | None:
-    if not enabled() or not exe or not real_office(exe):
+    if not enabled() or not exe or not real_office(exe) or tripped():
         return None
     with _LOCK:
         s = _SESSIONS.get(exe)
@@ -332,7 +372,13 @@ def session(exe: str) -> Session | None:
 def convert(exe: str, src: str, to: str, out_dir: str, timeout: float = 240, recalc: bool = False,
             infilter: str = "") -> Path | None:
     """Convert src the way `soffice --convert-to <to> --outdir <out_dir>` would, in the kept LibreOffice. Returns the
-    file it wrote, or None when the session is not available or failed; the caller then runs the one-off command."""
+    file it wrote, or None when the session is not available or failed; the caller then runs the one-off command.
+    The shared LibreOffice (lo_shared.py: one for every meshpool process) is asked first."""
+    from meshpool_harness import lo_shared
+    if lo_shared.enabled():
+        made = lo_shared.convert(exe, src, to, out_dir, timeout, infilter)
+        if made is not None or not enabled():
+            return made
     s = session(exe)
     if s is None:
         return None

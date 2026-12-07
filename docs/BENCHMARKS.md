@@ -233,7 +233,8 @@ step budget note, an environment snapshot) are also in the app agent; `MH_AGENT_
 
 ## What is not measured yet
 
-- **Pi, Hermes and the office work:** they were not in run C. Their routing scores are estimates, set below the measured harnesses.
+- **Research, sales and marketing (gtm), and general chat:** no suite has been run for any agent. Since routing table v5 (6 December 2026) these categories have no scores, and Auto uses the chat mode's default agent for them.
+- **Agents not run on a category** (for example Hermes and Pi on office work, Hermes on browser tasks, Pi and Hermes on Terminal-Bench) have no score there, so Auto never picks them for it. `testkit/routing_evidence.py --check` keeps every number in `app/defaults/routing.json` tied to raw rows or a report line.
 - **The subscription harnesses:** in run C, Claude Code and Codex used DeepSeek V4.1 Flash. On your subscription they use Anthropic's and OpenAI's own models.
 
 ## Command line

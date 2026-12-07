@@ -385,7 +385,7 @@ def test_the_import_reads_in_plain_words_and_loading_text_waits_300_ms(app, page
     seen = page.evaluate("""async () => { const box = __box; const hit = []; const mo = new MutationObserver(() => hit.push(box.textContent)); mo.observe(box, {childList: true, subtree: true, characterData: true});
         await importPanel(box, () => {}); mo.disconnect(); window.api = __api; return hit; }""")
     assert not any("Looking" in t for t in seen), seen                           # a quick answer shows no loading text
-    src = (REPO / "app" / "meshpool_harness" / "ui" / "app.js").read_text(encoding="utf-8")
+    src = (REPO / "app" / "meshpool_harness" / "ui" / "app.js").read_text(encoding="utf-8") + (REPO / "app" / "meshpool_harness" / "ui" / "strings" / "en.json").read_text(encoding="utf-8")   # the strings moved to ui/strings/en.json
     assert "Bring in chats from ChatGPT or Claude (export file)" in src and "Drop the .zip here" not in src
 
 

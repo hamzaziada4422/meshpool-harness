@@ -1,11 +1,16 @@
 # Tests on main and when started by hand: the checks the pull request view (and GitHub) show for each change.
 name: tests
-# Actions minutes are limited: tests run only when started by hand (before a release) or when main changes. Not on
-# every pull-request push: agent branches push many times a day. Run docs/plan/ci_local.sh locally first.
+# Actions minutes are limited: the full tests run only when started by hand (before a release) or when main changes.
+# A pull request runs only the pr-fast job (lint, import check, the tests marked fast: a few minutes). Run
+# docs/plan/ci_local.sh locally first.
 on:
   push:
     branches: [main]
-    paths-ignore: ["docs/**", "**/*.md", "testkit/**", ".github/workflows/harness-loop.yml"]
+    # "paths" with "!" patterns, not paths-ignore: GitHub applies the patterns in order, so release-notes.md (a .md file
+    # that is shipped) still runs the tests while other markdown and docs do not
+    paths: ["**", "!docs/**", "!**/*.md", "packaging/release-notes.md", "!testkit/**", "!.github/workflows/harness-loop.yml"]
+  pull_request:
+    paths: ["**", "!docs/**", "!**/*.md", "packaging/release-notes.md", "!testkit/**", "!.github/workflows/harness-loop.yml"]
   workflow_dispatch:
     inputs:
       jobs:
@@ -23,8 +28,36 @@ concurrency:
 permissions:
   contents: read
 jobs:
+  pr-fast:
+    # Quick check on every pull request: lint, imports, and the tests listed in app/tests/fast_tests.txt (marked fast).
+    # None of them needs LibreOffice or Chromium, so neither is installed here.
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: packaging/requirements-cli.txt
+      - name: Python packages
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r packaging/requirements-cli.txt playwright pytest pytest-xdist jsonschema ruff
+      - name: Lint (undefined names, redefinitions, unused imports and variables, bare except)
+        working-directory: app
+        # --isolated: the ruff settings in pyproject.toml scope the S110 check to a few files, not the whole package
+        run: ruff check --isolated --select F821,F811,F841,F401,E722 meshpool_harness engines
+      - name: Import smoke test
+        working-directory: app
+        run: python -c "import meshpool_harness, meshpool_harness.ui.server, meshpool_harness.agent.core"
+      - name: Fast tests
+        working-directory: app
+        run: python -m pytest -q -p no:cacheprovider -m fast -n auto tests
+
   pytest:
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'linux')
     runs-on: ubuntu-latest
     timeout-minutes: 90                       # the whole suite took 50 to 60 minutes on 3 December and passed 60 on 5 December
     strategy:
@@ -55,7 +88,7 @@ jobs:
         run: |
           python -m pip install --upgrade pip
           # the same packages the app ships with (install.sh and the desktop builds use this file)
-          pip install -r packaging/requirements-cli.txt playwright pytest jsonschema pymupdf   # pymupdf is AGPL: test-only, never in the shipped requirements
+          pip install -r packaging/requirements-cli.txt playwright pytest pytest-xdist jsonschema pymupdf   # pymupdf is AGPL: test-only, never in the shipped requirements
       - name: Chromium for browser use (the app installs it with meshpool install-browser)
         run: python -m playwright install --with-deps chromium
       - name: Segoe UI's stand-in for rendering (decks are measured with the bundled Selawik, as on a user's computer)
@@ -76,13 +109,13 @@ jobs:
         # -rs lists every skip; ci_skips.py counts them and fails when a test skipped because a tool installed above
         # (LibreOffice, Chromium, Playwright, jsonschema) is missing, so a broken install step cannot pass green
         run: |
-          python -m pytest -q -p no:cacheprovider -rs --junitxml="$RUNNER_TEMP/pytest-report.xml" tests
+          python -m pytest -q -p no:cacheprovider -rs -n auto --junitxml="$RUNNER_TEMP/pytest-report.xml" tests
           python ../packaging/ci_skips.py "$RUNNER_TEMP/pytest-report.xml"
 
   windows:
     # Windows code paths on a real Windows kernel: Job Objects, the cp1252 console, long paths, script policy. A
     # runner is a standard user with admin available, so it cannot prove "works without admin".
-    if: github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'windows'
+    if: github.event_name != 'pull_request' && (github.event_name != 'workflow_dispatch' || inputs.jobs == 'all' || inputs.jobs == 'windows')
     runs-on: windows-latest
     timeout-minutes: 30
     env:

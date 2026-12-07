@@ -12,7 +12,6 @@ audit(pw, url) takes a started Playwright (the browser tool owns one) and return
 """
 from __future__ import annotations
 
-import time
 from pathlib import Path
 
 VIEWS = {"desktop": (1440, 900), "tablet": (820, 1180), "phone": (390, 844)}

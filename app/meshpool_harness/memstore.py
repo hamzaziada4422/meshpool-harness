@@ -25,7 +25,6 @@ import time
 import uuid
 from pathlib import Path
 
-from meshpool_harness import config as C
 
 KINDS = ("stated", "learned", "noticed")
 CATEGORIES = ("about", "preferences", "people", "projects", "tools", "routines")

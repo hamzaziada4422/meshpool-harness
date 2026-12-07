@@ -94,7 +94,6 @@ def grid(corpus: Corpus, rows: dict[str, list[str]] | list[str], questions: list
     if client is None:
         from meshpool_harness.core.client import LiveClient
         client = LiveClient("research_grid")
-    import os
     from meshpool_harness.providers import configured_model
     model = configured_model(model)
     labels = list(rows)

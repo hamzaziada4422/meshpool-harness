@@ -35,7 +35,8 @@ RUNS = C.runs_dir()
 UPLOADS = RUNS / "_uploads"
 EXTRA_PREFIXES = ("/api/memory", "/api/xray", "/api/insights", "/api/work", "/api/summaries", "/api/receipt",
                   "/api/checks", "/api/firstrun", "/api/away", "/api/scheduler", "/api/fs", "/api/browser/",
-                  "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar")
+                  "/api/worktree", "/api/trust", "/api/office", "/api/rules", "/api/deckbar",
+                  "/api/support")
 
 TOKEN = secrets.token_urlsafe(24)
 OF_DIR = HERE.parent / "office"
@@ -173,6 +174,22 @@ def _key_ok(key: str, cookie: bool = False) -> bool:
 
 
 UI_VER = secrets.token_hex(4)
+
+
+def ui_lang() -> str:
+    """The interface language: MH_UI_LANG from the saved settings, else the environment. en or ar; anything else is en."""
+    v = str(C.read().get("MH_UI_LANG") or os.environ.get("MH_UI_LANG") or "en").strip().lower()
+    return v if v in ("en", "ar") else "en"
+
+
+def i18n_script() -> str:
+    """ui/i18n.js with window.MP_STRINGS = {lang, en, cur} in front of it, so t() works before any other script runs."""
+    import json as _json
+    lang = ui_lang()
+    en = _json.loads((HERE / "strings" / "en.json").read_text(encoding="utf-8"))
+    cur = en if lang == "en" else _json.loads((HERE / "strings" / f"{lang}.json").read_text(encoding="utf-8"))
+    data = _json.dumps({"lang": lang, "en": en, "cur": cur}, ensure_ascii=False).replace("</", "<\\/")
+    return "window.MP_STRINGS = " + data + ";\n" + (HERE / "i18n.js").read_text(encoding="utf-8")
 DESKTOP = False
 LAST_PING = [time.time()]
 HTTPD = [None]
@@ -212,6 +229,7 @@ def get_settings() -> dict:
     from meshpool_harness import providers as PV
     from meshpool_harness import settings_api as SA
     fields = SA.values()
+    from meshpool_harness import product as PROD
     from meshpool_harness.ui import desktop as Dk
     return {"path": str(C.config_path()), "fields": fields, "system": C.system_check(probe=False),
             "desktop": DESKTOP, "home": str(C.home()), "cli": Dk.cli_status(),
@@ -220,7 +238,51 @@ def get_settings() -> dict:
             "has_key": bool(PV.key()), "key_name": PV.key_name(),
             "ready": HR.ready(), "provider": HR.provider(), "providers": HR.PROVIDER_NAMES,
             "signed_in": {p: HR.signed_in(w) for p, w in HR.LOGINS.items()},
-            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice()}
+            "signins": PV.signins_on(), "chatgpt_shown": PV.chatgpt_shown(), "storage_notice": _storage_notice(),
+            "pricing_note": _pricing_note(), "policy": _policy_view(), "meshpool_signin": _signin_on(),
+            "profile": PROD.view()}
+
+
+def _pricing_note():
+    try:
+        from meshpool_harness.core import meshpool_info as MI
+        return MI.pricing_note()
+    except Exception:  # noqa: BLE001 - setup text must never break the settings
+        return "Every model on one key, below provider list prices."
+
+
+def _policy_view() -> dict:
+    from meshpool_harness import policy as POL
+    try:
+        return POL.describe()
+    except Exception:  # noqa: BLE001 - never break the settings
+        return {"active": False, "locked": []}
+
+
+def _signin_on() -> bool:
+    from meshpool_harness.core import meshpool_signin as MS
+    return MS.enabled()
+
+
+def signin_action(b: dict) -> tuple[int, dict]:
+    """POST /api/signin: start a browser sign-in (its redirect is this server's /oauth/callback), read its status, or
+    cancel it. The reply never carries the key."""
+    from meshpool_harness.core import meshpool_signin as MS
+    if not MS.enabled():
+        return 403, {"ok": False, "error": MS.OFF}
+    act = str(b.get("action") or "")
+    try:
+        if act == "start":
+            url = MS.begin(f"http://127.0.0.1:{HTTPD[0].server_address[1]}/oauth/callback")
+            return 200, {"ok": True, "url": url, "inapp": _open_web(url)}
+        if act == "status":
+            return 200, {"ok": True, **MS.status()}
+        if act == "cancel":
+            MS.cancel()
+            return 200, {"ok": True}
+    except MS.SigninError as e:
+        return 200, {"ok": False, "detail": str(e)}
+    return 400, {"ok": False, "error": "Unknown sign-in action."}
 
 
 def _storage_notice():
@@ -509,6 +571,43 @@ def _restart_or_recover(UP, AU) -> None:
             pass
 
 
+_ROUTE_ID = re.compile(r"/(?:[0-9a-f]{8,}|[0-9a-f-]{32,36}|\d+|[\w-]*\d[\w-]{5,})(?=/|$)", re.I)
+
+
+def _incident(path: str, exc) -> None:
+    """A route answered 500: one line in the incident log, with the route's shape (ids taken out), never its query."""
+    try:
+        from meshpool_harness import incidents as IN
+        route = _ROUTE_ID.sub("/:id", urlparse(path or "").path)[:80]
+        IN.record("ui", "route-error", route, exc if isinstance(exc, BaseException) else None,
+                  recovered=True, action="answered 500; the app stays up")
+    except Exception:  # noqa: BLE001
+        pass
+
+
+def _serve(httpd, tries: int = 5, window_s: float = 600.0) -> None:
+    """httpd.serve_forever(), started again when it fails with an error (not Ctrl+C or a shutdown): the window keeps
+    its server instead of showing a page that no longer answers. More than `tries` failures in `window_s` seconds
+    is not a passing fault, so the error is raised as before."""
+    from meshpool_harness import incidents as IN
+    times: list = []
+    while True:
+        try:
+            httpd.serve_forever()
+            return
+        except KeyboardInterrupt:
+            raise
+        except Exception as e:  # noqa: BLE001
+            now = time.time()
+            times = [t for t in times if now - t < window_s] + [now]
+            ok = len(times) <= tries
+            IN.record("ui", "server-crash", "serve", e, recovered=ok,
+                      action="serving again on the same port" if ok else "gave up after repeated failures")
+            if not ok:
+                raise
+            time.sleep(min(2.0, 0.2 * len(times)))
+
+
 class MissingField(KeyError):
     """A request body without a field the route needs: a 400 that names it, not a 404 (a KeyError means not found)."""
 
@@ -633,6 +732,8 @@ class Handler(BaseHTTPRequestHandler):
                     extra = {**(extra or {}), "Allow": "POST"}
             except Exception:  # noqa: BLE001 - the 404 still goes out
                 pass
+        if code >= 500:
+            _incident(self.path, sys.exc_info()[1])
         data = body if isinstance(body, bytes) else json.dumps(body, default=str).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", ctype)
@@ -771,7 +872,9 @@ class Handler(BaseHTTPRequestHandler):
                                        b"from its app icon, or with the link the app printed when it started.</p>",
                                   "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             nonce = secrets.token_urlsafe(16)
+            lang = ui_lang()
             html = (HERE / "index.html").read_text(encoding="utf-8").replace("__MESHPOOL_NONCE__", nonce) \
+                .replace("__MESHPOOL_LANG__", lang).replace("__MESHPOOL_DIR__", "rtl" if lang == "ar" else "ltr") \
                 .replace("__MESHPOOL_TOKEN__", TOKEN) \
                 .replace("__MESHPOOL_DESKTOP__", "true" if DESKTOP else "false").replace("__MESHPOOL_VER__", UI_VER) \
                 .replace("__MESHPOOL_PAGE__", PAGE)
@@ -779,6 +882,11 @@ class Handler(BaseHTTPRequestHandler):
             if keyed:
                 extra["Set-Cookie"] = f"mp_s={SESSION}; HttpOnly; SameSite=Strict; Path=/"
             return self._send(200, html.encode("utf-8"), "text/html; charset=utf-8", extra)
+        if u.path == "/ui/i18n.js":          # the chosen language's strings ride in front of the helper: no extra request, no inline script
+            return self._send(200, i18n_script().encode("utf-8"), "text/javascript; charset=utf-8", {"Cache-Control": "no-store"})
+        m = re.fullmatch(r"/strings/(en|ar)\.json", u.path)
+        if m:
+            return self._send(200, (HERE / "strings" / f"{m.group(1)}.json").read_bytes(), "application/json; charset=utf-8", {"Cache-Control": "no-store"})
         m = re.fullmatch(r"/ui/(app\.js|app\.css|shell\.css|shell\.js|composer\.js|pages\.js|code\.js|company\.js|projects\.js|settings2\.js|preview\.js|deckview\.js|editor\.js|memory\.js|memory\.css|insights\.js|insights\.css|yourwork\.js|yourwork\.css|firstrun\.js|chat010\.js|goal\.js|home010\.js|worktree\.js)", u.path)
         if m:
             ctype = "text/javascript; charset=utf-8" if m.group(1).endswith(".js") else "text/css; charset=utf-8"
@@ -789,7 +897,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(200, (HERE / "vendor" / m.group(1)).read_bytes(), ct, {"Cache-Control": "max-age=86400"})
         if u.path == "/oauth/callback":          # the browser comes back here after signing in to a connector
             from meshpool_harness import mcp_apps as CN
+            from meshpool_harness.core import meshpool_signin as MS
             q = parse_qs(u.query)
+            if MS.owns_state(q.get("state", [""])[0]):     # Sign in with meshpool (MH_MESHPOOL_SIGNIN), not a connector
+                try:
+                    MS.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
+                    ok, msg = True, "You are signed in. You can close this tab and go back to meshpool."
+                except MS.SigninError as e:
+                    ok, msg = False, str(e)
+                return self._send(200 if ok else 400, MS.result_page(ok, msg).encode("utf-8"),
+                                  "text/html; charset=utf-8", {"Content-Security-Policy": PLAIN_PAGE_CSP})
             try:
                 name = CN.finish(q.get("state", [""])[0], q.get("code", [None])[0], q.get("error", [None])[0])
                 msg, ok = f"{name} is connected. You can close this tab and go back to meshpool.", True
@@ -918,6 +1035,14 @@ class Handler(BaseHTTPRequestHandler):
         if u.path.startswith(EXTRA_PREFIXES):        # 0.0.10: memory page, insights, summaries, receipts
             return self._extra(u)
         try:
+            if u.path == "/api/incidents":            # the developer report: recurring failures on this computer
+                from meshpool_harness import incidents as IN
+                try:
+                    days = max(0.0, min(float((parse_qs(u.query).get("days") or ["7"])[0] or 7), 30.0))
+                except ValueError:
+                    days = 7.0
+                return self._send(200, {"enabled": IN.enabled(), "days": days, "groups": IN.digest(days=days),
+                                        "path": str(IN.path() or "")})
             if u.path == "/api/settings":
                 return self._send(200, get_settings())
             if u.path in ("/api/provider", "/api/provider/logins"):      # key endpoint setup (provider_setup.py)
@@ -1186,6 +1311,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, get_settings())
             if u.path == "/api/onboard":
                 return self._send(200, onboard(self._json() or {}))
+            if u.path == "/api/signin":                  # Sign in with meshpool: refused unless MH_MESHPOOL_SIGNIN=1
+                return self._send(*signin_action(self._json() or {}))
             if u.path == "/api/test":
                 return self._send(200, test_connection((self._json() or {}).get("values")))
             if u.path == "/api/update/check":
@@ -1823,12 +1950,22 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
         pass
     global DESKTOP
     DESKTOP = desktop
+    try:
+        from meshpool_harness import incidents as _IN
+        _IN.install_hooks()                                    # an exception no code caught goes in the incident log
+    except Exception:  # noqa: BLE001
+        pass
     if not desktop:                                            # the desktop app has its own single-instance check
         held = INST.claim()
         if held is not None:
             print(INST.already_running_text(held))
             return 1
     RUNS.mkdir(parents=True, exist_ok=True)
+    try:                                            # the first launch's time, for the time to the first file (local only)
+        from meshpool_harness.ui import firstrun_api as FR
+        FR.mark_launch()
+    except Exception:  # noqa: BLE001
+        pass
     try:
         from meshpool_harness.harnesses import ensure_defaults
         ensure_defaults()
@@ -1904,7 +2041,7 @@ def serve(port: int = 8765, open_browser: bool = True, desktop: bool = False, on
     if open_browser:
         threading.Timer(0.8, lambda: webbrowser.open(open_url(port))).start()   # the app in a browser tab: a one-time key
     try:
-        httpd.serve_forever()
+        _serve(httpd)
     except KeyboardInterrupt:
         pass
     finally:

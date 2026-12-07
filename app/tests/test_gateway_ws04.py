@@ -43,12 +43,12 @@ class Mock:
                     mock.max_running = max(mock.max_running, mock.running)
                 try:
                     time.sleep(mock.delay)
-                    self._send(200, {"id": "x", "choices": [{"index": 0, "finish_reason": "stop",
-                                                              "message": {"role": "assistant", "content": "ok"}}],
-                                     "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
-                finally:
-                    with mock.lock:
+                finally:                                  # done before the reply goes out: once the client has it, its
+                    with mock.lock:                       # slot is free and the next call may already be here
                         mock.running -= 1
+                self._send(200, {"id": "x", "choices": [{"index": 0, "finish_reason": "stop",
+                                                          "message": {"role": "assistant", "content": "ok"}}],
+                                 "usage": {"prompt_tokens": 1, "completion_tokens": 1}})
 
             def _send(self, code, obj):
                 data = json.dumps(obj).encode()

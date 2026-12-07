@@ -5,7 +5,7 @@
 
 /* ---------- shell and sidebar ---------- */
 .app{--sw:var(--sw-user,288px);grid-template-columns:var(--sw) minmax(0,1fr) auto}
-.side{background:var(--side);border-right:1px solid var(--line-2)}
+.side{background:var(--side);border-inline-end:1px solid var(--line-2)}
 .side-in{width:100%}   /* inside the 1px border, so the list's scrollbar ends where the sidebar handle starts */
 .app.noside .side,.app.autoside .side{visibility:hidden;transition:visibility 0s var(--t-side),border-color var(--t-side) var(--ease)}
 /* Showing and hiding the sidebar: the columns change once, and the sidebar slides in or out like a drawer, over the
@@ -13,7 +13,7 @@
    composer again on every frame for 200 ms (UX audit 0.0.18: 12 frames of moving layout per toggle). */
 @media (min-width:761px){
   .side{transition:transform var(--t-side) var(--ease)}
-  .app.noside .side,.app.autoside .side{position:absolute;top:0;bottom:0;left:0;width:var(--sw-user,288px);z-index:30;transform:translateX(-100%);pointer-events:none;
+  .app.noside .side,.app.autoside .side{position:absolute;top:0;bottom:0;inset-inline-start:0;width:var(--sw-user,288px);z-index:30;transform:translateX(-100%);pointer-events:none;
     transition:transform var(--t-menu) var(--ease),visibility 0s var(--t-menu)}
 }
 /* The handles on the edges between the sidebar, the chat and the right pane (app.js paneHandle): an 8px strip that starts
@@ -29,7 +29,7 @@
 .app.pane-drag iframe,.app.pane-drag .pv-stage{pointer-events:none}
 .side-head{display:flex;align-items:center;gap:8px;height:44px;padding:0 12px;flex:none}
 .side-head .iconbtn{color:var(--ink-2)}
-.wm{display:flex;align-items:center;gap:8px;min-width:0;flex:1;padding-left:2px}
+.wm{display:flex;align-items:center;gap:8px;min-width:0;flex:1;padding-inline-start:2px}
 .wm img{height:20px;width:auto;display:block;min-width:0;max-width:100%;object-fit:contain;object-position:left center}   /* a narrow sidebar scales the wordmark down, never cuts or squeezes it */
 .wmode{font:500 16px/1 var(--display);letter-spacing:0;color:var(--ink)}
 .wmode:empty{display:none}
@@ -67,18 +67,18 @@
 .th:not(:hover):not(.on) .tt{mask-image:none;-webkit-mask-image:none}
 .th .tt small.tf{display:block;font-size:var(--fs-xs);color:var(--ink-3);line-height:1.2}
 .th .pi{display:inline-grid;color:var(--ink-2);flex:none}.th .pi svg{width:16px;height:16px}
-.th .pi.bolt{margin-right:-4px;color:var(--ink-3)}.th .pi.bolt svg{width:16px;height:16px}
-.th.pr .pi{margin-left:-2px;margin-right:-2px;padding:2px}
+.th .pi.bolt{margin-inline-end:-4px;color:var(--ink-3)}.th .pi.bolt svg{width:16px;height:16px}
+.th.pr .pi{margin-inline-start:-2px;margin-inline-end:-2px;padding:2px}
 .th.pr .tt{font-weight:400}
-.threads.sub .th{padding-left:36px}
+.threads.sub .th{padding-inline-start:36px}
 .vall{padding:8px 12px 8px 36px;font-size:var(--fs-m);color:var(--ink-3);border-radius:var(--r-m);cursor:pointer}.vall:hover{color:var(--ink);background:var(--hover)}.vall.none{cursor:default}.vall.none:hover{background:none;color:var(--ink-3)}
 .th .end{flex:none;display:flex;align-items:center;gap:8px;position:relative;min-width:20px;justify-content:flex-end}
-.th .end .more{position:absolute;right:-2px;opacity:0;pointer-events:none;background:var(--hover);transition:opacity var(--t-hover) var(--ease)}
+.th .end .more{position:absolute;inset-inline-end:-2px;opacity:0;pointer-events:none;background:var(--hover);transition:opacity var(--t-hover) var(--ease)}
 .th:hover .end .more,.th:focus-within .end .more,.th.on .end .more{opacity:1;pointer-events:auto}
 .th:hover .end .dot,.th.on .end .dot,.th:hover .end .si:not(.pr),.th.on .end .si:not(.pr){visibility:hidden}
 /* a running or waiting chat keeps its dot when hovered or open: it moves left of the options button */
-.th:hover .end .dot.run,.th.on .end .dot.run,.th:hover .end .dot.wait,.th.on .end .dot.wait{visibility:visible;margin-right:32px}
-.th .end .si.pr{margin-right:16px}
+.th:hover .end .dot.run,.th.on .end .dot.run,.th:hover .end .dot.wait,.th.on .end .dot.wait{visibility:visible;margin-inline-end:32px}
+.th .end .si.pr{margin-inline-end:16px}
 .th .end .tm{display:none}
 .dot{width:7px;height:7px;border-radius:50%;flex:none;background:transparent}
 .dot.run{background:var(--pool);animation:mp-breathe 2s var(--ease) infinite alternate}   /* running: fades in and out, nothing moves */
@@ -91,13 +91,13 @@
 .th .rn{width:100%;border:1px solid var(--focus);border-radius:var(--r-s);background:var(--surface);color:var(--ink);padding:2px 8px;font:inherit;outline:none}
 .updbar{margin:4px 8px 0}
 .side-foot{display:flex;align-items:center;gap:4px;padding:8px 12px;border-top:1px solid var(--line-2);flex:none;position:relative}
-.side-foot .acct{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:var(--r-m);padding:8px;color:var(--ink);font-size:var(--fs-m);text-align:left;transition:background-color var(--t-hover) var(--ease)}
+.side-foot .acct{flex:1;min-width:0;display:flex;align-items:center;gap:8px;border:0;background:none;border-radius:var(--r-m);padding:8px;color:var(--ink);font-size:var(--fs-m);text-align:start;transition:background-color var(--t-hover) var(--ease)}
 .side-foot .acct:hover{background:var(--hover)}
 .side-foot .acct svg{width:16px;height:16px;color:var(--ink-3);flex:none}
 .av{width:24px;height:24px;border-radius:50%;background:var(--pool);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;flex:none}
 .an{font-weight:500;white-space:nowrap}.ap{color:var(--ink-3);font-size:var(--fs-s);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0}
 .side-foot .iconbtn{color:var(--ink-2)}
-.side-foot .kdot{position:absolute;right:12px;top:10px}
+.side-foot .kdot{position:absolute;inset-inline-end:12px;top:10px}
 .kdot{width:7px;height:7px;border-radius:50%;background:var(--warn)}
 .kdot.ok{display:none}
 
@@ -155,11 +155,11 @@
 .pill{border-radius:var(--r-m);color:var(--ink-2)}
 .pill.icon{width:32px;height:32px;padding:0;justify-content:center}
 .pill.icon svg{width:16px;height:16px}
-.pill.planchip{color:var(--pool-text);background:var(--pool-soft);padding:0 12px;height:28px;margin-left:4px}
+.pill.planchip{color:var(--pool-text);background:var(--pool-soft);padding:0 12px;height:28px;margin-inline-start:4px}
 .send{width:32px;height:32px;border-radius:50%;background:var(--ink);color:var(--bg)}
 .send:hover{filter:none;background:var(--ink-2)}
 .send:disabled{background:var(--sel);color:var(--ink-3)}
-.send.stop{background:var(--ink);color:var(--bg);margin-right:4px}
+.send.stop{background:var(--ink);color:var(--bg);margin-inline-end:4px}
 .send.add{background:var(--hover);color:var(--ink);border:0}
 .send:active{transform:scale(.98)}
 .selrow{max-width:var(--colw,656px);margin:4px auto 0;height:36px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 4px;color:var(--ink-3);font-size:var(--fs-s)}
@@ -443,7 +443,7 @@
 .srch-tabs{overflow-x:auto;scrollbar-width:none}.srch-tabs button{flex:none}
 .gbar{min-width:0}.gtabs{min-width:0;overflow-x:auto;scrollbar-width:none}.gtabs button{flex:none;white-space:nowrap}
 .col .note.using{font-size:var(--fs-xs);color:var(--ink-3);margin:2px 0 4px}
-.pill.stylechip{color:var(--ink-2);padding:0 12px;height:28px;margin-left:4px;border:1px solid var(--line);background:none}
+.pill.stylechip{color:var(--ink-2);padding:0 12px;height:28px;margin-inline-start:4px;border:1px solid var(--line);background:none}
 .pill.stylechip:hover{background:var(--hover);color:var(--ink)}
 
 /* phone width: the tab strip gets its own row so no tab is hidden off-screen */
@@ -524,3 +524,8 @@ select:not([multiple]):not([size]):hover{border-color:var(--ink-3)}
 select:not([multiple]):not([size]):focus{outline:none;border-color:var(--focus)}
 .kbdnav select:not([multiple]):not([size]):focus{box-shadow:0 0 0 3px var(--pool-soft)}
 select:not([multiple]):not([size]):disabled{cursor:default;opacity:.55}
+
+/* ---------- right to left (MH_UI_LANG=ar): the sidebar, composer and message bubbles. Not every page is mirrored yet. ---------- */
+html[dir="rtl"] body{direction:rtl}
+html[dir="rtl"] .app.noside .side,html[dir="rtl"] .app.autoside .side{transform:translateX(100%)}
+html[dir="rtl"] .composer textarea,html[dir="rtl"] .composer-wrap{text-align:start}

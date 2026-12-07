@@ -517,6 +517,9 @@ def unsupported(hid: str) -> str:
     """Why a built-in agent cannot run in this copy of meshpool, or "". In the packaged app: an agent installed on
     first use (Claude Code's adapter too) needs the app's own Node.js or uv, and one in NOT_SHIPPED is not offered."""
     from meshpool_harness import bundled
+    from meshpool_harness import product
+    if product.blocked_harness(hid):                # the teams profile never offers or installs it (product.py)
+        return f"{(_builtin(hid) or {}).get('name', hid)} is not offered in this version of meshpool."
     if not bundled.packaged():
         return ""
     h = _builtin(hid)
@@ -535,7 +538,8 @@ def auto_skip(hid: str) -> bool:
     lets it (harness_router: "engines"). Claude Code is never Auto's pick, anywhere: it may run on the user's Claude
     plan, which only the user starts."""
     from meshpool_harness import bundled
-    if hid == CLAUDE_AGENT["id"]:
+    from meshpool_harness import product
+    if hid == CLAUDE_AGENT["id"] or product.blocked_harness(hid):
         return True
     return hid in FIRST_USE and hid != "openhands" and bundled.packaged()
 
@@ -564,14 +568,15 @@ def load_all() -> list[dict]:
     if bh:
         out.append(dict(bh, available=True, builtin=True, **credentials("hermes")))
     out += [dict(b, available=True, builtin=True, **credentials(b["id"])) for b in BUILTIN[1:]]
-    codex = _npx_agent(CODEX, signed_in=signed_in(CODEX["login"]))
-    if not PV.chatgpt_shown():
-        codex.pop("login", None)                 # its ChatGPT sign-in is offered only when switched on (providers.signins_on)
-    out.append(codex)
-    out.append(_npx_agent(OPENCODE))
-    out.append(_npx_agent(OPENHANDS))
-    if shutil.which("claude") and PV.signins_on():   # Claude Code is installed, and its sign-in is switched on
-        out.append(_npx_agent(CLAUDE_AGENT, **claude_state()))
+    from meshpool_harness import product
+    if not product.blocked_harness(CODEX["id"]):   # the teams profile leaves out every agent installed on first use
+        codex = _npx_agent(CODEX, signed_in=signed_in(CODEX["login"]))
+        if not PV.chatgpt_shown():
+            codex.pop("login", None)             # its ChatGPT sign-in is offered only when switched on (providers.signins_on)
+        out.append(codex)
+    out += [_npx_agent(h) for h in (OPENCODE, OPENHANDS) if not product.blocked_harness(h["id"])]
+    if shutil.which("claude") and PV.signins_on() and not product.blocked_harness(CLAUDE_AGENT["id"]):
+        out.append(_npx_agent(CLAUDE_AGENT, **claude_state()))   # Claude Code is installed, and its sign-in is on
     out.insert(0, dict(AUTO, available=True, builtin=True, **credentials("meshpool-auto")))
     if folder().exists():
         for p in sorted(folder().glob("*.json")):
@@ -953,6 +958,9 @@ def login(which: str) -> dict:
         return {"ok": True, "message": "Your browser opens for the ChatGPT sign-in. Come back here when it says you "
                                        "are signed in."}
     if which == "claude":
+        from meshpool_harness import product
+        if product.blocked_harness(CLAUDE_AGENT["id"]):
+            raise ValueError(unsupported(CLAUDE_AGENT["id"]))
         return _claude_login()
     raise ValueError("Unknown sign-in.")
 
@@ -997,6 +1005,9 @@ def logout(which: str) -> dict:
 def get(hid: str, model: str | None = None) -> dict:
     """A harness, with the credentials for the thread's model when one is given."""
     hid = LEGACY.get(hid, hid)
+    from meshpool_harness import product
+    if product.blocked_harness(hid):                # never started, so never installed (teams profile)
+        raise ValueError(unsupported(hid))
     for d in load_all():
         if d["id"] == hid:
             if d.get("error"):

@@ -31,6 +31,8 @@
 4. **Test** each build:
    - On a Mac, run `packaging/mac/test.sh`.
    - Install the Windows build once on a real PC.
+   - Launch the Apple silicon (arm64) build on a real Apple silicon Mac before announcing: open it, add a key, send one message and make one file. No CI runner launches the arm64 app, so this is a person's check.
+   - After a change to how chats run, open three chats on a Mac and run a task in each at the same time for ten minutes. The app must stay open.
 
 5. **Publish** from a computer where `gh` is signed in:
 
@@ -47,14 +49,60 @@
 
    Keep the asset names exactly as they are. The download links in the README point to `releases/latest/download/<name>`, so they always serve the newest release.
 
+   The terminal installers (`install.sh`, `install.ps1`) install the latest release's `Meshpool-src.tar.gz`, checked against its `SHA256SUMS.txt`. They read the tag from `latest.txt` (one line, `vX.Y.Z`), which the Release workflow publishes and lists in `SHA256SUMS.txt`. A release without `latest.txt` still works: the installers then follow the `releases/latest` redirect. A release without `Meshpool-src.tar.gz` breaks the terminal install, so always include it.
+
 ## Signing and notarization
 
 Builds are signed only when these repository secrets exist (Settings → Secrets and variables → Actions); without
-them the apps are ad hoc signed and users confirm the first launch.
+them the apps are ad hoc signed and users confirm the first launch. With any Mac secret missing, `packaging/mac/sign.sh`
+prints which ones and exits 0; with `AZURE_SIGNING_ENDPOINT` empty, the Windows signing steps are skipped.
 
-- Mac (Apple Developer Program): `MAC_CERT_P12_BASE64`, `MAC_CERT_PASSWORD`, `MAC_SIGN_IDENTITY`, `APPLE_ID`,
-  `APPLE_APP_PASSWORD`, `APPLE_TEAM_ID`. The apps are signed with the hardened runtime and the dmgs notarized and
-  stapled (`packaging/mac/sign.sh`).
-- Windows (Azure Artifact Signing): `AZURE_TENANT_ID`, `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`,
-  `AZURE_SIGNING_ENDPOINT`, `AZURE_SIGNING_ACCOUNT`, `AZURE_CERT_PROFILE`. The launcher, uninstaller and installer are
-  signed and checked.
+### Signing checklist
+
+**Mac** (read by `packaging/mac/sign.sh`, passed in by the `mac` job of `.github/workflows/release.yml`):
+
+| Secret | What it is | Where it comes from |
+| --- | --- | --- |
+| `MAC_CERT_P12_BASE64` | The Developer ID Application certificate and its private key, as a base64 `.p12` | Apple Developer account, Certificates: create a "Developer ID Application" certificate, export it from Keychain Access as `.p12`, then `base64 -i cert.p12 \| pbcopy` |
+| `MAC_CERT_PASSWORD` | The password set when exporting the `.p12` | Chosen at export |
+| `MAC_SIGN_IDENTITY` | The certificate's full name, e.g. `Developer ID Application: Company Name (TEAMID)` | `security find-identity -v -p codesigning` on the Mac that has the certificate |
+| `APPLE_ID` | The Apple ID email of an account in the developer team | The Apple Developer account |
+| `APPLE_APP_PASSWORD` | An app-specific password, for notarization | appleid.apple.com, Sign-in and security, App-specific passwords |
+| `APPLE_TEAM_ID` | The 10-character team id | Apple Developer account, Membership details |
+
+**Windows** (Azure Artifact Signing, formerly Trusted Signing; read by `azure/artifact-signing-action` in the `windows`
+job, and by `packaging/win/sign-setup.ps1` and `packaging/win/sign-file.ps1` for the uninstaller):
+
+| Secret | What it is | Where it comes from |
+| --- | --- | --- |
+| `AZURE_TENANT_ID` | The Microsoft Entra tenant id | Azure portal, Microsoft Entra ID, Overview |
+| `AZURE_CLIENT_ID` | The app registration that signs | Azure portal, App registrations: create one, then give it the "Trusted Signing Certificate Profile Signer" role on the signing account (newer portals may call it "Artifact Signing Certificate Profile Signer") |
+| `AZURE_CLIENT_SECRET` | A client secret of that app registration | The app registration, Certificates and secrets |
+| `AZURE_SIGNING_ENDPOINT` | The signing account's region endpoint, e.g. `https://weu.codesigning.azure.net/` | The signing account's Overview page |
+| `AZURE_SIGNING_ACCOUNT` | The signing account name | The Artifact Signing account you create |
+| `AZURE_CERT_PROFILE` | The certificate profile name (a Public Trust profile, after identity validation) | The signing account, Certificate profiles |
+
+`MP_DLIB` and `MP_SIGNTOOL` are not secrets: `sign-setup.ps1` finds the tools and sets them for `sign-file.ps1`.
+
+**Check a signed build** before you publish it:
+
+```sh
+# Mac: the app inside the disk image, then the disk image (repeat for Meshpool-Intel.dmg)
+hdiutil attach Meshpool.dmg -nobrowse -mountpoint /tmp/mp
+codesign --verify --deep --strict --verbose=2 /tmp/mp/meshpool.app
+spctl -a -vv /tmp/mp/meshpool.app                    # "accepted", "source=Notarized Developer ID"
+hdiutil detach /tmp/mp
+spctl -a -vv -t install Meshpool.dmg                 # the same for the disk image
+xcrun stapler validate Meshpool.dmg                  # the notarization ticket is stapled
+```
+
+```powershell
+# Windows: the installer, and the app after installing it
+signtool verify /pa /v Meshpool-Setup.exe
+signtool verify /pa /v "$env:LOCALAPPDATA\Programs\meshpool\Meshpool.exe"
+Get-AuthenticodeSignature Meshpool-Setup.exe         # Status: Valid
+```
+
+`sign.sh` runs the codesign, stapler and spctl checks itself and stops the build when one fails; `sign-file.ps1`
+checks the uninstaller with `Get-AuthenticodeSignature`. Run the commands above on a downloaded copy too, on a
+computer that did not build it.

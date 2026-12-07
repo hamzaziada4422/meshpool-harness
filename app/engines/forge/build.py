@@ -23,7 +23,7 @@ sys.path.insert(0, str(ROOT))
 from engines.forge.common import load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
 from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
-from engines.forge.common import SCALE as _SCALE, numbers as _numbers  # noqa: E402
+from engines.forge.common import numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import fit as FT  # noqa: E402
 from engines.forge import vizgraph as VG  # noqa: E402
@@ -638,7 +638,7 @@ def _same_number(raw: str, v: float, u: str, fv: float, fu: str) -> bool:
             return abs(v / 100 - fv) <= max(0.006 * fv, half / 100)
         return abs(v - fv / 100) <= max(0.006 * fv / 100, half)
     ok = lambda a, b, tol: abs(a - b) <= max(0.006 * abs(b), tol)  # noqa: E731
-    s, fs = _SCALE.get(u, 1), _SCALE.get(fu, 1)
+    s, fs = _RANGE_SCALE.get(u, 1), _RANGE_SCALE.get(fu, 1)
     if (u == fu or not u or not fu) and ok(v, fv, half):        # the same figure as written
         return True
     return ok(v * s, fv * fs, half * s)                         # the same amount in another scale
@@ -1902,7 +1902,7 @@ _SLIDE_RANGE = re.compile(rf"\$\s?{_RNUM}\s*(?:to|-|\u2013|\u2014)\s*\$?\s?{_RNU
 _RANGE_STOP = {"the", "and", "of", "value", "values", "equity", "method", "methods", "valuation", "by", "for", "from",
                "range", "between", "at", "is", "are", "give", "gives", "with", "on", "in", "a", "an", "to"}
 _RANGE_ALIAS = {"dcf": "discounted cash flow", "comps": "comparables", "trading multiples": "trading comparables"}
-_SCALE = {"b": 1e9, "bn": 1e9, "billion": 1e9, "m": 1e6, "million": 1e6, "k": 1e3}
+_RANGE_SCALE = {"b": 1e9, "bn": 1e9, "billion": 1e9, "m": 1e6, "million": 1e6, "k": 1e3}
 
 
 def _rwords(t: str) -> set[str]:
@@ -1921,7 +1921,7 @@ def _fact_ranges(facts) -> list[tuple[str, set, float, float, str]]:
         text = str(f.get("text") or "") if isinstance(f, dict) else str(f)
         head = text.split(":")[0] if text.count(":") > 1 else text.split(":")[0] if ":" in text[:120] else ""
         hint = re.search(r"\$\s?(B|bn|billion|M|m|million|K)\b|(?:US)?\$\s?(?:in\s+)?(billion|million)s?", text)
-        hint_s = _SCALE.get(((hint.group(1) or hint.group(2)) if hint else "").lower(), None)
+        hint_s = _RANGE_SCALE.get(((hint.group(1) or hint.group(2)) if hint else "").lower(), None)
         body = text[len(head) + 1:] if head and head != text else text
         for seg in re.split(r"[;:]|(?<=\D)\.(?=\s)", body):
             for m in _FACT_RANGE.finditer(seg):
@@ -1933,15 +1933,15 @@ def _fact_ranges(facts) -> list[tuple[str, set, float, float, str]]:
                     continue                                 # "2025 to 2026" is a span of years, not a range
                 u2 = (m.group(5) or m.group(3) or "").lower()
                 u1 = (m.group(3) or m.group(5) or "").lower()
-                lo = float(m.group(2).replace(",", "")) * _SCALE.get(u1, hint_s or 1)
-                hi = float(m.group(4).replace(",", "")) * _SCALE.get(u2, hint_s or 1)
+                lo = float(m.group(2).replace(",", "")) * _RANGE_SCALE.get(u1, hint_s or 1)
+                hi = float(m.group(4).replace(",", "")) * _RANGE_SCALE.get(u2, hint_s or 1)
                 out.append((m.group(1).strip(), words, lo, hi, (f.get("id") if isinstance(f, dict) else "") or ""))
     return out
 
 
 def _shown_tol(num: str, unit: str | None) -> float:
     dec = len((re.search(r"\.(\d+)", num) or [None, ""])[1])
-    return 0.5 * 10 ** -dec * _SCALE.get((unit or "").lower(), 1)
+    return 0.5 * 10 ** -dec * _RANGE_SCALE.get((unit or "").lower(), 1)
 
 
 def range_checks(slides, facts) -> dict[int, list[str]]:
@@ -2001,8 +2001,8 @@ def range_checks(slides, facts) -> dict[int, list[str]]:
                        for o in rngs if o is not m):
                     continue                                 # the label sits closer to another range: that one is its
                 u1, u2 = m.group(2) or m.group(4), m.group(4) or m.group(2)
-                slo = float(m.group(1).replace(",", "")) * _SCALE.get((u1 or "").lower(), 1)
-                shi = float(m.group(3).replace(",", "")) * _SCALE.get((u2 or "").lower(), 1)
+                slo = float(m.group(1).replace(",", "")) * _RANGE_SCALE.get((u1 or "").lower(), 1)
+                shi = float(m.group(3).replace(",", "")) * _RANGE_SCALE.get((u2 or "").lower(), 1)
                 if abs(slo - lo) <= _shown_tol(m.group(1), u1) + 0.005 * lo and \
                         abs(shi - hi) <= _shown_tol(m.group(3), u2) + 0.005 * hi:
                     continue
@@ -2276,7 +2276,6 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
     """Every plotted value must be a figure in the facts (or the midpoint of a range the facts give): a chart is
     evidence, so a number drawn as a bar needs the same source as a number in a sentence. Catches invented
     football-field ranges and estimated bars that the text checks cannot see."""
-    ignore = re.compile(rules["pptx"]["provenance"]["ignore_numbers"])
     pool: list[tuple[float, str]] = []
     for f in facts:
         nums = _numbers(f["text"], None)                     # every figure a fact gives is a source ('92 to 151':
@@ -2303,7 +2302,7 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
                     hits = [fu for fv, fu in pool if _same_number(f"{v:g}", float(v), u, fv, fu)]
                     if not hits:
                         bad.append(f"{v:g}")
-                    elif per_share and all(_SCALE.get(fu, 1) > 1 for fu in hits):
+                    elif per_share and all(_RANGE_SCALE.get(fu, 1) > 1 for fu in hits):
                         mism.append(f"{v:g}")                   # a $4.9B deal value drawn on a $ per share axis
             if mism:
                 out.setdefault(n, []).append(
@@ -2758,6 +2757,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     rewritten as asked, in the same layout family unless the user names another form, and every check runs again
     (the sizing arithmetic included). engine.revise_deck uses it for "fix the funnel", "no gray text", "the numbers
     don't add up"."""
+    try:                                               # the built-in library as a download (off unless set);
+        from meshpool_harness import library_asset as _LA   # once per process, never stops the build
+        _LA.ensure_once()
+    except Exception as e:                             # noqa: BLE001
+        swallowed(e, "forge.build.library_asset")
     density = _density(density) or DEFAULT_DENSITY
     help_ = arch_help(density)
     global CONSULTING                                  # the decision type's playbook joins the house style for
@@ -3538,7 +3542,7 @@ slide JSON.
     # worse than it was (more blockers, or its exhibit gone) is undone at once and the writer is told why, so the
     # deck only ever moves forward: no pile of versions to choose from at the end.
     undone: dict[int, list[str]] = {}                        # slide -> what its undone rewrite had broken
-    prev_slides, prev_score, edited = None, {}, []
+    prev_slides, prev_score, prev_msgs, edited = None, {}, {}, []
     for rnd in range(max_repair + 1):
         r, res = draw()
         fails = collect(r, res)

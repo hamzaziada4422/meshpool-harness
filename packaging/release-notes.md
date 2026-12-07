@@ -9,6 +9,33 @@ One desktop agent for code, documents, spreadsheets, decks and research, on any 
 - **Sub-agents, after Hermes Agent.** A big job is split between sub-agents that work in parallel inside your chat, with Stop and Undo.
 - **Every agent in one place.** Pi, Hermes, Codex and OpenCode run in the app too, and in Auto meshpool picks the one that suits each request.
 
+**New in 0.0.29**
+- **It checks its work before it says done.** A code task that changed source files does not end with "done" until the project's tests, build or lint have run after the last edit. If the last check failed, the agent has to fix it or say plainly that it still fails. Turn it off with `MH_VERIFY_FINISH=0`.
+- **It changes course when a fix does not work.** When the same check fails the same way after an edit, the agent is told that change did not fix it and to test a different cause. On the third time it stops to write down what it tried and picks a different approach. Turn it off with `MH_STUCK_NOTE=0`.
+- **Red CI builds, closed out.** After each failed push the agent is told whether CI failed the same way (the fix did not work) or differently (the earlier failure looks fixed). After three failed pushes in a row it stops pushing and reports what fails and why. CI failures come with the failing step and the right part of its log, and a request about a red build starts from the latest run. `MH_CI_ROUNDS` sets the limit; 0 turns it off.
+- **Long commands keep running.** A slow build or a full test suite no longer blocks the reply or gets killed at the time limit: it keeps running and the agent checks back on it, and can type into a command that waits for input. Turn it off with `MH_EXEC_SESSIONS=0`.
+- **Fewer extra rounds at the end of a reply.** Reminders at the end of a reply are capped at three per reply (`MH_NUDGE_BUDGET`), so simple requests finish sooner. Checks that the work passed are never skipped.
+- **A question stays a question.** Asking it to look at, explain or report on something no longer turns into edits.
+- **The Mac app stays open with several chats.** Two or more chats at once no longer make the Mac app quit, and a deck that fails its checks goes back to the model to fix.
+- **One LibreOffice for everything.** Documents, decks and spreadsheets share one LibreOffice in the background instead of starting a new one for each job, so the computer stays fast.
+- **For company rollouts.** IT can set a policy file for every computer (`/Library/Application Support/meshpool/policy.json`, `%ProgramData%\meshpool\policy.json` or `/etc/meshpool/policy.json`): the model service, allowed models, the most access a chat can have, connectors, web access, updates and support. Settings an organization sets show "Set by your organization". A broken policy file starts the app in its safest setup. See [docs/setup/it-deployment.md](docs/setup/it-deployment.md), including the silent Windows install.
+- **A simpler app for desk teams.** With the teams profile (`MH_PROFILE=teams` or the policy file) there is no Code mode and no agent picker, the model menu offers Fast and Best, developer agents and skills are off, and permissions use plain words.
+- **Start with a sample.** After setup, the first screen offers "Try it on a sample" and "Use my own files" above the usual starters.
+- **Private support reports.** When a company sets a support address, Report this sends the report there instead of GitHub. You see everything it sends, with keys removed, and confirm first.
+- **Opt-in crash reports.** Off by default. When turned on, they carry the version, the system, feature names and error codes, never your prompts, files or replies.
+- **Where your data goes.** A new page, [docs/DATA.md](docs/DATA.md), says what stays on your computer and what goes to the model. Settings links to it and to the privacy and terms pages.
+- **Arabic, first draft.** Set `MH_UI_LANG=ar` for Arabic setup, composer and settings headings, with the sidebar on the right. The translation is a draft for review.
+- **Ready for meshpool sign-in.** "Sign in with meshpool" in the app and `meshpool login --device` in a terminal are built and stay off until the service is ready (`MH_MESHPOOL_SIGNIN`).
+- **Safer terminal install.** `install.sh` and `install.ps1` now install the latest release, checked against its `SHA256SUMS.txt`, instead of the newest code on main. `MESHPOOL_REF` still installs a branch for testing.
+- **Plainer words.** "meshpool" is lowercase everywhere, setup no longer quotes a discount it cannot back, and several tooltips now say only what the app does.
+- **Optional command check.** `MH_COMMAND_JUDGE=1` lets a quick safety check run harmless commands without a card. It is off by default. It can only skip a card: deny rules, guards and delete checks still apply.
+- **More slides drawn from the slide library.** Two to four text blocks side by side, roadmap timelines and agendas can now be drawn from library layouts, and layouts whose words sit in groups can be read. Each library slide is still measured against meshpool's own drawing and is used only when it is at least as good.
+- **A stricter check on library slides.** A library slide is no longer used when it breaks a density rule that meshpool's own slide keeps.
+- **Better icon matches.** The library's 299 icons are tagged by meaning, so a library icon is found for half of common slide meanings (was 11%). A deck keeps to one icon family.
+- **Chart styles for more chart kinds.** 13 of 24 chart kinds take the library's colours and gaps.
+- **Share one library across a company.** `meshpool library export` and `meshpool library import` move your own library, and `MH_SHARED_LIBRARY` points every user at one shared library. The built-in library is never exported.
+- **The built-in library as a download.** With `MH_LIBRARY_ASSET_URL` set, the app downloads the library, checks it and uses it. Off by default.
+
 **New in 0.0.28**
 - **Change your API key in one step.** In Settings, Models and providers, press Change, paste your meshpool key and press Save: the key is checked and saved together, with no test button, model list or key scheme to fill in. In a terminal, run `meshpool login` (or type `/login` in a session) and paste the key. A model, key header or scheme left by another model service no longer makes the right key look refused, and it is cleared when you switch back to meshpool.
 - **Save works for other model services again.** Saving a custom endpoint failed with "The key scheme must be bearer, basic, token or raw" after a test that had connected. Fixed.

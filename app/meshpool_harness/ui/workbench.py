@@ -94,10 +94,19 @@ def rename_project(path: str, name: str):
     _save_projects(rows)
 
 
+_ALLOWED: set[str] = set()                         # folders this process was started in (the terminal app's folder)
+
+
+def allow_root(path: str) -> None:
+    """The terminal app's /git, /pr and /ci work on the folder meshpool was started in, which the user chose by
+    starting it there; it need not be one of the desktop app's projects."""
+    _ALLOWED.add(str(Path(path).expanduser().resolve()))
+
+
 def known_roots() -> list[Path]:
     from meshpool_harness.ui import agent_api as A
     from meshpool_harness.ui.desktop import default_project
-    roots = [Path(r["path"]) for r in projects()]
+    roots = [Path(r["path"]) for r in projects()] + [Path(x) for x in sorted(_ALLOWED)]
     d = default_project()
     try:
         d.mkdir(parents=True, exist_ok=True)       # the built-in projects folder is always usable
@@ -226,6 +235,11 @@ def models(refresh: bool = False) -> dict:
                  "context": None, "configured": True}] + rows
     # One section per provider (the key endpoint and ChatGPT), ready or with what to set up.
     groups = PV.groups(rows, err, refresh=refresh)
+    from meshpool_harness import policy as POL
+    if POL.get("allowed_models"):                  # a machine-wide policy lists the models people may use
+        for g in groups:
+            g["models"] = [m for m in g["models"] if POL.model_allowed(m["id"])]
+        fav = [m for m in fav if POL.model_allowed(m)]
     flat = [m for g in groups for m in g["models"]]
     return {"models": flat, "groups": groups, "favorites": fav, "default": default,
             "error": "" if any(g["ready"] for g in groups) else err, "base_url": base}

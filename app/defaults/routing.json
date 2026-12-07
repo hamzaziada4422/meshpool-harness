@@ -1,7 +1,7 @@
 {
-  "about": "Meshpool Auto: which agent gets a new task. Each category lists keywords and, per agent, a benchmark quality score from 0 to 100 (the solve rate where measured) and, where measured, cost_usd and seconds per solved task. Auto takes the best quality among the agents that are installed and signed in, treats every agent within quality_band points of it as equally good, and among those picks the cheapest, then the fastest. The source field says where each number came from.",
-  "version": 4,
-  "source": "docs/BENCHMARKS.md. code (v4, 20 Nov 2026): the 52-task V2 eval on DeepSeek V4.1 Flash, one run each (docs/results/v3/EVAL52_FINAL.md, CODEX_ENGINE_EVAL.md): Meshpool Code with the 0.0.7 Codex-design engine 47/52 $0.0034/task 19 s median, Pi 48/52, Hermes 49/52 (46.6 s), Codex 50/52 and 47/52 on a rerun (score 93 is their mean): all a tie within run-to-run noise (+/-3 tasks). Cost and time: Meshpool Code $0.0038 per solved task and 19 s from CODEX_ENGINE_EVAL; Pi, Hermes and Codex from the earlier EVAL52_FINAL batch, so these are from different batches and not a head-to-head; against Codex, run the same day, cost and time also tie (0.94x and 1.10x, intervals include 1). Auto therefore picks Meshpool Code on a tie, not on a measured win. The 13 Nov SWE-bench numbers were for the engine before 0.0.7. research and gtm (v4): no measurement for any agent, so Meshpool Work (the bundled browser and web research tools, twice as fast as Hermes on the eval) is set above Hermes, which only Meshpool Work gets a Chat bonus over. terminal: Terminal-Bench 2.0 run C, 15 tasks (Codex 8/15 $0.060, Meshpool loop 6/15 $0.182). browser: MiniWoB++ run C, 102 runs, for quality (Meshpool loop 97/102) and the 12 Nov dev round, 10 tasks at the same time, for cost and time (Meshpool loop $0.0009 18.7 s, Pi $0.0014 22.5 s, Codex $0.0025 23.3 s). Every other score is an estimate set below the measured agents; Hermes and the office categories have no cost or time yet. OpenHands (added in 0.0.24) has no measured run on any category, so it has no score anywhere and Auto never picks it; it is picked by hand.",
+  "about": "Meshpool Auto: which agent gets a new task. Each category lists keywords and, per measured agent, a benchmark quality score from 0 to 100 (the solve rate), cost_usd and seconds per solved task, and evidence: runs solved, the 95% interval and the raw rows or report behind it. Auto takes the best quality among the agents that are installed and signed in, treats every agent within quality_band points of it as equally good, and among those picks the cheapest, then the fastest. An agent with no score in a category is never picked for it. A category marked unmeasured has no scores: Auto uses the chat mode's default agent and says so. testkit/routing_evidence.py rebuilds and checks every number here from testkit/routing_evidence.json; no estimated score is allowed.",
+  "version": 5,
+  "source": "v5, 6 Dec 2026: every score is measured on DeepSeek V4.1 Flash (testkit/routing_evidence.json names the rows or report line). Estimated scores were removed: research, gtm and general are unmeasured, and agents that were not run on a category have no score in it. documents: the README's four office suites, Meshpool Work 76/81 vs Codex 73/81. data: DABench 24 tasks x 2, Codex 42/48 vs Meshpool Work 41/48 at half the cost per solved task (a tie inside the band). code, terminal and browser are unchanged from v4 (docs/results/v3, docs/results/ALL_BENCHMARKS.md); the terminal and browser Meshpool rows are the Harness v3 benchmark loop, not the app agent. See docs/BENCHMARKS.md.",
   "quality_band": 5,
   "categories": {
     "code": {
@@ -44,8 +44,7 @@
         "hermes": 94,
         "codex": 93,
         "pi": 92,
-        "meshpool-code": 90,
-        "meshpool-work": 40
+        "meshpool-code": 90
       },
       "cost_usd": {
         "meshpool-code": 0.0038,
@@ -58,6 +57,12 @@
         "codex": 22.2,
         "pi": 23.1,
         "hermes": 46.6
+      },
+      "evidence": {
+        "hermes": "49/52 (95% 84-98%), docs/results/v3/EVAL52_FINAL.md",
+        "codex": "97/104 (95% 87-97%), docs/results/v3/EVAL52_FINAL.md",
+        "pi": "48/52 (95% 82-97%), docs/results/v3/EVAL52_FINAL.md",
+        "meshpool-code": "47/52 (95% 79-96%), docs/results/v3/CODEX_ENGINE_EVAL.md"
       }
     },
     "terminal": {
@@ -90,10 +95,7 @@
       ],
       "scores": {
         "codex": 53,
-        "meshpool-code": 40,
-        "pi": 25,
-        "hermes": 20,
-        "meshpool-work": 10
+        "meshpool-code": 40
       },
       "cost_usd": {
         "codex": 0.06,
@@ -102,6 +104,10 @@
       "seconds": {
         "codex": 888,
         "meshpool-code": 1746
+      },
+      "evidence": {
+        "codex": "8/15 (95% 30-75%), docs/results/ALL_BENCHMARKS.md",
+        "meshpool-code": "6/15 (95% 20-64%), docs/results/ALL_BENCHMARKS.md"
       }
     },
     "browser": {
@@ -128,8 +134,7 @@
         "meshpool-work": 95,
         "meshpool-code": 95,
         "pi": 90,
-        "codex": 90,
-        "hermes": 70
+        "codex": 90
       },
       "cost_usd": {
         "meshpool-work": 0.0009,
@@ -142,6 +147,12 @@
         "meshpool-code": 18.7,
         "pi": 22.5,
         "codex": 23.3
+      },
+      "evidence": {
+        "meshpool-work": "97/102 (95% 89-98%), docs/results/ALL_BENCHMARKS.md",
+        "meshpool-code": "97/102 (95% 89-98%), docs/results/ALL_BENCHMARKS.md",
+        "pi": "9/10 (95% 60-98%), docs/results/ALL_BENCHMARKS.md",
+        "codex": "9/10 (95% 60-98%), docs/results/ALL_BENCHMARKS.md"
       }
     },
     "research": {
@@ -164,13 +175,7 @@
         "web search",
         "search for"
       ],
-      "scores": {
-        "meshpool-work": 80,
-        "hermes": 78,
-        "meshpool-code": 62,
-        "pi": 55,
-        "codex": 76
-      }
+      "unmeasured": "No research suite has been run for any agent."
     },
     "documents": {
       "keywords": [
@@ -202,11 +207,20 @@
         "infographic"
       ],
       "scores": {
-        "meshpool-work": 85,
-        "hermes": 78,
-        "meshpool-code": 55,
-        "pi": 50,
-        "codex": 68
+        "meshpool-work": 94,
+        "codex": 90
+      },
+      "cost_usd": {
+        "meshpool-work": 0.00822,
+        "codex": 0.00926
+      },
+      "seconds": {
+        "meshpool-work": 30.1,
+        "codex": 34.6
+      },
+      "evidence": {
+        "meshpool-work": "76/81 (95% 86-97%), docs/results/release016/office_final6/O7/mp-work.results.jsonl, docs/results/release018/decks018/results.jsonl, docs/results/release018/sb018/results.jsonl, docs/results/release018/ob018/results.jsonl",
+        "codex": "73/81 (95% 82-95%), docs/results/release016/office_final6/O7/codex.results.jsonl, docs/results/release018/decks018/results.jsonl, docs/results/release018/sb018/results.jsonl, docs/results/release018/ob018/results.jsonl"
       }
     },
     "data": {
@@ -240,11 +254,20 @@
         "calculate"
       ],
       "scores": {
-        "meshpool-work": 84,
-        "hermes": 74,
-        "meshpool-code": 70,
-        "pi": 60,
-        "codex": 72
+        "codex": 88,
+        "meshpool-work": 85
+      },
+      "cost_usd": {
+        "meshpool-work": 0.001,
+        "codex": 0.00201
+      },
+      "seconds": {
+        "meshpool-work": 12.7,
+        "codex": 17.4
+      },
+      "evidence": {
+        "meshpool-work": "41/48 (95% 73-93%), docs/results/release016/work/results.jsonl",
+        "codex": "42/48 (95% 75-94%), docs/results/release016/work/results.jsonl"
       }
     },
     "gtm": {
@@ -266,23 +289,11 @@
         "sales outreach",
         "sales leads"
       ],
-      "scores": {
-        "meshpool-work": 82,
-        "hermes": 80,
-        "meshpool-code": 55,
-        "pi": 50,
-        "codex": 70
-      }
+      "unmeasured": "No sales or marketing suite has been run for any agent."
     },
     "general": {
       "keywords": [],
-      "scores": {
-        "meshpool-work": 75,
-        "hermes": 74,
-        "meshpool-code": 70,
-        "pi": 60,
-        "codex": 72
-      }
+      "unmeasured": "Only an 11-task chat round on the pre-0.0.7 loop (docs/results/v1-raw/loop4): too old and too small to rank today's agents."
     }
   },
   "mode_bonus": {

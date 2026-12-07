@@ -795,7 +795,7 @@ def sandbox_auto_ok(cmd: str, root, cwd=None, made=None, touched=None) -> bool:
     # a lone "/" found in the text is division in code (a / b), not the root folder; as a word (find /) it counts
     cands = [v for a in toks for v in _arg_paths(a)] + [v for v in _PATHLIKE.findall(cmd) if v != "/"]
     cands += _WINPATH.findall(cmd)                    # C:\Users\me\.ssh (no sandbox there: Windows)
-    home, temps = _home(), _temp_roots()
+    home, _temps = _home(), _temp_roots()
     for v in cands:
         v = v.strip("'\"")
         if not (v.startswith(("/", "~", "..", "./")) or "/" in v or "\\" in v):

@@ -27,7 +27,6 @@ import re
 import shlex
 import shutil
 import subprocess
-import sys
 import threading
 import time
 import urllib.error
@@ -243,6 +242,9 @@ def settings() -> dict:
     saved = _read_settings()
     d.update({k: bool(saved[k]) for k in d if k in saved})
     if os.environ.get("MESHPOOL_AUTO_UPDATE", "").lower() in ("0", "off", "false", "no"):
+        d["auto_download"] = False
+    from meshpool_harness import policy as POL
+    if POL.update_channel() == "off":                       # a machine-wide policy: IT ships the updates
         d["auto_download"] = False
     return d
 
@@ -706,8 +708,17 @@ try {{
   if ($p) {{ $null = $p.WaitForExit(120000) }}
   if (Get-Process -Id $appPid -ErrorAction SilentlyContinue) {{ throw 'meshpool did not close in time' }}
   if ((Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLower() -ne $want) {{ throw 'The installer changed after it was checked' }}
-  $sig = (Get-AuthenticodeSignature -LiteralPath $installer).Status.ToString()
+  $as = Get-AuthenticodeSignature -LiteralPath $installer
+  $sig = $as.Status.ToString()
   if ($sig -eq 'HashMismatch' -or $sig -eq 'NotTrusted') {{ throw "The installer's signature is not valid ($sig)" }}
+  # A signed copy only takes a signed installer from the same publisher (as the Mac update requires the same team).
+  # An unsigned copy (the beta line) cannot ask that; the SHA-256 checked above is what protects it.
+  $cur = $null
+  if (Test-Path -LiteralPath $exe) {{ $cur = Get-AuthenticodeSignature -LiteralPath $exe }}
+  if ($cur -and $cur.Status.ToString() -eq 'Valid') {{
+    if ($sig -ne 'Valid') {{ throw "This copy of meshpool is signed and the installer is not ($sig)" }}
+    if ($as.SignerCertificate.Subject -ne $cur.SignerCertificate.Subject) {{ throw 'The installer is signed by a different publisher than this copy of meshpool' }}
+  }}
   Say "running the installer silently into $dir"
   $run = Start-Process -FilePath $installer -ArgumentList '/S', ('/D=' + $dir) -Wait -PassThru
   if ($run.ExitCode -ne 0) {{ throw "The installer stopped with code $($run.ExitCode)" }}
@@ -1196,7 +1207,8 @@ def _next_wait(now: float | None = None) -> float:
 def start_background(busy=None, first_delay: float = 15.0) -> None:
     """Check shortly after start and every 6 hours (after a failed check, every 15 minutes; a failed download waits for
     its own back-off). Not for a git checkout."""
-    if _CFG["started"] or U.kind() == "dev" or os.environ.get("MESHPOOL_NO_UPDATE"):
+    from meshpool_harness import policy as POL
+    if _CFG["started"] or U.kind() == "dev" or os.environ.get("MESHPOOL_NO_UPDATE") or POL.update_channel() == "off":
         return
     _CFG["started"] = True
     if busy:
