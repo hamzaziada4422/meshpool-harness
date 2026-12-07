@@ -32,7 +32,8 @@ Return JSON only: {"verdict": "proceed" | "rethink", "objections": [{"point": ".
 
 def _rubric() -> str:
     try:
-        return RUBRIC.read_text(encoding="utf-8")[:9000]
+        from engines.valuation import dcf_md
+        return RUBRIC.read_text(encoding="utf-8")[:9000] + "\n\nMASTERCLASS THE BUILDER WAS GIVEN:\n" + dcf_md.masterclass()
     except OSError:
         return ""
 
