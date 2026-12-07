@@ -408,6 +408,82 @@ def _icon_names() -> tuple:
     return IC.names("lucide")
 
 
+@lru_cache(maxsize=1)
+def _concepts() -> dict:
+    """Business concepts -> Lucide icon names (engines/forge/data/icon_concepts.json): the words decks use for their
+    points ("margin", "churn", "doctors", "guidance") mapped to an icon that shows the idea. Keyword search over the
+    set's tags alone gave "notes" a music note and "board" dice (blind review, Dec 2026)."""
+    try:
+        return json.loads((Path(__file__).resolve().parent / "data" / "icon_concepts.json").read_text("utf-8"))
+    except Exception:                                      # noqa: BLE001 - no lexicon: the other routes still work
+        return {}
+
+
+# Icons about type, layout and the computer itself: never the picture of a business idea ("heading" for "head of
+# sales", "terminal" for "terminal value", "log-in" for "in 15 minutes")
+_UI_ICON = re.compile(r"^(?:heading|text|a-|align|bold|italic|underline|strikethrough|subscript|superscript|pilcrow|"
+                      r"type|case-|letter|whole-word|spell|wrap|list-(?!check|todo)|indent|terminal|code|braces|"
+                      r"brackets|parentheses|regex|log-|zoom-|at-sign|hash|equal|tally|music|chevron|corner|mouse|"
+                      r"pointer|cursor|panel|columns|rows|grid|app-window|picture-in|toggle|ellipsis|separator|"
+                      r"copy|save|undo|redo|power|star-half|shield-half|dice|dices|square-|rectangle|circle-dot|"
+                      r"move|maximize|minimize|fullscreen|scan|crop|flip|fold|rotate|grip|ampersand|asterisk)")
+
+
+def _concept_word(w: str) -> str | None:
+    lex = _concepts()
+    for v in (w, w[:-1] if w.endswith("s") else None, w[:-2] if w.endswith("es") else None,
+              w[:-3] if w.endswith("ing") else None, w[:-3] + "e" if w.endswith("ing") else None):
+        if v and v in lex:
+            return lex[v]
+    return None
+
+
+def icon_concept(key: str | None) -> str | None:
+    """The icon for one concept word or short phrase ("stethoscope", "churn", "supply chain"), or None when nothing
+    in the library shows it: no fallback dot. The writer names the concept; this finds its picture."""
+    k = re.sub(r"[_\s]+", " ", (key or "").strip().lower())
+    if not k:
+        return None
+    names = _icon_names()
+    slug = k.replace(" ", "-")
+    if slug in names and not _UI_ICON.match(slug):
+        return slug
+    lex = _concepts()
+    if k in lex:
+        return lex[k]
+    words = [w for w in re.split(r"[^a-z0-9&]+", k) if len(w) > 1]
+    for w in words:
+        hit = _concept_word(w) or (ICON_MEANINGS.get(w) if ICON_MEANINGS.get(w) in names else None) or \
+            (ICON_ALIASES.get(w) if ICON_ALIASES.get(w) in names else None)
+        if hit:
+            return hit
+    for w in words:
+        if w in names and not _UI_ICON.match(w):
+            return w
+    got = _searched_icon(slug)
+    return got if got and not _UI_ICON.match(got) else None
+
+
+_ICON_STOP = set("a an the of to in on for by with and or but is are was were be been being as at from into than then "
+            "this that these those it its our we you they their his her not no yes only just still even also very "
+            "more most less least much many few all any each every some own same other half rest now new one two "
+            "three four five can will would could should must may might has have had do does did get gets got "
+            "make makes made why how what when where who which while so because if after before over under about "
+            "up down out off again once per vs versus".split())
+
+
+def text_icon(text: str, words_max: int = 8) -> str | None:
+    """The icon for a point from its own words, when one of its first words is a known concept: "Doctors spend two
+    hours a day on notes" -> stethoscope. None when no early word is one (the point then keeps its number)."""
+    t = re.sub(r"\*\*|\^\w+", "", str(text or "")).lower()
+    words = [w for w in re.findall(r"[a-z][a-z&-]+", t) if w not in _ICON_STOP][:words_max]
+    for w in words:
+        hit = _concept_word(w)
+        if hit:
+            return hit
+    return None
+
+
 def icon_name(key: str | None) -> str:
     """The Lucide icon for a meaning or name: deck meanings first, then aliases, then the closest icon name."""
     k = (key or "").strip().lower().replace("_", "-").replace(" ", "-")

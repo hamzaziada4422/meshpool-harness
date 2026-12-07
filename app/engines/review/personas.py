@@ -124,6 +124,9 @@ PERSONAS: dict[str, dict] = {
                 "Every number is sourced, consistent across pages and with the model; units and periods are clear.",
                 "Arithmetic holds (premiums, multiples, per-share values, bridges add up; shares sum to 100%).",
                 "Charts are honest: zero baseline for bars, one unit per axis, same period type, labelled.",
+                "Visuals carry meaning: steps, pillars, options and the points beside an exhibit are pictured with a "
+                "fitting icon where one helps the reader scan; an icon that does not match its point, or a page of "
+                "text where steps or pillars could be pictured, is a finding (MAJOR, not BLOCKING).",
                 "The analysis behind each claim: on deal and valuation pages what a banker would accept (football "
                 "field with >= 3 methods, comps selection explained, precedents relevant and dated, sensitivities on "
                 "the drivers that matter); on any other page the method and evidence a sceptical board member would "
