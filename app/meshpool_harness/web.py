@@ -475,8 +475,10 @@ def _wikipedia(q: str, n: int, recency: str = "", region: str = "") -> list[dict
     """Wikipedia's own search API: always free and rarely blocked, the last resort when every engine fails."""
     lang = (region.split("-")[-1] if region and "-" in region else "en") or "en"
     lang = lang if re.fullmatch(r"[a-z]{2,3}", lang) and lang not in ("wt", "us", "uk", "gb") else "en"
-    p = {"action": "query", "list": "search", "format": "json", "srlimit": str(min(n, 20)),
-         "srsearch": re.sub(r"\bsite:\S+", " ", q).strip()}
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    if len(q.split()) > 6:                            # its full-text search ANDs words: a whole question finds noise
+        q = " ".join(_terms(q)[:6]) or q
+    p = {"action": "query", "list": "search", "format": "json", "srlimit": str(min(n, 20)), "srsearch": q}
     st, hdr, body, _ = _get(f"https://{lang}.wikipedia.org/w/api.php?" + urllib.parse.urlencode(p),
                             headers={"User-Agent": WIKI_UA, "Accept": "application/json"}, timeout=12)
     if st != 200:
@@ -605,8 +607,8 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
     # was unreachable on a customer's network, December 2026). A tier is asked only when the ones before it brought
     # fewer than n results. Wikipedia's API is the last resort.
     for tier in KEYLESS_TIERS:
-        if lists and sum(len(x) for x in lists) >= n:
-            break
+        if lists and (sum(len(x) for x in lists) >= n or tier == ("Wikipedia",)):
+            break                                     # Wikipedia only when no engine brought anything
         fns = [(name, globals()[ENGINES[name]]) for name in tier]
         ex = ThreadPoolExecutor(len(fns))
         futs = {ex.submit(_try, name, fn, query, n, recency, region): name for name, fn in fns}
@@ -1002,6 +1004,13 @@ def _terms(s: str) -> list[str]:
     return [w for w in re.findall(r"[^\W_]{2,}", s.lower()) if w not in _STOP]
 
 
+def _keywords(question: str) -> str:
+    """A search query from a question: its content words in order, numbers and names kept, at most ten."""
+    words = re.findall(r"[^\W_][\w'&.-]*", question)
+    keep = [w for w in words if w.lower() not in _STOP and len(w) > 1 or w.isdigit()]
+    return " ".join(keep[:10]) or question
+
+
 def _passages(text: str, terms: list[str], budget: int) -> str:
     """The paragraphs of a page that best match the question, in page order, within a character budget."""
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n(?=#)", text) if len(p.strip()) > 40]
@@ -1084,7 +1093,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
              site: str = "") -> str:
     """Search several queries in parallel, read the best sources in parallel, and return the relevant passages."""
     question = (question or "").strip()
-    qs = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()][:6] or [question]
+    qs = [q.strip() for q in (queries or []) if isinstance(q, str) and q.strip()][:6] \
+        or [_keywords(question)]                   # engines answer a long question worse than its key words
     max_sources = max(2, min(int(max_sources or 6), 12))
     results, errors = [], []
     with ThreadPoolExecutor(min(len(qs), 4)) as ex:
