@@ -905,7 +905,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if not (revenue_build or revenue_mix):
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
-                    + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
+                    + _MD.brief() + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
                                                                "call dcf_from_scanned with financials and"), True)
         name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
         p = _project() / name
@@ -913,11 +913,15 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
+        hold = _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
+        if hold:
+            return hold, True
     elif not (path or "").strip():
         if not (company or "").strip():
             return "Give the report's path, or the company's name so its financial statements can be found.", True
         if not _local_filings(country, ticker):
-            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
+            from engines.valuation import dcf_md as _MDB
+            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT) + " " + _MDB.brief(), True
         found, statements_url, why = _find_filing(company, ticker, country, year)
         if found is None:
             return why + " " + SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
@@ -1016,6 +1020,43 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     return out, False
 
 
+_CONSULTED: set = set()
+
+
+def _dcf_consult(company, financials, revenue_build, answers) -> str:
+    """The one-on-one before the build: the MD reads the plan (statements, revenue drivers, answers) and, if a blocking
+    point stands, the build waits once for the model to act on it. The same plan again, or any change, builds.
+    MH_DCF_MD_CONSULT=0 off; no model configured: the build goes ahead."""
+    # 0 turns off the MD's one-on-one on a DCF plan before it is built
+    if os.environ.get("MH_DCF_MD_CONSULT", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+        return ""
+    key = (str(getattr(_CALL, "project", "") or ""), str(company or "").lower())
+    if key in _CONSULTED:
+        return ""
+    _CONSULTED.add(key)
+    try:
+        from engines.sheets import scanned as _SN
+        from engines.valuation import consult as _CS
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        res = _CS.consult(client, reviewer_models()[0], {"financials": financials, "revenue_build": revenue_build,
+                                                          "answers": answers or {}}, company or "")
+    except Exception as e:  # noqa: BLE001 - advice only
+        swallowed(e, "office_mcp_server.dcf_consult")
+        return ""
+    if res.get("verdict") != "rethink":
+        return ""
+    try:                                         # what the MD pushed back on becomes a lasting rule for later builds
+        from engines.review import memory as _MEM
+        _MEM.record("excel", [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300]
+                              for o in res["objections"]], f"MD one-on-one on {company}")
+    except Exception as e:  # noqa: BLE001 - lessons are best effort
+        swallowed(e, "office_mcp_server.dcf_consult.record")
+    return ("Not built yet: the MD read your plan first and would send it back as it stands. " + _CS.reply(res)
+            + " Change the plan (research what it says, rework the drivers or the answers), then call dcf_from_scanned "
+            "again; it builds on the next call.")
+
+
 def _dcf_md_pass(path: str) -> str:
     """The MD who signs the model off, inside the app: a fresh reviewer (engines/review/personas.py, the MD persona)
     reads the workbook digest with the DCF rubric (review_digest) and scores it. Below the bar, its blocking issues go
@@ -1039,6 +1080,11 @@ def _dcf_md_pass(path: str) -> str:
         return ""
     if rv.get("status") == "not_run" or rv.get("overall") is None:
         return ""
+    try:                                         # what the MD sends back becomes lasting rules for the next model
+        from engines.review import memory as _MEM
+        _MEM.learn("excel", [rv], client, reviewer_models()[0], task_id="dcf-lessons")
+    except Exception as e:  # noqa: BLE001 - lessons are best effort
+        swallowed(e, "office_mcp_server.dcf_md_pass.learn")
     block = [i for i in rv.get("issues") or [] if i.get("severity") == "blocking"]
     ok = float(rv["overall"]) >= 8 and not block
     head = f" MD review of the model: {float(rv['overall']):g}/10" + (", signed off." if ok else ", not yet signed off.")

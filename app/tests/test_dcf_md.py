@@ -371,3 +371,39 @@ def test_the_md_inside_the_app_sends_its_blocking_issues_back_as_work(scanned, m
     assert "signed off." in O._dcf_md_pass(str(scanned["vp"]["path"]))
     monkeypatch.setenv("MH_DCF_MD_REVIEW", "0")
     assert O._dcf_md_pass(str(scanned["vp"]["path"])) == ""
+
+
+def test_the_md_one_on_one_holds_a_weak_plan_once_and_then_builds(monkeypatch):
+    import json
+    from engines.sheets import scanned as SN
+    from engines.valuation import consult as CS
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = []
+
+    class Fake:
+        def chat(self, model, messages, max_tokens, task_id, **kw):
+            seen.append(messages)
+            return {"choices": [{"message": {"content": json.dumps({
+                "verdict": "rethink", "objections": [{"point": "Growth never fades to the terminal rate",
+                                                      "why": "10% in year 10 against 2.5% terminal", "change": "fade it"}],
+                "to_research": ["peer EV/EBITDA"]})}}]}
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setenv("MH_REVIEWER_MODELS", "m1")
+    monkeypatch.setattr(SN, "_review_client", lambda: Fake())
+    O._CONSULTED.clear()
+    out = O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {})
+    assert "Not built yet" in out and "Growth never fades" in out and "peer EV/EBITDA" in out
+    assert "RUBRIC" in seen[0][1]["content"] and "M1" in seen[0][1]["content"]
+    assert O._dcf_consult("Acme", {"years": [2023, 2024]}, {"volume": 1}, {}) == ""   # the next call builds
+    monkeypatch.setenv("MH_DCF_MD_CONSULT", "0")
+    O._CONSULTED.clear()
+    assert O._dcf_consult("Acme", {}, {}, {}) == ""
+    assert CS.consult(None, "m", {}) == {"status": "not_run"}
+
+
+def test_the_builder_is_told_the_rubric_and_the_lessons_up_front(monkeypatch):
+    from engines.valuation import dcf_md
+    from engines.review import memory as MEM
+    monkeypatch.setattr(MEM, "lessons_block", lambda kind: "- Fade growth to the terminal rate by year 10")
+    b = dcf_md.brief()
+    assert "built from drivers" in b and "Fade growth to the terminal rate" in b

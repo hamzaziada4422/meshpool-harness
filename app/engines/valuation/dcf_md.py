@@ -704,3 +704,19 @@ def main(argv=None) -> int:
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
+         "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
+         "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
+         "bull / base / bear that differ in the drivers; every figure a live formula.")
+
+
+def brief() -> str:
+    """What the builder is told before it starts: the rubric in one paragraph, plus the lessons earlier reviews left."""
+    try:
+        from engines.review.memory import lessons_block
+        les = lessons_block("excel")
+    except Exception:  # noqa: BLE001
+        les = ""
+    return BRIEF + (" Lessons from earlier reviews: " + " ".join(x.lstrip("- ") for x in les.splitlines()[-8:]) if les else "")
