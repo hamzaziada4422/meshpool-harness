@@ -70,7 +70,8 @@ def test_a_deck_opens_as_slides_to_scroll_with_keys(page, app, viewer):  # noqa:
     assert page.inner_text(".dv-count") == "9 / 9"
     page.keyboard.press("Home")
     page.wait_for_function("() => DV.cur === 0")
-    assert page.evaluate("document.querySelector('.dv-scroll').scrollTop") < 10
+    # Home scrolls smoothly: DV.cur changes at once, the scroll lands a moment later (28px short under a loaded run)
+    page.wait_for_function("() => document.querySelector('.dv-scroll').scrollTop < 10", timeout=5000)
     page.click(".dv-s[data-i='4'] .dv-fr")                                                      # a click focuses a slide
     page.wait_for_function("() => DV.cur === 4")
     page.click(".dv-rt[data-i='6']")
