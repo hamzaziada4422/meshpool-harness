@@ -274,3 +274,19 @@ def test_keywords_drop_possessives():
     from meshpool_harness import web
     assert web._keywords("Who are Databricks' main investors and its last funding round?").startswith("Databricks main")
     assert "Nvidia data center" in web._keywords("How did Nvidia's data center revenue change?")
+
+
+def test_research_asks_again_with_names_when_engines_give_little(monkeypatch):
+    from meshpool_harness import web
+    asked = []
+
+    def fake_search(q, *a, **k):
+        asked.append(q)
+        return [] if len(asked) == 1 else [{"title": "t", "url": "https://example.org/a", "snippet": "s"}]
+
+    monkeypatch.setattr(web, "search", fake_search)
+    monkeypatch.setattr(web, "_extra_sources", lambda *a, **k: ([], []))
+    monkeypatch.setattr(web, "fetch", lambda url, *a, **k: {"url": url, "title": "t", "text": "Databricks raised funds. " * 30})
+    out = web.research("Who are Databricks' main investors and what was its last funding round?")
+    assert asked[0].startswith("Databricks main") and asked[1] == "Databricks investors funding round"
+    assert "example.org/a" in out

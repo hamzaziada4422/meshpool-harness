@@ -1033,6 +1033,17 @@ def _keywords(question: str) -> str:
     return " ".join(keep[:10]) or question
 
 
+_FILLER = {"main", "last", "latest", "current", "recent", "who", "what", "which", "how", "much", "many", "most"}
+
+
+def _names_query(question: str) -> str:
+    """A second search for the same question: the proper names plus up to three other content words, no filler."""
+    words = [re.sub(r"(?:['\u2019]s|['\u2019])$", "", w) for w in re.findall(r"[^\W_][\w'&.-]*", question)]
+    names = [w for i, w in enumerate(words) if w[:1].isupper() and (i > 0 or w.lower() not in _STOP | _FILLER)]
+    rest = [w for w in words if w not in names and w.lower() not in _STOP | _FILLER and len(w) > 2][:3]
+    return " ".join(names[:4] + rest)
+
+
 def _passages(text: str, terms: list[str], budget: int) -> str:
     """The paragraphs of a page that best match the question, in page order, within a character budget."""
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n(?=#)", text) if len(p.strip()) > 40]
@@ -1146,6 +1157,14 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         for f in futs:
             try:
                 results.append(f.result())
+            except WebError as e:
+                errors.append(str(e))
+    if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
+        alt = _names_query(question)
+        if alt and alt not in qs:
+            qs.append(alt)
+            try:
+                results.append(search(alt, 8, recency, "", site))
             except WebError as e:
                 errors.append(str(e))
     seen, ranked = set(), []
