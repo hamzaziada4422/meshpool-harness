@@ -88,7 +88,7 @@ def cost(u) -> float:
     return 0.0
 
 
-def run_thread(app: App, wd: Path, prompt: str, limit_s: int) -> dict:
+def run_thread(app: App, wd: Path, prompt: str, limit_s: int, cap_usd: float = 0.0, u0: float = 0.0) -> dict:
     v = app.call("/api/agent", {"workdir": str(wd), "harness": "meshpool-work", "kind": "cowork", "mode": "auto"})
     sid = v.get("id")
     if not sid:
@@ -104,8 +104,12 @@ def run_thread(app: App, wd: Path, prompt: str, limit_s: int) -> dict:
                 app.call(f"/api/agent/{sid}/answer", {"id": e["id"], "decision": "yes"})
         if v.get("state") == "idle" and any(e.get("type") == "turn_end" for e in v.get("events", [])):
             break
+        if cap_usd and cost(app.call("/api/usage")) - u0 >= cap_usd:      # the cap holds inside the run, not after it
+            app.call(f"/api/agent/{sid}/stop", {})
+            v["capped"] = True
+            break
         time.sleep(3)
-    return {"id": sid, "seconds": round(time.time() - t0), "state": v.get("state"), "events": v.get("events", [])}
+    return {"id": sid, "seconds": round(time.time() - t0), "state": v.get("state"), "capped": bool(v.get("capped")), "events": v.get("events", [])}
 
 
 def scrub(text: str) -> str:
@@ -152,6 +156,7 @@ def main(argv=None) -> int:
     ap.add_argument("--out", required=True)
     ap.add_argument("--only", default="adsk,de,orwe")
     ap.add_argument("--budget", type=float, default=15.0)
+    ap.add_argument("--per-run", type=float, default=2.0, help="stop one company's run at this spend (US$)")
     ap.add_argument("--port", type=int, default=8796)
     ap.add_argument("--limit-min", type=int, default=45)
     ap.add_argument("--regrade", action="store_true", help="grade what is already in --out, without new runs")
@@ -176,7 +181,8 @@ def main(argv=None) -> int:
                     results.append({**rec, "skipped": f"budget of ${a.budget:.2f} reached"})
                     continue
                 u0 = cost(app.call("/api/usage"))
-                tr = run_thread(app, wd, ASK.format(name=name, ticker=ticker), a.limit_min * 60)
+                tr = run_thread(app, wd, ASK.format(name=name, ticker=ticker), a.limit_min * 60,
+                               cap_usd=max(0.0, min(a.per_run, a.budget - spent)), u0=u0)
                 u1 = cost(app.call("/api/usage"))
                 rec.update(seconds=tr.get("seconds"), state=tr.get("state"), error=tr.get("error"),
                            build_usd=round(u1 - u0, 3))
