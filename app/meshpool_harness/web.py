@@ -718,7 +718,8 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
                 for f in as_completed(futs, timeout=float(os.environ.get("MH_SEARCH_S", "6"))):
                     try:
                         rows = f.result()
-                        got[futs[f]] = rows if futs[f] == "Wikipedia" else _relevant(rows, query)
+                        # Hosted search ranks by meaning, so its rows need not repeat the query's words.
+                        got[futs[f]] = rows if futs[f] == "Wikipedia" or futs[f] in HOSTED else _relevant(rows, query)
                         if not got[futs[f]]:
                             errors.append(f"{futs[f]}: unrelated results")
                             if futs[f] != "Wikipedia":                 # junk answers mean the engine is limiting us:
@@ -1256,6 +1257,9 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
     return rows, errors
 
 
+_PRIORITY_HOSTS = ("sec.gov", "fred.stlouisfed.org", "api.worldbank.org", "open.er-api.com")   # a company's filings, the data
+
+
 def research(question: str, queries: list | None = None, max_sources: int = 6, recency: str = "",
              site: str = "") -> str:
     """Search several queries in parallel, read the best sources in parallel, and return the relevant passages."""
@@ -1292,11 +1296,10 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                 ranked.append(r)
     extra, errs = _extra_sources(question, qs, len(ranked) < max_sources + 2)
     errors += errs
-    first = ("sec.gov", "fred.stlouisfed.org", "api.worldbank.org", "open.er-api.com")   # a company's filings, the data
-    for r in sorted(extra, key=lambda r: not any(h in r["url"] for h in first)):
+    for r in sorted(extra, key=lambda r: not any(h in r["url"] for h in _PRIORITY_HOSTS)):
         if _norm(r["url"]) not in seen:
             seen.add(_norm(r["url"]))
-            ranked.insert(0, r) if any(h in r["url"] for h in first) else ranked.append(r)
+            ranked.insert(0, r) if any(h in r["url"] for h in _PRIORITY_HOSTS) else ranked.append(r)
     if not ranked:
         return "No results. " + ("; ".join(errors) if errors else "Try other words.")
     terms = _terms(question + " " + " ".join(qs))
@@ -1313,8 +1316,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                 good += len(pages[futs[f]["url"]].get("text") or "") >= 200
             except Exception as _e:                              # noqa: BLE001 - a dead source is skipped, not fatal
                 swallowed(_e, "web.research")
-            if good >= max_sources and all(f.done() for f, r in futs.items() if "sec.gov" in r["url"]):
-                break                                  # enough pages, and a company's own filings are never left out
+            if good >= max_sources and all(f.done() for f, r in futs.items() if any(h in r["url"] for h in _PRIORITY_HOSTS)):
+                break                                  # enough pages, and the filings or data series are never left out
     except (TimeoutError, _FutTimeout):            # distinct classes before Python 3.11
         pass
     finally:
