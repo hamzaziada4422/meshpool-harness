@@ -311,3 +311,25 @@ def test_a_recovered_chat_cannot_overwrite_a_newer_human_edit(tmp_path):
     b.ws.read_file("b.txt")                            # after a fresh read the write goes through
     b.ws.write_file("b.txt", "human edit\nagent line\n")
     assert (tmp_path / "b.txt").read_text() == "human edit\nagent line\n"
+
+
+def test_a_wait_is_one_sleep_and_ends_when_another_model_is_picked(tmp_path, monkeypatch):
+    """The handoff must not turn one wait into many short ones: the rate-limit tests read the wait it asks for."""
+    monkeypatch.undo()                                  # the fixture's no-op _sleep: this test wants the real one
+    monkeypatch.setattr(core, "SESSIONS", tmp_path / "_s")
+    monkeypatch.setenv("MESHPOOL_API_KEY", "k")
+    a = Agent(str(tmp_path), mode="auto")
+    a.model = "model-a"
+    a._body_model = "model-a"
+    asked = []
+    a._sleep = lambda s: asked.append(s)
+    a._sleep_unless_switched(600.0)
+    assert asked == [600.0]
+    import threading
+    import time as _t
+    a._sleep = Agent._sleep.__get__(a)                  # the real wait, with the switch check in it
+    threading.Timer(0.3, lambda: setattr(a, "model", "model-b")).start()
+    t0 = _t.time()
+    a._sleep_unless_switched(30.0)
+    assert _t.time() - t0 < 5                            # the pick ended the wait
+    assert not getattr(a, "_switch_wakes", False)

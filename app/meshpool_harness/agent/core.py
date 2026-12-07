@@ -7493,20 +7493,20 @@ class Agent(GuardsMixin):
         return body, prov, base, key, wire, stream
 
     def _sleep_unless_switched(self, s: float):
-        """_sleep in short steps that ends early when the user picks another model (a rate-limit wait for model A
-        must not hold back model B)."""
-        steps = max(1, -int(-float(s) // 0.5))
-        left = float(s)
-        for _ in range(steps):
-            if self._model_switched() or left <= 0:
-                return
-            self._sleep(min(0.5, left))
-            left -= 0.5
+        """One _sleep that also ends as soon as the user picks another model: a rate-limit or retry wait for model A
+        must not hold back model B (MP-00B). The wait itself is unchanged, so what it waits is still one value."""
+        self._switch_wakes = True
+        try:
+            self._sleep(s)
+        finally:
+            self._switch_wakes = False
 
     def _sleep(self, s: float):
         end = time.time() + s
         while time.time() < end:
             self._check_stop()
+            if getattr(self, "_switch_wakes", False) and self._model_switched():
+                return                             # another model was picked: stop waiting for this one
             time.sleep(0.25)
 
     def _post_slotted(self, h, slot, base: str, key: str, body: dict, stream: bool, tok: dict):
