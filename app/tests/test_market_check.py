@@ -1777,3 +1777,29 @@ def test_the_honest_debt_for_a_missing_line_stays_ready(tmp_path):
     fin.cells.pop("short_debt")
     r = _synth_run(tmp_path, fin=fin, price=9.5, debt_m=1500.0)
     assert r["gate"]["status"] == "ready", r["gate"]["review"]
+
+
+# round 37: a missing working capital or PP&E line is a draft, and a missing line never crashes the build
+
+@pytest.mark.parametrize("pop", ["inventory", "receivables", "payables", "ppe"])
+def test_a_missing_working_capital_or_fixed_asset_line_is_not_ready(tmp_path, pop):
+    fin = _synth()
+    fin.cells.pop(pop)
+    r = _synth_run(tmp_path, fin=fin)
+    assert r["gate"]["status"] != "ready"
+
+
+@pytest.mark.parametrize("pop", ["da", "pretax_income"])
+def test_a_missing_line_never_crashes_the_build(tmp_path, pop):
+    fin = _synth()
+    fin.cells.pop(pop)
+    res = SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt", "industry": "Furn/Home Furnishings",
+                                                           "valuation_date": "2026-03-31", "market_price": 16.0})
+    assert res["path"]
+
+
+def test_missing_revenue_is_refused_with_a_reason(tmp_path):
+    fin = _synth()
+    fin.cells.pop("revenue")
+    with pytest.raises(ValueError, match="revenue was not read"):
+        SN.build_dcf(fin, tmp_path / "dcf.xlsx", market={"country": "Egypt"})

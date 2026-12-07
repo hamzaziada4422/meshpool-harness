@@ -707,6 +707,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     A["_given_keys"] = sorted(k for k in (assumptions or {}) if not str(k).startswith("_") and k not in ("wacc_step", "g_step"))
     if not fin.years:
         raise ValueError("no statement years were read, so there is nothing to build a DCF from")
+    if not fin.value("revenue", fin.years[-1]):
+        raise ValueError("revenue was not read for the last year, so there is nothing to forecast from: check the "
+                         "income statement page")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
@@ -788,6 +791,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                           "used": "the whole market's figures: a draft until given"}]
     else:
         questions_pre = []
+    nwc_miss = [k for k in ("receivables", "inventory", "payables") if fin.value(k, fin.years[-1]) is None]
+    if nwc_miss and answers.get("nwc_long_run") is None:
+        # without every working capital line the industry level stands in: a draft until the level is given
+        questions_pre.append({"key": "nwc_long_run", "ask": "The " + ", ".join(nwc_miss) + " line"
+                              + ("s were" if len(nwc_miss) > 1 else " was") + " not read, so working capital is the "
+                              "industry's level. What is the company's working capital as a share of revenue (for "
+                              "example 0.15 for 15%)?", "used": "the industry level: a draft until given"})
     if isinstance(answers.get("industry"), str) and not market.get("industry"):
         market["industry"] = answers["industry"]
     A["_country_mismatch"] = country_mismatch
@@ -1912,6 +1922,8 @@ def _capex_floor(aset, fixed) -> float | None:
         g, da = aset["terminal_growth"].at(0), aset["da_pct_revenue"].at(0)
     except (KeyError, TypeError, AttributeError):
         return None
+    if g is None or da is None:
+        return None
     fx = fixed * g / (1 + g) if fixed and fixed > 0 else 0.0
     return max(da * (1 + g), da + fx)
 
@@ -2415,7 +2427,7 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
             A["_dw_market"] = None
         em_r = aset.get("ebitda_margin")
         tm = tot_row.get("ebitda_margin")
-        if em_r is not None and tm is not None:
+        if em_r is not None and em_r.path and tm is not None:
             st_ = em_r.path[0]
             from engines.valuation.derive import MARGIN_CONVERGENCE as _MCV
             full = "loss-making" in (em_r.reason or "")     # the loss-making route goes all the way, for both
