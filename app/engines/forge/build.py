@@ -3233,6 +3233,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
+        _g = _s.get("grid")
+        if _s.get("archetype") == "grid" and isinstance(_g, dict) and not _s.get("parts") and _g.get("parts"):
+            _s["parts"] = _g["parts"]
+            _s.setdefault("layout", _g.get("layout"))
+            _s.pop("grid", None)
     for s_ in slides:                                          # the planned annotations the data allows (a growth arrow)
         if viz_by_node.get(str(s_.get("node"))):
             try:

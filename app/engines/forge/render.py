@@ -3394,6 +3394,11 @@ def _table_gaps(t: dict, s: dict) -> dict:
 def normalize(s: dict) -> dict:
     """Coerce the shapes models commonly produce into the renderer's shapes (never invents content)."""
     s = dict(s)
+    g_ = s.get("grid")
+    if s.get("archetype") == "grid" and isinstance(g_, dict) and not s.get("parts") and g_.get("parts"):
+        s["parts"] = g_["parts"]                          # parts nested in a "grid" object: the same parts
+        s.setdefault("layout", g_.get("layout"))
+        s.pop("grid", None)
     ex = s.get("exhibit")
     if not s.get("chart") and isinstance(ex, dict) and isinstance(ex.get("chart"), dict):
         s["chart"] = ex["chart"]                          # the model nested the chart in the exhibit: same chart
