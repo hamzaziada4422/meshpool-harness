@@ -704,6 +704,24 @@ def test_oss09_a_hung_harness_ends_the_turn_and_restarts_next_time(fake_acp, mon
     assert a.send("again") == "fresh:again"                      # the next message restarts it
 
 
+def test_a_hung_harness_is_recorded_in_the_incident_log(fake_acp, monkeypatch, tmp_path):
+    from meshpool_harness import incidents as IN
+    make, calls, _ = fake_acp
+    log = tmp_path / "incidents.jsonl"
+    monkeypatch.setenv("MH_INCIDENTS", str(log))
+    monkeypatch.setenv("MH_ACP_IDLE_S", "1.5")
+    IN.reset()
+    try:
+        a = make(events=[])
+        a.send("SLOW forever")
+        rows = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines()]
+        assert [(r["component"], r["code"], r["step"]) for r in rows] == [("harness", "stall", "fake")]
+        a.stop()
+        assert len(log.read_text(encoding="utf-8").splitlines()) == 1     # the user's Stop is not an incident
+    finally:
+        IN.reset()
+
+
 def test_oss09_default_idle_limit_is_300_seconds(monkeypatch):
     monkeypatch.delenv("MH_ACP_IDLE_S", raising=False)
     assert ACPAgent._idle_s() in (300.0, float(C.read().get("MH_ACP_IDLE_S") or 300))

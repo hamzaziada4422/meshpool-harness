@@ -215,20 +215,48 @@ def run_soffice(cmd: list, timeout: float) -> subprocess.CompletedProcess:
     (soffice_env), its own process group killed whole on a timeout, output captured as text. The first run of a
     program in this process may be slow while macOS checks a newly installed app: when it runs out of time it gets
     one more try (the check is done by then). Raises subprocess.TimeoutExpired once the time is up."""
+    from meshpool_harness import incidents as IN
     exe = str(cmd[0])
     cold = not is_warm(exe)
     try:
         r = _run_once(cmd, float(timeout))
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as e:
         if not cold:
+            IN.record("libreoffice", "hang", "convert", e, msg=f"no answer in {int(float(timeout))} s",
+                      recovered=False, action="stopped LibreOffice and what it started")
             raise
         try:
             r = _run_once(cmd, float(timeout))         # LibreOffice is checked by now: the second start is quick
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as e2:
             mark_warm(exe)                             # it hung twice: not a cold start, so later runs get no retry
+            IN.record("libreoffice", "hang", "cold-start", e2, msg=f"no answer in {int(float(timeout))} s, twice",
+                      recovered=False, action="tried again after a cold start")
             raise
+        IN.record("libreoffice", "hang", "cold-start", e, recovered=True, action="tried again after a cold start")
     mark_warm(exe)
+    if crashed(r.returncode) and not blocked_reason(exe):
+        # LibreOffice crashed (a signal, not an exit code): a crash on one run is often not repeated on the next
+        # (a race at start, a profile still being written), and a conversion is safe to run again
+        first = r
+        r = _run_once(cmd, float(timeout))
+        IN.record("libreoffice", "crash", "convert", msg=failure_reason(first.returncode, first.stderr, exe),
+                  recovered=r.returncode == 0, action="ran the conversion once more")
+    elif r.returncode:
+        IN.record("libreoffice", "blocked" if blocked_reason(exe) else "exit", "convert",
+                  msg=failure_reason(r.returncode, r.stderr or r.stdout, exe), recovered=False)
     return r
+
+
+def crashed(returncode) -> bool:
+    """A crash: stopped by a signal other than the ones meshpool or the user send to end it. SIGKILL is left out: on a
+    Mac it is how macOS stops a program it does not trust, which a second run cannot change."""
+    if not isinstance(returncode, int):
+        return False
+    if returncode >= 0:
+        # Windows reports a crash as an NTSTATUS exit code: access violation, stack buffer overrun, heap corruption
+        return os.name == "nt" and (returncode & 0xFFFFFFFF) in (0xC0000005, 0xC0000409, 0xC0000374)
+    return -returncode not in (getattr(signal, "SIGKILL", 9), getattr(signal, "SIGTERM", 15),
+                               getattr(signal, "SIGINT", 2))
 
 
 def _signal_name(n: int) -> str:

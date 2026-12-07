@@ -77,8 +77,9 @@ HELP = {
     "office": "Usage: meshpool office install | status | uninstall | manifest\nSet up the meshpool panel in Excel, "
               "PowerPoint and Word.",
     "completion": "Usage: meshpool completion bash|zsh|fish\nPrint a shell completion script.",
-    "doctor": "Usage: meshpool doctor [FOLDER]\nFind problems in settings, hooks, rules, MCP server lists, skills and "
-              "sub-agents.",
+    "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "
+              "MCP server lists, skills and sub-agents. --failures lists the failures meshpool recorded on this "
+              "computer (LibreOffice, MCP servers, harnesses, engines, the app), grouped, most important first.",
 }
 TOPICS = {
     "telemetry": "OpenTelemetry export is off. Turn it on with `meshpool settings set MH_OTEL=1 MH_OTEL_ENDPOINT=URL`\n"

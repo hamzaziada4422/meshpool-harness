@@ -1485,8 +1485,15 @@ class Server:
                     old.close()
             except Exception:  # noqa: BLE001
                 pass
-            self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
-            self._handshake(min(timeout, self._init_budget()))
+            from meshpool_harness import incidents as IN
+            try:
+                self.t = _Stdio(self.name, self.spec, self.log_dir, self.roots)
+                self._handshake(min(timeout, self._init_budget()))
+            except Exception as e:
+                IN.record("mcp", "died", self.name, e, recovered=False, action="restarted the server")
+                raise
+            IN.record("mcp", "died", self.name, msg="the server process stopped", recovered=True,
+                      action="restarted the server and sent the request again")
             self._gen += 1
 
     def abort_calls(self, reason: str = "cancelled by the user") -> int:
@@ -1524,7 +1531,13 @@ class Server:
             elif isinstance(self.t, _Sse):
                 self.t.close()
                 self.t = _Sse(self.name, self.spec, min(timeout, 30))
-            self._handshake(min(timeout, 60))
+            from meshpool_harness import incidents as IN
+            try:
+                self._handshake(min(timeout, 60))
+            except Exception as e:
+                IN.record("mcp", "session-lost", self.name, e, recovered=False, action="started a new session")
+                raise
+            IN.record("mcp", "session-lost", self.name, recovered=True, action="started a new session")
             self._gen += 1
 
     def _refresh_auth(self) -> bool:
@@ -1538,6 +1551,9 @@ class Server:
             except Exception:  # noqa: BLE001
                 return False
             if not headers or headers == getattr(self.t, "headers", None):
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "auth", self.name, msg="the token was refused and no fresh one came",
+                          recovered=False, action="asked for a fresh connector token")
                 return False
             self.t.headers = {k: str(v) for k, v in headers.items()}
             self.spec["headers"] = dict(self.t.headers)
@@ -1615,6 +1631,10 @@ class Server:
                     self.status, self.error, self.timed_out, self.offline = "error", OFFLINE, False, True
             if offline:
                 record_health({self.name: (getattr(self, "health_spec", None) or self.spec, False, OFFLINE)})
+            if not self.cancelled and str(e) != "closed":
+                from meshpool_harness import incidents as IN
+                IN.record("mcp", "start", self.name, e, recovered=False,
+                          action="skipped for a while (download failed)" if offline else "marked as failed")
             self.close()
 
     def _stale_npm(self, t) -> bool:

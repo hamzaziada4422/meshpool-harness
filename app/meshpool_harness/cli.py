@@ -67,6 +67,13 @@ def _endpoint_ready() -> bool:
         return bool(PV.ready("key"))
 
 
+def _transient(e: BaseException) -> bool:
+    """An engine failure worth one more run: the connection dropped or a wait timed out (not a bad request, a missing
+    file or a bug, which would fail the same way and cost the model call again)."""
+    import subprocess as _sp
+    return isinstance(e, (ConnectionError, TimeoutError, _sp.TimeoutExpired)) and not isinstance(e, PermissionError)
+
+
 def _run_request(request: str, files: list[str], out: str, engine: str | None = None, workdir: str | None = None,
                  client=None, output_format: str | None = None, model: str | None = None) -> dict:
     from meshpool_harness.core.client import LiveClient
@@ -123,7 +130,11 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
             for k, v in ENGINE_FLAGS.items():     # explicit MH_* settings win
                 os.environ.setdefault(k, v)
         try:
-            res = _engine(name).solve(task, workdir=wd, task_id=f"{task_id}-{name}", client=client, **kw)
+            from meshpool_harness import incidents as IN
+            res = IN.recover(lambda: _engine(name).solve(task, workdir=wd, task_id=f"{task_id}-{name}", client=client,
+                                                         **kw),
+                             component="engine", code="error", step=name, retry_on=(Exception,),
+                             give_up=lambda e: not _transient(e), action="ran the engine once more")
         except Exception as e:   # one clean message instead of a traceback (kept, short, for whoever debugs it)
             import traceback
             res = {"ok": False, "answer": "", "reason": _engine_reason(name, e, model), "artifacts": [],
@@ -683,6 +694,20 @@ def _main(argv=None):
             return 1
         return connect_cli.disconnect(argv[1])
     if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files
+        if "--failures" in argv[1:]:           # meshpool doctor --failures [--days N] [--json]: the incident log
+            from meshpool_harness import incidents as IN
+            rest = argv[1:]
+            try:
+                days = float(rest[rest.index("--days") + 1]) if "--days" in rest else 7.0
+            except (IndexError, ValueError):
+                print("usage: meshpool doctor --failures [--days N] [--json]", file=sys.stderr)
+                return 2
+            if "--json" in rest:
+                print(json.dumps({"path": str(IN.path() or ""), "days": days, "groups": IN.digest(days=days)},
+                                 indent=2))
+            else:
+                print(IN.report(days))
+            return 0
         from meshpool_harness import doctor as DR
         text, code = DR.report(argv[1] if len(argv) > 1 else ".")
         print(text)

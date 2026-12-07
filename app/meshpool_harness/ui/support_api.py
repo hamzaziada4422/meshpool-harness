@@ -6,8 +6,9 @@ used and the page opens GitHub as before.
     POST /api/support/preview    {note, step} -> {enabled, id, payload, host}: the exact report, for the user to read
     POST /api/support/send       {id} -> {ok}: sends the payload that preview returned, unchanged
 
-The report holds the user's note, the version, the system, the step that failed and the last 200 lines of the app log,
-with keys, tokens and passwords hidden. Nothing is sent before the user confirms the preview. The server sends it (over
+The report holds the user's note, the version, the system, the step that failed, the last 200 lines of the app log,
+with keys, tokens and passwords hidden, and the recurring failures of the last 7 days from the incident log
+(incidents.digest: no paths, prompts or file contents). Nothing is sent before the user confirms the preview. The server sends it (over
 HTTPS only), so the page never talks to another host. server.py checks the launch token and origin first.
 """
 from __future__ import annotations
@@ -81,7 +82,21 @@ def build(note: str = "", step: str = "") -> dict:
     except Exception:  # noqa: BLE001
         ver = "unknown"
     return {"note": redact(note)[:4000], "version": ver, "os": _os_name(), "step": redact(step)[:1500],
-            "log": log_tail()}
+            "log": log_tail(), "incidents": incidents()}
+
+
+INCIDENT_FIELDS = ("fp", "component", "code", "step", "exc", "where", "count", "recovered", "unrecovered", "first",
+                   "last", "versions", "sample")
+
+
+def incidents(days: float = 7, top: int = 20) -> list[dict]:
+    """The failures meshpool recorded on this computer lately (incidents.py), grouped: already free of secrets,
+    paths and content, and shown in the preview like the rest of the report."""
+    try:
+        from meshpool_harness import incidents as IN
+        return [{k: g[k] for k in INCIDENT_FIELDS if k in g} for g in IN.digest(days=days)[:top]]
+    except Exception:  # noqa: BLE001 - a report without them is still a report
+        return []
 
 
 def preview(note: str = "", step: str = "") -> dict:
