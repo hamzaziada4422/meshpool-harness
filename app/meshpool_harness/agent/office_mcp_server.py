@@ -1045,8 +1045,9 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
                           company or "")
         if client is not None and len(ask.strip()) >= 12:      # what the user says feeds the lessons too
             from engines.review import memory as _MEM2
-            threading.Thread(target=_MEM2.learn_from_comment, args=("excel", ask, client, reviewer_models()[0],
-                             str(company or "")), daemon=True, name="dcf-user-lesson").start()
+            for kind_ in ("excel",) + (("analyst",) if "analyst" in getattr(_MEM2, "SCOPES", {}) else ()):
+                threading.Thread(target=_MEM2.learn_from_comment, args=(kind_, ask, client, reviewer_models()[0],
+                                 str(company or "")), daemon=True, name="dcf-user-lesson").start()
     except Exception as e:  # noqa: BLE001 - advice only
         swallowed(e, "office_mcp_server.dcf_consult")
         return ""
@@ -1060,8 +1061,10 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
         return ""
     try:                                         # what the MD pushed back on becomes a lasting rule for later builds
         from engines.review import memory as _MEM
-        _MEM.record("excel", [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300]
-                              for o in res["objections"]], f"MD one-on-one on {company}")
+        notes_ = [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300] for o in res["objections"]]
+        _MEM.record("excel", notes_, f"MD one-on-one on {company}")
+        if "analyst" in getattr(_MEM, "SCOPES", {}):        # the analyst's own memory (the deck thread's kind), if present
+            _MEM.record("analyst", notes_, f"MD one-on-one on {company}")
     except Exception as e:  # noqa: BLE001 - lessons are best effort
         swallowed(e, "office_mcp_server.dcf_consult.record")
     return ("Not built yet: the MD read your plan first and would send it back as it stands. " + _CS.reply(res)
