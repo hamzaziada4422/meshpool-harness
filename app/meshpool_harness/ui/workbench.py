@@ -247,26 +247,14 @@ def models(refresh: bool = False) -> dict:
 
 
 def _unique_names(rows: list) -> list:
-    """QA report: the model picker showed two entries with the same name (an alias and a dated version both read
-    "GPT 4o"; one id listed twice). One row per id, and a name two ids share carries its id, so every entry can be
-    told apart."""
+    """One row per model id (QA report: a model listed twice showed twice). Names two ids share are told apart where
+    they are shown (app.js modelLabel, settings2.js pvLabel), never by printing raw ids in the picker (U-S4)."""
     seen, out = set(), []
     for r in rows:
         if r.get("id") in seen:
             continue
         seen.add(r.get("id"))
-        out.append(dict(r))
-    shown = {}
-    for r in out:
-        shown.setdefault((r.get("display") or r.get("name") or r["id"]).strip().lower(), []).append(r)
-    for same in shown.values():
-        if len(same) > 1:
-            for r in same:
-                nm = r.get("display") or r.get("name") or r["id"]
-                if nm != r["id"]:
-                    r["name"] = f"{nm} ({r['id']})"
-                    if r.get("display"):
-                        r["display"] = r["name"]
+        out.append(r)
     return out
 
 

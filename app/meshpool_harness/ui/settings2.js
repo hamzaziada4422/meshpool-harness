@@ -249,7 +249,7 @@ async function providerPage(b, close) {
     const q = st.q.toLowerCase(), list = st.models.filter(m => !q || (m.id + " " + pvModelName(m)).toLowerCase().includes(q));
     box.innerHTML = st.models.length
       ? `<h4 class="sr-h">Default model</h4><p class="lead small">Pick the model new chats start with. You can change it per chat later.</p><label class="gsearch full">${ICON.search}<input id="pvQ" placeholder="Search ${st.models.length} models" value="${esc(st.q)}" autocomplete="off" aria-label="Search models"></label>
-         <div class="pvlist" role="radiogroup" aria-label="Default model">${list.map(m => `<button class="pvm" role="radio" aria-checked="${m.id === st.picked}" data-m="${esc(m.id)}"><span>${esc(pvModelName(m))}</span>${m.context ? `<em>${m.context >= 1000 ? Math.round(m.context / 1000) + "K" : m.context}</em>` : ""}${m.id === st.picked ? `<i class="vchk">${ICON.check}</i>` : ""}</button>`).join("") || `<div class="pnote">No models match.</div>`}</div>`
+         <div class="pvlist" role="radiogroup" aria-label="Default model">${list.map(m => `<button class="pvm" role="radio" aria-checked="${m.id === st.picked}" data-m="${esc(m.id)}"><span>${esc(pvModelName(m))}${pvTwin(m, st.models) ? ` <small class="mono">${esc(m.id)}</small>` : ""}</span>${m.context ? `<em>${m.context >= 1000 ? Math.round(m.context / 1000) + "K" : m.context}</em>` : ""}${m.id === st.picked ? `<i class="vchk">${ICON.check}</i>` : ""}</button>`).join("") || `<div class="pnote">No models match.</div>`}</div>`
       : `<h4 class="sr-h">Default model</h4><p class="lead small">This endpoint connected but doesn't list its models. Type the name of the one to use.</p><label class="field"><span>Model name</span><input id="pvTyped" spellcheck="false" autocomplete="off" placeholder="for example gpt-4o" value="${esc(st.typed)}"></label>`;
     $("#pvQ", box)?.addEventListener("input", e => { const pos = e.target.selectionStart; st.q = e.target.value; drawModels(); const i = $("#pvQ", box); i.focus(); i.setSelectionRange(pos, pos); });
     $$("[data-m]", box).forEach(x => x.onclick = () => { st.picked = x.dataset.m; drawModels(); gate(); });
@@ -399,6 +399,8 @@ async function stylesPage(b, close) {
 }
 // A model as the list shows it: the endpoint's own display name when it gives one that is not an id, else the pretty
 // name made from the id. Never the raw provider-prefixed id (U-S4).
+// QA report: two models with the same name looked the same in this list; a shared name also shows each one's id
+const pvTwin = (m, all) => (all || []).filter(x => pvModelName(x).toLowerCase() === pvModelName(m).toLowerCase()).length > 1;
 const pvModelName = m => m.name && m.name !== m.id && !/^[\w.-]+\/[\w.:-]+$/.test(m.name) ? m.name : modelName(m.id);
 // Your data (P2): how long chat files stay, and the Undo history limit. 0 is the default: nothing is deleted.
 const KEEP_DAYS = [[0, "Keep everything"], [30, "30 days"], [90, "90 days"], [180, "180 days"], [365, "1 year"]];

@@ -215,11 +215,25 @@ def test_the_settings_page_shows_the_check(monkeypatch):
 
 def test_model_names_in_the_picker_are_unique():
     from meshpool_harness.ui import workbench as W
-    rows = [{"id": "gpt-4o", "name": "GPT 4o", "display": "GPT 4o"},
-            {"id": "gpt-4o-2024-08-06", "name": "GPT 4o", "display": "GPT 4o"},
-            {"id": "gpt-4o", "name": "GPT 4o", "display": "GPT 4o"},
-            {"id": "m-1", "name": "m-1"}]
-    out = W._unique_names(rows)
-    assert [r["id"] for r in out] == ["gpt-4o", "gpt-4o-2024-08-06", "m-1"]
-    names = [r.get("display") or r["name"] for r in out]
-    assert len(set(n.lower() for n in names)) == 3 and names[0] == "GPT 4o (gpt-4o)" and names[2] == "m-1"
+    rows = [{"id": "gpt-4o", "name": "GPT 4o"}, {"id": "gpt-4o-2024-08-06", "name": "GPT 4o"},
+            {"id": "gpt-4o", "name": "GPT 4o"}]
+    assert [r["id"] for r in W._unique_names(rows)] == ["gpt-4o", "gpt-4o-2024-08-06"]
+    js = (UI / "settings2.js").read_text(encoding="utf-8")
+    assert "pvTwin(m, st.models)" in js                 # a shared name in Settings shows each model's id
+    app = (UI / "app.js").read_text(encoding="utf-8")
+    assert "function modelLabel(id, list)" in app       # the picker tells shared names apart by where they come from
+
+
+# ---- Chat titles: no collisions, numbers that stay put ----------------------------------------------------------------
+
+def test_chat_titles_never_collide_and_keep_their_number():
+    from meshpool_harness.ui import agent_api as A
+
+    def rows():
+        return [{"id": "c", "title": "Ok", "created": 3}, {"id": "a", "title": "Ok", "created": 1},
+                {"id": "b", "title": "Ok", "created": 2}, {"id": "d", "title": "Ok (2)", "created": 4, "renamed": True}]
+    one = {r["id"]: r["title"] for r in A.dedupe_titles(rows())}
+    two = {r["id"]: r["title"] for r in A.dedupe_titles(list(reversed(rows())))}
+    assert one == two                                   # the same chat gets the same number whatever the order
+    assert one["d"] == "Ok (2)" and len({t.lower() for t in one.values()}) == 4
+    assert one["a"] == "Ok" and one["b"] == "Ok (3)" and one["c"] == "Ok (4)"

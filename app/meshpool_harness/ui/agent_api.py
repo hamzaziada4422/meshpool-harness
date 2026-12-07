@@ -641,17 +641,31 @@ def reply_title(first: str, reply: str) -> str:
 
 def dedupe_titles(rows: list) -> list:
     """Chats with the same title read "Ok", "Ok (2)", "Ok (3)" in the list, oldest first, so Recents never shows two
-    rows that look the same (CXO U-H4). A name the user gave is left as it is."""
+    rows that look the same (CXO U-H4). A name the user gave is left as it is, and counts as taken: no other chat is
+    shown with it. QA report: titles collided with unstable suffixes (the number of a chat changed between lists, and
+    a made-up "Ok (2)" could match a chat really called that). The number follows creation time and id only, and a
+    shown title is never one another row already has."""
+    taken = {str(r.get("title") or "").strip().lower() for r in rows if r.get("title")}
     seen: dict[str, list] = {}
     for r in rows:
-        if not r.get("renamed") and r.get("title"):
+        if r.get("title"):
             seen.setdefault(str(r["title"]).strip().lower(), []).append(r)
     for group in seen.values():
         if len(group) < 2:
             continue
-        group.sort(key=lambda r: (float(r.get("created") or 0), str(r.get("id"))))
-        for n, r in enumerate(group[1:], start=2):
-            r["title"] = f"{r['title']} ({n})"
+        group.sort(key=lambda r: (not r.get("renamed"), float(r.get("created") or 0), str(r.get("id"))))
+        n = 1
+        for r in group[1:]:
+            if r.get("renamed"):
+                continue                                 # the user's own name stays, even if another has it
+            base = str(r["title"])
+            while True:
+                n += 1
+                cand = f"{base} ({n})"
+                if cand.lower() not in taken:
+                    break
+            taken.add(cand.lower())
+            r["title"] = cand
     return rows
 
 
@@ -4581,7 +4595,7 @@ def listing() -> list:
         r = {"id": sid, "title": nice_title(s.agent.title or "New chat"), "workdir": s.workdir,
              "updated": time.time() if s.state != "idle" else rows.get(sid, {}).get("updated", time.time()),
              "state": s.state, "kind": s.kind, "harness": s.harness["id"],
-             "created": getattr(s.agent, "created", 0) or 0}
+             "created": rows.get(sid, {}).get("created") or getattr(s.agent, "created", 0) or 0}   # one creation time, live or not
         rows[sid] = _decorate(r, m, legacy, live_pids)
         rows[sid].pop("_m", None)
     # P-07: no cap; the page asks for a window (limit, offset)
