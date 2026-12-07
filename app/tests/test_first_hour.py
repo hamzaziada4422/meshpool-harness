@@ -67,7 +67,7 @@ def _engines(monkeypatch, err):
 
     def boom(*a, **k):
         raise W.WebError(err)
-    for n in ("_ddgs", "_ddg", "_brave_html", "_bing"):
+    for n in ("_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia"):
         monkeypatch.setattr(W, n, boom)
     monkeypatch.setattr(W, "_api_backends", lambda: [])
     monkeypatch.setattr(W, "_COOL", {})

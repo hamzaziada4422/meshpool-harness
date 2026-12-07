@@ -1,0 +1,58 @@
+{
+ "company": "Example Industrial Co",
+ "currency": "USD",
+ "unit": "m",
+ "fiscal_year_end": "11-02",
+ "source": "Example Industrial Co annual report FY2025, filed 2025-12-18 (test data)",
+ "years": {
+  "2024": {
+   "revenue": 51716,
+   "cogs": 34734,
+   "operating_income": 9915,
+   "interest_expense": 3290,
+   "pretax_income": 9262,
+   "income_tax": 2094,
+   "net_income": 7100,
+   "da": 2210,
+   "capex": 1460,
+   "cash": 7324,
+   "receivables": 5326,
+   "inventory": 7093,
+   "payables": 2898,
+   "short_debt": 13870,
+   "long_debt": 43230,
+   "total_assets": 107320,
+   "total_liabilities": 84167,
+   "total_equity": 23153,
+   "total_liab_equity": 107320,
+   "shares": 275.0,
+   "dividends": 1585
+  },
+  "2025": {
+   "revenue": 45684,
+   "cogs": 31170,
+   "operating_income": 7426,
+   "interest_expense": 3110,
+   "pretax_income": 6257,
+   "income_tax": 1259,
+   "net_income": 5027,
+   "da": 2100,
+   "capex": 1642,
+   "cash": 8224,
+   "receivables": 5406,
+   "inventory": 7406,
+   "payables": 3186,
+   "short_debt": 12650,
+   "long_debt": 44010,
+   "total_assets": 106700,
+   "total_liabilities": 81600,
+   "total_equity": 25100,
+   "total_liab_equity": 106700,
+   "shares": 271.5,
+   "dividends": 1690
+  }
+ },
+ "line_sources": {
+  "capex": "Annual report FY2025, cash flow statement (test data)"
+ }
+}

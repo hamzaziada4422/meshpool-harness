@@ -150,7 +150,7 @@ def test_a_dead_collector_never_delays_or_breaks_a_turn(monkeypatch, proj):
     t1 = time.time()
     for _ in range(200):
         telemetry.on_event(st, {"type": "usage", "in": 1, "out": 1, "cached": 0, "calls": 1})
-    assert time.time() - t1 < 0.5
+    assert time.time() - t1 < 3      # 800 queue puts: a call that waited on the dead collector would take minutes; a loaded runner took 0.57 s
     assert [e for e in s.view(0)["events"] if e["type"] == "assistant"]
 
 
