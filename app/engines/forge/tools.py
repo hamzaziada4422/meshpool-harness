@@ -108,7 +108,22 @@ def check_workbook(path: str) -> tuple[str, bool]:
         return f"File not found: {path}", True
     res = validate(str(p), recompute=_sidecar(p, "recompute"))
     _untrusted_note(res, "X7", "recompute", p)
-    return report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook"), False
+    return (report_text(res, 30) + _scope_note(res) + _unchecked_note(res, "check_workbook")
+            + _dcf_note(str(p))), False
+
+
+def _dcf_note(path: str) -> str:
+    """For a workbook carrying a DCF, the MD rubric's verdict and what to fix (docs/dcf/MD_RUBRIC.md)."""
+    try:
+        from engines.valuation import dcf_md
+        if not dcf_md.is_dcf(path):
+            return ""
+        note = dcf_md.tool_note(dcf_md.grade(path))
+    except Exception as e:  # noqa: BLE001 - the rubric never stops the workbook check
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "forge.tools.dcf_note")
+        return ""
+    return "\n" + note if note else ""
 
 
 def check_document(path: str) -> tuple[str, bool]:

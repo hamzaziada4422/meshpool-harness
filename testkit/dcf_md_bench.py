@@ -159,6 +159,9 @@ def main(argv=None) -> int:
             name, ticker, country = COMPANIES[k]
             wd = out / k
             wd.mkdir(exist_ok=True)
+            if app is not None and any(wd.iterdir()):   # a fresh, empty folder per run: an earlier run's workbook in
+                wd = wd / time.strftime("run-%H%M%S")    # it made the agent edit that one instead of building its own
+                wd.mkdir()
             rec: dict = {"company": name, "ticker": ticker}
             if app is not None:
                 if spent >= a.budget:

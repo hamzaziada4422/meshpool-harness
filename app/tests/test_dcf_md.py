@@ -199,3 +199,63 @@ def test_a_deck_figure_that_is_not_the_workbooks_fails_m22(full_model, tmp_path)
     res = dcf_md.grade(str(full_model), deck=str(bad), values=v.v)
     assert _status(res)["deck_ties"] == "fail" and "slide 1" in next(i["detail"] for i in res["items"]
                                                                         if i["key"] == "deck_ties")
+
+
+def test_error_values_and_failing_checks_lead_a_capped_workbook_report():
+    """Autodesk in the app, Dec 2026: 22 hard-coded-constant lines filled the 30 the agent saw, so 46 #VALUE! cells
+    and a Checks tab of FALSE never reached it. Error values and failing checks now come first, and every rule
+    gets a turn before one rule's long list."""
+    from engines.forge.validate_xlsx import ranked, report_text
+    fails = [{"rule": "X2", "status": "fail", "severity": "error", "fix_scope": "content", "message": f"const {i}"}
+             for i in range(40)]
+    fails += [{"rule": "X8", "status": "fail", "severity": "error", "fix_scope": "content", "message": "pattern"}]
+    fails += [{"rule": "X5", "status": "fail", "severity": "error", "fix_scope": "content",
+               "message": f"Cover!B{i}: evaluates to #VALUE!"} for i in range(30)]
+    fails += [{"rule": "X12", "status": "fail", "severity": "error", "fix_scope": "content", "message": "3 FALSE"}]
+    fails += [{"rule": "X10", "status": "fail", "severity": "warning", "fix_scope": "content", "message": "unit"}]
+    order = [f["rule"] for f in ranked(fails)]
+    assert order[:5] == ["X5"] * 5 and order[5] == "X12"
+    assert set(order[:12]) >= {"X5", "X12", "X2", "X8"} and order[-1] == "X10"
+    text = report_text({"failures": fails, "rules": {}}, 10)
+    assert "#VALUE!" in text.splitlines()[1] and "more: fix those above" in text
+
+
+@lo
+def test_check_workbook_and_the_final_gate_carry_the_dcf_rubric(scanned):
+    from engines.forge import integrity, tools
+    text, _ = tools.check_workbook(str(scanned["one"]["path"]))
+    assert "MD rubric for the DCF" in text and "M1 revenue_build" in text
+    g = integrity.final_gate(str(scanned["one"]["path"]))
+    assert g["status"] == "fail" and any("revenue_build" in p for p in g["problems"])
+
+
+@lo
+def test_a_wacc_that_adds_the_cost_of_debt_is_not_a_sign_error(tmp_path):
+    from openpyxl import Workbook
+    from engines.forge.validate_xlsx import validate
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "WACC"
+    rows = [("Cost of equity (%)", 0.10), ("Equity weight (%)", 0.8), ("After-tax cost of debt (%)", 0.042),
+            ("Debt weight (%)", 0.2)]
+    for r, (lab, v) in enumerate(rows, 1):
+        ws.cell(r, 1, lab)
+        ws.cell(r, 2, v)
+    ws["A5"], ws["B5"] = "WACC (%)", "=B1*B2+B3*B4"
+    p = tmp_path / "wacc.xlsx"
+    wb.save(p)
+    res = validate(str(p))
+    assert not [f for f in res["failures"] if f["rule"] == "X14" and f["status"] == "fail"]
+
+
+@lo
+def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
+    """The final gate sends any failure back to the model as a job to finish. The scanned-report DCF failed it with
+    29 findings the model could not fix (a COLUMNS counter read as a circular reference, a roll-forward the truth
+    recompute ignored, Market check read as a checks tab, MIN(x)=MAX(x) read as a self-compare, as-reported totals on
+    the Spread, magic numbers). With a driver build it passes; with one growth rate only the rubric's M1 remains."""
+    from engines.forge import integrity
+    g = integrity.final_gate(str(scanned["vp"]["path"]))
+    assert g["status"] == "pass", g
+    g = integrity.final_gate(str(scanned["one"]["path"]))
+    assert g["status"] == "fail" and len(g["problems"]) == 1 and "revenue_build" in g["problems"][0], g

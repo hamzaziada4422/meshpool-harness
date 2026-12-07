@@ -879,7 +879,7 @@ def add_market_check(wb, ctx: dict) -> dict:
     cols = [B.get_column_letter(2 + i) for i in range(ncols)]
     trow, dprow = r, r + 1
     for c in cols:
-        put(rd, f"{c}{trow}", f"=COLUMNS($B${trow}:{c}{trow})", "int")
+        put(rd, f"{c}{trow}", f"=COLUMN()-COLUMN($A${trow})", "int")   # a range over its own cell reads as a circular reference
     rd.cell(row=dprow, column=1, value="Discount period (years, mid-year convention)")
     for c in cols:
         put(rd, f"{c}{dprow}", f"={c}{trow}-rd_mid/2", "num")
@@ -967,7 +967,7 @@ def add_market_check(wb, ctx: dict) -> dict:
         put(rd, f"B{dir_r}", f"=SIGN(C{ends_r}-B{ends_r})", "int")
         for i in range(ITER):
             row = first + i
-            rd.cell(row=row, column=1, value=i + 1)
+            put(rd, f"A{row}", f"=ROW()-ROW($A${first - 1})", "int")       # a counter, not a typed figure
             if i == 0:
                 put(rd, f"B{row}", f"={lo_e}", "pct")
                 put(rd, f"C{row}", f"={hi_e}", "pct")
@@ -1065,6 +1065,7 @@ def add_market_check(wb, ctx: dict) -> dict:
     yard("Beta for the high end of the WACC band (x)", BETA_HIGH, "0.00", "mc_beta_high", own)
     yard("Sector multiple band, low (x the average)", MULT_LOW, "0.00", "mc_mult_lo", own)
     yard("Sector multiple band, high (x the average)", MULT_HIGH, "0.00", "mc_mult_hi", own)
+    yard("Lowest exit multiple the band allows (x)", EXIT_FLOOR, "0.0", "mc_exit_floor", own + " (the release gate's floor)")
     for var, lab in (("g", "Revenue growth"), ("m", "EBITDA margin"), ("w", "WACC"), ("gt", "Terminal growth")):
         yard(f"Plausible swing, {lab.lower()} (+/-)", SWING[var], "pct", f"mc_swing_{var}",
              own + ": used to rank which input explains the gap")
@@ -1267,10 +1268,10 @@ def add_market_check(wb, ctx: dict) -> dict:
     sec = f'{ind["name"] if ind else ""}'
     basis_txt = (ind or {}).get("basis", "the US sector average")
     crow("exit_mult", "Implied exit multiple against the sector", f"={impl}",
-         f'=IF(ISNUMBER(mc_sector_mult),MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"n/a")',
+         f'=IF(ISNUMBER(mc_sector_mult),MAX(mc_sector_mult*mc_mult_lo,mc_exit_floor),"n/a")',
          '=IF(ISNUMBER(mc_sector_mult),mc_sector_mult*mc_mult_hi,"n/a")',
-         f"AND(mc_impl_mult>=MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
-         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(MAX(mc_sector_mult*mc_mult_lo,{EXIT_FLOOR}),"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {basis_txt}, Damodaran January 2026)."',
+         f"AND(mc_impl_mult>=MAX(mc_sector_mult*mc_mult_lo,mc_exit_floor),mc_impl_mult<=mc_sector_mult*mc_mult_hi)" if impl == "mc_impl_mult" else "FALSE",
+         f'"The terminal value implies "&TEXT({impl},"0.0")&"x EV/EBITDA at exit against "&TEXT(mc_sector_mult,"0.0")&"x for {sec} ("&TEXT(MAX(mc_sector_mult*mc_mult_lo,mc_exit_floor),"0.0")&"x to "&TEXT(mc_sector_mult*mc_mult_hi,"0.0")&"x band around {basis_txt}, Damodaran January 2026)."',
          "Industry not given, so the implied exit multiple could not be set against its sector: send industry.",
          "OR(NOT(ISNUMBER(mc_sector_mult)),NOT(ISNUMBER(" + impl + ")))", "x")
     mrange = _hist_range(wb, hist, "EBITDA margin")

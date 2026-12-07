@@ -316,15 +316,15 @@ xlsx:
     enabled: true
     timeout_s: 240
   sheet_roles:                  # by sheet name; the engine can also set roles with a defined name _role_<Sheet>
-    input: "(?i)input|assumption|driver|data|source|raw|hist"
+    input: "(?i)input|assumption|driver|data|source|raw|hist|spread"   # a spread holds the figures as reported
     calc: "(?i)calc|model|build|schedule|forecast|p&l|pnl|income|balance|cash|bs$|is$|cf$|valuation|dcf"
     output: "(?i)output|summary|dashboard|report|cover|kpi"
-    checks: "(?i)check|control|integrity"
+    checks: "(?i)^(?!market check)(.*(check|control|integrity))"   # Market check compares the model with the market
   constants:                    # X1, X9
     period_header_min: 1900
     period_header_max: 2100
   literals:                     # X2
-    allowed: [0, 1, 2, 4, 12, 52, 100, 365, 1000, 1000000, 1000000000]
+    allowed: [0, 1, 2, 4, 12, 52, 100, 365, 365.25, 1000, 1000000, 1000000000, 0.000001]   # 365.25: days a year; 1e-6: a rounding tolerance
   balance:                      # X3
     plug_label_regex: "(?i)\\b(plug|balancing (item|figure)|difference to balance|squeeze|to balance)\\b"
     # a trailing unit or note is allowed: "Total assets ($m)", "Total assets, USD k"
@@ -360,7 +360,7 @@ xlsx:
     allow_macros: false
   signs:                        # X14: a positive loss/cost added to an income or total is a sign error
     cost_label_regex: "(?i)\\b(net loss|loss|losses|cost|costs|expense|expenses|outflow|outflows|foregone|capex|write-?down|impairment)\\b"
-    benefit_label_regex: "(?i)synerg|saving|reduction|avoided|benefit|negative|\\(-\\)"
+    benefit_label_regex: "(?i)synerg|saving|reduction|avoided|benefit|negative|\\(-\\)|cost of (debt|equity|capital)|\\bwacc\\b|discount rate"   # a cost of capital is a rate that WACC adds, not an expense
 
 design:                         # design-first pages (engines/forge/design.py): an image model designs each content
                                 # slide, a vision model reads it back as a layout spec, the page is rebuilt natively;

@@ -188,6 +188,22 @@ def _problems(fails: list, limit: int = 12) -> list[str]:
     return out
 
 
+def _dcf_fails(path) -> list:
+    """The DCF MD rubric's failed blocking items, as gate failures, for a workbook that carries a DCF
+    (docs/dcf/MD_RUBRIC.md). A workbook with no DCF, or a grader that cannot run, adds nothing."""
+    try:
+        from engines.valuation import dcf_md
+        if not dcf_md.is_dcf(str(path)):
+            return []
+        g = dcf_md.grade(str(path))
+    except Exception as e:  # noqa: BLE001 - the rubric never stops the gate
+        swallowed(e, "engines.forge.integrity.dcf_fails")
+        return []
+    return [{"rule": f"DCF {it['id']}", "status": "fail", "severity": "error", "fix_scope": "content",
+             "message": f"{it['key']}: {it['detail']}" + (f" ({it['where']})" if it.get("where") else "")}
+            for it in g.get("items", []) if it["status"] == "fail" and it.get("severity") == "blocking"]
+
+
 def final_gate(path: str | Path) -> dict:
     """The harness's own check of a finished file: built-in rules only, on a copy in a private folder, with only the
     check files an engine signed (copied beside it under the same names, so the signatures still hold). Returns
@@ -229,6 +245,9 @@ def final_gate(path: str | Path) -> dict:
             res = validate(str(d), recompute=tools._sidecar(d, "recompute"))
     fails = [f for f in res.get("failures", []) if f.get("status") == "fail" and f.get("severity") == "error"
              and f.get("fix_scope", "content") == "content"]
+    if ext != ".pptx":
+        from .validate_xlsx import ranked
+        fails = ranked(fails + _dcf_fails(p))         # the copy is gone; the grader only reads
     if fails:
         try:                                     # figures nothing traces: "Not finished", not a list of rule names
             from .trace import not_finished, read_report
