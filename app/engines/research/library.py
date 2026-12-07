@@ -397,7 +397,7 @@ class Corpus:
         try:
             page = fetch(url)
         except Exception as e:                                   # noqa: BLE001 - a dead source is recorded, not fatal
-            self.failures.append({"what": url, "why": str(e)[:200]})
+            self.failures.append({"what": url, "why": str(e)[:700]})
             return None
         return self.add_text(page.get("title") or url, page.get("text") or "", page.get("url") or url,
                              publisher or _publisher(page.get("url") or url), page.get("date"))
@@ -411,7 +411,7 @@ class Corpus:
             text = extract(str(p))
             text = text if isinstance(text, str) else (text.get("text") if isinstance(text, dict) else str(text))
         except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": str(p), "why": str(e)[:200]})
+            self.failures.append({"what": str(p), "why": str(e)[:700]})
             return None
         return self.add_text(title or p.name, text, None, publisher or "Provided document", date, tier=1,
                              kind="provided document")
@@ -422,7 +422,7 @@ class Corpus:
         try:
             return search(query, n, recency, "", site)
         except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": f"search: {query}", "why": str(e)[:200]})
+            self.failures.append({"what": f"search: {query}", "why": str(e)[:700]})
             return []
 
     def search_and_read(self, queries: list[str], per_query: int = 6, recency: str = "", site: str = "",
@@ -455,7 +455,7 @@ class Corpus:
                 try:
                     got[r["url"]] = f.result()
                 except Exception as e:                           # noqa: BLE001
-                    self.failures.append({"what": r["url"], "why": str(e)[:200]})
+                    self.failures.append({"what": r["url"], "why": str(e)[:700]})
         for r in order:                                          # add in rank order so ids follow relevance
             page = got.get(r["url"])
             if not page:
@@ -543,7 +543,7 @@ class Corpus:
             from engines.sheets.spreading import _get, default_user_agent
             d = json.loads(_get("https://efts.sec.gov/LATEST/search-index?" + up.urlencode(qs), default_user_agent()))
         except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": f"EDGAR search: {query}", "why": str(e)[:200]})
+            self.failures.append({"what": f"EDGAR search: {query}", "why": str(e)[:700]})
             return []
         out = []
         for h in d.get("hits", {}).get("hits", []):
@@ -573,7 +573,7 @@ class Corpus:
                 from engines.sheets.spreading import _get, default_user_agent
                 page = _web().html_to_text(_get(url, default_user_agent()).decode("utf-8", "replace"), url)
         except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": url, "why": str(e)[:200]})
+            self.failures.append({"what": url, "why": str(e)[:700]})
             return None
         return self.add_text(title or hit.get("title") or page.get("title") or url, page.get("text") or "", url,
                              hit.get("company") or "SEC EDGAR", hit.get("filed") or page.get("date"),

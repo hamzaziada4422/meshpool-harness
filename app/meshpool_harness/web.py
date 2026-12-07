@@ -875,6 +875,15 @@ def _site_headers(url: str) -> dict | None:
     return None
 
 
+def _browser_page(url: str):
+    """(final url, html) from meshpool's own browser, or None (MH_BROWSER_FETCH=0, no browser, or the page failed)."""
+    from meshpool_harness import browser_fetch
+    got = browser_fetch.render(url)
+    if got is None or got[2] >= 400 or len(got[1]) < 500:
+        return None
+    return got[0], got[1]
+
+
 def _sharp_retry(status: int, body: bytes, text_len: int | None = None) -> bool:
     """Whether the bot-check loader (sharp_fetch, MH_SHARP_FETCH=fallback) should try a page the plain fetch got."""
     from meshpool_harness import sharp_fetch
@@ -926,7 +935,11 @@ def fetch(url: str, refresh: bool = False) -> dict:
     st, hdr, body, final, via = _load_page(url)
     ctype = hdr.get("content-type", "").lower()
     if st >= 400:
-        raise WebError(f"HTTP {st} from {url}" + (" (the site blocks automated reading; try another source)" if st in (401, 403, 429) else ""))
+        shown = _browser_page(url) if st in (401, 403, 429, 503) else None      # the site refuses scripts: a browser
+        if shown is None:
+            raise WebError(f"HTTP {st} from {url}" + (" (the site blocks automated reading; try another source)" if st in (401, 403, 429) else ""))
+        final, body, st, via = shown[0], shown[1].encode("utf-8"), 200, "browser"
+        ctype = "text/html; charset=utf-8"
     path = urllib.parse.urlparse(final).path.lower()
     res = {"url": final, "status": st, "type": ctype.split(";")[0], "title": "", "date": "", "description": "", "links": []}
     if "pdf" in ctype or body[:5] == b"%PDF-" or path.endswith(DOC_EXT) or "officedocument" in ctype or "ms-excel" in ctype:
@@ -962,6 +975,13 @@ def fetch(url: str, refresh: bool = False) -> dict:
                         via = "sharp"
             except WebError:
                 pass
+        if len(res["text"]) < 250 and via != "browser" and b"<script" in body[:600_000].lower():
+            shown = _browser_page(url)                   # a page a script fills in: read what the browser shows
+            if shown is not None:
+                other = html_to_text(shown[1], shown[0], links=True)
+                if len(other["text"]) > len(res["text"]):
+                    res.update(other, url=shown[0])
+                    via = "browser"
         if len(res["text"]) < 250:
             res["note"] = ("This page shows little text without JavaScript. If you need what it renders, open it with "
                            "the browser tools, or find the same facts on another source.")
@@ -969,8 +989,8 @@ def fetch(url: str, refresh: bool = False) -> dict:
         res["text"] = f"[image, {len(body)} bytes; download it with bash if you need to look at it]"
     else:
         res["text"] = _decode(body, ctype)
-    if via == "sharp":
-        res["via"] = "sharp"
+    if via in ("sharp", "browser"):
+        res["via"] = via
     with _LOCK:
         if len(_CACHE) > 200:
             _CACHE.pop(next(iter(_CACHE)))
@@ -1008,8 +1028,20 @@ def _terms(s: str) -> list[str]:
 def _keywords(question: str) -> str:
     """A search query from a question: its content words in order, numbers and names kept, at most ten."""
     words = re.findall(r"[^\W_][\w'&.-]*", question)
+    words = [re.sub(r"(?:['\u2019]s|['\u2019])$", "", w) for w in words]   # Databricks' and Nvidia's: the name alone
     keep = [w for w in words if w.lower() not in _STOP and len(w) > 1 or w.isdigit()]
     return " ".join(keep[:10]) or question
+
+
+_FILLER = {"main", "last", "latest", "current", "recent", "who", "what", "which", "how", "much", "many", "most"}
+
+
+def _names_query(question: str) -> str:
+    """A second search for the same question: the proper names plus up to three other content words, no filler."""
+    words = [re.sub(r"(?:['\u2019]s|['\u2019])$", "", w) for w in re.findall(r"[^\W_][\w'&.-]*", question)]
+    names = [w for i, w in enumerate(words) if w[:1].isupper() and (i > 0 or w.lower() not in _STOP | _FILLER)]
+    rest = [w for w in words if w not in names and w.lower() not in _STOP | _FILLER and len(w) > 2][:3]
+    return " ".join(names[:4] + rest)
 
 
 def _passages(text: str, terms: list[str], budget: int) -> str:
@@ -1125,6 +1157,14 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         for f in futs:
             try:
                 results.append(f.result())
+            except WebError as e:
+                errors.append(str(e))
+    if not queries and sum(len(r) for r in results) < max_sources:     # the engines gave little: ask again with the names
+        alt = _names_query(question)
+        if alt and alt not in qs:
+            qs.append(alt)
+            try:
+                results.append(search(alt, 8, recency, "", site))
             except WebError as e:
                 errors.append(str(e))
     seen, ranked = set(), []

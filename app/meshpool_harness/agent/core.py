@@ -76,7 +76,8 @@ PLAN_MCP = {"mcp__meshpool_web__web_search", "mcp__meshpool_web__web_fetch", "mc
             "mcp__meshpool_tools__calculate", "mcp__meshpool_office__check_deck",
             "mcp__meshpool_office__check_workbook", "mcp__meshpool_office__measure_office_file",
             "mcp__meshpool_office__check_document", "mcp__meshpool_office__find_icon",
-            "mcp__meshpool_office__slide_layouts"}
+            "mcp__meshpool_office__slide_layouts", "mcp__meshpool_office__fit_text",
+            "mcp__meshpool_office__place_on_grid", "mcp__meshpool_office__recalc_values"}
 PLAN_TOOLS = ["read_file", "grep", "glob", "fetch_url", "web_search", "web_research", "todo_write", "use_skill",
               "ask_user"]
 BUILTIN = ["read_file", "grep", "glob", "edit", "notebook_edit", "write_file", "bash", "bash_start", "bash_output", "bash_stop", "bash_many", "fetch_url", "web_search",
@@ -5657,6 +5658,9 @@ class Agent(GuardsMixin):
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         final = done
                         break
+                    again, final = self._office_finish_gate(g, final, tools_off)   # every office file of the turn
+                    if again:
+                        continue
                     if not self._pace_wrapped:
                         from meshpool_harness.agent import look as _LOOK   # look at a page or file it made (0.0.18)
                         again, final = _LOOK.gate(self, g, final, turn=turn)
@@ -6001,6 +6005,39 @@ class Agent(GuardsMixin):
             return bool(self.tool_schemas())
         except Exception:  # noqa: BLE001
             return False
+
+    def _office_finish_gate(self, g: dict, final: str, tools_off: bool = False) -> tuple[bool, str]:
+        """office_finish: every .pptx/.xlsx/.docx written or changed in this turn checked with meshpool's validators.
+        (True, final) after sending fix instructions back (up to office_finish.ROUNDS times); else (False, final) with
+        what still fails or was not checked added to the answer, and the result in the session's qa.json."""
+        from meshpool_harness import office_finish as OF
+        try:
+            if (not OF.enabled() or self.plan or tools_off or getattr(self, "_delegate_depth", 0)
+                    or getattr(self, "reports_to_agent", False)):
+                return False, final
+            gate = g.get("office_gate")
+            if gate is None:
+                gate = g["office_gate"] = OF.Gate(self.root, g.get("t0", 0), getattr(self, "dir", None))
+            msg = gate.step()
+            if msg:
+                self.emit({"type": "review_round", "office_gate": gate.rounds})
+                self.messages.append({"role": "user", "content": msg})
+                return True, final
+            if gate.note and not g.get("office_gate_noted"):
+                g["office_gate_noted"] = True
+                out = (str(final or "").rstrip() + "\n\n" + gate.note).strip()
+                for m in reversed(self.messages):
+                    if m.get("role") == "assistant" and not m.get("tool_calls"):
+                        if isinstance(m.get("content"), str) and m["content"].strip() == str(final or "").strip():
+                            m["content"] = out
+                        break
+                self.emit({"type": "reply_trim", "text": out})
+                return False, out
+        except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
+            raise
+        except Exception as e:  # noqa: BLE001 - a gate must never break the turn
+            swallowed(e, "agent.core._office_finish_gate")
+        return False, final
 
     def _plan_start(self, route, g: dict):
         """Decide, for free, whether this request needs a written plan; if so the first call is told to write it
@@ -8010,10 +8047,12 @@ class Agent(GuardsMixin):
         open in Office (its lock file is there), a result saved outside the folder, or a file Undo does not keep.
         The office tools never delete a file and never use the network themselves."""
         tool = name.replace("-", "_").rsplit("__", 1)[-1]
-        if tool != "edit_office_file":
-            return ""                          # make_*, convert, add_slides: a new file, never over an existing one
         targets = []
-        if office_in_place(args, self.root):
+        if tool in ("add_chart", "add_table", "write_cells"):
+            targets.append(str(args.get("deck") or args.get("path") or ""))     # the edit helpers change it in place
+        elif tool != "edit_office_file":
+            return ""                          # make_*, convert, add_slides: a new file, never over an existing one
+        elif office_in_place(args, self.root):
             targets.append(str(args.get("path") or ""))
         elif args.get("output"):
             targets.append(str(args.get("output")))
@@ -8030,7 +8069,8 @@ class Agent(GuardsMixin):
                 # edit_office_file never writes a file Office holds open: it saves a copy (Sara: "Change it anyway?"
                 # and then "Budget_2026 (edited).xlsx" appeared). The card says what will happen.
                 stem, ext = os.path.splitext(nm)
-                copy = f"{stem} (edited){ext}" if office_in_place(args, self.root) else f"{stem} (copy){ext}"
+                copy = f"{stem} (edited){ext}" if tool != "edit_office_file" or office_in_place(args, self.root) \
+                    else f"{stem} (copy){ext}"
                 return f"{nm} is open in Office. Save your changes as a copy, {copy}?"
             if os.path.exists(full):
                 why = PR.undo_covers(full, self.root)
