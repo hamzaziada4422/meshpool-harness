@@ -70,8 +70,9 @@ def sample(pid: int) -> dict:
             try:
                 t = q.cpu_times()
                 cpu += t.user + t.system
-            except Exception:  # noqa: BLE001 - one child gone mid-read must not lose the rest
-                pass
+            except Exception as _e:  # noqa: BLE001 - one child gone mid-read must not lose the rest
+                from meshpool_harness.core.swallowed import swallowed
+                swallowed(_e, "core.hang.child_cpu")
     except ImportError:
         cpu = _proc_tree_cpu(pid) if os.name == "posix" and os.path.isdir("/proc") else None
     except Exception:  # noqa: BLE001 - never let a probe break the command

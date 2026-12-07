@@ -540,8 +540,9 @@ def _search_pages(queries, official, limit: int = 6) -> list:
         try:
             d = web.fetch(u)
             text, meta = d.get("text") or "", d.get("date") or ""
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001 - one page that will not load: the next one is tried
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "valuation.fetchers.auction_page")
         if not parse_auction_yields(text) and any(u.split("/")[2].endswith(o) for o in official):
             try:
                 text = rendered(u)

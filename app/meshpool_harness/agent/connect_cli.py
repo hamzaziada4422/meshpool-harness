@@ -245,8 +245,8 @@ def _device_sign_in(st, cid: str) -> bool:
     _p(f"  Open {st.blue(r['url'])} and enter the code {st.bold(r['user_code'])}")
     try:
         webbrowser.open(r["url"])
-    except Exception:  # noqa: BLE001 - the address is printed
-        pass
+    except Exception as _e:  # noqa: BLE001 - the address is printed
+        swallowed(_e, "agent.connect_cli.open_browser")
     while True:
         q = CN.ms365_poll()
         if q["status"] == "done":

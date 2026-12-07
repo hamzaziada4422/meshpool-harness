@@ -168,8 +168,9 @@ def _right_kind(key: str, quote: str, url: str, place: tuple = (), date: str = "
     try:
         if _reg.load().classify(url).status == "blocked":
             return False
-    except Exception:  # noqa: BLE001 - no registry: the other checks still stand
-        pass
+    except Exception as _e:  # noqa: BLE001 - no registry: the other checks still stand
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "valuation.partner.registry")
     if key == "local_yield":
         import datetime as _dt
         words = [w.lower() for w in place if w]
