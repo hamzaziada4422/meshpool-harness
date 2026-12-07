@@ -16,6 +16,9 @@ from meshpool_harness import session_store as SS  # noqa: E402
 @pytest.fixture
 def A(tmp_path, monkeypatch):
     from meshpool_harness.ui import agent_api as api
+    # made before MESHPOOL_HOME names it: a turn still ending from the previous test on this worker reads the variable
+    # as it writes, and made the folder first (FileExistsError at setup in a full parallel run)
+    (tmp_path / "mh").mkdir()
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
     monkeypatch.setenv("MESHPOOL_CONFIG", str(tmp_path / "mh" / "meshpool.config"))
     monkeypatch.setenv("MH_AUTO_RESUME", "0")
@@ -24,7 +27,6 @@ def A(tmp_path, monkeypatch):
         monkeypatch.delenv(k)                                # whatever a test's turn copied in
     monkeypatch.setattr(C, "_INJECTED", set())               # it in config's globals: each test starts from its own file
     monkeypatch.setattr(C, "SHELL", {})
-    (tmp_path / "mh").mkdir()
     sessions = tmp_path / "mh" / "runs" / "sessions"
     monkeypatch.setitem(api.Agent.__init__.__globals__, "SESSIONS", sessions)
     monkeypatch.setattr(api, "SESSIONS", sessions)
