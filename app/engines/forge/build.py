@@ -383,6 +383,18 @@ def add_agenda(plan: list) -> list:
     return plan[:at] + [{"node": "0.1", "section": "", "title": "Agenda", "archetype": "agenda", "evidence": []}] + plan[at:]
 
 
+def carry_answer(slides: list, thought) -> None:
+    """The cover and the contents page carry the answer (the governing thought), not a question or a bare label."""
+    gt = re.sub(r"\s+", " ", str(thought or "")).strip()
+    if not gt:
+        return
+    for s in slides:
+        if s.get("archetype") == "cover" and (str(s.get("title") or "").rstrip().endswith("?") or not s.get("subtitle")):
+            s["subtitle"] = gt if len(gt) <= 170 else gt[:167].rstrip(" ,;:") + "..."
+        elif s.get("archetype") == "agenda" and str(s.get("title") or "Agenda") == "Agenda":
+            s["title"] = gt[:150]
+
+
 KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")
 
 
@@ -3264,6 +3276,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         plan[at:at] = [{"node": p.get("node"), "title": p.get("title"), "archetype": p.get("archetype")} for p in fixed]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
     fill_agenda(slides, plan)
+    if not insert:
+        carry_answer(slides, (story or {}).get("governing_thought"))
     is_fixed = lambda i: bool(slides[i].get("fixed")) or slides[i].get("archetype") in ("agenda", "section_divider")  # noqa: E731
     from engines.forge import clarity                          # a second, smaller model reads every line once
     _stage("checking that every line reads clearly")

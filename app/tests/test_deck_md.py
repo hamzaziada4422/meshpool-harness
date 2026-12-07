@@ -34,3 +34,14 @@ def test_consult_failure_and_switch_off_are_harmless(monkeypatch):
     assert DM.story_consult(boom, STORY, "x") == {}
     monkeypatch.setenv("MH_CONSULT", "0")
     assert DM.story_consult(lambda *a: {"accept": True}, STORY, "x") == {}
+
+
+def test_cover_and_agenda_carry_the_governing_thought():
+    from engines.forge.build import carry_answer
+    deck = [{"archetype": "cover", "title": "Should we launch?"}, {"archetype": "agenda", "title": "Agenda"},
+            {"archetype": "grid", "title": "x"}]
+    carry_answer(deck, "Launch a gated pilot: it costs $2M and tests the one number that decides rollout.")
+    assert deck[0]["subtitle"].startswith("Launch a gated pilot") and deck[1]["title"].startswith("Launch a gated")
+    keep = [{"archetype": "cover", "title": "Own answer", "subtitle": "mine"}]
+    carry_answer(keep, "other")
+    assert keep[0]["subtitle"] == "mine"
