@@ -14,9 +14,11 @@ from __future__ import annotations
 
 import hashlib
 import os
+import secrets
 import shutil
 import subprocess
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -94,14 +96,17 @@ def profile_id(exe: str) -> str:
 
 
 _ROOTS: dict = {}
+_ROOTS_LOCK = threading.Lock()
 
 
 def _writable(d: Path) -> bool:
     try:
         d.mkdir(parents=True, exist_ok=True)
-        probe = d / f".write-{os.getpid()}"
+        # a name of its own per call: with one name per process, two threads probing at once removed each other's
+        # file, and the loser took the folder for read-only and moved this process's office folder to the temp one
+        probe = d / f".write-{os.getpid()}-{threading.get_ident()}-{secrets.token_hex(4)}"
         probe.write_bytes(b"")
-        probe.unlink()
+        probe.unlink(missing_ok=True)
         return True
     except OSError:
         return False
@@ -115,13 +120,16 @@ def root() -> Path:
     want = C.home() / "office"
     got = _ROOTS.get(want)
     if got is None:
-        got = want
-        if not _writable(want):
-            uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
-            alt = Path(tempfile.gettempdir()) / f"meshpool-office-{uid}"
-            if _writable(alt):
-                got = alt
-        _ROOTS[want] = got
+        with _ROOTS_LOCK:                                # decided once per process, by one thread
+            got = _ROOTS.get(want)
+            if got is None:
+                got = want
+                if not _writable(want):
+                    uid = os.getuid() if hasattr(os, "getuid") else os.environ.get("USERNAME", "user")
+                    alt = Path(tempfile.gettempdir()) / f"meshpool-office-{uid}"
+                    if _writable(alt):
+                        got = alt
+                _ROOTS[want] = got
     return got
 
 

@@ -624,6 +624,29 @@ def test_a_writable_home_keeps_its_office_folder(tmp_path, monkeypatch):
     assert profile.root() == tmp_path / "home" / "office" and CA.folder() == tmp_path / "home" / "office" / "cache"
 
 
+def test_threads_asking_at_once_all_get_the_home_s_office_folder(tmp_path, monkeypatch):
+    """A deck's first renders start in parallel. Each thread's write test used the same file name, so one removed the
+    other's, and the loser moved the whole process to the temp folder while the broker it started wrote broker.json in
+    the home: the app then waited 30 s for a broker it could not see, and the conversion failed."""
+    from meshpool_harness.office_runtime import profile
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    want = tmp_path / "home" / "office"
+    for _ in range(30):
+        monkeypatch.setattr(profile, "_ROOTS", {})
+        gate = threading.Barrier(16)
+        got = []
+
+        def ask():
+            gate.wait()
+            got.append(profile.root())
+        ts = [threading.Thread(target=ask) for _ in range(16)]
+        for t in ts:
+            t.start()
+        for t in ts:
+            t.join(10)
+        assert got == [want] * 16
+
+
 def test_libreoffice_does_not_get_another_python_s_library_folder(tmp_path, monkeypatch):
     """CI runners (actions/setup-python) and packaged apps put their own libpython folder in LD_LIBRARY_PATH; LibreOffice's
     Python would load that libpython instead of its own. Other library folders are kept."""
