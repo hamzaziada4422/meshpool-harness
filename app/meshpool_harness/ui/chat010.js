@@ -144,6 +144,7 @@ function ev010(ev) {
     }
     // a later check found something (MP-04): the line it replaces goes, so the footer never says both
     if (ev.update) { const f = foot010(); const box = f && f.parentElement?.querySelector(`:scope > .after010[data-for="${f.dataset.f010}"]`); box?.querySelectorAll(":scope > .chkwrap").forEach(n => n.remove()); }
+    if (ev.warn && S.cur && S.cur.ready && typeof announce === "function") announce(ev.text);   // a warning is said, not only shown
     // "Checked · all good": a short muted line in the footer; what was looked at and found is in the fold
     under010(`<details class="chkline${ev.warn ? " warn" : ""}"><summary>${ev.warn ? ICON.warn : ICON.check2}<span>${esc(ev.text)}</span></summary>${ev.summary && ev.summary !== ev.text ? `<p class="chksum">${esc(ev.summary)}</p>` : ""}<ul>${(ev.items || []).map(i => `<li>${esc(i.text || i.label || i)}</li>`).join("")}</ul>${(ev.details || []).length ? `<p class="chkdet">Did not pass:</p><ul class="chkdet">${ev.details.map(d => `<li>${esc(d)}</li>`).join("")}</ul>` : ""}</details>`, "chkwrap"); return;
   }
@@ -166,6 +167,7 @@ function ev010(ev) {
   }
   if (ev.type === "turn_end") {
     sources010();
+    if (S.cur && S.cur.ready && !ev.synthetic && typeof announce === "function") announce("The reply is finished.");
     // the Plan tip: once, in a Code chat, after its first reply, and never again once it is dismissed or used
     if (S.mode === "code" && S.cur && S.cur.ready && !ev.synthetic && !(store("tips_off") || []).includes("plan"))
       insightCard010({id: "tip-plan", title: "Tip:", body: "for bigger changes, turn on Plan first in the plus menu. meshpool shows its plan before it edits anything.", action: {label: "Try it"},
@@ -422,7 +424,8 @@ document.addEventListener("click", async e => {
   try { const r = await rewind010(ei); fill(); toast(r.forked ? "This agent cannot go back in place, so the conversation up to there is a new chat. Edit it and send." : "Edit it and send. The old reply is gone.", 4000); } catch (err) { toast(err.message); }
 }, true);
 const _ev010b = ev010;
-ev010 = function (ev) { _ev010b(ev); if (ev.type === "turn_end" && S.cur) acts010(S.cur.turn, S.cur.lastText, S.cur.turnEi); };
+ev010 = function (ev) { _ev010b(ev); if (ev.type === "turn_end" && S.cur) acts010(S.cur.turn, S.cur.lastText, S.cur.turnEi);
+  if (ev.type === "interrupted" && S.cur && S.cur.ready && typeof announce === "function") announce("Stopped."); };
 
 
 /* ---------- diagrams and maths in chat: Mermaid and KaTeX are bundled and load only when a reply uses them ---------- */

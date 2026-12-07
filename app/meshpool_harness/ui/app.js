@@ -1563,7 +1563,7 @@ function setWorking(text, secs) {
   const slot = $("#statusSlot"); if (!slot) return;
   let wk = $("#working", slot);
   if (text == null) { wk?.remove(); return; }
-  if (!wk) { wk = document.createElement("span"); wk.id = "working"; wk.className = "working"; wk.setAttribute("role", "status"); wk.innerHTML = `<span class="dot run"></span><span class="wt"></span><span class="el"></span>`; slot.appendChild(wk); }
+  if (!wk) { wk = document.createElement("span"); wk.id = "working"; wk.className = "working"; wk.setAttribute("role", "status"); wk.innerHTML = `<span class="dot run"></span><span class="wt"></span><span class="el" aria-hidden="true"></span>`; slot.appendChild(wk); }
   const wt = $(".wt", wk), el = $(".el", wk);
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
@@ -2453,8 +2453,21 @@ async function undoTurn(n) {
   const ue = threadLog().find(e => e.type === "user" && (t.message_index != null && e.mi === t.message_index)) ||
     threadLog().find(e => e.type === "user" && t.event_index != null && e.i === t.event_index);
   const asked = ue?.text || "";
-  try { const root = curRoot(); const r = await post(`/api/agent/${S.cur.id}/revert`, {turn: n, since: 1e9}); if (asked) fillInput(asked, {back: true, removed: r.undone?.deleted}); diffTurnGone(n); renderBranch(true); clearTimeout(S.cur.pollT); resetChat(S.cur); poll(); if (S.panel === "diff") renderPanel(); afterUndo(root, r.undone); }
-  catch (e) { toast(e.message); }
+  try { const root = curRoot(); const r = await post(`/api/agent/${S.cur.id}/revert`, {turn: n, since: 1e9}); if (asked) fillInput(asked, {back: true, removed: r.undone?.deleted}); diffTurnGone(n); renderBranch(true); clearTimeout(S.cur.pollT); resetChat(S.cur); poll(); if (S.panel === "diff") renderPanel(); afterUndo(root, r.undone); announce(undoWords(r.undone)); }
+  catch (e) { toast(e.message); announce("Undo did not work. " + e.message, true); }
+}
+// QA report (accessibility): a screen reader heard the timer tick but never that a reply finished, a warning came, or
+// what Undo did. One hidden live region says those, once each; the timer itself is not announced.
+function announce(msg, urgent) {
+  if (!msg) return;
+  const id = urgent ? "srAlert" : "srLive";
+  let r = document.getElementById(id);
+  if (!r) { r = document.createElement("div"); r.id = id; r.className = "sr"; r.setAttribute("aria-live", urgent ? "assertive" : "polite"); r.setAttribute("aria-atomic", "true"); document.body.appendChild(r); }
+  r.textContent = ""; requestAnimationFrame(() => { r.textContent = String(msg); });
+}
+function undoWords(u) {
+  const n = (u?.restored || []).length + (u?.deleted || []).length, kept = (u?.kept || u?.skipped || []).length;
+  return `Undone.${n ? ` ${n} file${n === 1 ? "" : "s"} went back to how ${n === 1 ? "it was" : "they were"}.` : ""}${kept ? ` ${kept} file${kept === 1 ? " was" : "s were"} left as ${kept === 1 ? "it is" : "they are"}.` : ""}`;
 }
 // OM-05: Undo and Rewind take the reply out of the chat (a rewind, by design), so the Changes tab showing that reply
 // asked the server for it and printed "No such turn.". It now shows every change, under a note that the reply was undone.

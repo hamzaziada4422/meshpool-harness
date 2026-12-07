@@ -237,3 +237,22 @@ def test_chat_titles_never_collide_and_keep_their_number():
     assert one == two                                   # the same chat gets the same number whatever the order
     assert one["d"] == "Ok (2)" and len({t.lower() for t in one.values()}) == 4
     assert one["a"] == "Ok" and one["b"] == "Ok (3)" and one["c"] == "Ok (4)"
+
+
+# ---- Narrow window and screen readers ----------------------------------------------------------------------------------
+
+def test_a_narrow_window_keeps_export_progress_and_undo_on_screen():
+    css = (UI / "app.css").read_text(encoding="utf-8")
+    rule = css[css.index("QA report (390 px)"):]
+    assert "@media (max-width:560px)" in rule and "#shareBtn>span{display:none}" in rule
+    assert ".turnfoot{flex-wrap:wrap" in rule
+
+
+def test_a_screen_reader_hears_the_end_a_warning_and_undo_not_the_timer():
+    app = (UI / "app.js").read_text(encoding="utf-8")
+    chat = (UI / "chat010.js").read_text(encoding="utf-8")
+    assert "function announce(msg, urgent)" in app and 'aria-live", urgent ? "assertive" : "polite"' in app
+    assert 'announce(undoWords(r.undone))' in app and 'announce("Undo did not work. "' in app
+    assert '<span class="el" aria-hidden="true">' in app          # the ticking timer is not read out
+    assert 'announce("The reply is finished.")' in chat and 'announce("Stopped.")' in chat
+    assert "if (ev.warn && S.cur && S.cur.ready" in chat
