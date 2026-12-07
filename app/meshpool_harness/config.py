@@ -162,9 +162,10 @@ FIELDS = [
     ("TAVILY_API_KEY", "Tavily API key", "", "Optional. Web search built for agents (free tier at tavily.com)."),
     ("SERPER_API_KEY", "Serper API key", "", "Optional. Google results through serper.dev."),
     ("SEARXNG_URL", "SearXNG address", "", "Optional. Your own SearXNG search server, for example http://localhost:8888."),
-    ("MH_SHARP_FETCH", "Read pages behind bot checks", "off", "off (default), fallback or first. fallback: when a "
+    ("MH_SHARP_FETCH", "Read pages behind bot checks", "fallback", "fallback (default), first or off. fallback: when a "
      "site refuses to show a page to agents (403, 429, a bot check or an empty page), meshpool asks again the way Safari "
-     "would, then as a Slack or iMessage link preview. first: every page is read that way. Nothing is sent anywhere else."),
+     "would, then as a Slack or iMessage link preview. first: every page is read that way. off: never. Nothing is sent "
+     "anywhere else."),
     ("INSTANTLY_API_KEY", "Instantly API key", "", "Set from Settings, Connectors."),
     ("MH_SANDBOX", "Sandbox for commands", "", "On by default where available (Linux: bubblewrap, which the Linux app carries; macOS has it built in; "
      "not available on Windows) except in Full access. 1 = always on, 0 = off. Commands can write only in the project and temporary folders."),

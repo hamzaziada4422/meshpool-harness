@@ -65,12 +65,14 @@ def _browser_only(path, ua):
 
 
 def test_modes(monkeypatch):
-    for raw, want in (("", "off"), ("0", "off"), ("off", "off"), ("1", "fallback"), ("on", "fallback"),
-                      ("fallback", "fallback"), ("FIRST", "first"), ("nonsense", "off")):
+    for raw, want in (("", "fallback"), ("0", "off"), ("off", "off"), ("1", "fallback"), ("on", "fallback"),
+                      ("fallback", "fallback"), ("FIRST", "first"), ("nonsense", "fallback")):
         monkeypatch.setenv("MH_SHARP_FETCH", raw)
         assert SF.mode() == want, raw
     monkeypatch.delenv("MH_SHARP_FETCH")
-    assert SF.mode() == "off" and not SF.enabled()
+    assert SF.mode() == "fallback" and SF.enabled()
+    monkeypatch.setenv("MH_SHARP_FETCH", "off")
+    assert not SF.enabled()
 
 
 def test_refusals_and_bot_check_pages_count_as_blocked():
@@ -82,16 +84,16 @@ def test_refusals_and_bot_check_pages_count_as_blocked():
     assert not SF.worth_retry(200, b"<script>x()</script>", text_len=5000)
 
 
-def test_off_by_default_keeps_the_plain_fetch(local, monkeypatch):
+def test_off_keeps_the_plain_fetch(local, monkeypatch):
     base = local(_browser_only)
-    monkeypatch.delenv("MH_SHARP_FETCH", raising=False)
+    monkeypatch.setenv("MH_SHARP_FETCH", "off")
     with pytest.raises(W.WebError, match="HTTP 403"):
         W.fetch(base + "/off", refresh=True)
 
 
-def test_fallback_reads_a_page_the_plain_fetch_was_refused(local, monkeypatch):
+def test_fallback_is_the_default_and_reads_a_page_the_plain_fetch_was_refused(local, monkeypatch):
     base = local(_browser_only)
-    monkeypatch.setenv("MH_SHARP_FETCH", "fallback")
+    monkeypatch.delenv("MH_SHARP_FETCH", raising=False)
     p = W.fetch(base + "/fallback", refresh=True)
     assert p["status"] == 200 and p.get("via") == "sharp"
     assert p["title"] == "Quarterly results" and "Paragraph 39" in p["text"]
@@ -199,10 +201,10 @@ def test_offline_mode_sends_nothing(local, monkeypatch):
     assert hits == []
 
 
-def test_the_setting_is_listed_and_off_by_default():
+def test_the_setting_is_listed_with_fallback_as_default():
     from meshpool_harness import config as C
     row = next(f for f in C.FIELDS if f[0] == "MH_SHARP_FETCH")
-    assert row[2] == "off" and "fallback" in row[3]
+    assert row[2] == "fallback" and "off: never" in row[3]
 
 
 def test_a_search_engine_that_refuses_scripts_is_asked_again_as_safari(local, monkeypatch):

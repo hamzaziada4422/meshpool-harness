@@ -161,9 +161,12 @@ def research(out):
                 txt = f"ERROR {e}"
             read = txt.split("Read ", 1)[1].split(" sources", 1)[0] if "Read " in txt else "0"
             rows.append({"question": q, "mode": mode, "sources_read": int(read) if read.isdigit() else 0,
-                         "chars": len(txt), "seconds": round(time.monotonic() - t, 1)})
+                         "chars": len(txt), "seconds": round(time.monotonic() - t, 1),
+                         "head": "" if "Read " in txt else txt[:300]})
             print(f"{mode:<9} read {rows[-1]['sources_read']} sources, {rows[-1]['chars']} chars, "
-                  f"{rows[-1]['seconds']} s  {q[:60]}", flush=True)
+                  f"{rows[-1]['seconds']} s  {q[:60]}" + (f"\n          {rows[-1]['head']!r}" if rows[-1]["head"] else ""),
+                  flush=True)
+            time.sleep(20)                              # let the free engines rest between runs
     if out:
         Path(out).write_text(json.dumps(rows, indent=1))
 
