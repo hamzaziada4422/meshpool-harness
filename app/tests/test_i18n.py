@@ -135,6 +135,14 @@ def _browser(pw):
         pytest.skip(f"no Chromium for Playwright here: {e}")
 
 
+def _shot(tmp_path, name):
+    """Where a screenshot goes: tmp_path, so a test run never changes the repository. MH_UPDATE_DOC_SHOTS=1 writes the
+    picture in docs/dev instead, to refresh the one the docs show."""
+    out = (REPO / "docs" / "dev" / name) if os.environ.get("MH_UPDATE_DOC_SHOTS") == "1" else (tmp_path / name)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    return out
+
+
 def test_arabic_home_is_right_to_left_with_the_sidebar_on_the_right(tmp_path):
     base, procs = _start(tmp_path, "ar", with_key=True)
     try:
@@ -153,9 +161,7 @@ def test_arabic_home_is_right_to_left_with_the_sidebar_on_the_right(tmp_path):
             assert box[0] > box[2] / 2, box                       # the sidebar is on the right half
             assert pg.get_attribute("#input", "placeholder") == "ماذا تود أن تفعل؟"
             assert errors == [], errors
-            out = REPO / "docs" / "dev" / "rtl-home.png"
-            out.parent.mkdir(parents=True, exist_ok=True)
-            pg.screenshot(path=str(out))
+            pg.screenshot(path=str(_shot(tmp_path, "rtl-home.png")))
             b.close()
     finally:
         for p in procs:
@@ -178,7 +184,7 @@ def test_arabic_onboarding_text_and_english_stays_left_to_right(tmp_path):
             pg.wait_for_selector("#onb h1", timeout=30000)
             assert pg.inner_text("#onb h1:visible") in ("اربط حساب meshpool", "اختر ما يعمل عليه meshpool")
             assert any(w in pg.inner_text("#onb") for w in ("متابعة", "ابدأ استخدام meshpool"))
-            pg.screenshot(path=str(REPO / "docs" / "dev" / "rtl-onboarding.png"))
+            pg.screenshot(path=str(_shot(tmp_path, "rtl-onboarding.png")))
             (tmp_path / "en").mkdir()
             base_en, procs_en = _start(tmp_path / "en", "en", with_key=False)
             pg2 = b.new_page(viewport={"width": 1280, "height": 860})

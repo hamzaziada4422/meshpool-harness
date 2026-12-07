@@ -250,7 +250,7 @@
  "composer.teams_best_desc": "أقوى نموذج للأعمال الأصعب. قد يستغرق وقتًا أطول.",
  "composer.first_cards_label": "ابدأ",
  "composer.try_it_on_a_sample": "جرّبه على عينة",
- "composer.try_it_on_a_sample_desc": "ينسخ meshpool ثلاثة ملفات عينة صغيرة ويحوّل مصنف مبيعات إلى ملخص من شريحة واحدة. يبدأ فورًا.",
+ "composer.try_it_on_a_sample_desc": "ينسخ meshpool ثلاثة ملفات عينة صغيرة ويحوّل مصنف مبيعات إلى ملخص من شريحة واحدة. يبدأ فورًا. يستخدم نموذجك، لذا يُحتسب مثل أي محادثة.",
  "composer.use_my_own_files": "استخدم ملفاتي",
  "composer.use_my_own_files_desc": "اختر مجلدًا. يقرأ meshpool أسماء الملفات فقط ليقترح مهمة أولى.",
  "composer.getting_the_samples_ready": "جارٍ تجهيز العينات...",

@@ -249,7 +249,7 @@
  "composer.teams_best_desc": "The strongest model, for harder work. It can take longer.",
  "composer.first_cards_label": "Get started",
  "composer.try_it_on_a_sample": "Try it on a sample",
- "composer.try_it_on_a_sample_desc": "meshpool copies three small sample files and turns a sales workbook into a one-slide summary. It starts right away.",
+ "composer.try_it_on_a_sample_desc": "meshpool copies three small sample files and turns a sales workbook into a one-slide summary. It starts right away. It uses your model, so it is billed like any chat.",
  "composer.use_my_own_files": "Use my own files",
  "composer.use_my_own_files_desc": "Choose a folder. meshpool reads only the file names to suggest a first task.",
  "composer.getting_the_samples_ready": "Getting the samples ready...",
