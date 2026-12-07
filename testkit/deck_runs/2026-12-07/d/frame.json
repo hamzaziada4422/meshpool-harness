@@ -1,0 +1,19 @@
+{
+ "kind": "explainer",
+ "audience": "",
+ "question": "product launch deck for a new AI note-taking app for doctors Brief: audience: Leadership or board; density: balanced; 10 slides.",
+ "options": [],
+ "no_cover": false,
+ "slides": 10,
+ "skeleton": [
+  "The point in one line",
+  "The context the reader needs",
+  "The context the reader needs (continued: a second angle with new evidence)",
+  "How it works",
+  "How it works (continued: a second angle with new evidence)",
+  "The evidence",
+  "Further evidence (a new angle, not a repeat)",
+  "Further evidence (a new angle, not a repeat)",
+  "What it means for the reader"
+ ]
+}

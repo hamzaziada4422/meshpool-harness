@@ -1,0 +1,135 @@
+{
+ "governing_thought": "Fund a one-week diligence sprint on Autodesk and hold position sizing until it returns: the subscription franchise is durable, but the renewal rate, the margin gap to peers and the multiple are not yet landed, so the IC should approve the research mandate today and take the sizing decision at the January 2027 gate.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Autodesk (ADSK): fund the diligence sprint, hold position sizing to the January 2027 gate",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Title, subtitle naming the ask and the open items: 'Approve a one-week diligence sprint; the renewal rate, the margin gap to peers and the current multiple are not yet landed, so position sizing is held to the January 2027 gate.' Date December 2026. Analyst/team name."
+  },
+  {
+   "node": "1",
+   "section": "Executive summary",
+   "section_no": "1",
+   "section_icon": "check",
+   "title": "Fund the diligence sprint on Autodesk; hold position sizing to the January 2027 gate",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Governing thought as title. One point per section, in order: (1) the subscription base is durable but the renewal rate is not yet landed; (2) the margin gap to Adobe, Salesforce and the SaaS median is not yet quantified; (3) macro pressure is near-term and cyclical, while competition and margin execution would break the thesis; (4) the bear case is a value trap and the sprint tests it; (5) the sprint returns the renewal rate, the peer margin gap and the multiple, and the sizing decision follows at the gate. Decision line: 'Decision today: approve the one-week diligence sprint; hold position sizing to the January 2027 gate.' Metrics panel: three figures the sprint must return, each labelled as the sprint's output, not asserted: renewal rate (ADSK FY26 10-K), operating margin versus peer median, forward P/E and EV/FCF versus peer median."
+  },
+  {
+   "node": "2",
+   "section": "Where we stand",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Subscription is the whole revenue base; the renewal rate that proves its durability is the sprint's first output",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit_argument",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Chart: Autodesk revenue mix, subscription versus maintenance and other, latest reported fiscal year, from the ADSK FY26 10-K (fiscal year ended 31 January 2026). Argument blocks: (1) the mix has moved to subscription, so revenue quality now rests on renewal; (2) renewal rate by year is the single input the sprint must land, from the 10-K renewal disclosure; (3) until it lands, the position is sized as a half position. Source line names the 10-K and the fiscal year. No placeholder letters."
+  },
+  {
+   "node": "3",
+   "section": "Where we stand",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Autodesk operating margin trails Adobe, Salesforce and the SaaS median; the sprint quantifies the gap",
+   "archetype": "benchmark",
+   "visual": "benchmark",
+   "intent": "multiples",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Benchmark bars: Autodesk operating margin against Adobe, Salesforce and the SaaS median, on matched fiscal periods (ADSK FY26 ends 31 January 2026; Adobe FY26 ends November 2026; Salesforce FY26 ends January 2026), calendarised where periods differ, from company filings and a named index (BVP Nasdaq Emerging Cloud Index). Takeaway: the gap is the re-rating headroom. Source line names each filing and the index. The sprint lands the exact figures; the page states the direction and the peer set, not a placeholder."
+  },
+  {
+   "node": "4",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "alert",
+   "title": "Macro pressure is cyclical and recoverable; competition and margin execution would break the thesis",
+   "archetype": "grid",
+   "visual": "2x2 matrix",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "2x2 matrix: axis 1 recoverable to thesis-breaking, axis 2 near-term to structural. Quadrants: macro and IT budget pressure (recoverable, near-term); competition from lower-cost design tools (thesis-breaking, structural); margin execution and cost discipline (thesis-breaking, near-term); renewal resilience through a downturn (recoverable, structural). Each quadrant carries one evidence line. Callout: the half position is sized so that a thesis-breaking outcome costs half of a full position."
+  },
+  {
+   "node": "5",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "flow",
+   "title": "A renewal shock lands on revenue and margin through new subscriptions, renewal and expansion",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "bridge",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Waterfall bridge from base subscription revenue through new subscriptions, renewal, expansion and churn to FY revenue, with the three renewal cases marked on the renewal step: current renewal less 500bps, current, current plus 500bps. Each case states the resulting FY revenue and operating margin, with the bridge arithmetic (net new subscription revenue = renewal effect times base subscription revenue) shown on the page. The three cases are the same three cases used on the options and valuation pages. Source line names the 10-K base and the assumption label for the cases."
+  },
+  {
+   "node": "6",
+   "section": "The options compared",
+   "section_no": "4",
+   "section_icon": "fork",
+   "title": "Phased entry is the preferred construct, subject to the one-week sprint landing the payoff",
+   "archetype": "table_focus",
+   "visual": "table_focus",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Options table with three constructs on the same rows: half now, full now, wait for a stated pullback. Columns: entry construct, entry price and cost basis (current ADSK share price and 52-week range as of December 2026, sourced), base, bull and bear terminal value per share, return and downside per construct, time horizon. Recommended row (half now) boxed and labelled. The terminal values are the same three cases as the renewal bridge and the valuation page. Takeaway: phased entry gives up part of the upside to halve the downside. If the price data cannot be landed, cut to two constructs (half now versus full now) and label the wait case as to be sized in the sprint."
+  },
+  {
+   "node": "7",
+   "section": "Why the recommended option wins",
+   "section_no": "5",
+   "section_icon": "dollar",
+   "title": "Margin expansion to the peer median by FY29 drives EPS growth above revenue growth and re-rates the multiple",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Waterfall with five bars: revenue growth, operating margin expansion in basis points per year to FY29, EPS growth, exit multiple, target return. Current Autodesk forward P/E and EV/FCF and the peer median are called out as the starting point; the exit multiple is stated with its source (peer median or Autodesk five-year median, and which one the case uses and why). The bridge arithmetic sits in the appendix. Takeaway: the return depends on margin expansion, not on revenue growth. Source line names the consensus source (FactSet or Visible Alpha as of 5 December 2026) and the specific revenue and EPS lines."
+  },
+  {
+   "node": "8",
+   "section": "The plan",
+   "section_no": "6",
+   "section_icon": "calendar",
+   "title": "Decision today: fund the diligence sprint, hold sizing to the January 2027 gate",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Roadmap with dated steps after December 2026: (1) approve the one-week diligence sprint; (2) sprint lands the renewal rate, the margin gap and the current multiple versus peers; (3) take the sizing decision at the January 2027 gate: enter at half position if the sprint confirms the base case, add the second half if operating margin reaches the peer median path or the shares trade at or below the stated pullback level from the options table; (4) reassess if the renewal rate misses the base case. Owners and dates only where the brief or the facts give them. One decision line referencing the options table, using the same figures as the summary and the options page."
+  }
+ ]
+}

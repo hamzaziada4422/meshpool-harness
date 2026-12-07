@@ -1,0 +1,2523 @@
+{
+ "file": "/Users/hamzaziada/mh-deckbench-tools/runs/b/work/deck.pptx",
+ "sha256": "ec756d19a634d766cae055843a3188ec1774dd99432e5ea2291c44f418c77104",
+ "rules": {
+  "P0": "not_run",
+  "P1": "fail",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass",
+  "P21": "fail"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 6: 20% of the body is one empty block (7.9 x 1.7 in, upper left). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 6,
+   "measured": 0.2,
+   "limit": 0.2
+  },
+  {
+   "rule": "P1",
+   "check": "render_low_contrast",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 2: text hardly stands out from what is behind it: '1' (2.6 to 1). Move the label or the line so they do not touch, or change the label position.",
+   "slide": 2,
+   "measured": 1
+  },
+  {
+   "rule": "P1",
+   "check": "render_text_cut",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 4: text is cut off or ends mid-sentence: 'sing prices without losing the demand the launch depends on.'. Give it room, or shorten it to a whole sentence.",
+   "slide": 4,
+   "measured": 1
+  },
+  {
+   "rule": "P21",
+   "check": "banned_phrase",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7, ov_PanelLead: \"in the brief\" reads as machine-written; say it plainly.",
+   "slide": 7,
+   "shape": "ov_PanelLead"
+  },
+  {
+   "rule": "P20",
+   "check": "unaligned_feet",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8: 'Card3' ends 0.6in above 'Callout4' beside it. Blocks side by side share their top and bottom edges: give the shorter one the height (more substance, or its points as cards), or put it under the exhibit.",
+   "slide": 8,
+   "shape": "Card3",
+   "measured": 0.6,
+   "limit": 0.45
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 68,
+   "Arial": 323
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 4,
+  "charts_with_embedded_workbook": 4,
+  "chart_types": {
+   "barChart:col:clustered": 1,
+   "barChart:col:stacked": 1,
+   "barChart:bar:clustered": 2
+  },
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 3,
+  "avg_body_words": 83.3,
+  "max_body_words": 157,
+  "avg_bullets": 2.5,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.2,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 162
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.6,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "44.0": 1
+   },
+   "body": {
+    "10.0": 13,
+    "12.0": 8,
+    "13.0": 34,
+    "14.0": 21,
+    "16.0": 15,
+    "18.0": 25
+   },
+   "subtitle": {
+    "16.0": 4,
+    "18.0": 2
+   },
+   "footnote": {
+    "9.0": 14,
+    "10.0": 21,
+    "11.0": 2
+   },
+   "chart_labels": {
+    "13.0": 11
+   }
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.09,
+   0.06,
+   0.13,
+   0.2,
+   0.14,
+   0.1,
+   0.13,
+   0.07
+  ],
+  "bottom_blank_by_slide": [
+   0.03,
+   0.0,
+   0.0,
+   0.04,
+   0.12,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 2,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-ec756d19-generator",
+  "generator_version": "EV-ec756d19-generator_version",
+  "slides": "EV-ec756d19-slides",
+  "masters": "EV-ec756d19-masters",
+  "layouts_available": "EV-ec756d19-layouts_available",
+  "layouts_used": "EV-ec756d19-layouts_used",
+  "body_in_placeholders_share": "EV-ec756d19-body_in_placeholders_share",
+  "theme_fonts": "EV-ec756d19-theme_fonts",
+  "typefaces": "EV-ec756d19-typefaces",
+  "embedded_fonts": "EV-ec756d19-embedded_fonts",
+  "scheme_color_share": "EV-ec756d19-scheme_color_share",
+  "native_charts": "EV-ec756d19-native_charts",
+  "charts_with_embedded_workbook": "EV-ec756d19-charts_with_embedded_workbook",
+  "chart_types": "EV-ec756d19-chart_types",
+  "native_tables": "EV-ec756d19-native_tables",
+  "pictures": "EV-ec756d19-pictures",
+  "icons": "EV-ec756d19-icons",
+  "avg_body_words": "EV-ec756d19-avg_body_words",
+  "max_body_words": "EV-ec756d19-max_body_words",
+  "avg_bullets": "EV-ec756d19-avg_bullets",
+  "max_bullet_levels": "EV-ec756d19-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-ec756d19-titles_in_placeholder_share",
+  "avg_title_words": "EV-ec756d19-avg_title_words",
+  "source_line_share": "EV-ec756d19-source_line_share",
+  "autofit": "EV-ec756d19-autofit",
+  "overflow_shapes": "EV-ec756d19-overflow_shapes",
+  "notes_share": "EV-ec756d19-notes_share",
+  "slide_numbers_share": "EV-ec756d19-slide_numbers_share",
+  "sections": "EV-ec756d19-sections",
+  "max_group_depth": "EV-ec756d19-max_group_depth",
+  "avg_distinct_left_edges": "EV-ec756d19-avg_distinct_left_edges",
+  "font_size_hist": "EV-ec756d19-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 44,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 37,
+   "undone": [
+    2,
+    4,
+    10
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 29,
+   "undone": []
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 29,
+   "undone": [
+    4,
+    5,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 34,
+   "undone": [
+    4,
+    7,
+    8,
+    9
+   ]
+  },
+  {
+   "round": "dedupe=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 33
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "layout_findings": 0,
+   "content_failures": 33
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "fail",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "fail",
+    "P13": "pass",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 49
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 39
+  },
+  {
+   "round": "panel5",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 48
+  },
+  {
+   "round": "panel6",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 43
+  },
+  {
+   "round": "panel7",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 44
+  },
+  {
+   "round": "panel8",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 35
+  },
+  {
+   "round": "panel9",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 42
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 44
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "content_failures": 45
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "gate_errors": 7,
+   "before": 13
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "gate_errors": 6,
+   "before": 7
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass",
+    "P21": "fail"
+   },
+   "fixed": [
+    "slide 3, AgendaDetail1: small print taken off the slide (6 words)",
+    "slide 3, AgendaDetail2: small print taken off the slide (10 words)",
+    "slide 3, AgendaDetail3: small print taken off the slide (8 words)",
+    "slide 3, AgendaDetail4: small print taken off the slide (6 words)",
+    "slide 3, AgendaDetail5: small print taken off the slide (10 words)",
+    "slide 3, AgendaDetail7: small print taken off the slide (6 words)",
+    "slide 5: title cut from 16 to 7 words",
+    "slide 6, Text1: text cut from 56 to 10 words to fit",
+    "slide 6, ov_RowText2_1: text cut from 16 to 11 words to fit",
+    "slide 6, ov_RowText2_2: text cut from 15 to 6 words to fit",
+    "slide 6, ov_RowText2_3: text cut from 21 to 7 words to fit",
+    "slide 6, ov_RowText2_4: text cut from 19 to 11 words to fit",
+    "slide 9: points cut to 10",
+    "slide 9, Tab1: text cut from 12 to 7 words to fit",
+    "slide 9, Card4: text cut from 35 to 16 words to fit"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "6": [
+   "[P20] Slide 6: 20% of the body is one empty block (7.9 x 1.7 in, upper left). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: \"Grocery spend per year in the markets the grocer serves\" \u2014 a heading with no figure, so the size of the pool and of the slice is never quantified.; \"Even a well-executed launch would not move group revenue or profit\" \u2014 no figure or comparison supports this absolute claim.; \"A mid-size grocer lacks the store density\" \u2014 no measure of the grocer's density or of the density required is given.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend, and fixed technology and logistics costs sit on that slice, so a mid-size grocer should not fund it.\". It was planned to say: \"Quick commerce demand sits in a few dense urban pockets, not the whole market\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"[GAP: total grocery spend in the grocer's markets, per year]\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Grocery spend in dense urban areas, where delivery can reach\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Small, frequent top-up baskets in dense urban areas, the missions quick commerce\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Delivery costs a fixed amount per order, so a small grocery basket cannot cover that cost.' / 'Four well-funded operators left quick commerce, so scale alone did not make it work.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] part 1 (market_sizing): needs one of 'tiers'",
+   "[look] crowded: right-hand panel 'Why the narrow pool decides the case' with four stacked boxes -> Increase spacing between the four boxes or reduce text to give each box breathing room"
+  ],
+  "7": [
+   "[P21] Slide 7, ov_PanelLead: \"in the brief\" reads as machine-written; say it plainly.",
+   "[look] clipped: title 'Our well-funded operators left quick commerce, so scale alone did not make it work' -> Shorten the title or widen the title box so the first word is not cut off"
+  ],
+  "2": [
+   "[P13] slide.parts[2].bullets[0]: 100 not found in cited facts F1; use the fact's value or a [GAP] marker",
+   "[P13] chart plots 3, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] overlap: chart annotation 'Every order loses 4 before any overhead' overlaps the '4 per order' label and the connector line -> Move the callout box below the chart or shorten the connector so it does not cross the label",
+   "[look] crowded: right-hand panel 'Four tests, all failed' with 'Per-order economics', 'Reachable demand', 'Competitor evidence', 'Better use of capital' -> Increase row spacing or reduce text so the four boxes are not touching"
+  ],
+  "8": [
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[P13] chart plots 30, 50, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[P13] Not finished: slide 8 needs a source for 100",
+   "[look] crowded: right-hand panel 'Payback', 'Execution risk and asset fit', 'What the numbers are' -> Add vertical spacing between the three stacked boxes"
+  ],
+  "9": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[repeat] \"Courier trip cost per order\" repeats slide 5: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"The base case loses 4 an order and the downside attacks core grocery margin. Nei\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"The most plausible outcome adds cost without moving group profit, and the worst \" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Base case: quick commerce stays a small, low-margin channel, so a standalone lau\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Downside: a price war on grocery compresses core margin, and entering early make\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"A competitor locks in urban customers, putting core grocery share at risk. Respo\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[P5] quadrant 1 of part 1 does not fit and its end was cut off: shorten it by about 5 words",
+   "[P5] quadrant 2 of part 1 does not fit and its end was cut off: shorten it by about 7 words",
+   "[P5] quadrant 4 of part 1 does not fit and its end was cut off: shorten it by about 5 words",
+   "[look] crowded: the 2x2 matrix with '1 Base: niche, low margin', '2 Downside: grocery price war', '3 Competitor locks urban customers', '4 Upside: dense-city model works' -> Increase the matrix cell size or reduce the bullet text so the four quadrants are not packed together.",
+   "[look] misaligned: the four big numbers '4', '0', '7', '3' with labels 'Loss per order', 'Group profit added', 'Courier trip cost', 'Gross profit per order' -> Align the four number blocks to a consistent grid so the numbers and their captions line up."
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: \"The board redirects the budget to core digital\" \u2014 the amount to be redirected is not stated.; \"Owner to confirm\" \u2014 appears twice with no named owner, so accountability for steps 2 and 3 is unresolved.; \"The board sets the re-evaluation triggers\" \u2014 the triggers themselves are not listed, so the board cannot check them each quarter as stated.. What it tells them now: \"The board should decide today not to fund a standalone quick commerce operation, redirect the budget to core digital, pilot a partnership in one or two dense urban stores, and set quarterly re-evaluat\". It was planned to say: \"Approve no standalone quick commerce launch; redirect the budget to core digital\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the table rows 'Approve no standalone quick commerce launch', 'Redirect the budget to core digital', 'Pilot a partnership, not a network', 'The board sets the re-evaluation triggers' -> Add more vertical spacing between the four table rows so the text does not touch."
+  ],
+  "4": [
+   "[P13] chart plots 3, -4, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[look] clipped: title 'The delivery trip costs 7 against a basket that earns 3, so every order loses 4' is cut off at the top edge of the slide -> Move the title down so the full first line is visible"
+  ],
+  "5": [
+   "[P13] chart plots 3, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[repeat] \"Gross profit per order against the cost of one delivery trip\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page shows only a couple of figures, which is too little evidence to stand on its own. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('One delivery trip costs 7 against a basket earning 3, so every order loses 4.' / 'Quick commerce serves only dense urban top-up shopping trips, a narrow slice of grocery spend.') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 18: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] overlap: chart bar labels '3' and '7' near 'Gross profit on a grocery basket' and 'Cost of one courier trip' -> Move the value labels outside the bars so they don't sit on the bar edges"
+  ]
+ },
+ "render_errors": [
+  "slide 6 (grid): part 1 (market_sizing): needs one of 'tiers'",
+  "slide 9: quadrant 1 of part 1 does not fit at the minimum size; cut about 5 words",
+  "slide 9: quadrant 2 of part 1 does not fit at the minimum size; cut about 7 words",
+  "slide 9: quadrant 4 of part 1 does not fit at the minimum size; cut about 5 words"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 6.6/10: revise, top issue: The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by  (slide 9); MD 6.0/10: revise, top issue: The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition  (slide 4, footnote)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.85,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.75,
+      "md": 3.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 2,
+     "score": 6.53,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.75,
+      "md": 6.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 14,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 3,
+     "score": 5.95,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.95,
+      "md": 4.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "replanned": true,
+     "new_facts": [],
+     "research": "no network"
+    },
+    {
+     "round": 4,
+     "score": 6.83,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.0,
+      "md": 6.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.0,
+     "md": 6.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The answer is right and page one says it \u2014 now stop explaining the cost build three times, put a number on every claim, and give the upside case and the counter-argument the slides they are missing.",
+     "md": "The thesis is right and the way you plan to prove it is mostly right, but a cost-per-order build with unsourced inputs and no actual retrenchment cases won't survive the board \u2014 fix the evidence or the deck is a position paper, not a decision paper."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 6 [node 5] cases, 'Grocers with more scale and capital have scaled back or exited quick commerce'",
+      "issue": "The slide says to name 'Four to six named European grocers' but lists none. Argument 3 \u2014 the structural-failure argument \u2014 rests entirely on this page, and the page currently contains zero companies, zero dates, zero outcomes. The most persuasive evidence in the deck is a placeholder.",
+      "fix": "Name the companies now in the storyboard (e.g., the disclosed European grocery quick-commerce retrenchments and the pure-play consolidations), each with country, launch date, exit/scale-back date and outcome, or explicitly mark each row 'research required' and do not present the page until populated. If fewer than four can be substantiated, reduce to the ones that can and say so.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 3 [node 2] waterfall, inputs 'basket value, gross margin %, picking and packing cost per order, delivery cost per order'",
+      "issue": "Every input that drives the headline per-order loss is unspecified. The whole governing thought \u2014 cost per order exceeds gross profit \u2014 rests on four numbers that do not yet exist. You cannot show a waterfall with blank bars and a 'formula cell' with no inputs.",
+      "fix": "Put a number and a source/period against each of the four inputs, or label each 'industry range, source TBD' with the named source (e.g., a broker or trade-body benchmark and its date). The sensitivity strip needs those same inputs to compute break-even basket value.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 5 [node 4] grid, tier 'total grocery spend' and 'reachable share'",
+      "issue": "The market-sizing slide \u2014 which carries Argument 2 and links to slide 3's fixed cost 'in the same units (EUR per year)' \u2014 has no figures at all. The page cannot show a reachable pool against fixed cost if neither number exists.",
+      "fix": "Source the country grocery spend and date, the urban population share, the top-up mission share and the order-density assumption; or state explicitly on the page that the fixed-cost figure is a judgement and flag the break-even threshold as such. Do not draw the funnel without the numbers.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3, 4 and 5",
+      "issue": "One point told three ways. Slide 3 is 'A grocery basket earns a few euros of gross profit, less than one delivery', slide 4 is 'The gap is structural: fixed delivery costs per order against a small basket gross profit', slide 5 restates 'a mid-size grocer cannot generate density'. Three titles, one argument: per-order cost exceeds basket gross profit. The board will ask 'is this the same page again?'",
+      "fix": "Merge the per-order economics into one page (slide 3, waterfall with sensitivity strip) and make slide 4 carry only the demand / addressable-pool argument: retitle it 'The reachable quick commerce pool is a small share of grocery spend and needs order density this grocer cannot reach' with only the market_sizing funnel and the store-density-versus-peers line. The three structural drivers (order density per km2, fixed tech and logistics cost, subsidy per order) become the evidence rows on that page, not a separate slide. This keeps exactly 9 slides (cover + exec summary + agenda + 6 body + closing) and removes the repeat.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, between slide 6 and slide 9",
+      "issue": "The strongest counter-argument is missing from the page plan. The deck asserts an answer and shows exits, options and scenarios, but never gives the board the steelman: 'Competitors use quick commerce to lock in high-value urban customers and erode our core share.' The brief's own analysis names this as the strongest counter-argument and the answer to it (partnership or targeted pilot). Without it the deck reads as advocacy, and a board member will raise it in the room anyway.",
+      "fix": "Add one slide between the current slide 6 and slide 7: title 'Counter-argument: competitors could lock in urban customers \u2014 a partnership is the lower-risk hedge'. Content: the defensive-necessity case on the left, the evidence against funding a standalone subsidy war on the right (slide 3 per-order loss, slide 6 exit pattern), and one line on a partnership pilot with a capped budget and a kill criterion. This must replace one existing page to hold at 9.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3, 4, 5, 6, 7",
+      "issue": "Five of the nine slides ask for sourced figures but the storyboard names almost none. Slide 3 titles 'A grocery basket earns a few euros of gross profit' with no number in the title. Slide 5 asks for 'the reachable pool against it in the same units (EUR per year)' but no tier has a figure named. Slide 6 asks for four to six named grocers with launch, exit and outcome dates and permits 'undisclosed' on every financial cell \u2014 a table of blanks is not evidence. Slide 7 asks for scores against a scoring rule the company may not have set. The claims as designed cannot yet be supported.",
+      "fix": "Before build, put a number in every title where the analysis produces one: slide 3 becomes 'Cost to pick and deliver an order exceeds basket gross profit at a 2-4% net margin' with the sourced per-order figures in the bridge; slide 5's title carries the reachable pool as a % of total grocery spend; slide 9's decision line carries the current per-order loss. For slide 6, keep the named grocers but require at least the launch/exit dates and 'undisclosed' only where true \u2014 if the exit pattern itself cannot be sourced for four to six named players, cut the page to three documented cases rather than pad it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8 vs Best alternative after slide 9",
+      "issue": "The upside case is named but never evaluated. Slide 8 gives 'upside (a scalable profitable model emerges)' and the recommendation says 'if a scalable, profitable model emerges, revisit via partnership' \u2014 but no page shows what that model would have to look like (basket value, order density, cost per order) or what partnership would cost. The board's natural question is 'if we do not build, what is our option if it works?'",
+      "fix": "Either fold an explicit line into the closing slide ('Revisit via partnership, not build, if a competitor discloses positive contribution margin per order') \u2014 already planned as a trigger \u2014 or, if the counter-argument slide is added, put the partnership pilot economics on that page. Do not add a page that increases the count. As written, keep slide 8 as the scenarios and put the partnership option on the counter-argument slide.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slides 2 and 9",
+      "issue": "The ask is not quantified. Slide 9 says 'redirect the budget to core digital and store productivity' and 'Add the owner and the review cadence' \u2014 but the storyboard itself flags 'No budget, target or owner the facts do not give.' Slide 2's metrics panel is '2-4% net margin, per-order loss, reachable pool' \u2014 no capital number. The board cannot approve a redirect without knowing the size of the redirect and the return.",
+      "fix": "On slide 7 add the one line already specified: 'incremental capex range for the core digital and store productivity route versus the standalone quick commerce capital requirement from slide 3, with payback in months'. Name the owner as the CDO or COO, and the cadence as quarterly. If the company has not set the capital number, slide 7 must say who will set it and by when \u2014 not defer it to page 9. Slide 9's title should carry the capital figure once it exists: 'Approve no standalone launch; redirect [X]m to core digital and store productivity'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 7 [node 6] harvey grid, 'scores 0-4 with the core route highlighted'",
+      "issue": "The scoring rule is said to be published before the grid, but no scores and no scoring rule are given. As written, the page asserts the answer \u2014 core digital wins \u2014 rather than showing the numbers behind it. A committee will read the scores as fitted to the conclusion.",
+      "fix": "State the observable per criterion (payback band in years, capital as a multiple of existing digital budget, asset fit yes/no) and put a 0-4 score and its attribution on every cell, or mark each score 'judgement, owner TBD'. If no numbers exist, the page must say who will set them and when.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8 [node 7] scenarios, 'base case, upside, downside'",
+      "issue": "The three scenarios have conditions but no numbers: no per-order loss under each case, no net-margin impact, no trigger threshold in EUR. The slide says to use the same units as slide 3 (EUR per order, net margin %), but slide 3 has no base number to vary.",
+      "fix": "Define the base per-order loss from slide 3 first, then express each scenario as a delta to it (e.g., base loss = X EUR/order from slide 3; downside adds Y EUR/order of price-driven margin compression). Give each trigger a numeric threshold in a unit already in the deck.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 3 [node 2] demand-side bullets, 'acquisition and retention cost per cohort, and price sensitivity'",
+      "issue": "Both demand-side inputs are unspecified. Without them the deck answers only the supply-cost half of the question and leaves the customer-economics half asserted.",
+      "fix": "Add a sourced figure and period for CAC and retention, or name the disclosure that would provide it. If no public source exists, say so and flag it as a research gap rather than leaving the bullet blank.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 2 [node 1] executive summary, 'Each point carries one number from its section slide'",
+      "issue": "No numbers appear in the executive summary. The three metrics named in the panel \u2014 '2-4% net margin, per-order loss, reachable pool' \u2014 have values only for the first (2-4%). The other two are undefined until slides 3 and 5 are populated.",
+      "fix": "Populate the summary only after slides 3 and 5 have sourced numbers; put the actual per-order loss and reachable pool values in the panel, or mark them 'TBD pending slide 3/5' and do not circulate the summary alone.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.0/10: revise, top issue: One point told three ways. Slide 3 is 'A grocery basket earns a few euros of gross profit, less than one delivery', slide 4 is 'The gap is structural: fixed del (Slides 3, 4 and 5); MD 6.7/10: revise, top issue: The slide says to name 'Four to six named European grocers' but lists none. Argument 3 \u2014 the structural-failure argument \u2014 rests entirely on this page, and the  (Slide 6 [node 5] cases, 'Grocers with more scale and capital have scaled back or exited quick commerce')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.62,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.78,
+      "md": 5.47
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 30,
+     "actions": {
+      "content": [
+       4,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       5,
+       8,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the grocer's average online basket value, gross profit per basket, and cost to pick, pack and deliver one order (own data or a named benchmark), and what do published pure-play quick commerce filings show as cost per order?",
+        "What is the total European (or target-market) grocery spend, urban grocery spend, and urban top-up mission spend, with sources and year?",
+        "Which named European quick commerce operators and incumbent grocers launched and then exited or scaled back, in which years, and at what cumulative loss or write-down?",
+        "What capital and payback would core digital and store productivity deliver, with the same basis as the quick commerce case?",
+        "What were the capital raised and disclosed cumulative losses at exit or absorption for Getir, Gorillas, Jiffy and Zapp?",
+        "For the grocery target's own geography, what is the per-order picking, packing and last-mile cost, and the average basket value and gross margin?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       4,
+       7
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.67,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.78,
+      "md": 5.55
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 34,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       7,
+       9,
+       10
+      ],
+      "unplaced": 1,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the grocer's actual gross profit per basket and cost per delivery trip, or a published quick commerce cost-to-serve from a named operator?",
+        "What is the euro value of urban top-up grocery spend in the grocer's markets, and what share of total grocery spend is it?",
+        "What capital did Getir and Gorillas raise in total, and what was the write-down or exit cost to their backers?",
+        "What is the annual per-order loss at realistic order volumes for a mid-size grocer market, and what group margin impact does that imply?",
+        "What is the quick commerce budget in euros, and what has core digital delivered per euro of spend historically?",
+        "What is the actual gross profit in euros on a typical grocery e-commerce basket and the actual cost to pick, pack and deliver one order, for a mid-size European grocer?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.77,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.33,
+      "md": 5.2
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 40,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       2,
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 0,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 11 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the actual average basket value, gross margin percentage, and picking/packing/delivery cost per order for a mid-size European grocer's e-commerce operations?",
+        "What are the published unit economics (gross profit per order vs. delivery cost) for a major European quick commerce pure-play (e.g., Getir, Gorillas) or a competitor grocer's quick commerce operation?",
+        "What is the bottom-up capex, payback and margin impact of the core digital and store productivity route, per market?",
+        "What order density (orders per km2 per day) does quick commerce need to cover its fixed network, and what is the grocer's reachable density in its top cities?",
+        "For Getir, Gorillas, Jiffy and Zapp: what were the cumulative losses or write-downs before retrenchment or exit, and on what reported basis?",
+        "What are the per-order picking, packing and last-mile costs for this grocer's actual baskets, versus the gross profit per order?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.71,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.2,
+      "md": 5.23
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 38,
+     "reverted_to": 3,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       2,
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 0,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not launch standalone quick commerce: per-order costs exceed grocery gross profit"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Do not launch standalone quick commerce; redirect the 50m+ programme to core digital and store productivity, which returns the capital in 9-12 months and adds 100 bps to margin"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda: the cost gap, the small pool, the retrenchments, the decision"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Picking and delivery cost more than a grocery basket earns, and scale does not fix it"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "At indicative costs, the delivery trip alone exceeds basket gross profit"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Scale did not save quick commerce: Getir, Gorillas, Jiffy and Zapp all retrenched"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The core digital and store route wins on every criterion, returning 5-10m in 9-12 months"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The most likely outcome adds cost without moving group profit; the worst attacks core margin, so do not launch"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Approve the redirect of the 50m+ programme to core digital and store productivity"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the actual average basket value, gross margin percentage, and picking/packing/delivery cost per order for a mid-size European grocer's e-commerce operations?",
+        "What are the published unit economics (gross profit per order vs. delivery cost) for a major European quick commerce pure-play (e.g., Getir, Gorillas) or a competitor grocer's quick commerce operation?",
+        "What is the bottom-up capex, payback and margin impact of the core digital and store productivity route, per market?",
+        "What order density (orders per km2 per day) does quick commerce need to cover its fixed network, and what is the grocer's reachable density in its top cities?",
+        "For Getir, Gorillas, Jiffy and Zapp: what were the cumulative losses or write-downs before retrenchment or exit, and on what reported basis?",
+        "What are the per-order picking, packing and last-mile costs for this grocer's actual baskets, versus the gross profit per order?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 5,
+     "score": 5.28,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.9,
+      "md": 4.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 39,
+     "reverted_to": 3,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       2,
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 0,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not launch standalone quick commerce: per-order costs exceed grocery gross profit"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Do not launch standalone quick commerce; redirect the 50m+ programme to core digital and store productivity, which returns the capital in 9-12 months and adds 100 bps to margin"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda: the cost gap, the small pool, the retrenchments, and the decision we are asking you to approve"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Picking and delivery cost more than a grocery basket earns, and scale does not fix it"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "At indicative costs, the delivery trip alone exceeds basket gross profit"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Scale did not save quick commerce: four European operators retrenched"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The core digital and store route wins on every criterion, so fund it first"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The most likely outcome adds cost without moving group profit; the worst attacks core margin, so do not launch"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Approve no standalone quick commerce launch; redirect the 50m+ programme to core digital and store productivity"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the actual average basket value, gross margin percentage, and picking/packing/delivery cost per order for a mid-size European grocer's e-commerce operations?",
+        "What are the published unit economics (gross profit per order vs. delivery cost) for a major European quick commerce pure-play (e.g., Getir, Gorillas) or a competitor grocer's quick commerce operation?",
+        "What is the bottom-up capex, payback and margin impact of the core digital and store productivity route, per market?",
+        "What order density (orders per km2 per day) does quick commerce need to cover its fixed network, and what is the grocer's reachable density in its top cities?",
+        "For Getir, Gorillas, Jiffy and Zapp: what were the cumulative losses or write-downs before retrenchment or exit, and on what reported basis?",
+        "What are the per-order picking, packing and last-mile costs for this grocer's actual baskets, versus the gross profit per order?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 6,
+     "score": 5.92,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.97,
+      "md": 5.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 36,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the grocer's own e-commerce cost-to-serve per order and average basket gross profit, by market?",
+        "What share of grocery spend sits in dense urban areas reachable for quick delivery, and what share is top-up missions?",
+        "What did each European operator spend and lose before exit or retrenchment (Getir, Gorillas, Jiffy, Zapp, and the surviving consolidators' pricing moves)?",
+        "What capex, payback and margin are attainable in core digital and store productivity for a grocer of this size, with sources?",
+        "What are the partnership and white-label economics (fees per order, minimum volumes, exclusivity)?",
+        "What is the actual per-order loss or contribution margin for a standalone quick commerce launch in the grocer's own markets, from a named operator or a built unit-economics model?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       4,
+       5,
+       7
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 7,
+     "score": 5.89,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.67,
+      "md": 5.12
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 35,
+     "reverted_to": 6,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What are the grocer's own e-commerce cost-to-serve per order and average basket gross profit, by market?",
+        "What share of grocery spend sits in dense urban areas reachable for quick delivery, and what share is top-up missions?",
+        "What did each European operator spend and lose before exit or retrenchment (Getir, Gorillas, Jiffy, Zapp, and the surviving consolidators' pricing moves)?",
+        "What capex, payback and margin are attainable in core digital and store productivity for a grocer of this size, with sources?",
+        "What are the partnership and white-label economics (fees per order, minimum volumes, exclusivity)?",
+        "What is the actual per-order loss or contribution margin for a standalone quick commerce launch in the grocer's own markets, from a named operator or a built unit-economics model?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       7,
+       8,
+       9
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 8,
+     "score": 6.33,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.62,
+      "md": 6.03
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 37,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the annual grocery spend in the markets the grocer serves, split into all grocery spend, urban grocery spend and urban top-up missions?",
+        "What basket value or order value is needed for the 3 gross profit to cover the 7 delivery cost per trip, and what are the transit and delivery costs per order?",
+        "What is the actual per-order loss or contribution margin for quick commerce from the brief, and what is the source?",
+        "What is the evidence base for the core digital route's 10m capex, 9-12 month payback and 100 bps margin uplift?",
+        "Which two quick commerce survivors consolidated, and what did they do to unit economics (price rises, fee changes, basket mix)?",
+        "What is the grocer's actual e-commerce cost-to-serve per order (picking, packing, last-mile) and gross profit per basket, by market?"
+       ]
+      },
+      "layout_fixed": {
+       "2": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 9,
+     "score": 5.41,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.7,
+      "md": 5.12
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 37,
+     "reverted_to": 8,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "no network",
+       "questions": [
+        "What is the annual grocery spend in the markets the grocer serves, split into all grocery spend, urban grocery spend and urban top-up missions?",
+        "What basket value or order value is needed for the 3 gross profit to cover the 7 delivery cost per trip, and what are the transit and delivery costs per order?",
+        "What is the actual per-order loss or contribution margin for quick commerce from the brief, and what is the source?",
+        "What is the evidence base for the core digital route's 10m capex, 9-12 month payback and 100 bps margin uplift?",
+        "Which two quick commerce survivors consolidated, and what did they do to unit economics (price rises, fee changes, basket mix)?",
+        "What is the grocer's actual e-commerce cost-to-serve per order (picking, packing, last-mile) and gross profit per basket, by market?"
+       ]
+      },
+      "layout_fixed": {
+       "2": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 10,
+     "score": 6.23,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.48,
+      "md": 5.98
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 36,
+     "reverted_to": 8
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.62,
+     "md": 6.03
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is clear, but the pages are thin, repetitive, and run on judgement dressed up as numbers.",
+     "md": "The answer is right and the discipline on slide 8's footnote is exactly what I want, but you are contradicting your own 4 subsidy finding with an upside case on slide 9, and 7 and 8 are unsourced assertions."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "The title and body state 'every order loses 4' as fact while the footnote says 'The brief gives no per-order loss or net margin figures' and the panels are 'by judgement'. This is the exact house-lesson violation: headline case priced off a figure the page disclaims.",
+      "fix": "Retitle to 'Base case: the model needs a permanent subsidy to stand still' and label the 4 as 'illustrative, from the deck's own unit economics (3 gross profit less 7 courier cost)'. If the 4 is not underwritable, remove it from the headline and put it in the footnote.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4, footnote",
+      "issue": "The deck's load-bearing figures are sourced to the deck itself: 'The brief gives no basket value, grocery gross margin, picking and packing cost or acquisition cost figures, so the bridge rests on the two figures the brief states: basket gross profit 3 and delivery trip cost 7.' Slide 5, which repeats the same 3 and 7, carries 'Illustrative figures, pending the grocer's own e-commerce cost-to-serve per order or a competitor's published quick commerce unit economics.' Two pages give the same two numbers, one calls them from the brief and the other calls them illustrative: a board member will ask which, and the whole answer ('4 per order') rests on them.",
+      "fix": "Put one basis on every page carrying 3 and 7: either source both to the grocer's own e-commerce cost-to-serve and courier rates (name the system or study) or label both 'illustrative, pending the grocer's cost-to-serve data' and repeat the label on slides 2, 4, 5 and 9. Delete the phrase 'from the brief' on slide 4.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5",
+      "issue": "The bar chart is not a chart: 'Gross profit on a grocery basket 3' and 'Cost of one courier trip 7' are two labelled bars with the axis omitted from the render, the same two numbers already given on slide 2 as a waterfall and slide 4 as a three-bar bridge. Three pages, two figures, no new information, and the page's own bullets restate the headline.",
+      "fix": "Cut the chart. Rebuild slide 5 as a sensitivity the decision needs: state what basket gross profit or trip cost closes the 4 gap (gross profit per order must reach 7, or trip cost fall to 3) and show the volume density required to amortise the fixed network, using the deck's own figures.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 6, left panel",
+      "issue": "The 'From all grocery spend down to the missions quick commerce can serve' panel is a bullet list of the same four items repeated twice ('Grocery spend per year in the markets the grocer serves', then 'Total grocery spend in the markets the grocer serves', then 'All grocery demand in the markets the grocer serves, one year') and there is no exhibit: no funnel, no sizes, no euro figure anywhere. The money question 'how big is the prize' is answered with adjectives ('a fraction of grocery spend'), not a number, and the deck's own agenda item 03 promises 'How big the prize really is'.",
+      "fix": "Replace the left panel with a sized funnel: all grocery spend, urban grocery spend, urban top-up missions, each in euro, with the year and source, and one takeaway under it ('the reachable pool is X bn, Y% of grocery spend'). If the sizes are not in hand, say so in the footnote and mark the funnel 'illustrative, pending market data'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9 vs slide 2",
+      "issue": "Slide 9's header reads 'Base case adds cost, not profit: every order loses 4 on the unit economics,' while slide 2 headlines 'Do not launch standalone quick commerce: every order loses 4' as the universal answer. The slide then introduces '4 Upside: dense-city model works' as a scenario where the model turns profitable. If the 4 loss is structural, no upside exists. If the upside exists, the 'every order loses 4' claim cannot stand.",
+      "fix": "Change slide 2's second line to 'Do not launch standalone quick commerce: the 4 loss per order is structural in the base case.' On slide 9, add a fifth line under the matrix stating the loss holds across scenarios 1, 2 and 3 and only a dense-city model with order density far above current benchmarks would close it.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The machine check flagged 'no thesis up front.' The page presents 'Every order loses 4' as the answer but does not state the so-what: capital redirected from quick commerce to core digital and store productivity, at 10m capex and 9-12 months payback. That redirect is the governing thought.",
+      "fix": "Make slide 2 lead with: 'Do not launch standalone quick commerce: every order loses 4. Redirect the 50m network capex to core digital and store productivity, which returns capital in 9-12 months at 100 bps margin.' Follow with the four arguments in one line each.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The chart is illegible and the argument is carried by the text boxes beside it: the three bars read '3', '-7', '-4' with no axis, labels or units, so a reader cannot tell whether the middle bar is a cost or a negative profit.",
+      "fix": "Make it a true waterfall: start at 3 (Basket gross profit), subtract 7 (Last-mile delivery), land at -4 (Profit per order). Label the axis 'Profit per order, euros', break the cost bar in the opposite direction and annotate the -4 bar in red 'Every order loses 4 before overhead'. Delete the three text boxes on the right and put their message in one takeaway line under the chart.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "Slide 5's body restates slide 4's numbers \u2014 3 vs 7 \u2014 in a second chart, with the same takeaway, and its three bullets are the slide 4 / slide 2 arguments repeated ('No execution fix closes the gap', 'Density, not total demand', 'The board would fund a known loss'). Nothing new is proved.",
+      "fix": "Repurpose slide 5 to carry the missing argument \u2014 the 2-4% grocery net margin context that makes the 4 structural \u2014 and show the order-value threshold at which delivery cost per order would be covered, using only the 3 and 7 already in the material. Retitle it 'A grocery basket earns 3 gross profit against 7 of delivery cost, so only a basket 2-3x larger can pay for the trip'. Drop the duplicate 3/7 bars.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The chart is labelled 'Illustrative figures' in the footnote while slide 2 and slide 4 present the same 3 and 7 as fact \u2014 the same numbers cannot be a finding on one page and illustrative on the next.",
+      "fix": "Choose one basis. If 3 and 7 are illustrative, say so once on slide 2 and carry the label consistently; if they are sourced, source them. Do not let slide 5 disclaim a figure the deck's cover headline is built on.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "The left panel is a bullet list of nested labels ('All grocery spend', 'Total grocery spend in the markets the grocer serves', 'All grocery demand in the markets the grocer serves, one year', 'Urban grocery spend', 'Grocery spend in dense urban areas only') that repeats itself three times and is not one chart. The narrowing funnel is missing, so the page asserts 'a narrow slice' without ever sizing the slice.",
+      "fix": "Replace the bullet list with a single narrowing funnel or stacked bar: All grocery spend -> Urban grocery spend -> Urban top-up missions, with the percentage of the whole labelled at each step. If the source cannot size the pool, say so on the page and add it as the priority research request \u2014 'narrow slice' is the whole argument 2 and cannot rest on a bullet.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "The agenda's item 5 says 'Where the same capital works harder' and item 6 says 'What could change the answer', but item 6 in the deck outline (slide 9) is 'Base case adds cost, not profit: every order loses 4' \u2014 the answer has already been stated twice by then, and the agenda still points to slide 10 as 'What it means for the reader' with no next step or owner.",
+      "fix": "Make item 6 read 'The scenarios and the triggers that would change this answer' and add a line to slide 10's agenda entry: 'Decision, owners and dates'. The agenda should mirror the closing's ask, not stop at 'what it means'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The whole page is judgement ('the leadership team judges', 'not measured results'), yet the title asserts it as the recommended route. The margin and payback numbers have no evidence base shown.",
+      "fix": "Either source the 100 bps and 9-12 month payback to a named internal analysis, or retitle to 'On current judgement, the core route needs 10m and shows the fastest payback' and footnote the basis. Do not headline a judged figure as measured.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The table is a list, not an argument: 'Expanded across European cities', 'Failed to stand alone', 'Could not raise again' \u2014 three columns of data with the so-what buried in the box below. The page proves nothing about why scale didn't work.",
+      "fix": "Add a fourth column 'What it proves' with one line each (e.g. Getir: scale alone did not fix the loss). Cut the redundant first bullet 'Getir, Gorillas, Jiffy and Zapp all retrenched or exited' \u2014 it restates the table.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 8",
+      "issue": "The bar chart is decorative: three bars labelled 10, 30, 50, no axis, no scale, and the same numbers printed in the text beside it. The three side panels (Payback, Margin impact, Execution risk) are the actual argument and are rendered as small boxes.",
+      "fix": "Make the comparison the exhibit: a table with Route | Capital (m) | Payback | Margin impact | Risk, one row per route, 4 of 4 scoring stated once. Delete the bar chart.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 9",
+      "issue": "Four large empty numbers (4, 0, 7, 3) in a 2x2 grid with white space between them \u2014 a half-empty page that says less than a sentence.",
+      "fix": "Replace the big-number grid with a single stacked bar or a one-line equation: '3 gross profit per basket \u2212 7 courier trip = \u22124 per order, before fixed cost.' Put the scenario matrix in the remaining two-thirds.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The machine check is right: there is no thesis up front. The executive summary is titled with the same headline as the cover and lists 'Four tests, all failed' without stating the four tests. The answer sits on slide 10.",
+      "fix": "Rebuild slide 2 as the answer page: headline 'Do not launch; redirect the budget' with four one-line points, each naming the test (unit economics, addressable market, incumbent record, core alternative) and its verdict. Move the ask to this page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slides 4, 5, 9",
+      "issue": "The 7 vs 3 vs 4 unit economics is used as the headline on three separate pages. It is the same number argued three ways with no new evidence \u2014 a length problem, not a proof problem.",
+      "fix": "Keep slide 4 as the unit-economics argument. Cut slide 5 to a one-line supporting exhibit under slide 4, and cut slide 9's base-case unit economics entirely \u2014 the scenario page should argue the four scenarios, not restate the 4.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The title says 'Four well-funded operators' but the sentence below says 'the two survivors consolidated and raised prices'. The reader is left to work out who the survivors are and whether they are evidence for or against. It is not on the page.",
+      "fix": "Add the two survivors to the table with their outcome, and add one line to the title's claim: 'Every standalone operator exited; the two survivors priced up and scaled back.' Name them.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slides 2 and 9",
+      "issue": "Slides 2 and 9 carry the identical headline 'Do not launch standalone quick commerce: every order loses 4', and slide 9 is the scenarios page: its content is four scenarios (base, price war, competitor locks urban customers, dense-city upside) that the headline does not describe. The reader turning to the scenario page is told the conclusion again instead of what the scenarios show.",
+      "fix": "Retitle slide 9 to its actual message: 'The downside is a larger loss, not a smaller one: only a dense-city model with no European proof breaks even'. Keep the base-case number (loss of 4 per order) in the body.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 3, agenda items 04 and 06",
+      "issue": "'What the incumbents show' is summarised 'Scale did not save quick commerce' and 'What could change the answer' is summarised 'Base case'. The second is not an answer, it is a section label; the counter-argument the analysis names (a competitor locking in urban customers is the strongest case against the recommendation) does not appear on the agenda at all.",
+      "fix": "Change item 06's summary to name the trigger: 'A dense-city model or a competitor customer lock-in would change the answer; re-evaluate via partnership, not a network'. Keep 'scale did not save quick commerce'.",
+      "persona": "md"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": false,
+   "why_not": "no network",
+   "steps": []
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Do not launch standalone quick commerce: every order loses 4",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Do not launch standalone quick commerce: every order loses 4.",
+    "problems": [
+     "a figure on the page has no source",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "One delivery trip costs 7 against a basket that earns 3, so every order loses 4.",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Delivery costs a fixed amount per order, so a small grocery basket cannot cover that cost.",
+    "problems": [
+     "large parts of the page are blank",
+     "the page shows only a couple of figures, which is too little evidence to stand on its own",
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "dead_space",
+     "thin_evidence",
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Quick commerce serves only dense urban top-up missions, a narrow slice of grocery spend.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": true,
+    "title": "Four well-funded operators left quick commerce, so scale alone did not make it work.",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Core digital and store productivity is the lowest-capital route the leadership team judges to pay back.",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": true,
+    "title": "Base case adds cost, not profit: every order loses 4 on the unit economics.",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Approve no standalone quick commerce launch; redirect the budget to core digital.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "6 slides not ready: slide 2 (a figure on the page has no source); slide 4 (a figure on the page has no source); slide 5 (large parts of the page are blank); slide 6 (a client reading it cold would not follow the slide); slide 8 (a figure on the page has no source); slide 10 (a client reading it cold would not follow the slide).",
+  "rework_rounds": {
+   "2": 4,
+   "4": 9,
+   "5": 17,
+   "6": 1,
+   "7": 3,
+   "9": 3
+  }
+ }
+}

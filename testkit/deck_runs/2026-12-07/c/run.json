@@ -1,0 +1,230 @@
+{
+ "key": "c",
+ "prompt": "board update deck for a series B saas company, q3, revenue missed plan",
+ "code": "/Users/hamzaziada/mh-deckbench/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: slides vary in form; the slide count matches the brief; blocks line up and fill the page (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request. Storyboard: 4 review rounds before any slide was written, not signed off. Review panel after 7 rounds: Senior partner 4.8/10: revise, top issue: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift (slide 4); MD 5.2/10: revise, top issue: Three near-identical pages restating the same argument: slide 2 'Revenue missed plan on capacity and conversion, not demand', slide 3 'Q3 revenue missed plan on (slides 2, 3, 4). Not signed off: 20 open issues (15 blocking), among them slide 4: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift only.' The title claims 'Revenue missed plan because selling capacity, not demand, fell short' with zero figures behind it. A direction-only table cannot prove a causal claim \u2014 this is the deck's Argument 1 and 2 and it is unsupported; slide 3: 'Q3 Revenue missed plan' and 'Cash-out date moves into the raise window' are both stated with no figures \u2014 no shortfall, no old date, no new date. The consequence column is therefore a label, not a consequence; slide 5: The four-panel flow ('Cash in falls behind plan' -> 'Cash-out date moves forward') carries no numbers, and the summary bar is visibly truncated: 'The financing decision needs the cost review's\u2026'. The page promises a cash bridge and delivers a diagram; slides 2 and 3: Slides 2 and 3 make the same argument with near-identical titles ('Revenue missed plan on capacity and conversion, not demand' vs 'Q3 revenue missed plan on sales capacity and conversion, not on demand') and the same Demand held / Capacity / Conversion content. Slide 3 adds nothing Slide 2 hasn't said. The rest are in qa.json. Not ready to send: 6 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 3 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (large parts of the page are blank); slide 6 (large parts of the page are blank); slide 7 (a client reading it cold would not follow the slide).",
+ "artifacts": [
+  "/Users/hamzaziada/mh-deckbench-tools/runs/c/work/deck.pptx"
+ ],
+ "seconds": 567,
+ "spend_usd": 0.1374,
+ "calls": 77,
+ "tokens": {
+  "in": 428455,
+  "cached": 213760,
+  "cache_write": 0,
+  "out": 68201,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1374,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 77,
+   "cost": 0.1374,
+   "in": 428455,
+   "out": 68201
+  }
+ },
+ "totals_raw": {
+  "in": 428455,
+  "cached": 213760,
+  "cache_write": 0,
+  "out": 68201,
+  "reasoning": 0,
+  "calls": 77,
+  "cost": 0.13739625000000005,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.05849988,
+  "list_calls": 77,
+  "budget_cost": 0.13739625000000005
+ },
+ "review_rounds": 7,
+ "status": "revise",
+ "verdict": "Senior partner 4.8/10: revise, top issue: The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift (slide 4); MD 5.2/10: revise, top issue: Three near-identical pages restating the same argument: slide 2 'Revenue missed plan on capacity and conversion, not demand', slide 3 'Q3 revenue missed plan on (slides 2, 3, 4)",
+ "scores": [
+  4.59,
+  4.4,
+  4.73,
+  5.0,
+  4.38,
+  4.87,
+  4.93
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The page's own footnote says 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift only.' The title claims 'Revenue missed plan because selling capacity, not demand, fell short' with zero figures behind it. A direction-only table cannot prove a causal claim \u2014 this is the deck's Argument 1 and 2 and it is unsupported.",
+   "fix": "Get the Q3 capacity figures and rebuild the four rows as a variance table: plan vs actual rep count, plan roster vs ramped reps at quarter end, ramp months assumed vs actual, and the revenue gap in $ and %. Keep the plan/actual column structure; replace the arrows with numbers.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 3",
+   "issue": "'Q3 Revenue missed plan' and 'Cash-out date moves into the raise window' are both stated with no figures \u2014 no shortfall, no old date, no new date. The consequence column is therefore a label, not a consequence.",
+   "fix": "State the Q3 revenue shortfall in $m and % versus plan and the cash-out date before and after the miss (e.g. 'runway moves from Q3 2028 to Q1 2028'). If those figures are not in hand, the page cannot claim the consequence.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5",
+   "issue": "The four-panel flow ('Cash in falls behind plan' -> 'Cash-out date moves forward') carries no numbers, and the summary bar is visibly truncated: 'The financing decision needs the cost review's\u2026'. The page promises a cash bridge and delivers a diagram.",
+   "fix": "Run the runway arithmetic and put it on the page: opening cash, quarterly burn, plan vs actual receipts, resulting cash-out date, and the cost review's saving range. Give the summary bar its full sentence. This is the page the board votes on \u2014 it must carry the dollars.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The footnote admits 'The deck gives no revenue or runway figures for the three cases; the thresholds that separate them are not yet set.' Three scenarios with no sizing cannot be decided on.",
+   "fix": "Size each case: Q4/FY27 revenue, resulting burn and runway, and whether a raise is needed. At minimum give the base-case 'no financing action needed' a runway-in-months figure so the board can see the threshold.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 2-4",
+   "issue": "'Revenue missed plan' is stated three times as the page argument (slides 2, 3, 4) with no new evidence on each and no executive summary page. The deck has no thesis page; the answer appears only in cover and closing titles.",
+   "fix": "Replace slide 2 with an executive summary: the answer (the miss is GTM capacity and conversion, not demand; fix the engine before adding spend) and three one-line points, one per argument. On slide 3 give the miss quantification and the capacity arithmetic; on slide 4 give the demand-intact evidence (retention, inbound, win rate) with a figure each. Delete the repeated 'Revenue missed plan' framing from slides 3 and 4.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7",
+   "issue": "The approval asks the board to approve a plan with no figures: no capacity plan size, no cost saving range, no runway or cash-out date. Footnote says 'the board update deck sets no named owners or dates' and every date is 'December 2026', which reads as placeholder.",
+   "fix": "Add the numbers that exist in the analysis: Q3 shortfall, the capacity plan build (reps \u00d7 ramp \u00d7 productivity) and runoff. Set real owner names and dates; if the cost review's saving range is not yet available, label it 'range to be confirmed by [name] by [date]' rather than printing a plan with none.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 2, 3, 4",
+   "issue": "Three near-identical pages restating the same argument: slide 2 'Revenue missed plan on capacity and conversion, not demand', slide 3 'Q3 revenue missed plan on sales capacity and conversion, not on demand', slide 4 'Revenue missed plan because selling capacity, not demand, fell short'. Slide 3's four panels ('Demand held / Product held / Capacity did not / Plan assumed more') repeat slide 2's five rows with one word changed, and slide 4 repeats them a third time. This is the deck's Argument 1 and Argument 2 told four times with no figure added.",
+   "fix": "Collapse to two pages with distinct jobs. Page A (Argument 1, what the miss is not): demand and product held \u2014 put retention, inbound and competitive win rate each with its Q3 actual, plan and prior-year value. Page B (Argument 2, the planning failure): a table with rows Rep count, Ramp time, Selling capacity, Revenue \u2014 columns 'Q3 plan', 'Q3 actual', 'Variance' \u2014 with dollars and headcount on every row. Delete the third restatement entirely.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2, panel 'Capacity fell short': 'The Q3 plan assumed the company had hired and ramped reps.' and slide 4, footnote: 'The board update gives no figures for rep count, ramp time, productivity or growth rates; the rows show the direction of the shift only.'",
+   "issue": "The deck's central claim is arithmetic \u2014 'the gap was arithmetic: targets exceeded reps hired and ramped' (slide 4) \u2014 and the page's own footnote admits there is no rep count, ramp time or productivity anywhere in the source. You are asking a board to approve a 'capacity-based Q4 plan' when the capacity that was short is never quantified.",
+   "fix": "Put numbers in the slide-4 table: reps planned vs hired (headcount), average ramp months planned vs actual, fully-ramped reps at quarter start, revenue per ramped rep, and the resulting booked-revenue variance in $ and %. If the company cannot supply them, headline the page as a hypothesis and state that Q4 capacity-based planning is not yet possible \u2014 do not call it arithmetic.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5, footnote: 'The board update gives no cash, burn or runway figures... The amounts will be filled once the finance team provides the opening balance, the Q3 revenue shortfall and the Q4 plan burn.'",
+   "issue": "The page's thesis is that the miss 'pulls the cash-out date forward' and the cost review 'offsets the burn' \u2014 and there is no opening cash, no burn, no shortfall and no runway on the page. Four boxes of prose with an empty white field beneath them: the actual cash-out-date shift is the one number the board is being asked to act on and it is absent.",
+   "fix": "Add a dated bridge: opening cash (date), Q3 revenue shortfall in $, monthly burn, months of runway under plan vs under revised plan, and the cash-out month under each. If the finance team cannot provide it before the meeting, cut the claim 'pulls the cash-out date forward' from the title and the box until it can.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "storyline: slides 1-7 read as a whole",
+   "issue": "No page states the direction or size of the miss. The deck says the board should 'approve the capacity-based Q4 plan' but the Q4 plan's revenue, headcount and spend are never given, and no page gives the Q3 revenue, the miss versus plan, or the prior-year growth rate the supporting analysis (Argument 3, Comparison 1) relies on.",
+   "fix": "Open with an executive summary page that carries the answer and its so-what with figures: Q3 revenue $X vs plan $Y, a Z% shortfall; prior-year growth still W%; cash-out date moves from month A to month B; approve the capacity-based Q4 plan (N reps, ramp R months, $S spend) and the cost review ($T-T saving range, to be confirmed by [owner] on [date]), with a financing checkpoint at the Q1 2027 board meeting.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 6",
+   "issue": "The three cases carry no numbers and the footnote concedes it: 'The deck gives no revenue or runway figures for the three cases; the thresholds that separate them are not yet set.' 'Down round or sharp cost cuts' is a direction, not a downside. This is the page the board will use to size the decision and it sizes nothing.",
+   "fix": "Give each case: Q4/FY2027 revenue, ending cash, runway in months, and the financing action implied, with the trigger metric stated (e.g. conversion rate X% or ramp months R by the Q1 2027 board meeting). State the downside as a sized outcome \u2014 the raise amount, the valuation step-down versus the last round, and the dilution \u2014 not 'down round or sharp cost cuts'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "storyline, slides 2, 3, 4, 5 and the deck fact sheet",
+   "issue": "No page in the deck contains a single number. The fact sheet for slide 3 says only 'Revenue missed plan', slide 5 says 'The board update reports the miss but gives no shortfall figure', and slide 6 says 'Three cases turn on whether conversion and ramp improve' with no case values. The board cannot approve a plan it cannot size.",
+   "fix": "Put the figures in: Q3 plan vs actual revenue ($M), the shortfall ($M and %), the prior-year growth rate, pipeline coverage (x) and rep productivity ($ per ramped rep per quarter), current cash ($M), monthly net burn ($M), runway (months) and the cash-out month. Source each to the Q3 board update or the model; mark any figure not yet in hand as an estimate with the owner and date. This is the deck's core defect \u2014 the same figures then carry through slides 2-7 instead of the same claim being repeated.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 2, 3, 4 against each other",
+   "issue": "Three consecutive pages carry the identical headline: slide 2 'Revenue missed plan on capacity and conversion, not demand'; slide 3 'Q3 revenue missed plan on sales capacity and conversion, not on demand'; slide 4 'Revenue missed plan because selling capacity, not demand, fell short.' Three titles, one message, no new evidence between them \u2014 this is the same data restated three times.",
+   "fix": "Keep one page on what the miss is (with the plan-vs-actual and coverage/productivity chart), and give the other two their own distinct work: slide 3 as the capacity plan versus reps hired and ramped (capacity table with the arithmetic gap), slide 5 as the cash bridge from the miss to the cash-out month. Delete or repurpose slide 4 and retitle what remains to the argument it proves.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "Slide 2 is an executive summary in name only: its body is four fragments ('What the miss is, and what it is not / What this means for the decision / Approve the capacity-based Q4 plan and the cost review. / Set a financing checkpoint.') with no numbers and no thesis sentence beyond the title.",
+   "fix": "Rewrite slide 2 as the governing thought with one quantified point per argument: the shortfall ($M), the cause (coverage x and rep productivity, prior-year growth vs plan), the consequence (runway falls from X to Y months, raise moves into month Z), the decision (approve Q4 plan on capacity basis, authorize cost review, financing checkpoint by date). Each bullet one line, each number sourced.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 7, closing",
+   "issue": "The closing asks the board to 'Approve the capacity-based Q4 plan' and 'Authorize the cost-optimization review' with no cost, no savings target and no conditions: 'Rebuild the Q4 and FY2027 budget on reps times ramp times productivity' has no rep count, no ramp assumption and no productivity figure, and 'Find savings that extend the cash runway while the sales fix takes effect' has no savings range or resulting runway. The fact sheet footnote also concedes the frame is unbounded: 'Owners are roles and dates are target months; the board update deck sets no named owners or dates.'",
+   "fix": "Quantify the ask on the page: Q4 plan revenue $X (reps N x ramp M months x productivity $P per rep-quarter, sourced), incremental hiring cost $X, cost-review savings range $X-Y and resulting runway in months, financing checkpoint decision date and the named owner. Replace the four identical 'December 2026' date cells (one per column, so they carry no information) with a per-step owner and date, or delete the row.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2 and 3",
+   "issue": "Slides 2 and 3 make the same argument with near-identical titles ('Revenue missed plan on capacity and conversion, not demand' vs 'Q3 revenue missed plan on sales capacity and conversion, not on demand') and the same Demand held / Capacity / Conversion content. Slide 3 adds nothing Slide 2 hasn't said.",
+   "fix": "Cut to one diagnosis page. Make slide 2 the diagnosis with the shortfall figure, and repurpose the next page for the capacity arithmetic (what slide 4 now does) so no page restates another.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5",
+   "issue": "The four diagram panels have a large empty band below the text and the summary bar is cut off mid-sentence. The page reads half-finished.",
+   "fix": "Either fill the panels with the cash figures (see above) or drop the diagram and use a waterfall chart from opening cash to revised cash-out date \u2014 a visual that carries the point instead of four empty boxes.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 6",
+   "issue": "The bottom half of the page is empty, and the right-hand commentary ('Management's view is the base case, conditional on conversion and ramp improving') repeats the base-case row rather than adding a so-what.",
+   "fix": "Use the space for the case-sizing figures and rewrite the commentary to state the decision rule: 'If conversion and ramp do not improve by the Q1 2027 board meeting, the base case fails and we move to the downside \u2014 which is why the checkpoint is today's ask.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "'Set a financing checkpoint: owner and date to confirm' \u2014 the deck asks for a checkpoint and does not name the owner or the date. The recommendation is conditional on both.",
+   "fix": "Name the owner (CFO or audit chair) and fix the date at the Q1 2027 board meeting. An ask with 'to confirm' is not an ask a board can approve.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The five next steps from the analysis list five items; the page shows four and drops 'Model financing options against the revised runway' \u2014 the one action that addresses the cash-out risk.",
+   "fix": "Add 'Model financing options, including a bridge, against the revised runway' as a fifth action with an owner and date, or fold it into the financing checkpoint and say so explicitly.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "/Users/hamzaziada/mh-deckbench-tools/runs/c/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  2,
+  0,
+  0
+ ]
+}

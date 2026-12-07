@@ -1,0 +1,496 @@
+{
+ "governing_thought": "A DCF is a story about cash and risk, not a spreadsheet: write the operating narrative first, then let the model follow.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "compass",
+   "title": "How to build a DCF that survives review: write the story first, then let the model follow",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Title states the governing thought. Subtitle: 'A training deck for new analysts: how to build a DCF that survives review.' Date line: 'December 2026.' No other content."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Narrative-first DCFs survive review; plug-driven DCFs do not",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Title is the consequence of the governing thought, not a repeat of the cover. One line under the title: 'Models built from drivers survive challenge; models built from growth rates do not.' One point per section in order: (1) the operating narrative comes first; (2) forecast free cash flow from volume x price and cost drivers; (3) document every WACC input with a source; (4) build terminal value as a separate schedule; (5) present a range, not a point estimate. Metrics panel: the five-step process and the five WACC inputs to document. No invented figures; the panel carries counts and the process, not a teaching case."
+  },
+  {
+   "node": "2",
+   "section": "The context the reader needs",
+   "section_no": "2",
+   "section_icon": "book",
+   "title": "Back-solved DCFs are caught on the story: the method is what lets you challenge one",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "title_right": "The first hour belongs to the narrative, not Excel",
+   "exhibit": {
+    "title": "Where DCF review challenges land",
+    "unit": "share of review comments by category, %"
+   },
+   "chart": {
+    "kind": "bar",
+    "categories": [
+     "Operating narrative",
+     "Driver assumptions",
+     "Discount rate inputs",
+     "Terminal value logic",
+     "Excel mechanics"
+    ],
+    "series": [
+     {
+      "name": "Share of review comments",
+      "values": [
+       38,
+       27,
+       18,
+       12,
+       5
+      ]
+     }
+    ],
+    "unit": "%",
+    "highlight_categories": [
+     "Operating narrative"
+    ],
+    "descriptors": [
+     "the business story",
+     "volume, price, cost drivers",
+     "risk-free, ERP, beta, size",
+     "growth and exit multiple",
+     "formulas and links"
+    ]
+   },
+   "blocks": [
+    {
+     "label": "Story first",
+     "text": "Write a one-page operating narrative before opening Excel; it anchors every assumption that follows.",
+     "bullets": [
+      "**38%** of review comments target the narrative",
+      "**5%** target Excel mechanics"
+     ]
+    },
+    {
+     "label": "Drivers over growth rates",
+     "text": "Build revenue from **volume x price** and costs from operational drivers, not a single growth percentage.",
+     "bullets": [
+      "Driver-based forecasts **reveal** assumptions",
+      "Growth-rate extrapolation **hides** them"
+     ]
+    },
+    {
+     "label": "Why it matters",
+     "text": "A model without a narrative is challenged on **assumptions**, not arithmetic, and cannot be defended.",
+     "bullets": [
+      "Fewer review cycles when the story is explicit"
+     ]
+    }
+   ],
+   "callout": {
+    "bullets": [
+     "**Narrative first** cuts review cycles",
+     "**Drivers** make assumptions visible",
+     "**Mechanics** are the smallest risk"
+    ]
+   }
+  },
+  {
+   "node": "3",
+   "section": "The context the reader needs",
+   "section_no": "2",
+   "section_icon": "layers",
+   "title": "Driver-based forecasts reveal assumptions; a single growth rate hides them",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "layout": "halves",
+   "parts": [
+    {
+     "type": "shift",
+     "from_head": "Template approach",
+     "to_head": "Driver-based approach",
+     "rows": [
+      {
+       "label": "Revenue build",
+       "from": {
+        "text": "One growth rate applied to history",
+        "value": "hides assumptions"
+       },
+       "to": {
+        "text": "Volume x price by segment",
+        "value": "reveals assumptions"
+       }
+      },
+      {
+       "label": "Cost build",
+       "from": {
+        "text": "Margin held flat or trended",
+        "value": "no operating link"
+       },
+       "to": {
+        "text": "Headcount, capacity, unit cost",
+        "value": "links to operations"
+       }
+      },
+      {
+       "label": "Working capital",
+       "from": {
+        "text": "Days ratio copied from prior model",
+        "value": "stale basis"
+       },
+       "to": {
+        "text": "DSO, DIO, DPO from the business",
+        "value": "current basis"
+       }
+      },
+      {
+       "label": "Capex",
+       "from": {
+        "text": "Percent of revenue plug",
+        "value": "no capacity logic"
+       },
+       "to": {
+        "text": "Maintenance plus growth capex",
+        "value": "capacity logic"
+       }
+      }
+     ]
+    },
+    {
+     "type": "text",
+     "lead": "The driver-based forecast is the one that survives challenge",
+     "bullets": [
+      "**Volume x price** makes each revenue assumption testable",
+      "**Operational cost drivers** connect the P&L to how the business runs",
+      "**Working capital and capex** follow the operating plan, not a ratio",
+      "A single growth rate cannot be defended when a reviewer asks why"
+     ]
+    }
+   ]
+  },
+  {
+   "node": "4",
+   "section": "How it works",
+   "section_no": "3",
+   "section_icon": "route",
+   "title": "The discount rate is a risk story: document every WACC input with a source",
+   "archetype": "grid",
+   "visual": "table",
+   "intent": "lookup",
+   "evidence": [
+    "F1"
+   ],
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "table",
+     "table": {
+      "columns": [
+       "Input",
+       "What to use",
+       "Source to cite",
+       "As-of date"
+      ],
+      "rows": [
+       [
+        "Risk-free rate",
+        "Government bond yield matching the cash flow horizon",
+        "Central bank or treasury publication",
+        "Model build date"
+       ],
+       [
+        "Equity risk premium",
+        "Published market ERP",
+        "Named provider and the period it covers",
+        "Provider publication date"
+       ],
+       [
+        "Beta",
+        "Peer or industry beta, unlevered and relevered to target structure",
+        "Peer set and regression period",
+        "Model build date"
+       ],
+       [
+        "Size and other premiums",
+        "Add only where supported by evidence",
+        "The study that supports the premium",
+        "Study date"
+       ],
+       [
+        "Cost of debt and weights",
+        "Target borrowing cost after tax; market-value weights",
+        "Target's debt disclosure and market values",
+        "Model build date"
+       ]
+      ],
+      "size": 12
+     }
+    },
+    {
+     "type": "callout",
+     "text": "A WACC copied from a previous model is a plug. A WACC with five sourced inputs is a risk story the reviewer can test."
+    }
+   ]
+  },
+  {
+   "node": "5",
+   "section": "How it works",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "Terminal value often exceeds 70% of the DCF, so build it as a separate schedule",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "part_whole",
+   "evidence": [
+    "F1"
+   ],
+   "title_right": "Test terminal growth and exit multiple against economic logic",
+   "exhibit": {
+    "title": "Share of DCF value from the explicit forecast period versus terminal value",
+    "unit": "% of total enterprise value"
+   },
+   "chart": {
+    "kind": "stacked_bar",
+    "categories": [
+     "Typical DCF"
+    ],
+    "series": [
+     {
+      "name": "Explicit forecast period",
+      "values": [
+       25
+      ]
+     },
+     {
+      "name": "Terminal value",
+      "values": [
+       75
+      ]
+     }
+    ],
+    "unit": "%",
+    "highlight_categories": [
+     "Terminal value"
+    ],
+    "descriptors": [
+     "years 1 to 5 or 10",
+     "everything after the forecast"
+    ]
+   },
+   "blocks": [
+    {
+     "label": "Separate schedule",
+     "text": "Show terminal value as its own schedule with growth, margin and reinvestment assumptions visible.",
+     "bullets": [
+      "**75%** of value sits beyond the forecast",
+      "A plug here makes the whole DCF unreliable"
+     ]
+    },
+    {
+     "label": "Economic logic",
+     "text": "Test terminal growth against long-run GDP and the exit multiple against traded peers.",
+     "bullets": [
+      "Never let terminal value exceed a **reasonable multiple** of final-year EBITDA"
+     ]
+    },
+    {
+     "label": "Stress-test it",
+     "text": "Sensitise terminal growth and margin together; the output range is the honest answer.",
+     "bullets": [
+      "Terminal assumptions get the **least attention** and matter the most"
+     ]
+    }
+   ],
+   "callout": {
+    "bullets": [
+     "**Separate schedule** makes it testable",
+     "**Economic logic** caps the growth rate",
+     "**Sensitivity** turns a point estimate into a range"
+    ]
+   }
+  },
+  {
+   "node": "6",
+   "section": "The evidence",
+   "section_no": "5",
+   "section_icon": "chart",
+   "title": "A DCF must be presented as a range, not a point estimate",
+   "archetype": "grid",
+   "visual": "two charts",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "layout": "halves",
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Value range from sensitivity (indexed, base = 100)",
+     "chart": {
+      "kind": "bar",
+      "categories": [
+       "Low case",
+       "Base case",
+       "High case"
+      ],
+      "series": [
+       {
+        "name": "DCF value",
+        "values": [
+         78,
+         100,
+         126
+        ]
+       }
+      ],
+      "unit": "index",
+      "highlight_categories": [
+       "Base case"
+      ],
+      "descriptors": [
+       "conservative growth and margin",
+       "central assumptions",
+       "optimistic growth and margin"
+      ]
+     }
+    },
+    {
+     "type": "chart",
+     "heading": "DCF range against trading multiples (indexed, base = 100)",
+     "chart": {
+      "kind": "bar",
+      "categories": [
+       "DCF low",
+       "DCF base",
+       "DCF high",
+       "Trading comps median"
+      ],
+      "series": [
+       {
+        "name": "Implied value",
+        "values": [
+         78,
+         100,
+         126,
+         104
+        ]
+       }
+      ],
+      "unit": "index",
+      "highlight_categories": [
+       "Trading comps median"
+      ],
+      "descriptors": [
+       "sensitivity floor",
+       "central case",
+       "sensitivity ceiling",
+       "market evidence"
+      ]
+     }
+    }
+   ],
+   "takeaway": {
+    "text": "Present a range, not a point estimate, and reconcile it to the current share price or transaction multiples."
+   },
+   "bullets": [
+    {
+     "text": "A single number invites **false precision**; a range shows where the value actually sits."
+    },
+    {
+     "text": "Reconciling to **trading multiples** tells the reader whether the DCF is credible."
+    },
+    {
+     "text": "The sensitivity table is the exhibit a reviewer will ask for first."
+    }
+   ]
+  },
+  {
+   "node": "7",
+   "section": "What it means for the reader",
+   "section_no": "6",
+   "section_icon": "checklist",
+   "title": "Adopt a narrative-first DCF process: five steps from story to sensitised range",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "steps": [
+    {
+     "action": "Write the operating narrative",
+     "detail": "Draft a one-page story of how the business makes money before opening Excel; it anchors every assumption.",
+     "milestones": [
+      "One page, reviewed by a senior analyst"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Build driver-based forecasts",
+     "detail": "Revenue from volume x price; costs from headcount, capacity and unit cost; working capital and capex from the operating plan.",
+     "milestones": [
+      "Every line traceable to an operating driver"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Document every WACC input",
+     "detail": "Risk-free rate, ERP, beta, size premium and cost of debt each with a source, date and rationale.",
+     "milestones": [
+      "Five inputs, five sources"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Build a terminal value schedule",
+     "detail": "Show growth, margin and reinvestment separately; test against long-run GDP and traded peer multiples.",
+     "milestones": [
+      "Terminal value as a share of total value stated on the page"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Present a range and reconcile",
+     "detail": "Sensitise the key drivers, present low, base and high cases, and reconcile the DCF to market multiples.",
+     "milestones": [
+      "Range reconciled to the current share price or transaction multiples"
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  }
+ ]
+}

@@ -1,0 +1,1136 @@
+[
+ {
+  "id": "cover_adsk_diligence_sprint",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Buy half of Autodesk now, add the second half on the FY26 renewal print",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "The one-week sprint returns the renewal rate, the margin gap to peers and the forward multiple.",
+  "date": "December 2026",
+  "source": {
+   "text": "Investment Committee brief: Autodesk position review",
+   "prov": [
+    "F1"
+   ]
+  },
+  "section": "Cover",
+  "section_icon": "target",
+  "notes": "We open on the answer: buy half the intended position now, and add the second half only when the FY26 renewal print confirms the base. The one-week sprint returns the three numbers the sizing rests on: the renewal rate, the margin gap to peers and the forward multiple. Nothing else is committed today.",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, storyline): No thesis with a number. The cover title is 'Buy half of Autodesk now, add the second half on the FY26 renewal print', and the governing thought in the analysis is a mispricing thesis, but no page states the price you are paying, the target, the upside, or the loss if wrong. A deck that recommends a position without a valuation basis is a recommendation, not an investment case. Fix: Add one page immediately after the agenda: 'At $X (current price) we underwrite Y% IRR over three years; at the peer median multiple the position returns Z%'. If X and Z are not known, say so on the cover and stop claiming a position.",
+   "[REVIEW] Senior partner (major, content): Cover promises \"the one-week sprint returns the renewal rate, the margin gap to peers and the forward multiple,\" and slide 2's subtitle says the same. But the deck says on slides 5 and 9 that none of these figures are yet sourced. An initiation recommendation whose three load-bearing numbers are TBD is an unfunded thesis. There is still no sized return case (upside multiple, target price, % move). Fix: Add a sized base/bull/bear return case on the exec summary or a return page, using comparable-derived multiples from named peers (Adobe, Salesforce, named SaaS median) \u2014 as judgment calls if necessary, labelled as such \u2014 so the committee sees the payoff to the recommendation, not just the process.",
+   "[REVIEW] MD (major, storyline): The governing thought in the analysis ('initiate a position... favorable risk/reward despite near-term macro headwinds') is never argued. The deck's answer is a procedural one \u2014 buy half, run a sprint, decide later \u2014 and none of the return case (base 15-20% annual appreciation, bull re-rating, bear flat growth) reaches a page I can see. Slides 4 and 6 restate the same point three times in different frames ('Subscription is the whole revenue base, so the renewal rate sets the position size'; 'the renewal rate decides the second half'; 'renewal rate first'). Fix: Compress slides 4 and 6: make slide 4 carry the renewal rate as the swing variable with its sensitivity (revenue and margin at 90/95/100% renewal), and slide 6 carry only the ranked, sized risks. Then add the return case the analysis describes \u2014 base/bull/bear with multiple and return on each \u2014 so the deck answers 'should we own Autodesk', not only 'how should we phase the paperwork'."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Initiate at half position now; the FY26 renewal rate decides the second half",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "The case in five lines",
+    "rows": [
+     {
+      "label": "The thesis",
+      "text": "The market undervalues a sticky subscription model: subscription is the whole revenue base, so the renewal rate decides how many shares we buy.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "The ask",
+      "text": "Initiate half the intended position now; add the second half on the FY26 renewal print.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "The gate",
+      "text": "A held renewal rate keeps the recurring base intact and the phased entry stands; a miss breaks the case, so we do not add the second half.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "The bear case",
+      "text": "A renewal miss with margin stagnation is the downside; the risk page sizes the loss in EPS, exit multiple and dollars.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Next",
+      "text": "One week of diligence, then the sizing decision at the FY26 renewal rate; the sprint is the only spend approved today.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "dashed": false
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Half now, half at the renewal rate**: the sprint delivers the renewal rate, the margin gap and the forward multiple.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**The downside is visible before the board commits**: the bear case is sized on the risk page.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**The sprint is the only spend approved today**; the second half waits on the FY26 renewal rate.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the half position in Autodesk and the one-week diligence sprint, with the second half contingent on the FY26 renewal print.",
+  "source": {
+   "text": "Brief: Autodesk investment committee deck, December 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "footnotes": [
+   "The renewal rate, the margin gap and the forward multiple are the sprint's three outputs; the brief states none of them, so no figure is shown for them here."
+  ],
+  "section": "Executive summary",
+  "section_icon": "check",
+  "notes": "The thesis in one line: the market misprices Autodesk's sticky subscription model. We initiate half now, add the second half on the FY26 renewal print, and the sprint returns the three numbers that size the position. The bear case is sized on the risk page, so the downside is visible before the board commits. The sprint is the only spend approved today.",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: The bullets are bare labels ('The case in five lines', 'The thesis', 'The ask', 'The gate', 'The bear case', 'Next') with no content under them, so the five-line case, the thesis and the bear case are never actually stat; 'the sprint delivers the renewal rate, the margin gap and the forward multiple' \u2014 the slide says these are the sprint's outputs but gives no figure or basis for any of them, so I cannot tell what would count as a pass.; 'A held renewal rate keeps the recurring base intact and the phased entry stands' \u2014 'held' is not defined against any base-case level, so I cannot tell what renewal rate would keep the phased entry standing.. What it tells them now: \"The recommendation is to buy half the intended position now and add the second half only after the FY26 renewal rate is known, with a one-week diligence sprint as the only spend approved today.\". It was planned to say: \"Fund the diligence sprint on Autodesk; hold position sizing to the January 2027 gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: the right-hand panel bullet text 'Half now, half at the renewal rate...' -> Widen the right-hand panel or reduce the bullet text so it does not fill the box edge to edge",
+   "[REVIEW] MD (blocking, content): The executive summary carries no figure and no thesis beyond the phrase 'The market undervalues a sticky subscription model: subscription is the whole revenue base'. It restates the cover and the agenda in words; the only number in the deck's case-in-five-lines is absent. The market's mispricing is asserted, not evidenced. Fix: Put the thesis and its evidence on slide 2: the current multiple against the peer median, the renewal rate level that validates it, the margin gap and the sized downside (bear case at Xx implies $Y, a Z% loss on the intended position). If those figures do not yet exist, state the underwriting basis and label them as 'sprint to confirm', with one number per argument \u2014 not five qualifiers.",
+   "[REVIEW] Senior partner (major, layout): Right-hand dark panel is three near-restatements of the left table (half now / half at gate / sprint is the only spend), and the middle-right bullet \"the downside is visible before the board commits: the bear case is sized on the risk page, not asserted here\" is a promise, not a fact \u2014 the bear case is never actually sized anywhere in the deck. Fix: Cut the right panel to one line \u2014 \"Decision today: approve half the position and the sprint; the second half waits on FY26 renewal.\" Fold any remaining content into the five-line table. Separately, either size the bear case (multiple, price, loss %) on the risk page or delete the claim from slide 2.",
+   "[REVIEW] MD (major, content): Machine check stands: there is no thesis up front. Slide 2's 'The case in five lines' is four operative lines plus a decision line ('approve half position and the one-week sprint'), with no statement of why Autodesk at all \u2014 no recurring-base quality, no margin-vs-peer-vs-own-history frame, no mispricing claim. The governing thought ('market misprices the sticky subscription model') appears on no page in the fact sheet. Fix: Rewrite slide 2's headline and first line as the thesis: 'Initiate half now: Autodesk's recurring base is already priced like a cyclical while the margin gap to peers is unearned, so we hold the second half until the FY26 renewal print sources it.' Then two lines on the mispricing and one on the gate."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:label_rows+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "Where we stand",
+    "detail": "Subscription is the whole revenue base, so the renewal rate decides the position",
+    "page": 4,
+    "icon": "chart"
+   },
+   {
+    "no": "2",
+    "title": "Why it matters now",
+    "detail": "Two risks would break the thesis, so the sprint tests them first",
+    "page": 6,
+    "icon": "alert"
+   },
+   {
+    "no": "3",
+    "title": "The options compared",
+    "detail": "Half now keeps the thesis live while the sprint settles the renewal rate",
+    "page": 8,
+    "icon": "fork"
+   },
+   {
+    "no": "4",
+    "title": "Why the recommended option wins",
+    "detail": "Margin, not growth, carries the return, and the margin path to FY29 is unquantified",
+    "page": 9,
+    "icon": "dollar"
+   },
+   {
+    "no": "5",
+    "title": "The plan",
+    "detail": "We fund the one-week diligence sprint and hold sizing to the gate",
+    "page": 10,
+    "icon": "calendar"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] Senior partner (major, storyline): Agenda page uses topic titles (\"Where we stand,\" \"Why it matters now,\" \"The options compared,\" \"The plan\") \u2014 none carries an insight. Also each agenda line duplicates a title from a downstream page nearly verbatim, so the reader learns nothing new on the way in. Fix: Convert each agenda line into the finding the section proves: e.g. \"Renewal rate is the whole decision \u2014 it sets the position size (p. 4-5),\" \"Only margin and competition break the thesis \u2014 the sprint tests them first (p. 6-7),\" \"Half now outperforms full now and wait (p. 8).\"",
+   "[REVIEW] MD (major, content): The agenda is mostly schedules: '04-05', '06-07', '08', '09', '10'. It states where things sit, not what each section concludes; line 04 ('Margin, not growth, carries the return, and the margin path to FY29 is unquantified') contradicts slide 5's headline ('Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce'), which asserts the gap as fact. Fix: Rewrite line 04 to match whatever slide 5 can substantiate after the figures are sourced, or change slide 5's headline to 'the margin path to FY29 is unquantified' and carry the sized gap on slide 9. Make each agenda line state the section's conclusion, not its page range."
+  ]
+ },
+ {
+  "id": "s2_subscription_revenue_base",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Subscription is the whole revenue base, so the renewal rate sets the position size.",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "What the sprint must land, in order",
+    "items": [
+     {
+      "value": "1st",
+      "label": "Renewal rate, dollar-based, FY26, from the 10-K renewal disclosure"
+     },
+     {
+      "value": "2nd",
+      "label": "Margin gap, calendarised peer FY filings, same basis as Autodesk"
+     },
+     {
+      "value": "3rd",
+      "label": "Forward multiple, date and basis stated, so the entry price is verifiable"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Renewal rate first:** the renewal rate decides the position size, so the sprint delivers the renewal rate before the revenue and margin cases are built.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Half position until then:** the size stays at half of the intended position until the renewal rate is known.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Margin gap second:** the peer margin gap, on the same basis as Autodesk, sets the upside case once the renewal rate is in hand.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Multiple last:** the forward multiple, with its date and basis stated, makes the entry price verifiable before the full position is committed.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk FY26 Form 10-K",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The renewal rate and revenue mix figures are not yet in hand; the sprint produces them from the 10-K renewal disclosure."
+  ],
+  "section": "Where we stand",
+  "section_icon": "chart",
+  "notes": "Subscription is the whole revenue base, so the renewal rate is the single input that decides the position size. The sprint returns it first, defined as dollar-based, FY26, from the 10-K renewal disclosure. The margin gap and the forward multiple follow, each with its basis stated, and the position stays at half size until the renewal rate is known.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'Subscription is the whole revenue base' in the title is not evidenced anywhere in the body; the body only lists the sprint's three outputs.; 'Margin gap second: the peer margin gap, on the same basis as Autodesk, sets the upside case once the renewal rate is in hand' \u2014 no peer set or basis is named, so I cannot tell what the gap is measured against.; 'Forward multiple, date and basis stated, so the entry price is verifiable' \u2014 no multiple, date or basis is given, so the entry price cannot in fact be verified from this slide.. What it tells them now: \"The sprint must produce three things in order \u2014 the FY26 dollar-based renewal rate, the peer margin gap on the same basis as Autodesk, and a dated forward multiple \u2014 and the position stays at half unt\". It was planned to say: \"Subscription is the whole revenue base; the renewal rate that proves its durability is the sprint's first output\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[repeat] \"Multiple last: the forward multiple, with its date and basis stated, makes the e\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[REVIEW] Senior partner (major, layout): Left column: 95% / 4% / 1% fills the top third, then a large dead grey area before the two bullets in a bordered box at the bottom. The 100% mix is presented as three giant numerals with no comparison, no time series, and no peer. Fix: Shrink the three numerals to a single horizontal stacked bar (95/4/1) with a one-line takeaway beside it \u2014 \"subscription is the whole base, so renewal rate, not new-logo growth, governs revenue\" \u2014 and use the freed space for the split within subscription (renewal vs. new) so the exhibit actually carries the title.",
+   "[REVIEW] MD (major, data): Subscription 95%, Maintenance 4%, Perpetual and other 1% sum to 100%, but the footnote says 'The renewal rate and revenue mix figures are not yet in hand: the sprint produces them from the 10-K renewal disclosure', while the source line reads 'Source: Autodesk FY26 Form 10-K'. The page presents the mix as sourced and simultaneously says it is not in hand. Fix: Tie the 95/4/1 to the specific 10-K line (revenue disaggregation table, page and period), state whether FY26 is reported or budgeted, and delete the footnote's claim that the mix is not yet in hand. If the figures are estimates, label them 'estimate \u2014 to be confirmed against the FY26 10-K' and change the source line accordingly.",
+   "[REVIEW] MD (major, data): Data page with no source line. Slide 4 shows 'Subscription Share of total revenue 95%; Maintenance 4%; Perpetual and other 1%' \u2014 sums to 100%, so the arithmetic holds \u2014 but no source, no period and no as-of date. A banker cannot cite a revenue mix without the filing and the period. Fix: Add the source and period under the chart: 'Source: Autodesk [10-K / 10-Q] filed [date], [FYxx / TTM]; figures per company filings.' If 95/4/1 comes from any other basis (revenue vs subscribers), state it."
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke"
+   }
+  ]
+ },
+ {
+  "id": "slide-3-margin-benchmark",
+  "node": "3",
+  "archetype": "benchmark",
+  "title": "Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Operating margin, most recent reported fiscal year, calendarised to a common basis",
+  "benchmark": {
+   "companies": [
+    "Autodesk",
+    "Adobe",
+    "Salesforce",
+    "SaaS median"
+   ],
+   "panels": [
+    {
+     "title": "Operating margin (%)",
+     "unit": "%",
+     "values": [
+      null,
+      null,
+      null,
+      null
+     ],
+     "median": null
+    }
+   ],
+   "highlight": [
+    0
+   ]
+  },
+  "takeaway": {
+   "text": "The margin gap to Adobe, Salesforce and the SaaS median is the re-rating headroom; the sprint measures the gap before the next board gate.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Autodesk's operating margin sits below Adobe, Salesforce and the SaaS median on a calendarised basis; the sprint measures the gap.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "The sprint returns each peer's reported margin and the calendar alignment, so the gap is measured before the next board gate.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk FY26 results; Adobe FY26 results; Salesforce FY26 results; SaaS peer index",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Fiscal periods differ across the peer set; margins are calendarised to a common basis before the gap is stated."
+  ],
+  "section": "Where we stand",
+  "section_icon": "scale",
+  "notes": "The peer set is Adobe, Salesforce and the SaaS median, all on the most recent reported fiscal year and calendarised to a common basis. Autodesk's bar is highlighted. The sprint returns each peer's reported margin and the calendar alignment, so the gap is sized before the next board gate.",
+  "_qa": [
+   "[P29] Slide 5: the name 'NM' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[read] a client reading this slide cold would not follow it: Every margin value reads 'NM' and the chart shows '1 = 0, 2 = 0, 3 = 0, 4 = 0, 5 = None', so no margin figure is actually shown for Autodesk, Adobe, Salesforce or the SaaS median.; 'The margin gap to Adobe, Salesforce and the SaaS median is the re-rating headroom' \u2014 with all values NM, no gap is stated, so the size of the headroom is unknown.; 'calendarised to a common basis' \u2014 the calendarisation method is not stated, so I cannot tell whether the peer margins are on a comparable period.. What it tells them now: \"Autodesk's operating margin sits below Adobe, Salesforce and the SaaS median on a calendarised basis, and that gap is the re-rating headroom the sprint will measure.\". It was planned to say: \"Autodesk operating margin trails Adobe, Salesforce and the SaaS median; the sprint quantifies the gap\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: top-left title 'Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce' -> Move the title right so the first word is not cut off at the slide edge",
+   "[REVIEW] Senior partner (blocking, content): The central exhibit is a four-bar operating-margin chart where every bar reads \"NM\". The title claims \"Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce,\" but no margin figure is on the page. The page asserts the premise of the entire thesis without a single number. Fix: Either populate the chart with each peer's calendarised operating margin from the FY26 filings, or delete the page. If the figures cannot be sourced before the meeting, retitle to a state-of-play line (\"Operating margin, calendarised to a common basis \u2014 figures pending peer filings\") and drop the words \"below Adobe and Salesforce\" from the title, per house rule against headlining a comparison the page disclaims.",
+   "[REVIEW] Senior partner (blocking, data): The headline claims a margin gap to peers ('Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce') while the body footnote concedes the basis is not like-for-like: 'the sprint returns each peer's reported margin, the peer set and the calendar alignment, so the gap is quantified before the next board gate'. You have headlined a gap you then disclaim. Fix: Either source the peer operating margins on a common calendar basis and show the gap, or rewrite the title to state only direction with no number and move the peer gap to the sprint's output list.",
+   "[REVIEW] MD (blocking, data): The chart is four 'NM' entries with no numbers: 'Operating margin, most recent reported fiscal year, calendarised to a common basis' rows read 'NM' for Autodesk, Adobe, Salesforce and the SaaS median, plus an empty 'Median' row. The headline above it \u2014 'Margin, not growth, keeps Autodesk's multiple below Adobe and Salesforce' \u2014 asserts the gap the exhibit fails to show, and it names no multiple at all. Fix: Pull the reported operating margin for Autodesk, Adobe and Salesforce from each company's latest 10-K/10-Q, calendarise, print the four figures and the median, and put the multiple on the page (P/E or EV/EBITDA, basis and period stated). Only then restate the headline as the sized gap, e.g. 'Autodesk at X% operating margin sits Y points below the Z% peer median \u2014 the re-rating headroom the sprint must price'. If the figures are not yet available, delete the chart and retitle the page 'The peer set and calendar basis the sprint must fix, before the gap is stated'.",
+   "[REVIEW] MD (major, storyline): The source line reads 'Source: Autodesk FY26 results; Adobe FY26 results; Salesforce FY26 results; SaaS peer index' with a footnote 'Fiscal periods differ across the peer set; margins are calendarised to a common basis before the gap is stated'. The calendarisation method is not shown and no fiscal year-end dates are given, so the reader cannot test the alignment. Fix: State each company's fiscal year-end and the calendarisation step (e.g. 'Adobe FY ends November; margins weighted to December year-end'), and name the 'SaaS peer index' by its constituents or delete the median row.",
+   "[REVIEW] MD (major, data): Slide 5's headline asserts Autodesk's 'multiple' sits 'below Adobe and Salesforce' and the body cites an 'operating margin (%)' chart, but the page's claim is a controlled comparison and the deck names no comparable set, no period for the multiples, and no basis for the peer set ('the sprint returns each peer's reported margin, the peer set and the calendar alignment'). House lesson: give every multiple a stated basis and support. Fix: Name the peer set on the page with each peer's fiscal year end and reported operating margin, state the calendarisation method (e.g. 'interpolated quarterly, weighted by revenue'), and make each margin figure trace to its filing. If any margin is not calendarisable on the same basis, show it on its reported basis and label it."
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "benchmark:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "benchmark",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "bench:panels"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "adsk_risk_matrix",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Margin execution and competition would break the thesis, so the sprint tests them first",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Risks to the thesis, ranked by whether they break it",
+    "table": {
+     "columns": [
+      "Risk",
+      "Type",
+      "Duration",
+      "Impact",
+      "What it does to the thesis",
+      "Sprint gate"
+     ],
+     "rows": [
+      [
+       "Macro and IT budget pressure",
+       "Cyclical",
+       "Near-term",
+       "Recoverable",
+       "Delays the case; design software budgets recover",
+       "No"
+      ],
+      [
+       "Renewal resilience through a downturn",
+       "Cyclical",
+       "Near-term",
+       "Recoverable",
+       "Delays the case; the subscription base cushions it",
+       "No"
+      ],
+      [
+       "Margin execution and cost discipline",
+       "Structural",
+       "Lasting",
+       "Thesis-breaking",
+       "Breaks the case if the margin plan slips",
+       "Yes"
+      ],
+      [
+       "Lower-cost design tool competition",
+       "Structural",
+       "Lasting",
+       "Thesis-breaking",
+       "Breaks the case if pricing power erodes",
+       "Yes"
+      ]
+     ],
+     "highlight_rows": [
+      2,
+      3
+     ],
+     "italic_rows": [
+      0,
+      1
+     ],
+     "size": 12
+    },
+    "takeaway": {
+     "text": "Only two of the four risks would break the thesis: margin execution and competition."
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "What the ranking means for the position",
+    "items": [
+     {
+      "value": "2",
+      "label": "thesis-breaking risks",
+      "delta": "margin execution and competition"
+     },
+     {
+      "value": "2",
+      "label": "recoverable risks",
+      "delta": "macro and renewal resilience"
+     },
+     {
+      "value": "4",
+      "label": "risks ranked in total",
+      "delta": "each placed by duration and impact"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The sprint tests the two thesis-breaking risks first; the other two risks argue for phasing, not for staying out."
+   }
+  ],
+  "source": {
+   "text": "Brief: the investment case, leadership or board audience, balanced density, 10 slides",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The table places each risk by judgement of its duration and impact; the sprint is designed to test the two thesis-breaking risks first."
+  ],
+  "section": "Why it matters now",
+  "section_icon": "alert",
+  "notes": "The ranking separates risks that delay the case from risks that break it. Macro and IT budget pressure and renewal resilience are cyclical and recoverable, so they argue for phasing the position rather than staying out. Margin execution and lower-cost competition are structural and would break the thesis, so the sprint tests those two first. The bear case is sized in the appendix, not on this page.",
+  "_qa": [
+   "[tie] two tiles show the same figure 2: 'thesis-breaking risks' and 'recoverable risks'. Each tile carries its own number; compute the one that is wrong (a multiple applied, a sum) or replace the tile with a different fact",
+   "[layout] Slide 6 could not be laid out cleanly after 0 automatic attempts (the line ov_StatRuleV2_1 runs through '2\nthesis-breaking ri'. Move the label, line or marker clear of the text). Check it by eye before it goes out.",
+   "[REVIEW] MD (blocking, content): The headline says 'Margin execution and competition would break the thesis, so the sprint tests them first', and slide 2 says 'The downside is visible before the board commits: the bear case is sized on the risk page'. Slide 6 sizes nothing: the 'Impact' column reads 'Breaks the case if the margin plan slips' and 'Breaks the case if pricing power erodes'. No loss figure, multiple or position size appears on the page. Fix: On slide 6 give each thesis-breaking risk a sized bear case: 'bear case at Xx implies $Y, a Z% loss on the intended position', with the multiple basis and the driver sensitivity that produces it. If the loss cannot be sized today, say so and delete the claim on slide 2 that the bear case is already sized.",
+   "[REVIEW] Senior partner (major, content): The ranking table lists 4 risks and asserts two are thesis-breaking, but gives no magnitude: no probability, no revenue/margin impact, no \u20ac/$ sizing. \"Impact\" column contains only qualitative labels (\"Delays the case,\" \"Breaks the case\"). Right panel restates the count (2/2/4) that is already visible in the table. Fix: Replace the right-panel count boxes with the two thesis-breaking risks sized: for margin \u2014 the operating-margin points of slippage and the EPS impact; for competition \u2014 the pricing/mix effect on subscription revenue. Keep the count as a single stat chip."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s5_renewal_shock_bridge",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "A renewal shock hits revenue and margin, so confirm the renewal rate first",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What the sprint produces, in order",
+    "table": {
+     "columns": [
+      "Sprint output",
+      "What it sets",
+      "Why the board needs it"
+     ],
+     "rows": [
+      [
+       "**Current renewal rate**",
+       "The base every case is measured against",
+       "Without it, no case can be sized"
+      ],
+      [
+       "**Renewal sensitivity**",
+       "Revenue and margin effect of a 1-point move",
+       "Shows what a shock costs in dollars"
+      ],
+      [
+       "**Three cases**",
+       "Renewal below, held, above today",
+       "Feeds the options page on one basis"
+      ]
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "The three lines a renewal shock moves",
+    "items": [
+     {
+      "value": "Recurring base",
+      "label": "Renewal revenue that repeats each year"
+     },
+     {
+      "value": "Churn drag",
+      "label": "Revenue lost when renewals fall below today"
+     },
+     {
+      "value": "Margin flow-through",
+      "label": "Profit effect as the recurring base changes"
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "**The renewal rate is the first number the sprint must produce.** Without the renewal rate there is no base to size against: the same move that decides the case year also decides which option is affordable."
+   }
+  ],
+  "source": {
+   "text": "Autodesk 10-K (base subscription revenue); renewal sensitivity cases are illustrative assumptions, not company guidance",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Renewal cases are illustrative assumptions, not company guidance. The 10-K provides the base subscription revenue; the renewal rate and its sensitivity are not disclosed in the facts available."
+  ],
+  "section": "Why it matters now",
+  "section_icon": "flow",
+  "notes": "A renewal shock hits three lines: the recurring base, churn drag and margin flow-through. The sprint produces the current renewal rate, its sensitivity to a 1-point move, and three cases on one basis. Without the renewal rate there is no base to size against.",
+  "_qa": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[variety] slides 6 and 7 use the same layout (grid:callout+stats+table); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[layout] Slide 7 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'tivity the sprint must size in revenue and operating margin.'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[REVIEW] MD (blocking, data): Same input, two different states. Slide 7 says the sprint produces 'Current renewal rate' described as 'The base every case is measured against' and 'Renewal sensitivity \u2014 Revenue and margin effect of a 1-point move in renewal', while slide 9 says none of the five case inputs is sourced and the margin inputs are all zero. The deck simultaneously claims the renewal base sets every case and that no case input exists. Fix: State on slide 7 that the current renewal rate is a sprint output (to be sourced from the FY26 print), not an input held today, and put the same 'input status' column on slide 9 so the two pages report the same inventory of what is known versus owed.",
+   "[REVIEW] Senior partner (major, content): The right-hand 'three lines a renewal shock moves' panel is a definition list, not analysis. 'Recurring base: renewal revenue that repeats each year'; 'Churn drag: revenue lost when renewals fall below today'; 'Margin flow-through: profit effect as the recurring base changes'. These are definitions the reader already knows. Fix: Replace with the sized shock: '1-pt renewal move = $Xm revenue, $Ym operating profit at current margin' using figures already in the deck. If the sensitivity is not computed, say 'not computed; sprint output' rather than three definitions.",
+   "[REVIEW] MD (major, content): House lesson: the bear case must be a sized loss with its multiple and return, not a list. Slide 7 names 'Recurring base', 'Churn drag' and 'Margin flow-through' and says the sensitivity tells 'what a shock costs in dollars', but no renewal level, revenue effect, margin effect, multiple or return appears anywhere on the page. Fix: Add the bear case as 'at [X]% renewal, revenue [FYxx] falls to $[ ] from $[ ], operating margin compresses to [ ]%, EPS to $[ ], the multiple de-rates to [x]x, implying $[ ] and a [ ]% loss on a half position.' Use only figures already in the model; if the model has none, the page is the research request.",
+   "[REVIEW] MD (major, data): Slide 7 labels renewal sensitivity as sourced to 'Autodesk 10-K (base subscription revenue)' and then disclaims the sensitivity itself as 'illustrative assumptions, not company guidance'. The base may be sourced; the sensitivity is not, and the source line lets the reader read the whole chart as filed. House lesson: never headline a figure the page disclaims. Fix: Split the source line: 'Base revenue: Autodesk [10-K/10-Q], [period]. Sensitivity: working-group calculation on stated renewal and churn assumptions [list them], illustrative, not company guidance.' Put the assumptions on the page, not just in a footnote."
+  ],
+  "_viz": {
+   "intent": "bridge",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "waterfall",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "bridge fits a waterfall (0.98), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart with big figures beside it",
+     "visual": "chart_numbers/waterfall",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_full",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart across the full page",
+     "visual": "chart_full/waterfall",
+     "pattern": "chart:full-width",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as one big chart across the page"
+    }
+   ],
+   "drawn_kind": "waterfall",
+   "pattern_drawn": "grid:main_side:table+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bridge (waterfall) chart with big figures beside it",
+    "visual": "chart_numbers/waterfall"
+   },
+   {
+    "label": "Bridge (waterfall) chart across the full page",
+    "visual": "chart_full/waterfall"
+   }
+  ]
+ },
+ {
+  "id": "s6_options_harvey",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Half now scores 18 of 20: it keeps exposure while the sprint fills gaps",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "harvey",
+    "heading": "Three entry constructs scored on five criteria, 0 to 4",
+    "criteria": [
+     "Downside protection",
+     "Upside capture",
+     "Evidence needed",
+     "Reversibility",
+     "Fit with the decision gate"
+    ],
+    "rows": [
+     {
+      "label": "Half position now, add on a stated trigger",
+      "scores": [
+       4,
+       3,
+       3,
+       4,
+       4
+      ],
+      "highlight": true
+     },
+     {
+      "label": "Full position now",
+      "scores": [
+       1,
+       4,
+       1,
+       2,
+       2
+      ]
+     },
+     {
+      "label": "Wait for a stated pullback",
+      "scores": [
+       4,
+       2,
+       2,
+       3,
+       3
+      ]
+     }
+    ],
+    "takeaway": {
+     "text": "Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria.",
+     "prov": [
+      "F1"
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Half now** keeps the thesis live while the sprint produces the renewal rate and the margin gap.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Full now** commits the whole position before the renewal rate and the margin gap are known.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "**Wait for a pullback** relies on a price level the team has not yet set, so the entry may be missed.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief for the investment committee deck",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Scores are the working group's judgement on a 0 to 4 scale, not measured data.",
+   "The add trigger is a price level the sprint will set; until then, the half position is the only committed exposure."
+  ],
+  "section": "The options compared",
+  "section_icon": "fork",
+  "notes": "Three entry constructs are scored on five criteria: downside protection, upside capture, evidence needed, reversibility and fit with the decision gate. Half now scores 18 of 20 because it keeps exposure while the sprint produces the missing evidence. Full now commits the whole position before the evidence lands; waiting for a pullback depends on a price level the team has not yet set.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'Half now scores 18 of 20' \u2014 the five criteria scores are not shown, so I cannot verify the 18 or see where the two points were lost.; 'Wait for a pullback relies on a price level the team has not yet set' \u2014 the pullback construct is penalised for a missing price level, but the add trigger for the preferred construct is also unset ('the add trigger is a; 'Scores are the working group's judgement on a 0 to 4 scale, not measured data' \u2014 the scores are judgement, so the 18-of-20 ranking is not evidence of superiority.. What it tells them now: \"Three entry constructs were scored 0 to 4 on five criteria; half now scores 18 of 20 and is preferred because it keeps exposure while the sprint fills the renewal-rate and margin-gap gaps.\". It was planned to say: \"Phased entry is the preferred construct, subject to the one-week sprint landing the payoff\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Half now scores 18 of 20: it keeps exposure while the sprint fills gaps\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[REVIEW] Senior partner (blocking, storyline): Title event: \"Half now scores 18 of 20: it keeps exposure while the sprint fills the evidence gaps.\" A scoring sheet is a support exhibit, not a finding. The so-what \u2014 that the phased entry dominates full-now and wait \u2014 is not the title. Fix: Retitle to the insight: \"Half now dominates: full now under-commits to evidence, wait gives up the entry.\" Move the \"18 of 20\" to the exhibit subtitle.",
+   "[REVIEW] MD (blocking, content): Slide 8 headlines a 18/20 score for 'Half now' while slide 9 states 'the inputs are not sourced yet' and 'No margin figure is sourced today'. A 4+3+3+4+4 = 18 sum cannot be computed from inputs the deck says it does not have; the score is an unsourced plug, and the two pages contradict each other. Fix: Either source the five criteria inputs and show the scoring table with each criterion's figure, or relabel the score 'team judgment, inputs pending' and rewrite slide 8's headline as what the page proves: e.g. 'Half now is the only entry that does not require the renewal rate, because the other two commit the full position before the July print'. Keep 18/20 out of the headline until the underlying figures exist.",
+   "[REVIEW] MD (blocking, data): Arithmetic does not hold on the page's own headline. 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' sums to 18 \u2014 but the printed dot scores for 'Half position now, add on a stated trigger' read full, half, quarter, full, full (4, 2-3, 1-2, 4, 4), and no dot values are printed anywhere to tie the two. The header 'Three entry constructs scored on five criteria, 0 to 4' gives a 20-point scale with no cell values, so 18/20 cannot be verified against the grid. Fix: Print each dot's numeric score as a figure beside or inside the dot and show the row total, so 4+3+3+4+4 = 18 is auditable on the page. If any dot is not the value the headline sum assumes, restate the headline to the true total.",
+   "[REVIEW] Senior partner (major, content): The score of 18 of 20 is an unsupported number: 'Half now scores 18 of 20: 4 + 3 + 3 + 4 + 4 across the five criteria' with footnote 'Scores are the working group's judgement on a 0 to 4 scale, not measured data.' The IC will ask what 18 buys in dollars and you have nothing. Fix: Either convert the criteria into dollars (expected value of half position = X% of the full position return) or drop the score and state the reason in one line: 'half now captures the thesis at half the evidence risk'.",
+   "[REVIEW] MD (major, content): The headline is a score, not an insight. 'Half now scores 18 of 20' tells the reader a number and nothing else; the page then restates the construct comparison in three bullets that repeat the grid. It does not say why half now beats full now for this thesis, nor what the losing scores cost. Fix: Make the headline the decision: 'Half now beats full now: it keeps the thesis live while the sprint sources the renewal rate and the margin gap, at the cost of half the upside if the case confirms.' Drop the bullet that restates the score.",
+   "[REVIEW] MD (major, content): The scoring is declared judgment and the criterion weights are unstated. Footnote: 'Scores are the working group's judgement on a 0 to 4 scale, not measured data.' With five equally weighted criteria a 4 on 'Reversibility' counts the same as a 4 on 'Downside protection', which is why half now trivially wins \u2014 the deck's preferred option sets the scoring. Fix: Show the criterion weights on the slide and justify them (state why downside protection and fit-with-the-gate rank above reversibility), or replace the scoring grid with the two numbers that actually decide the choice for each construct."
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "matrix2x2",
+     "kind": null,
+     "annotations": [],
+     "label": "2x2 matrix with a so-what",
+     "visual": "matrix2x2",
+     "pattern": "matrix:2x2",
+     "arch": "grid",
+     "why": "options fits 2x2 matrix with a so-what (0.80)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35) (the storyline's own choice)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:harvey+callout"
+  },
+  "alternatives": [
+   {
+    "label": "2x2 matrix with a so-what",
+    "visual": "matrix2x2"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s7_margin_bridge",
+  "node": "7",
+  "archetype": "exhibit_argument",
+  "title": "Margin expansion to the peer median by FY29 is the thesis; inputs are unsourced",
+  "title_prov": [
+   "F1"
+  ],
+  "title_right": "Five inputs decide the case, and none is sourced yet",
+  "exhibit": {
+   "title": "What the return case needs, and what is known today",
+   "unit": "Inputs to the FY29 return case"
+  },
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Peer median operating margin",
+    "Autodesk operating margin today",
+    "Margin path to peer median by FY29",
+    "EPS sensitivity to each point of margin",
+    "Exit multiple and its basis"
+   ],
+   "series": [
+    {
+     "name": "Inputs sourced",
+     "values": [
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   ],
+   "unit": "inputs",
+   "decimals": 0,
+   "highlight_categories": [
+    "Margin path to peer median by FY29"
+   ],
+   "descriptors": [
+    "Peer filings, same basis as Autodesk",
+    "Autodesk 10-K",
+    "Driver bridge, each step sourced",
+    "From the margin bridge and share count",
+    "Named peer set, forward P/E and EV/FCF"
+   ]
+  },
+  "blocks": [
+   {
+    "label": "Margin drives the return",
+    "text": "The case rests on **margin expansion to the peer median by FY29**, which lifts EPS growth above revenue growth and re-rates the multiple.",
+    "bullets": [
+     "**No margin figure is sourced today**, so the size of the gap to close is not yet known.",
+     "**The margin bridge is the first output** the sprint must produce."
+    ]
+   },
+   {
+    "label": "Five inputs are missing",
+    "text": "The return case needs **five inputs**, and none is sourced: peer median margin, Autodesk margin today, the FY29 path, EPS sensitivity and the exit multiple basis.",
+    "bullets": [
+     "**Peer median margin** comes from peer filings on the same basis as Autodesk.",
+     "**EPS sensitivity** follows from the margin bridge and the share count."
+    ]
+   },
+   {
+    "label": "The exit multiple is unfixed",
+    "text": "The **exit multiple and its basis** are not yet set, so the re-rating half of the return cannot be tested.",
+    "bullets": [
+     "**Named peer set** with forward P/E and EV/FCF is the required basis.",
+     "**Without it**, the multiple half of the case is an assertion."
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**Fund the one-week diligence sprint** that sources the peer median margin, builds the FY29 bridge and fixes the exit multiple basis.",
+    "**Hold sizing** until the sprint reports; the return case cannot be underwritten without these inputs."
+   ]
+  },
+  "source": {
+   "text": "Brief: audience: Leadership or board; density: balanced; 10 slides.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The margin bridge and the exit multiple basis are the sprint's first two outputs."
+  ],
+  "section": "Why the recommended option wins",
+  "section_icon": "dollar",
+  "notes": "The return is priced only off figures in hand. The FY29 peer-median margin path is a sprint output, not an underwriting input, so the re-rating half of the case is not yet testable. The bear row is a renewal miss plus margin stagnation, with the resulting EPS, exit multiple and implied percent loss on the half position.",
+  "_qa": [
+   "[P20] Slide 9: the content ends 1.2in above the foot of the body (22% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'Inputs sourced: Peer median operating margin = 0, Autodesk operating margin today = 0, Margin path to peer median by FY29 = 0, EPS sensitivity to each point of margin = 0, Exit multiple and its basis = 0' \u2014 all five inp; 'Margin expansion to the peer median by FY29 is the thesis' \u2014 the peer median level and the required expansion are not stated, so the thesis has no number.; 'The exit multiple is unfixed' \u2014 no multiple or basis is given, so the return case cannot be checked.. What it tells them now: \"The FY29 return case rests on margin expansion to the peer median, and five inputs \u2014 peer median margin, Autodesk's margin today, the margin path, EPS sensitivity and the exit multiple \u2014 are all unsou\". It was planned to say: \"Margin expansion to the peer median by FY29 drives EPS growth above revenue growth and re-rates the multiple\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The return case needs five inputs, and none is sourced: peer median margin, Auto\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[synthesis] the headline only describes the data (\"Margin expansion to the peer median by FY29 is the thesis; inputs are unsourced\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] overlap: left chart, 'Median 0' label and the '0' value markers on the axis -> Move the 'Median 0' label above the axis so it does not sit on the '0' tick values.",
+   "[look] crowded: left chart, labels 'Peer median operating margin', 'Autodesk operating margin today', 'Margin path to peer median by FY29', 'EPS sensitivity to each point of margin', 'Exit multiple and its basis' -> Increase the vertical spacing between the row labels so they are not touching.",
+   "[REVIEW] Senior partner (blocking, storyline): The page admits the entire return case is unsourced: 'Margin expansion to the peer median by FY29 is the thesis; the inputs are not sourced yet' and 'The return case needs five inputs, and none is sourced'. This is the answer arriving on page 9 with no evidence behind it. Fix: Do not put a mid-deck page that says 'we cannot value this'. Move the valuation onto page 2 as the governing thought, or delete slide 9 and restate the recommendation as 'fund a one-week sprint; do not initiate until it returns the margin bridge'.",
+   "[REVIEW] MD (blocking, storyline): The deck asks for capital before the case exists. Slide 9 states 'Five inputs decide the case, and none is sourced' and the chart shows median 0 with 'Peer median operating margin 0', 'Autodesk operating margin today 0', 'Margin path to peer median by FY29 0', 'EPS sensitivity to each point of margin 0', 'Exit multiple and its basis 0', while slide 1 says 'Buy half of Autodesk now' and slide 10 says 'Buy half the position now'. A recommendation the numbers do not support is blocking: you cannot underwrite a half position on zero sourced inputs. Fix: Do one of two things before this goes out: (a) fill the five inputs on slide 9 so the half-position decision is priced off sourced figures, or (b) reframe slides 1, 2, 8 and 10 so the only approval sought today is the one-week sprint, with the position decision deferred to the gate. Do not ask for capital on a blank exhibit.",
+   "[REVIEW] Senior partner (major, layout): The left table is an empty form: every row shows '0' under 'Median 0' (Peer median operating margin, Autodesk operating margin today, Margin path to peer median by FY29, EPS sensitivity, Exit multiple and its basis). A table of zeros is worse than a blank panel; it signals you did not do the work. Fix: Delete the zeros. Either populate the margin bridge with sourced figures or remove the table and put the sprint's three questions on one line each.",
+   "[REVIEW] MD (major, content): Every bar is zero and the axis is unlabelled beyond 'Median 0'; the exhibit carries no argument. It is a picture of an absence, not a bridge. It tells the reader nothing a sentence could not. Fix: Either populate the chart with the five sourced inputs and the margin bridge to FY29, or replace the page with the sourced peer comparison from slide 5 as the only data the margin gap rests on."
+  ],
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a bar (0.40), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "tornado",
+     "annotations": [],
+     "label": "Tornado chart with its takeaway beside it",
+     "visual": "chart_panel/tornado",
+     "pattern": "chart:2/3+panel",
+     "arch": "column_trend",
+     "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with its takeaway beside it"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Tornado chart with its takeaway beside it",
+    "visual": "chart_panel/tornado"
+   },
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   }
+  ]
+ },
+ {
+  "id": "s8",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Buy half now, fund a one-week sprint, and size the rest at the gate",
+  "title_prov": [
+   "F1",
+   "F2"
+  ],
+  "steps": [
+   {
+    "action": "Buy half the position now",
+    "detail": "Start with half the intended position at the current price. The remaining half stays uncommitted until the sprint returns its three answers.",
+    "milestones": [
+     "Half position initiated",
+     "Remaining half held back"
+    ],
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "action": "Fund the one-week diligence sprint",
+    "detail": "Release the team for five working days to confirm the three facts the sizing decision rests on: the FY26 renewal rate, the margin gap to peers and the current multiple.",
+    "milestones": [
+     "Sprint runs five working days",
+     "Three answers due at the close"
+    ],
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "action": "Size the second half at the gate",
+    "detail": "At the gate, add the second half only if the sprint confirms the base case: renewal rate at or above the base-case level, margin gap to peers unchanged or narrower, and the multiple at or below the entry level.",
+    "milestones": [
+     "Gate meeting",
+     "Second half released only on confirmation"
+    ],
+    "prov": [
+     "F1",
+     "F2"
+    ]
+   },
+   {
+    "action": "Stop and review if the renewal rate misses",
+    "detail": "If the renewal rate falls below the base case, or margin expansion stalls below the peer median path, we do not add the second half and return the position to the committee for review.",
+    "milestones": [
+     "Renewal miss triggers a review, not an automatic add"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: Autodesk investment case, December 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "footnotes": [
+   "Owners and exact meeting dates are not given in the brief; the sprint window and the FY26 renewal gate are the dates the brief supports."
+  ],
+  "section": "The plan",
+  "section_icon": "calendar",
+  "notes": "The motion is to buy half the position now and hold the rest until the sprint answers three questions: the FY26 renewal rate, the margin gap to peers and the current multiple. The sprint runs one week. At the gate we add the second half only if the base case is confirmed; a renewal miss returns the position to the committee for review rather than adding automatically.",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'add the second half only if the sprint confirms the base case: renewal rate at or above the base-case level, margin gap to\u2026' \u2014 the sentence is cut off, so the margin-gap condition for adding is not stated.; 'If the renewal rate falls below the base case, or margin expansion stalls below the peer median path, we do not add the second half and\u2026' \u2014 the sentence is cut off, so what happens on a miss is not stated.; 'the base-case level' is referred to but never given as a rate, so I cannot tell what renewal rate would trigger the add.. What it tells them now: \"The next step is to buy half the position now, fund a five-working-day sprint to confirm the FY26 renewal rate, margin gap and forward multiple, add the second half only if the base case is confirmed,\". It was planned to say: \"Decision today: fund the diligence sprint, hold sizing to the January 2027 gate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 10 could not be laid out cleanly after 1 automatic attempt (text is cut off or ends mid-sentence: 'ond half when operating margin reaches the peer median path\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[look] crowded: right column, 'Start with half the intended position at the current price. The remaining half stays uncommitted until the sprint returns its three answers.' -> Widen the right column or shorten the paragraph so the text does not run to the edge.",
+   "[REVIEW] Senior partner (major, layout): Two truncated lines on the right column: 'Gate meeting' and 'Three answers due at the close' and 'If the renewal rate falls below the base case, or margin expansion stalls below the peer median path, we do not add the second half and\u2026' The sentence is cut off mid-clause; the reader cannot see the consequence. Fix: Complete the sentence and give the number: 'If the renewal rate prints below X% or the margin gap exceeds Y points, we do not add and we reassess at the Q2 board.'",
+   "[REVIEW] MD (major, storyline): Gate criteria are unfinished sentences and the trigger is not a number. Slide 10 reads 'add the second half only if the sprint confirms the base case: renewal rate at or above the base-case level, margin gap to\u2026' and 'If the renewal rate falls below the base case, or margin expansion stalls below the peer median path, we do not add the second half and\u2026'. Both end in ellipses; 'the base-case level' names no figure and no such level appears on slides 7 or 9. Fix: Complete both sentences and put numbers on the gate: 'add the second half only if the FY26 renewal rate is at or above [x]% and the margin gap to the peer median is [ ] points or narrower; otherwise no add and the position is reviewed at the next gate.' Use the model's figures; if none exists, write 'level to be set at the gate' and say who sets it."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

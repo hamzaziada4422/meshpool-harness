@@ -1,0 +1,126 @@
+{
+ "governing_thought": "Q3 revenue missed plan because the sales engine, not demand, was the constraint, so the board should approve a capacity-based Q4 plan and a cost-optimization review in parallel, with a financing decision at the Q1 2027 board meeting if conversion and ramp have not improved.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "Q3 2026 board update: Series B SaaS",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F3"
+   ],
+   "needs": "Title line only: 'Q3 2026 board update: Series B SaaS'. Audience: board of directors. Date: December 2026. No figures, no decision line, no subtitle argument. The decision requested moves to slide 2.",
+   "insight": "This is the Q3 2026 board update for the Series B SaaS company.",
+   "implication": "The board reads the answer and the ask on slide 2, not on the cover.",
+   "why_it_matters": "A clean cover keeps the argument on the page that can support it."
+  },
+  {
+   "node": "1",
+   "section": "The answer and the ask",
+   "section_no": "1",
+   "section_icon": "compass",
+   "title": "Q3 revenue missed plan on sales capacity and conversion, not on demand",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The governing thought as the title. One point per section in order: (1) the miss and its two causes, capacity and conversion; (2) demand held, so the product and market thesis stands; (3) the miss pulls the cash-out date forward and the cost review is the second lever; (4) the checkpoint at the Q1 2027 board meeting. Decision line: 'Decision today: approve the capacity-based Q4 plan and the cost-optimization review in parallel, with a financing checkpoint at the Q1 2027 board meeting.' The metrics panel carries only figures the facts give; where no figure exists the point is made in words and the number is left out, never shown as a placeholder.",
+   "insight": "The quarter missed plan on revenue while the demand and retention signals that would indicate a product problem did not deteriorate.",
+   "implication": "The board should hold the product and market thesis and put its scrutiny on sales capacity and conversion.",
+   "why_it_matters": "It separates an execution miss from a demand miss, which changes where the board spends its attention."
+  },
+  {
+   "node": "2",
+   "section": "What moved the results",
+   "section_no": "2",
+   "section_icon": "people",
+   "title": "The Q3 plan assumed full productivity from reps not yet at quota",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A from-to panel: what the Q3 plan assumed about rep count, ramp and productivity against what the quarter delivered, with the size of the shift on each row where a figure exists and the row left without a value where it does not. Add the reframe row: revenue growth versus prior year, plan against actual, with the read 'the company is still growing; the miss is against plan, not versus prior year.' A short takeaway states that the plan was set above the capacity the company had hired and ramped. One callout keeps the demand-is-intact point, not a separate slide.",
+   "insight": "The Q3 plan was built on full productivity from reps who had not yet reached quota, so the shortfall was set before the quarter began.",
+   "implication": "The board should require capacity-based planning for Q4 and FY2027 rather than top-down growth targets.",
+   "why_it_matters": "It moves the discussion from blame for the quarter to the planning method for the next one."
+  },
+  {
+   "node": "3",
+   "section": "What moved the results",
+   "section_no": "3",
+   "section_icon": "funnel",
+   "title": "The miss is capacity plus conversion, not demand",
+   "archetype": "grid",
+   "visual": "small multiples",
+   "intent": "flow",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Four small panels on one page, same units and periods: (1) the funnel with actual conversion against the plan's own assumed conversion, stated as the plan's assumption and no external benchmark named because none is in the facts; (2) net revenue retention versus plan and prior year; (3) logo churn versus plan and prior year; (4) competitive win rate versus plan and prior year. One line says whether lead volume rose, fell or held, so the reader can tell a conversion problem from a top-of-funnel problem. One line states what a demand failure would have looked like instead. This is the pivot-defence page that closes the counter-argument.",
+   "insight": "Conversion below the plan's own assumption and demand signals that held against plan and prior year point to qualification and process gaps, not to weak inbound interest.",
+   "implication": "The board should ask for a conversion diagnostic alongside the hiring plan, because capacity alone will not close the gap.",
+   "why_it_matters": "It shows the miss has two causes and closes the counter-argument that the miss signals fit erosion."
+  },
+  {
+   "node": "4",
+   "section": "Cash and the cost lever",
+   "section_no": "4",
+   "section_icon": "coins",
+   "title": "The miss pulls the cash-out date forward; the cost review is the second lever",
+   "archetype": "grid",
+   "visual": "waterfall",
+   "intent": "bridge",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One cash bridge: opening cash, Q3 actual against plan revenue, Q4 plan burn, closing cash under the base and the downside case, with runway in months at each. Every bar is labelled by period and unit. Where the facts give no cash, burn or runway figure, the bridge is drawn as a labelled structure with the amounts left to the speaker notes and the title makes the direction of the move only, not a number. Beside it, the cost-optimization review: cost lines in scope, indicative saving range, and the runway impact of each lever, shown against the sales-fix spend. One line states the trade-off: cut spend and slow the sales fix, or spend and shorten runway. If savings cannot be sized yet, say the review will return a range by a stated date and name the decision it feeds.",
+   "insight": "Slower revenue against the plan's burn moves the cash-out date forward, and the cost review is the lever that offsets it while the sales fix takes two quarters to show.",
+   "implication": "The board should treat the runway, the cost review and the sales fix as one question and set the financing decision at the Q1 2027 board meeting.",
+   "why_it_matters": "It turns a growth problem into a dated financing question the board can track, with the cost lever sized."
+  },
+  {
+   "node": "5",
+   "section": "Cash and the cost lever",
+   "section_no": "5",
+   "section_icon": "scale",
+   "title": "Three cases turn on conversion and ramp at the Q1 2027 board meeting",
+   "archetype": "grid",
+   "visual": "small multiples",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three case cards (base, downside, upside), each with its condition, its revenue consequence, its runway consequence and its financing consequence, using only figures already on the cash bridge and no invented probabilities. One checkpoint line separates them: conversion and ramp against plan at the Q1 2027 board meeting, with the numeric thresholds that must be met for the base case to stand and the specific metric breach that triggers the financing decision. Where a threshold cannot be set now, name who sets it and by when. One line states management's current view: base case, conditional on conversion and ramp improving by that meeting.",
+   "insight": "The base case needs the sales fixes to land in Q4; the downside forces a financing decision or sharp cost cuts; the upside produces a rebound.",
+   "implication": "The board should set the Q1 2027 board meeting as the checkpoint on conversion and ramp, with defined thresholds, and revisit the thesis if they have not improved.",
+   "why_it_matters": "It gives the board a dated test with numbers rather than a single forecast to believe or reject."
+  },
+  {
+   "node": "6",
+   "section": "What is next, with owners and dates",
+   "section_no": "6",
+   "section_icon": "calendar",
+   "title": "Approve the capacity-based Q4 plan and the cost review, with a Q1 2027 financing checkpoint",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The decision and the next steps as a roadmap, each step mapped to owner, target month and checkpoint: approve the capacity-based Q4 plan and the cost-optimization review in parallel; audit sales capacity and pipeline conversion; run the hiring and onboarding program with ramp milestones; rebuild the Q4 and FY2027 budget on capacity-based assumptions; model financing options including a bridge; stand up the board-level sales task force with monthly reviews. Owners are roles (CRO, CFO, CEO) and dates are target months, flagged as to be confirmed where the facts do not set them. The closing line states the consequence of approval versus deferral in terms of the Q1 2027 financing checkpoint, not a repeat of the cover. The financing decision is deferred to the Q1 2027 board meeting, conditional on conversion and ramp.",
+   "insight": "The board is asked to approve the capacity-based Q4 plan and the cost-optimization review together, with the financing decision deferred to the Q1 2027 board meeting.",
+   "implication": "The board should expect monthly progress on conversion and ramp, and a financing decision only if those metrics have not improved.",
+   "why_it_matters": "It gives the board one decision today and a dated sequence with owners to hold management to."
+  }
+ ]
+}
