@@ -1,0 +1,242 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; every number has a source; slides are consistent with each other; blocks line up and fill the page; no number the sources do not support; source lines are complete (12 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off; research answered 4 of 20 reviewer questions with 7 sourced facts. Review panel after 5 rounds: Senior partner 5.8/10: revise, top issue: The cover is a bare question, 'Should a mid-size European grocer launch quick commerce?', with no sized ask, no scope and no decision named. House lesson: the c (slide 1); MD 6.0/10: revise, top issue: The cover is a question, not an answer: 'Should a mid-size European grocer launch quick commerce?' with only 'Decision paper for the leadership team and board,  (slide 1 (cover) and slide 2). Not signed off: 20 open issues (20 blocking), among them slide 1: The cover is a bare question, 'Should a mid-size European grocer launch quick commerce?', with no sized ask, no scope and no decision named. House lesson: the cover must state the sized ask, price and decision requested; slide 3: Agenda is section labels over page numbers, not synthesis. The one line of description ('No sourced European cost-per-order exists...') is a gap, and the last row says 'gates use the board's own baselines', which is the unbounded ask the MD has already sent back; slide 2: The exhibit carries the argument but the only number that matters is missing. 'Tier-1 cores in the pilot 2-3', 'Cost lines the pilot must price 5', 'Players holding the EU market by end-2027 3' are counts, not an ask. 'The pilot's first deliverable is the European cost base' is a task, not a decision. The rest are in qa.json. Not ready to send: 8 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a figure on the page has no source); slide 7 (the page states a target the sources do not set); slide 8 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r5b/b/work/deck.pptx"
+ ],
+ "seconds": 989,
+ "spend_usd": 0.2497,
+ "calls": 102,
+ "tokens": {
+  "in": 674199,
+  "cached": 239872,
+  "cache_write": 0,
+  "out": 116591,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.2497,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 102,
+   "cost": 0.2497,
+   "in": 674199,
+   "out": 116591
+  }
+ },
+ "totals_raw": {
+  "in": 674199,
+  "cached": 239872,
+  "cache_write": 0,
+  "out": 116591,
+  "reasoning": 0,
+  "calls": 102,
+  "cost": 0.2496631140000001,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.10808292,
+  "list_calls": 102,
+  "budget_cost": 0.2496631140000001
+ },
+ "review_rounds": 5,
+ "status": "revise",
+ "verdict": "Senior partner 5.8/10: revise, top issue: The cover is a bare question, 'Should a mid-size European grocer launch quick commerce?', with no sized ask, no scope and no decision named. House lesson: the c (slide 1); MD 6.0/10: revise, top issue: The cover is a question, not an answer: 'Should a mid-size European grocer launch quick commerce?' with only 'Decision paper for the leadership team and board,  (slide 1 (cover) and slide 2)",
+ "scores": [
+  5.06,
+  5.91,
+  5.88,
+  5.71,
+  5.58
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1",
+   "issue": "The cover is a bare question, 'Should a mid-size European grocer launch quick commerce?', with no sized ask, no scope and no decision named. House lesson: the cover must state the sized ask, price and decision requested.",
+   "fix": "Retitle to the recommendation: 'Approve a gated Phase 0 pilot in 2-3 Tier-1 cores: budget EUR X-Y m over 9 months, decision at gate 3.' Put the budget band and the three gate dates on the cover; the question moves to the subtitle as the decision the board is asked to take.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "Agenda is section labels over page numbers, not synthesis. The one line of description ('No sourced European cost-per-order exists...') is a gap, and the last row says 'gates use the board's own baselines', which is the unbounded ask the MD has already sent back.",
+   "fix": "Either cut the page or make each row a one-line claim: 'Three players hold 4, 3 and 1 EU markets; catchments close by 2027', 'No European cost per order exists; Phase 0 builds the five-line stack', 'Reclassification makes labour fixed; attached-to-retail keeps it variable', 'Approve the pilot; gates 1-3 read: cost per order <= EUR X, density >= Y orders/km2, labour <= Z% of sales'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The exhibit carries the argument but the only number that matters is missing. 'Tier-1 cores in the pilot 2-3', 'Cost lines the pilot must price 5', 'Players holding the EU market by end-2027 3' are counts, not an ask. 'The pilot's first deliverable is the European cost base' is a task, not a decision.",
+   "fix": "Keep the delivery-time chart, then replace the three tiles with the sized ask and its gates: budget EUR X-Y m for a 9-month Phase 0 plus one converted store; gates stated as thresholds ('Gate 1: cost per order <= EUR X, sourced to [primary], by [date], owner COO'), and one line of what the board is approving.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The title says 'Attached-to-retail wins' but the page disclaims its own evidence: 'Pilot hypotheses, unbenchmarked: 0 = worst, 4 = best; capex per site and density required are not sourced.' A win on two unsourced dot scores is an assertion, and 'The pilot's first job is to source capex per site and density required' is a confession, not evidence.",
+   "fix": "Label the dot matrix as judgment with the basis for each score in the cell (labour model: existing contracts vs new rider payroll; regulatory exposure: employee status by default vs platform burden). Retitle to the narrowest supported claim, e.g. 'Attached-to-retail is the only format that keeps labour variable under the 2 Dec 2026 rule', and move capex/density to gate 1 with a named source to be filled in Phase 0.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slides 5 and 2",
+   "issue": "The decisive benchmarks have no number anywhere: 'The pilot's first job is to source capex per site and density required' (slide 5) and 'The board's gates are set on the cost base' (slide 2). House lesson: a gate whose threshold is 'to be sourced' cannot be approved.",
+   "fix": "Put a threshold on every gate, using only sourced figures or an explicit assumption band. If no European figure exists, state the proxy used to set it ('gate set at the Indian source-market structure: INR 7.5 lakh/month converted at [rate], to be replaced by the European build in Phase 0 by [date], owner CFO') so the board is approving a live threshold, not a promise.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "'No European cost per order exists, so fund a bounded Phase 0 to build it' is the deck's central gap, not a finding, and 'Phase 0' has no size, no duration, no owner and no spend line. The Indian benchmark (INR 7.5 lakh/month, staff and rent = 70%) is carried as if decision-relevant; the page has to say what it buys.",
+   "fix": "Retitle to the decision: 'Fund a 9-month, EUR X m Phase 0 to build the five-line European cost stack; the first number is cost per order.' Put the EUR 7.5 lakh benchmark in the footnote with its conversion and date, not in the title band, and add the gate the Phase 0 result feeds.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 10",
+   "issue": "The ask is unbounded. 'Approve a gated pilot in 2-3 Tier-1 cores' names no budget, no duration, no owner and no date. Gate 1 is 'orders per square kilometre at or above the density Finance sets'; gate 2 is 'margin thresholds' Finance sets. A gate whose threshold does not exist cannot fail and cannot be approved.",
+   "fix": "Put a bounded number on the page: pilot budget \u20acXB-\u20acXC over X months across the 2-3 named cores, before the board is asked to approve. Give each gate a threshold and an owner/date: 'Gate 1: orders per sq km >= X, set by CFO by [date]; Gate 2: contribution per order >= \u20acX; Gate 3: exit/scale decision on [date].' If X cannot be sourced internally, name the largest number that can be committed now and mark it as the cap.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slides 7, 8, 9",
+   "issue": "Three consecutive pages carry the same admission as their payload: slide 7 'Density and cost stack are unquantified today'; slide 8 'European payroll inputs to be sourced'; slide 9 'The facts do not quantify the cost of waiting'. The deck's most prominent content is the absence of analysis. A board cannot act on 'unproven'.",
+   "fix": "Keep one page for the gap (slide 6 is the right place) and replace the other two with the numbers you do have. Slide 7: state that Flink holds 4 of the top 5 EU markets and name which of the 2-3 target cores are already served, so the build-vs-buy call is evidenced, not asserted. Slide 8: give the one quantified input you can source \u2014 the employer payroll-tax/benefit uplift per market from the EU directive \u2014 and convert it to \u20ac/order at a stated rider cost. Slide 9: replace 'higher capital need' with the setup-amortisation number already on the page (\u20b97.5 lakh/month) relabelled as a structure benchmark, or delete the tile.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 (machine check confirmed)",
+   "issue": "There is no answer-first executive summary. The cover asks the question; the answer appears on slide 2 as a grid of facts with a footnote conceding 'no contribution margin, cost per order or density threshold exists'. The board reads the recommendation before it reads the case for it.",
+   "fix": "Make slide 2 an executive summary whose headline is the governing thought and its so-what: 'Approve a \u20acXB-XC, X-month gated pilot in 2-3 Tier-1 cores; the facts define the cost drivers and the window but not the density threshold, so the pilot's first deliverable is the European cost base and the board's gates are set on it.' Then one line per argument, matching the section titles that follow.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 8 (machine check confirmed)",
+   "issue": "The title 'EU rules from 2 December 2026 push delivery labour toward fixed cost' describes the rule; it does not say what it means for the decision. The so-what ('The rule raises labour cost for every operator, so the rule does not by itself decide who wins') sits in the body and is the actual insight.",
+   "fix": "Retitle slide 8: 'Reclassification hits every operator equally; attached-to-retail is the only format that keeps labour variable.' Cut the 'What the rule says' column to one line per step and give the body over to the \u20ac/order implication of the fully employed rider line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1 (cover) and slide 2",
+   "issue": "The cover is a question, not an answer: 'Should a mid-size European grocer launch quick commerce?' with only 'Decision paper for the leadership team and board, December 2026'. There is no sized ask, no capital band, no decision requested. Per house lessons the cover must state the ask and its size; the recommendation only pairs as 'a gated pilot in 2-3 Tier-1 cores' on slide 2.",
+   "fix": "Retitle slide 1 to the answer with the ask and size: 'Launch a 6-month gated pilot in 2-3 Tier-1 urban cores, with a EUR X-Y m Phase 0 budget, or do not launch' - and put the same budget band on slides 2, 3 and 10 once sized (see research request).",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3 (agenda) and slide 10 (closing)",
+   "issue": "The agenda is bare section labels, not a storyline: '01 The window is closing / 02 What the economics require / 03 The risks and enablers / 04 What it means for the reader' - these are navigational, and 'What the economics require' does not name the actual deliverable, the five-line cost stack. House lessons: a bare agenda page must be replaced with a one-line storyline whose headings are the actual page titles.",
+   "fix": "Make slide 3 a storyline of four one-line claims that mirror slides 4/6/8/10 and each carry its number, e.g. 'Three players hold 4, 3 and 1 EU markets; the window to secure a catchment is closing'; 'The 5-line European cost stack does not exist; Phase 0 builds it before any spend'; 'EU reclassification moves labour cost from variable to fixed; the pilot must model a 100% employee case'; 'Approve the gated pilot with three gates that can fail'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The 'Pilot in numbers' tiles ('2-3 Tier-1 cores', '5 Cost lines', '3 Players') are the only magnitudes, and none is a cost, capital or threshold. The title 'Run a gated pilot...' is right, but the page and the deck never state a budget or a pass/fail. The board cannot approve a 'gated' pilot when every gate is 'to be sourced'.",
+   "fix": "Add a sized Phase 0 budget band and the three gate thresholds on slide 2 (e.g. 'Phase 0 budget EUR X-Y m; gate 1 contribution margin >= A%; gate 2 cost per order <= EUR B; gate 3 density >= C orders per sq km'), sourced or clearly labelled as the team's proposed levels; do not leave any gate with 'to be sourced'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 5",
+   "issue": "The title asserts a conclusion the same page says is unsourced: 'Attached-to-retail wins on labour and rules' - but the footnote says 'capex per site and density required are not sourced', and the bottom banner says 'The pilot's first job is to source capex per site and density required'. The page proves the test is open, not that attached-to-retail wins.",
+   "fix": "Retitle to the supported claim: 'Attached-to-retail is the lead hypothesis on labour and rules; capex per site and density required are the pilot's first evidence gaps' - or state the two criteria's evidence on the page so the 'wins' claim can stand.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 and slide 10",
+   "issue": "The ask is unbounded. Slide 2 headlines 'Run a gated pilot in 2-3 Tier-1 cores, not a full launch' and slide 10 closes 'Approve a gated pilot in 2-3 Tier-1 cores, with three gates that can fail' \u2014 neither page carries a euro budget band, a duration in months, or a headcount. The only number anywhere near the ask is '\u20b97.5 lakh' on slide 9, which is a source-market fixed cost, not the pilot's capital. A board cannot approve spend it cannot size.",
+   "fix": "Add a sized band to slide 2 and repeat it on slide 10: 'Pilot budget \u20acX\u2013Y m over 6 months covering Phase 0 cost-stack build (\u20acAm) and 2\u20133 site launches (\u20acBm\u2013Cm)'. Every component must be tagged as a planning estimate pending Phase 0, since none of it is in the facts.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 10, gates 1 and 2",
+   "issue": "The three gates have no thresholds. Slide 10 says 'Gate 1: orders per square kilometre at or above the density Finance sets' and 'Finance sets the gate 1 density and gate 2 margin thresholds from the management accounts; the pilot does not start until both are set.' Gate 3 is 'the board decides scale, hold or exit'. A gate whose pass level is set later by the same team that wants the spend is not a gate, and the deck's own argument (slide 6: 'No European cost per order exists') is that the number does not exist yet \u2014 so the pilot can only be gated on cost-stack completion and a maximum capital, not on a margin threshold nobody can source.",
+   "fix": "Restate on slide 10: 'Gate 1: European five-line cost stack delivered and audited by [owner], [date], with each line sourced to a European input. Gate 2: cost per order at pilot volume measured against the Phase 0 stack, stop if it exceeds \u20acX. Gate 3: board decision scale/hold/exit on [date]'. If \u20acX cannot be sourced, say explicitly 'no benchmark exists; gate 2 is a build-and-report milestone, not a pass/fail' and tell the board that is what it is approving.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 10",
+   "issue": "No owner and no date on any of the three actions. 'Confirm catchments and build the cost stack', 'Run the attached-to-retail pilot', 'The board reads the gates' \u2014 no name, no deadline, no reporting cadence. The deck's own footnote says 'Finance sets the gate 1 density and gate 2 margin thresholds' but Finance is a department, not an accountable person, and no date is given.",
+   "fix": "Give each of the three actions an owner and a date on the page: e.g. 'Head of Strategy confirms catchment availability for each target core by [date]', 'CFO delivers the Phase 0 cost stack by [date]', 'Board gate review [date]'. Use the December 2026 paper date as the anchor for realistic intervals.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 8",
+   "issue": "The headline describes the rule instead of saying what it means: 'EU rules from 2 December 2026 push delivery labour toward fixed cost'. The page's own body already contains the insight \u2014 'The rule raises labour cost for every operator, so the rule does not by itself decide who wins' \u2014 and never says it in the title; the body then asks the board to 'model a full employee case with European payroll inputs to be sourced', which is a work item, not a decision.",
+   "fix": "Retitle slide 8 to the insight: 'Reclassification raises every operator's labour cost equally, so the pilot's edge is variable labour \u2014 attached-to-retail, not gig'. Cut the second bullet under the takeaway, which repeats the title's own point.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7 vs slide 4",
+   "issue": "Slide 7's chart plots 'Flink: top 5 EU markets' (bar labelled 4), 'Getir: Spain, Italy, Turkey' (bar labelled 3) and 'Zapp: UK premium' (bar labelled 1). Slide 4 says 'Flink is positioned in 4 EU markets, Getir in 3 and Zapp in 1 today.' Flink's value is stated as 4 EU markets on slide 4 and 'top 5 EU markets' on slide 7 \u2014 one quantity, two definitions, on consecutive pages. The footnote on slide 7 concedes 'Competitor presence in the target cores is from the vendor scenario on slide 3; an independent EU market-structure source is still needed.'",
+   "fix": "Pick one basis and carry it to both slides: if the count is 'EU markets positioned in', say 4/3/1 on both; if it is 'top 5 EU markets', show 4 of 5 as a share ('Flink: 4 of top 5'). Reconcile the axis values to the slide 4 figures and label the axis 'EU markets positioned in, 2026'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7, slide 9, slide 10 source lines",
+   "issue": "Decision-critical facts rest on unidentified single sources. Slide 7: 'Source: productdatascrape.com, EU Q-com consolidation; Flink acquires Gorillas assets in 4 markets, boardinfinity.com'. Slide 9: 'The three-player-end-2027 outcome is the vendor scenario the pilot is bought against, not a board forecast; the source is a single vendor blog, undated' and 'Source: icoderzsolutions.com... researchandmarkets.com'. Slide 10 adds two more anonymous URLs. A corporate-development claim about who holds which catchments, and a 2026 acquisition, cannot be sourced to an unnamed vendor blog and a scraper site. Slide 10 also contradicts this by saying 'four very different P&Ls; icoderzsolutions.com', sources the reference decks call out as aggregators.",
+   "fix": "Replace the slide 7 and 9 source lines with primary sources: the Flink/Gorillas transaction announcement or filing with its date, and a named European competitor-structure source for market counts. Where only a secondary source exists, label the figure 'vendor scenario, unverified' on the chart itself, not only in the footnote. Cite primary sources for the 2 December 2026 rule (slide 8 already does this \u2014 keep it).",
+   "persona": "md"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r5b/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  4,
+  0,
+  0,
+  0,
+  3,
+  0,
+  0,
+  3
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 5,
+  "facts": 15,
+  "failures": [
+   "{'what': 'https://www.ft.com/content/d595ce09-7151-49d6-9cb7-3cc2f44ba844', 'why': 'HTTP 403 from https://www.ft.com/content/d595ce09-7151-49d6-9cb7-3cc2f44ba844 (the site blocks automated reading; tr",
+   "{'what': 'https://www.carrefouregypt.com/mafegy/en', 'why': 'too little text'}",
+   "{'what': 'https://www.techrepublic.com/article/subscription-commerce-guide/', 'why': 'HTTP 403 from https://www.techrepublic.com/article/subscription-commerce-guide/ (the site blocks automated reading"
+  ]
+ }
+}
