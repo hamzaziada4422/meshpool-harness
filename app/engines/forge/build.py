@@ -2771,7 +2771,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from engines.forge.playbooks import playbook_for   # every writer prompt of this build (storyline, slides,
     from engines.review import memory as _MEM          # and the partner's and MD's masterclass, every model
     CONSULTING = CONSULTING_BASE + ("\n" + playbook_for(brief) if playbook_for(brief) else "") + \
-        ("\n\n" + _MEM.load("slides") if _MEM.load("slides") else "") + "\n" + today_line() + _user_prefs()
+        ("\n\n" + _MEM.load("slides") if _MEM.load("slides") else "") + ("\n\n" + _MEM.load("analyst") if _MEM.load("analyst") else "") + "\n" + today_line() + _user_prefs()
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
@@ -2951,8 +2951,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             _md = (syn_log.get("consult") or {})
             if _md and not _md.get("accept") and _md.get("objections"):
                 from engines.review import memory as _MEM2
-                _MEM2.record("slides", [f"Before building, the MD pushed back on an analysis: {o}"
-                                        for o in _md["objections"][:3]], "md one-on-one")
+                _l2 = [f"Before building, the MD pushed back on an analysis: {o}" for o in _md["objections"][:3]]
+                _MEM2.record("slides", _l2, "md one-on-one")
+                _MEM2.record("analyst", _l2, "md one-on-one")
         except Exception as _swx:  # noqa: BLE001 - lessons are best effort
             swallowed(_swx, "forge.build.consult_lessons")
         (out / "synthesis.json").write_text(json.dumps({"analysis": syn, "log": syn_log}, indent=1))
@@ -3102,8 +3103,10 @@ supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if s
                 if _again and len(_again.get("slides") or []) >= 1:
                     story = _again
                 from engines.review import memory as _MEM3
-                _MEM3.record("slides", [f"The MD sent a storyline back: {o['issue']} Fix: {o.get('fix', '')}"[:260]
-                                        for o in _mdv["objections"][:3]], "md one-on-one")
+                _lines = [f"The MD sent a storyline back: {o['issue']} Fix: {o.get('fix', '')}"[:260]
+                          for o in _mdv["objections"][:3]]
+                _MEM3.record("slides", _lines, "md one-on-one")
+                _MEM3.record("analyst", _lines, "md one-on-one")
         except Exception as _mdx:  # noqa: BLE001 - supervision is advice; the build goes on
             swallowed(_mdx, "forge.build.md_story")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))

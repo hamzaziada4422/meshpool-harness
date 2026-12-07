@@ -342,7 +342,8 @@ def rubric_block(target: str = "storyboard") -> str:
     except Exception:  # noqa: BLE001 - no rubric: the prompt is as before
         return ""
     return ("\n\nTHE REVIEWERS' CHECKLIST. Your work goes to these two people before anyone else sees it. Write it "
-            "so it passes on the first read:\n" + txt) if txt else ""
+            "so it passes on the first read. The user's own request overrides this checklist wherever it is specific:\n"
+            + txt) if txt else ""
 
 
 CONSULT = """You are the MD this analysis will go to. Before the team builds a single slide, the associate asks you

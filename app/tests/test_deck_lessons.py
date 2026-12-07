@@ -87,5 +87,11 @@ def test_revising_a_deck_starts_the_lesson_in_the_background(monkeypatch):
     monkeypatch.setattr(M, "learn_from_comment", lambda *a, **k: calls.append(a))
     t = E._learn_comment("the headlines on slides 2 and 6 contradict each other", object(), "m", "/x/Deck.pptx")
     t.join(5)
-    assert calls and calls[0][0] == "slides" and calls[0][4] == "/x/Deck.pptx"
+    assert [c[0] for c in calls] == ["slides", "analyst"] and calls[0][4] == "/x/Deck.pptx"   # both memories learn
     assert E._learn_comment("ok", object(), "m", "d") is None
+
+
+def test_the_analyst_has_its_own_seeded_memory_and_scope():
+    assert M.SCOPES["analyst"] == "harness:analyst"
+    txt = M.load("analyst")
+    assert "user's own request" in txt and "full-year" in txt
