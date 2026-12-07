@@ -91,3 +91,19 @@ def test_reviewers_pass_their_limit_to_the_call(monkeypatch):
     seen = []
     assert R._with_timeout(lambda: seen.append(W.time_left()) or "ok", 30) == "ok"
     assert seen and 29 < seen[0] <= 30
+
+
+def test_a_parser_error_from_the_cut_stream_still_says_time_limit(trickle, monkeypatch):
+    """Under load the stream parser, not the socket read, can be the one that notices the closed connection and
+    raise its own error ("the stream ended before the reply was complete"). The call still reports the time limit."""
+    def parse(lines, data_idle=None):
+        try:
+            for _ in lines:                                 # read until the deadline closes the connection
+                pass
+        except (OSError, ValueError, AttributeError):       # the closed socket, as the real parser turns it into
+            pass                                            # its own error below
+        raise RuntimeError("the stream ended before the reply was complete")
+    monkeypatch.setattr(W, "sse_to_chat", parse)
+    with pytest.raises(RuntimeError) as ei, W.deadline(1.0):
+        W.SimpleLedger("t").chat(model="m", messages=[{"role": "user", "content": "hi"}], max_tokens=5, retries=0)
+    assert "time limit" in str(ei.value)

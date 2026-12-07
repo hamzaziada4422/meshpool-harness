@@ -1017,7 +1017,13 @@ class Session:
                     self.emit({"type": "status", "text": f"--mcp-config: {e}"})
             mgr = M.Manager(roots=[self.workdir], extra=extra, chat=self.id)
             mgr.no_internet = self.internet_off       # servers that reach the internet stay unstarted and uncalled
-            self.mcp = mgr.start(timeout=float(os.environ.get("MH_MCP_START_S", "45")))
+            self._mcp_starting = mgr                  # close() stops a start in flight at once, not after it returns
+            try:
+                if getattr(self, "_closed", False):
+                    return
+                self.mcp = mgr.start(timeout=float(os.environ.get("MH_MCP_START_S", "45")))
+            finally:
+                self._mcp_starting = None
             if getattr(self, "_closed", False):       # the chat was closed while its servers were starting
                 self.mcp.close()
                 return
@@ -3935,6 +3941,9 @@ class Session:
             except Exception as _e:  # noqa: BLE001 - a terminal that is already gone is fine
                 swallowed(_e, "ui.agent_api.Session.close")
         _release(getattr(self, "id", ""))
+        starting = getattr(self, "_mcp_starting", None)
+        if starting is not None:                     # its servers are still starting: they stop what they started
+            starting.close()
         if self.mcp:
             self.mcp.close()
         if hasattr(self.agent, "close"):

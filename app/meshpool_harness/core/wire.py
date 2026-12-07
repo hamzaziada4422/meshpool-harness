@@ -298,6 +298,7 @@ def time_left() -> float | None:
 def _cut_at_deadline(r, left: float):
     """A timer that closes r's connection when the deadline passes (the blocked read then raises). None: no deadline."""
     def cut():
+        t.fired = True                    # what the read raises next is the deadline, whatever its type
         try:
             import socket
             r.fp.raw._sock.shutdown(socket.SHUT_RDWR)
@@ -308,6 +309,7 @@ def _cut_at_deadline(r, left: float):
         except Exception:  # noqa: BLE001, S110
             pass
     t = threading.Timer(max(0.0, left), cut)
+    t.fired = False
     t.daemon = True
     t.start()
     return t
@@ -618,6 +620,10 @@ class SimpleLedger:
                 rw = (b"timed out: the call's time limit passed" if late
                       else f"timed out or connection lost: {_mhttp.explain(e, url)}".encode())
                 st = 0   # HTTPException: IncompleteRead
+            except Exception:  # noqa: BLE001 - only when the deadline cut the stream; anything else propagates
+                if not (cutter is not None and cutter.fired):
+                    raise
+                rw, st = b"timed out: the call's time limit passed", 0   # the stream parser saw its socket closed
             finally:
                 if cutter is not None:
                     cutter.cancel()
