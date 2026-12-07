@@ -7233,7 +7233,7 @@ class Agent:
         if e0 is None:
             return None
         before = [c for c in ws.commands[c0:] if c.get("after_edit", -1) <= e0 and _is_test_cmd(c["cmd"])
-                  and c.get("kind") != "flake-rerun"
+                  and c.get("kind") not in ("flake-rerun", "base-check")
                   and _test_summary(c["cmd"], c.get("tail", ""))]
         return set(_fails_of(before[-1])) if before else None
 
@@ -9255,7 +9255,7 @@ class Agent:
                 ST.record_failure(att, sig, cmd, out, getattr(self, "_turn_no", 0), files, self.ws.edits)
             hit = ST.observe(ost if chat_log else st, sig, self.ws.edits)
             if hit == "repeat":
-                return "\n\n" + ST.REPEAT_NOTE
+                return "\n\n" + ST.REPEAT_NOTE + self._base_check(last, out, sig)
             if hit == "third" and not st.get("third"):
                 st["third"] = True                 # once per turn
                 model = ST.escalation_model()
@@ -9269,6 +9269,38 @@ class Agent:
         except Exception:  # noqa: BLE001 - a note never breaks a tool call
             return ""
         return ""
+
+    def _base_check(self, last: dict, out: str, sig: str) -> str:
+        """agent/basecheck.py: at the first repeat of a failing check, the same command runs once on the base commit (a
+        temporary worktree, through this agent's own runner) to tell a failure the edits caused from one that was
+        already there. Once per failure and twice per chat, skipped for slow checks. MH_BASE_CHECK=0 turns it off."""
+        from meshpool_harness.agent import basecheck as BC
+        try:
+            seen = self.__dict__.setdefault("_base_res", {})
+            if (not BC.enabled() or self.plan or getattr(self, "_is_grader", False) or getattr(self, "_delegate_depth", 0)
+                    or getattr(self.ws, "container", None) or sig in seen
+                    or len(seen) >= BC.MAX_PER_CHAT or float(last.get("secs") or 0) > BC.max_secs()):
+                return ""
+            cmd = str(last.get("cmd", ""))
+            ref = BC.base_ref(self.root)
+            rel = BC.cwd_rel(self.root, last.get("cwd")) if ref else None
+            if not ref or rel is None:
+                return ""
+            self.emit({"type": "status", "text": BC.STATUS})
+            kept, edits0 = len(self.ws.commands), self.ws.edits
+            res = BC.run_on_base(self.root, ref, cmd, rel, BC.timeout_s(last),
+                                 lambda c, cwd, t: self.ws._run(c, t, BC.KIND, ctx=False, cwd=cwd))
+            for c in self.ws.commands[kept:]:
+                c["after_edit"] = -1                     # a run on the base is never the check that covers an edit
+            self.ws.edits = edits0
+            verdict = BC.compare(cmd, out, res)
+            seen[sig] = (ref, verdict)
+            text = BC.note(verdict, ref, res)
+            return ("\n\n" + text) if text else ""
+        except (Interrupted, KeyboardInterrupt):
+            raise
+        except Exception:  # noqa: BLE001 - a note never breaks a tool call
+            return ""
 
     def _fresh_diag(self, cmd: str, out: str, sig: str) -> str:
         """The third repeat: one read-only sub-agent on this chat's own model, given only the error, the attempt record
@@ -9286,7 +9318,10 @@ class Agent:
             self.emit({"type": "status", "text": ST.FRESH_STATUS})
             diff = "" if getattr(self.ws, "container", None) else ST.diff_context(self.root, ST.record_files(att, sig))
             note = ST.attempts_summary({sig: att[sig]}, getattr(self, "_turn_no", 0), recent=0) if sig in att else ""
-            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff))
+            from meshpool_harness.agent import basecheck as BC
+            ref, verdict = self.__dict__.get("_base_res", {}).get(sig, ("", ""))
+            base = BC.context_line(verdict, ref) if ref else ""
+            report = DG.run_readonly(self, ST.FRESH_GOAL, ST.fresh_context(cmd, out, note, diff, base))
             return ("\n\n" + ST.FRESH_HEAD + "\n" + report.strip()[:2500]) if str(report or "").strip() else ""
         except (Interrupted, KeyboardInterrupt):
             raise

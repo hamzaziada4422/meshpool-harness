@@ -47,7 +47,7 @@ def verdict(asked: str, changed: list, commands: list, edits: int, is_test) -> s
     if not changed:
         return ("[meshpool] You were asked to change code, but no file has changed. Make the change now. If none is "
                 "needed, say why in one line.") if asks_for_change(asked) else ""
-    commands = [c for c in commands if c.get("kind") != "flake-rerun"]      # a re-run of a subset is not the check
+    commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
     tests = [c for c in commands if is_test(str(c.get("cmd", "")))]
     if tests and tests[-1].get("after_edit", edits) < edits and any(_source(f) for f in changed):
         return ("[meshpool] You changed source files after the last test run, so it does not cover them. Run the "
@@ -93,7 +93,7 @@ def unchecked_verdict(changed: list, commands: list, edits: int, is_test, root) 
     (a failed check is core.py's own "last check failed" nudge). Else ""."""
     if not changed or not any(_source(f) for f in changed) or not has_check(root):
         return ""
-    commands = [c for c in commands if c.get("kind") != "flake-rerun"]      # a re-run of a subset is not the check
+    commands = [c for c in commands if c.get("kind") not in ("flake-rerun", "base-check")]   # a subset re-run or a run on the base is not the check
     if any(is_test(str(c.get("cmd", ""))) and c.get("after_edit", -1) >= edits for c in commands):
         return ""
     return ("[meshpool] You changed source files and have not run anything that checks them. Run the project's tests "

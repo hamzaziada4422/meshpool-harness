@@ -198,9 +198,11 @@ def diff_context(root, files: list, cap: int = 6000) -> str:
     return text if len(text) <= cap else text[:cap] + "\n[...]"
 
 
-def fresh_context(cmd: str, output: str, attempts: str, diff: str) -> str:
-    """What the sub-agent is given: the command, the end of the failure output, the attempt record and the diff."""
+def fresh_context(cmd: str, output: str, attempts: str, diff: str, base: str = "") -> str:
+    """What the sub-agent is given: the command, the end of the failure output, the attempt record and the diff, and
+    (agent/basecheck.py) one line on how the check went on the base commit."""
     return (f"The failing command: {norm_cmd(cmd)}\n\nThe end of its output:\n{str(output or '')[-4000:]}"
             + (f"\n\nWhat was tried so far (each try changed the files named, and the same failure came back):\n"
                f"{attempts}" if attempts else "")
-            + (f"\n\nThe changes in the project now (diff):\n{diff}" if diff else ""))
+            + (f"\n\nThe changes in the project now (diff):\n{diff}" if diff else "")
+            + (f"\n\n{base}" if base else ""))
