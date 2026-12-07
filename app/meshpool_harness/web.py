@@ -1204,8 +1204,8 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
                 good += len(pages[futs[f]["url"]].get("text") or "") >= 200
             except Exception as _e:                              # noqa: BLE001 - a dead source is skipped, not fatal
                 swallowed(_e, "web.research")
-            if good >= max_sources:
-                break
+            if good >= max_sources and all(f.done() for f, r in futs.items() if "sec.gov" in r["url"]):
+                break                                  # enough pages, and a company's own filings are never left out
     except (TimeoutError, _FutTimeout):            # distinct classes before Python 3.11
         pass
     finally:
