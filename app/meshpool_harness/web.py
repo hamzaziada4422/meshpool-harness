@@ -861,7 +861,7 @@ def _doc_ext(ctype: str, body: bytes, path: str) -> str:
 
 def _sec_ua() -> str:
     """SEC's fair-access policy: a user agent that names the requester with an e-mail (SEC_USER_AGENT to use your own)."""
-    return os.environ.get("SEC_USER_AGENT") or "Meshpool research hello@meshpool.ai"
+    return os.environ.get("SEC_USER_AGENT") or "meshpool research hello@meshpool.ai"
 
 
 def _site_headers(url: str) -> dict | None:
