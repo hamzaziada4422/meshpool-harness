@@ -50,9 +50,8 @@ def _instrument(code: str) -> str:
 
 def _cexec(container, cdir, cmd, timeout=120):
     try:
-        from meshpool_harness import proctree     # a timeout ends the docker client and whatever it started
-        r = proctree.run(["docker", "exec", "-w", cdir, container, "bash", "-lc", cmd], capture_output=True,
-                         text=True, timeout=timeout, errors="replace")
+        from meshpool_harness import proctree     # a timeout ends the docker client here and the command there
+        r = proctree.docker_exec(container, cdir, cmd, timeout, capture_output=True, text=True, errors="replace")
         return r.returncode, (r.stdout + r.stderr)
     except subprocess.TimeoutExpired:
         return 124, f"[timed out after {timeout}s]"

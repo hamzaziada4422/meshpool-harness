@@ -2,7 +2,9 @@
 job / taskkill /T), not just the first process subprocess.run would kill. A clone that times out leaves no half copy."""
 from __future__ import annotations
 
+import os
 import re
+import shutil
 import subprocess
 from pathlib import Path
 
@@ -73,3 +75,53 @@ def test_docker_exec_runs_through_the_tree_killing_runner(monkeypatch):
     assert gates._cexec("c", "/w", "true", timeout=7) == (124, "[timed out after 7s]")
     assert testcmd._cexec("c", "/w", "true", timeout=5) == 124
     assert seen == [(["docker", "exec"], 7), (["docker", "exec"], 5)]
+
+
+def test_docker_exec_also_ends_the_command_inside_the_container_on_a_timeout(monkeypatch):
+    """Killing the local docker client leaves the command running in the container: the code engine's gates now
+    write its pid down there and kill its group with a second docker exec, as the agent's own docker commands do."""
+    import subprocess
+    from engines.code import gates
+    from meshpool_harness import proctree
+    ran, kills = [], []
+
+    def fake_run(cmd, timeout=None, **kw):
+        ran.append(cmd)
+        raise subprocess.TimeoutExpired(cmd, timeout)
+    monkeypatch.setattr(proctree, "run", fake_run)
+    monkeypatch.setattr(proctree.subprocess, "run", lambda cmd, **kw: kills.append(cmd))
+    assert gates._cexec("box", "/w", "make test", timeout=7)[0] == 124
+    pidf = ran[0][ran[0].index("-c") + 1].split("> ")[1].split()[0]
+    assert ran[0][-1] == "make test" and kills and kills[0][:3] == ["docker", "exec", "box"] and pidf in kills[0][-1]
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="the container side is POSIX shell")
+def test_the_container_side_scripts_record_the_pid_and_end_its_group(tmp_path, monkeypatch):
+    """Run the two scripts docker would run in the container, here: the command and what it started are ended."""
+    import subprocess
+    import time
+    from meshpool_harness import proctree
+    argv, pidf = proctree.docker_argv("box", str(tmp_path), "sleep 60 & echo $! > child; wait", 30)
+    p = subprocess.Popen(argv[argv.index("bash"):], cwd=tmp_path, start_new_session=True)
+    for _ in range(100):
+        if os.path.exists(pidf) and (tmp_path / "child").exists() and (tmp_path / "child").read_text().strip():
+            break
+        time.sleep(0.05)
+    child = int((tmp_path / "child").read_text())
+    seen = []
+    monkeypatch.setattr(proctree.subprocess, "run", lambda cmd, **kw: seen.append(cmd))
+    proctree.docker_kill("box", pidf)
+    monkeypatch.undo()
+    subprocess.run(seen[0][seen[0].index("sh"):], timeout=20)     # what `docker exec box sh -c ...` runs there
+    p.wait(timeout=10)
+    for _ in range(50):
+        try:
+            os.kill(child, 0)
+        except ProcessLookupError:
+            break
+        if os.path.exists(f"/proc/{child}/stat") and open(f"/proc/{child}/stat").read().split()[2] == "Z":
+            break
+        time.sleep(0.1)
+    else:
+        raise AssertionError("the command's child outlived the kill")
+    assert not os.path.exists(pidf)

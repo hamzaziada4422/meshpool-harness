@@ -145,3 +145,38 @@ def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool =
     if check:
         r.check_returncode()
     return r
+
+
+# ------------------------------------------------------------------ commands inside a container
+def docker_argv(container: str, cdir: str, cmd: str, timeout_s: float) -> tuple[list, str]:
+    """argv for `bash -lc cmd` inside a container, and the file there that holds its pid. Killing the local docker
+    client does not end what runs in the container, so the command's pid is written down for docker_kill, and the
+    container's own `timeout` (a little later than ours) is the backstop when that kill cannot run."""
+    import secrets
+    pidf = f"/tmp/.meshpool-run-{secrets.token_hex(6)}.pid"
+    wrap = (f'if command -v timeout >/dev/null 2>&1; then timeout -k 5 {int(timeout_s) + 2} bash -lc "$1" & '
+            f'else bash -lc "$1" & fi; echo $! > {pidf} 2>/dev/null; wait $!; rc=$?; rm -f {pidf}; exit $rc')
+    return ["docker", "exec", "-w", cdir, container, "bash", "-c", wrap, "meshpool", cmd], pidf
+
+
+def docker_kill(container: str, pidf: str) -> None:
+    """End, inside the container, the command docker_argv started (its process group: `timeout` leads one)."""
+    try:
+        subprocess.run(["docker", "exec", container, "sh", "-c",
+                        f'p=$(cat {pidf} 2>/dev/null) || exit 0; kill -TERM -- "-$p" 2>/dev/null || '
+                        f'kill -TERM "$p" 2>/dev/null; sleep 1; kill -KILL -- "-$p" 2>/dev/null || '
+                        f'kill -KILL "$p" 2>/dev/null; rm -f {pidf}'],
+                       capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        return
+
+
+def docker_exec(container: str, cdir: str, cmd: str, timeout: float, **kw) -> subprocess.CompletedProcess:
+    """run() for `bash -lc cmd` inside a container: on a timeout the docker client is ended here and the command
+    there. Raises subprocess.TimeoutExpired, like run()."""
+    argv, pidf = docker_argv(container, cdir, cmd, timeout)
+    try:
+        return run(argv, timeout=timeout, **kw)
+    except subprocess.TimeoutExpired:
+        docker_kill(container, pidf)
+        raise
