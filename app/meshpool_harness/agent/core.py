@@ -8177,6 +8177,9 @@ class Agent(GuardsMixin):
         held = self._check_guard(name, args)          # the check files, the rules and the engines stay out of reach
         if held:
             return held
+        dcf = Agent._dcf_engine_first(self, name)     # a plain object in tests: called on the class
+        if dcf:
+            return dcf
         if name not in ("bash", "bash_many", "write_file", "edit", "shell", "apply_patch", "exec_command"):
             return ""
         cmd = args.get("command") or args.get("cmd")   # shell (Codex style) takes an argv list, exec_command "cmd"
@@ -8209,6 +8212,32 @@ class Agent(GuardsMixin):
                 "Not run: workbooks are never built by hand here. Use make_spreadsheet (or office_task) for a new "
                 "workbook or model; describe the sheets, inputs and outputs in the request. To read or change a few "
                 "values in an existing workbook, openpyxl.load_workbook is fine.")
+
+    def _dcf_engine_first(self, name: str) -> str:
+        """A DCF or valuation of a company is built by the DCF engine (dcf_from_scanned), never by make_spreadsheet or
+        by hand. In the app (Dec 2026, Autodesk and Deere) make_spreadsheet ran out of turns with only a cover or an
+        inputs tab, the model then wrote the forecast, WACC and bridge cell by cell, and #VALUE! ran through to the
+        value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
+        turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
+        # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+            return ""
+        asked = str(getattr(self, "_asked_text", "") or "")
+        try:
+            from meshpool_harness.office_intent import valuation_job
+            if not valuation_job(asked) or getattr(self, "_dcf_redirected", "") == asked:
+                return ""
+        except Exception as e:  # noqa: BLE001 - the guard never stops a turn
+            swallowed(e, "agent.dcf_engine_first")
+            return ""
+        self._dcf_redirected = asked
+        return ("Not run: a DCF or valuation of a company is built by dcf_from_scanned, not make_spreadsheet: it builds "
+                "the forecast, WACC, both terminal values, bridge, scenarios, sensitivities and checks with live "
+                "formulas and the MD rubric. With the company's report, pass its path; for a company it can find "
+                "(Egypt, the Gulf), pass company and ticker; otherwise research two or three years of statements and "
+                "the revenue drivers, each with its source, and pass financials and revenue_build (call it with "
+                "company and country first to get the format). Only a blank template with no company goes to "
+                "make_spreadsheet: then call it again.")
 
     _SHAPE_EDIT = re.compile(r"\.add_shape\(|\.add_textbox\(|\.add_picture\(|\.add_connector\(|"
                              r"\.(?:left|top|width|height|rotation)\s*=(?!=)|\.fill\.|fore_color|\.font\.(?:size|color|bold)\b|"

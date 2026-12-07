@@ -172,8 +172,21 @@ def is_dcf(path: str) -> bool:
         return False
     try:
         names = {k.lower() for k in wb.defined_names.keys()}
-        return any(re.search(r"\bdcf\b|discounted cash", s, re.I) for s in wb.sheetnames) or \
-            any(n.startswith("dcf_") for n in names)
+        if any(re.search(r"\bdcf\b|discounted cash", s, re.I) for s in wb.sheetnames) or \
+                any(n.startswith("dcf_") for n in names):
+            return True
+        # by content: Deere in the app (Dec 2026) had Inputs, Model, Bridge and no DCF tab, so nothing was graded
+        seen = set()
+        for ws in wb.worksheets:
+            for row in ws.iter_rows(min_col=1, max_col=2, max_row=300, values_only=True):
+                for v in row:
+                    if isinstance(v, str):
+                        t = v.lower()
+                        seen |= {k for k, pat in (("tv", "terminal value"), ("wacc", "wacc"),
+                                                  ("fcf", "free cash flow"), ("disc", "discount")) if pat in t}
+            if {"tv", "fcf"} <= seen and seen & {"wacc", "disc"}:
+                return True
+        return False
     finally:
         wb.close()
 

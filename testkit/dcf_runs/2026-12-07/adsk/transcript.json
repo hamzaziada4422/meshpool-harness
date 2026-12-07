@@ -229,7 +229,7 @@
   "name": "shell",
   "ok": true,
   "denied": false,
-  "output": "[exit 0]\ntotal 96\ndrwxr-xr-x@ 3 hamzaziada  staff     96 Dec  7 18:44 .\ndrwxr-xr-x@ 4 hamzaziada  staff    128 Dec  7 18:32 ..\n-rw-r--r--@ 1 hamzaziada  staff  45811 Dec  7 18:54 ADSK_DCF_Valuation.xlsx\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    import openpyxl,sys;print(openpyxl.__version__)\n    ^^^^^^^^^^^^^^^^^^^\nModuleNotFoundError: No module named 'openpyxl'\n",
+  "output": "[exit 0]\ntotal 96\ndrwxr-xr-x@ 3 user  staff     96 Dec  7 18:44 .\ndrwxr-xr-x@ 4 user  staff    128 Dec  7 18:32 ..\n-rw-r--r--@ 1 user  staff  45811 Dec  7 18:54 ADSK_DCF_Valuation.xlsx\n\nTraceback (most recent call last):\n  File \"<string>\", line 1, in <module>\n    import openpyxl,sys;print(openpyxl.__version__)\n    ^^^^^^^^^^^^^^^^^^^\nModuleNotFoundError: No module named 'openpyxl'\n",
   "i": 40,
   "t": 1796663305.004929
  },

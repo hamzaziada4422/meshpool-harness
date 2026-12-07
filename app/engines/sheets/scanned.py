@@ -335,6 +335,55 @@ def _key_for(role: str, kind: str):
     return None
 
 
+SPEC_NEEDS = ("revenue", "operating_income", "da", "capex", "cash", "income_tax", "pretax_income")
+SPEC_FORMAT = ('financials={"currency": "USD", "unit": "m", "source": "<filing, date, link>", "years": {"2024": '
+               '{"revenue": ..., "operating_income": ..., "pretax_income": ..., "income_tax": ..., "da": ..., '
+               '"capex": ..., "cash": ..., "short_debt": ..., "long_debt": ..., "receivables": ..., "inventory": ..., '
+               '"payables": ..., "shares": ...}, "2025": {...}}, "line_sources": {"<line>": "<where>"}}')
+
+
+def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | None, list]:
+    """Financials from researched statements (an agent's or a user's), so the DCF engine builds a company with no
+    scanned report: {"currency", "unit" ("m", "k" or "units"), "source", "years": {"2024": {line: value}},
+    "line_sources": {line: source}}. Lines are LINES keys. Returns (financials, problems); any problem means None:
+    the engine never builds on a statement it cannot source or a year with no revenue."""
+    probs: list = []
+    if not isinstance(spec, dict):
+        return None, ["financials must be an object: " + SPEC_FORMAT]
+    years = spec.get("years") or {}
+    src = str(spec.get("source") or "").strip()
+    if not src:
+        probs.append("financials.source is missing: name the filing (form, period, filing date) and its link")
+    try:
+        ys = sorted(int(y) for y in years)
+    except (TypeError, ValueError):
+        return None, ["financials.years keys must be fiscal years like \"2025\""]
+    if len(ys) < 2:
+        probs.append("give at least two fiscal years of statements (three is better)")
+    unknown = sorted({k for row in years.values() if isinstance(row, dict) for k in row if k not in LINE})
+    if unknown:
+        probs.append(f"unknown lines {unknown}: use {sorted(LINE)}")
+    last = years.get(str(ys[-1])) if ys else None
+    if ys and isinstance(last, dict):
+        miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
+        if miss:
+            probs.append(f"FY{ys[-1]} lacks {miss}: the DCF needs them; research them from the filing")
+    if probs:
+        return None, probs
+    lsrc = spec.get("line_sources") or {}
+    cells: dict = {}
+    for y in ys:
+        for k, v in (years.get(str(y)) or {}).items():
+            if isinstance(v, (int, float)) and not isinstance(v, bool):
+                cells.setdefault(k, {})[y] = FCell(k, y, float(v), "single", str(lsrc.get(k) or src), label=LINE[k][0])
+    unit = str(spec.get("unit") or "m").lower()
+    words = {"m": "millions", "mn": "millions", "k": "thousands", "bn": "billions"}.get(unit, unit)
+    fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
+                     unit_words=words)
+    fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    return fin, []
+
+
 def read_financials(path: str | Path, pages: str | None = None) -> Financials:
     """The statements in a PDF (scanned, picture or text pages) or a picture of a page, read page by page, checked, and
     mapped to standard lines. `pages` like "3-5,9" (1-based) limits the pages."""
