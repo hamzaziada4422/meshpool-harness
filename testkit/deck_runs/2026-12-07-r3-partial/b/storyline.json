@@ -1,0 +1,120 @@
+{
+ "type": "json_object",
+ "governing_thought": "Do not launch quick commerce now: pilot one market through a partnership or white-label route, because the unit economics, saturation and cannibalisation are unproven.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "compass",
+   "title": "Do not launch quick commerce now: pilot one market before committing capital",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover states the answer as the title, the audience (leadership or board) and the date, December 2026. No recommendation paragraph: the title is the answer."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Do not launch quick commerce now: pilot one market first, because the unit economics, saturation and cannibalisation are unproven",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The answer bullet first ('Do not launch now; pilot in one market and stage-gate capital'), then three load-bearing reasons, one per section: (1) unit economics and break-even density are unproven; (2) funded incumbents contest our heartlands, so head-on entry is a subsidy war; (3) cannibalisation of higher-margin store and online sales is unmeasured. State the evidence gap once here, in plain words: the research could not establish the break-even order density, the incumbents' current funding status, or the incremental share of quick sales. No decision line: the deck reports, it does not ask for approval."
+  },
+  {
+   "node": "2",
+   "section": "The unit economics",
+   "section_no": "2",
+   "section_icon": "store",
+   "title": "Break-even sits at a density no mid-size grocer has yet demonstrated; we do not have it",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One chart: order density (orders per store per day) on the x-axis and contribution margin per order on the y-axis, with the break-even point drawn at the vertex and the grocer's current density marked. The argument panel carries two or three blocks: the two dials of the model (orders per store per day and delivery cost per order), the density the model needs against what we run today, and the requirement to measure both in a pilot before any scale commitment. The research could not establish the break-even density, so the chart shows the shape of the curve and the page says in one line that the break-even point is the first number the pilot must return."
+  },
+  {
+   "node": "3",
+   "section": "The competition",
+   "section_no": "3",
+   "section_icon": "coins",
+   "title": "Funded incumbents have raised more capital than our balance sheet, and they contest our heartlands",
+   "archetype": "grid",
+   "visual": "two charts",
+   "intent": "ranking",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Two parts side by side, each with a heading naming its measure and unit. Panel A: capital raised by the named incumbents (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) as bars with the mid-size grocer as the highlighted subject and a median bar, each figure dated to its latest filing or press release with the as-of date on the chart and a status column (independent / acquired / merged). Panel B: a heartland contestability table, one row per urban heartland, showing which incumbents are present and whether the market is contested or open. A callout states the so-what: head-on entry is a subsidy war we lose, so entry must be won on assortment or own-customer density. Where a source cannot support a figure, the cell is left out and the page says once, in plain words, that the incumbents' current funding status is not established."
+  },
+  {
+   "node": "4",
+   "section": "The cannibalisation risk",
+   "section_no": "4",
+   "section_icon": "cart",
+   "title": "Quick commerce may shift higher-margin store and online sales rather than add demand",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "flow",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A flow exhibit from core store and online grocery into the quick channel, labelled 'hypothesis to be tested in pilot', with a 'direction and size unmeasured' flag on each arrow. The argument panel carries two or three blocks: the margin gap between channels, the unmeasured incremental share, and the requirement for a cannibalisation study or pilot before scaling. The research could not quantify incremental versus cannibalised demand, and the slide says so in plain words."
+  },
+  {
+   "node": "5",
+   "section": "The entry route",
+   "section_no": "5",
+   "section_icon": "handshake",
+   "title": "Partnership and white-label carry one-quarter of the capital at risk of owned dark stores",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A harvey grid with the entry routes as rows (owned dark stores, partnership with an existing platform, white-label fulfilment, acquisition of a distressed player) scored on the same criteria (capital intensity, speed to market, control, access to customer-level basket data, capital at risk to exit). Every row is scored on the same metric; no row is left blank. Mark partnership or white-label as the pilot's recommended vehicle and say what it tests. A callout states that the research could not determine the cheapest route, so the comparison is directional and the pilot is the way to price it."
+  },
+  {
+   "node": "6",
+   "section": "The decision gate",
+   "section_no": "6",
+   "section_icon": "scale",
+   "title": "Three numbers gate the next euro: orders per store per day, delivery cost per order, incremental share",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A decision table with the three swing variables as rows (orders per store per day, delivery cost per order, incremental share of quick sales) and two columns: 'Pilot threshold to continue' and 'Pilot result in the base case (from sources)'. Where a base-case number exists (delivery cost per order), show it; where it does not, show the threshold the pilot must clear and name the metric the pilot must return. A takeaway names the variable to watch first. The page points back to the density and delivery-cost dials on the unit-economics slide so the two are read as one threshold argument."
+  },
+  {
+   "node": "7",
+   "section": "What it means for the reader",
+   "section_no": "7",
+   "section_icon": "map",
+   "title": "The evidence supports only a single-market test; a multi-market rollout is not investable today",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three steps in order, each saying what is learned and what it gates: run a low-cost pilot or partnership in one market, measure unit economics and break-even order density, measure cannibalisation of store and online grocery sales. Add a fourth line: 'Decision requested: approve a single-market pilot and a stage-gate at the unit-economics, density and cannibalisation thresholds above.' Fold in the regulatory point as a pilot-design constraint: pilot in one well-understood regulatory environment. No owner, date or budget is invented: the sources give none, and the first three numbers to return to the board are the pilot cost, the time to first read, and the gate threshold."
+  }
+ ]
+}

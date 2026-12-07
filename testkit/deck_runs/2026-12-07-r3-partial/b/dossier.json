@@ -1,0 +1,127 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Whether a mid-size European grocery retailer should launch a quick-commerce (rapid delivery) operation, and if so how to enter and position it",
+  "market": {
+   "name": "Quick commerce / rapid grocery delivery",
+   "geography": "Europe"
+  },
+  "questions": [
+   "What is the realistic unit economics of a quick-commerce dark-store model at European basket sizes, and what order density per store is needed to break even?",
+   "Which European markets are already saturated by incumbents (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) and which remain winnable for a mid-size grocer?",
+   "How much of quick-commerce demand is incremental versus cannibalisation of the core store and online grocery business?",
+   "What is the cheapest viable entry route: own dark stores, partnership with an existing platform, white-label fulfilment, or acquisition of a distressed player?",
+   "How do European labour, planning, and rider-employment regulations change the cost base and speed of scaling dark stores?",
+   "What exit or pivot options exist if quick commerce fails to reach profitability within 24-36 months, and how should the board stage-gate investment?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What is the realistic unit economics of a quick-commerce dark-store model at European basket sizes, and what order density per store is needed to break even?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Which European markets are already saturated by incumbents (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) and which remain winnable for a mid-size grocer?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How much of quick-commerce demand is incremental versus cannibalisation of the core store and online grocery business?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the cheapest viable entry route: own dark stores, partnership with an existing platform, white-label fulfilment, or acquisition of a distressed player?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How do European labour, planning, and rider-employment regulations change the cost base and speed of scaling dark stores?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What exit or pivot options exist if quick commerce fails to reach profitability within 24-36 months, and how should the board stage-gate investment?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "facts": [],
+ "changes": [],
+ "open": [
+  "What is the realistic unit economics of a quick-commerce dark-store model at European basket sizes, and what order density per store is needed to break even?",
+  "Which European markets are already saturated by incumbents (Getir, Gorillas, Flink, Zapp, Wolt, Glovo) and which remain winnable for a mid-size grocer?",
+  "How much of quick-commerce demand is incremental versus cannibalisation of the core store and online grocery business?",
+  "What is the cheapest viable entry route: own dark stores, partnership with an existing platform, white-label fulfilment, or acquisition of a distressed player?",
+  "How do European labour, planning, and rider-employment regulations change the cost base and speed of scaling dark stores?",
+  "What exit or pivot options exist if quick commerce fails to reach profitability within 24-36 months, and how should the board stage-gate investment?"
+ ],
+ "seconds": 232.2,
+ "failures": [
+  {
+   "what": "search: quick commerce demand incremental vs substitution study",
+   "why": "search failed: metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: acquiring distressed quick commerce player Europe",
+   "why": "search failed: metasearch: free metasearch: error sending request for url (https://html.duckduckgo.com/html/) > operation timed out; Brave: Brave is resting after a rate limit; DuckDuckGo: could not r"
+  },
+  {
+   "what": "search: European grocery quick commerce competitive landscape report",
+   "why": "search failed: metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=hVaToHgCdcLdL5FP4XMysq6d; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: European quick commerce basket size economics 10-K",
+   "why": "search failed: metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=4ecn1nPJikK6-gon9VkFvXn9; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: Europe rider employment classification gig economy regulation",
+   "why": "search failed: metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: quick commerce exit pivot strategy board stage gate",
+   "why": "search failed: metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: quick commerce dark store planning permission Europe",
+   "why": "search failed: metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: quick commerce profitability timeline 24 months Europe",
+   "why": "search failed: metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: European labour law dark store rider costs",
+   "why": "search failed: metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=0gfQ19CgXRvtJQLZtbiuHBei; Brave: Brave is resting after a ra"
+  },
+  {
+   "what": "search: quick commerce investor exit options pivot grocery",
+   "why": "search failed: metasearch: free metasearch: RequestError: RequestError('error sending request for url (https://search.yahoo.com/search;_ylt=cEHYMN4VXGVq_WVMcs_2qQ7W; Brave: Brave is resting after a ra"
+  }
+ ]
+}

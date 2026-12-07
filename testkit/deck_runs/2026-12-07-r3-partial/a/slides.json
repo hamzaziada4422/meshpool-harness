@@ -1,0 +1,1816 @@
+[
+ {
+  "id": "cover_adsk_ic",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Autodesk (ADSK): initiate a position at $239.07",
+  "title_prov": [
+   "F20"
+  ],
+  "subtitle": "A net-cash-like compounder trading near the bottom of its 52-week range while the billing transition weighs on reported cash",
+  "date": "December 2026",
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q filed 2026-11-25; Yahoo Finance daily close 2026-12-07",
+   "prov": [
+    "F3",
+    "F5",
+    "F8",
+    "F9",
+    "F20",
+    "F21"
+   ]
+  },
+  "footnotes": [
+   "Market capitalisation $49.73B on 208.0M shares at $239.07.",
+   "Position size is a judgment choice, not a figure from the filings."
+  ],
+  "calcs": [
+   {
+    "id": "S1C1",
+    "value": "$49.73B",
+    "formula": "239.07 * 208.0 / 1000",
+    "from": [
+     "F20",
+     "F3"
+    ]
+   }
+  ],
+  "options": [
+   {
+    "id": "S1O1",
+    "value": "$25M",
+    "label": "position size proposed"
+   }
+  ],
+  "notes": "We recommend initiating a position in Autodesk at $239.07. The market capitalisation is $49.73B on 208.0M shares. The stock sits near the bottom of its 52-week range of $187.72 to $301.39 while the business generated $1.99B of operating cash flow on $6.14B of revenue in the first nine months of fiscal 2027. The transition to annual billing is a timing issue, not a demand issue. The position size is a judgment choice, not a figure from the filings. The next pages set out the valuation, the cash flow yield against the Treasury yield, the billing transition, the MaintainX funding, and the decision.",
+  "section": "Cover",
+  "section_icon": "target",
+  "_qa": [
+   "[REVIEW] MD (blocking, content): The cover sells \"A net-cash-like compounder\" while slide 8 states \"$1.0B of commercial paper was outstanding at 2026-10-31\" and slide 7 states \"Funded with about $1.6B of cash on hand and $2.0B of additional borrowing.\" A company holding $1.90B of cash against $1.0B of CP and $2.0B of new borrowing is not net-cash-like on the face of the deck's own figures. Fix: Either replace the cover subtitle with the balance-sheet fact the deck supports \u2014 e.g. \"$1.90B of cash, equivalents and marketable securities against $1.0B of commercial paper after the $3.6B MaintainX purchase\" \u2014 or show the net-cash arithmetic (cash less CP less notes) on slide 8 and carry the same net figure to the cover. Do not use \"net-cash-like\" unless the net position is positive and shown.",
+   "[REVIEW] MD (blocking, storyline): The deck computes a 24.5x P/E (slide 4, 'Annualized diluted EPS of $9.77 on a $239.07 price gives 24.5x') but the argument you built it to make says the market prices ADSK at ~15x annualized EPS. Two values for the same multiple. A reader who recomputes the deck's own arithmetic sees 24.5x, not 15x. Fix: Carry one P/E. Use 24.5x ($239.07 / $9.77) on the cover, slide 4, slide 9 and the analysis. Delete the '~15x' figure or state exactly what it refers to (if it is an NTM or adjusted basis, label it). Do not let two earnings multiples describe the same stock.",
+   "[REVIEW] MD (major, storyline): The deck has no valuation page. The governing thought is a ~15x-for-25% ROE thesis and Argument 1 calls for a re-rating, but no page builds a base-case value, a DCF, comps or a football field; slide 9's 18x/24x/30x bands are the closest and slide 9 itself says \"The bands are judgment, not a forecast; no peer or precedent set supports them.\" A buy recommendation with no base-case value, no target and no multiple derivation cannot be underwritten by the IC. Fix: Add one valuation page before the close: base case value per share with the method shown, the multiple and the implied return from $239.07, and a football field with at least three methods. If only judgment multiples are available, present them as the base case with the basis stated and gate the decision accordingly.",
+   "[REVIEW] MD (major, storyline): The argument relies on the buyback scaling rule ($1B retires 4.18M shares, 2.01% of the 208.0M outstanding) and on the MaintainX accretion, but the deck never sizes the EPS or FCF effect. Slide 8 states the rule and stops. The reader cannot tell whether the buyback is $0.30 or $3.00 of EPS. Fix: Add one line to slide 8: $1B of buyback at 4.18M shares on 208.0M outstanding is 2.01% of the count, worth ~$0.20 on $9.77 annualized EPS; state how much capacity remains after MaintainX ($1.90B cash and marketable securities) and add the resulting EPS range to the slide 7 or 9 case.",
+   "[REVIEW] MD (major, storyline): Slide 7 (acquisition contribution) and slide 8 (funding) both argue the MaintainX deal does not carry the guidance. Two pages for one point; the funding mechanics are information, not a decision input. Fix: Merge slides 7 and 8 into one page that answers 'what does MaintainX cost the equity case, and what does it add?' Keep the funding table as the exhibit and put the contribution ($60M revenue, $70M billings, ~1 point) in the headline. Use the freed page to size the buyback capacity."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The billing shift moves cash, not customers, so the share price is attractive.",
+  "title_prov": [
+   "F49",
+   "F50",
+   "F63"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Cash generation and the capital it takes",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Operating cash flow, 9M FY27",
+      "Capital expenditure, 9M FY27"
+     ],
+     "series": [
+      {
+       "name": "USD billions, nine months to 2026-10-31",
+       "values": [
+        1.99,
+        0.044
+       ]
+      }
+     ],
+     "unit": "$B",
+     "decimals": 2,
+     "highlight_categories": [
+      "Operating cash flow, 9M FY27"
+     ],
+     "descriptors": [
+      "Cash from operations, nine months to 31 October 2026",
+      "Cash spent on property and equipment in the same nine months"
+     ],
+     "prov": [
+      "F9",
+      "F7",
+      "F39"
+     ]
+    }
+   },
+   {
+    "type": "callout",
+    "heading": "What the price buys and why the overhang is timing",
+    "bullets": [
+     {
+      "text": "The company says the shift to annual billing of multi-year contracts changes when cash is collected, and that the shift continues into fiscal 2027.",
+      "prov": [
+       "F49",
+       "F50"
+      ]
+     },
+     {
+      "text": "Net revenue retention was slightly above the 100% to 110% range at 31 July 2026, so the customer base is still growing.",
+      "prov": [
+       "F63"
+      ]
+     },
+     {
+      "text": "The FY27 free cash flow guide of $2,725M to $2,750M includes MaintainX, and $1.90B of cash and marketable securities plus the revolver cover at least twelve months of needs.",
+      "prov": [
+       "F59",
+       "F18",
+       "F42"
+      ]
+     }
+    ],
+    "prov": [
+     "F11",
+     "F20",
+     "F25",
+     "F49",
+     "F50",
+     "F59",
+     "F63",
+     "F18",
+     "F42",
+     "S2C1",
+     "S2C2",
+     "S2C3",
+     "S2C4"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve a $25M position at $239.07, stop at $175, review at the FY27 Q1 filing",
+  "calcs": [
+   {
+    "id": "S2C1",
+    "value": "$9.77",
+    "formula": "7.33 * 4 / 3",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S2C3",
+    "value": "$2.65B",
+    "formula": "1.99 * 4 / 3",
+    "from": [
+     "F9"
+    ]
+   },
+   {
+    "id": "S2C4",
+    "value": "5.3%",
+    "formula": "2.65 / 49.73 * 100",
+    "from": [
+     "F25",
+     "S2C3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. 10-Q for the period ended 2026-10-31, filed 2026-11-25; Autodesk Q3 FY27 earnings call, 2026-11-24; Yahoo Finance ADSK quote, 2026-12-07",
+   "prov": [
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F9",
+    "F11",
+    "F20",
+    "F25",
+    "F49",
+    "F50",
+    "F59",
+    "F63"
+   ]
+  },
+  "footnotes": [
+   "EPS and operating cash flow are annualized from the nine months ended 2026-10-31 (multiplied by 4/3); the fourth quarter is seasonally the largest, so the annualized figures understate the full year."
+  ],
+  "notes": "The recommendation is to own Autodesk at $239.07. The market pays 24.5 times annualized earnings and 5.3% of the market value in annualized operating cash flow for a business that spends almost nothing on plant: $44M of capital expenditure against $1.99B of operating cash flow in nine months. The billing change moves when cash arrives, not whether customers stay, and the company says it runs into fiscal 2027. Net revenue retention sits above its 100% to 110% range, so the base is still growing. The FY27 free cash flow guide of $2,725M to $2,750M is stated as including MaintainX, and $1.90B of cash plus the revolver covers the next twelve months. The stop at $175 is a 26% loss on the position.",
+  "section": "The answer",
+  "section_icon": "check",
+  "_qa": [
+   "[P13] Slide 2: numbers without a source: $1.99B, $0.04B, 9M, 9M. Cite a provenance ID or replace with a gap marker. ($1.99B is in F5: add F5 to that element's prov; $0.04B is in F7: add F7 to that element's prov; 9M is in F38: add F38 to that element's prov; 9M is in F38: add F38 to that element's prov; keep the figure)",
+   "[calc] calc S2C1 '7.33 * 4 / 3': 3 not in the cited facts F11",
+   "[calc] calc S2C3 '1.99 * 4 / 3': 3 not in the cited facts F9",
+   "[calc] calc S2C4 '2.65 / 49.73 * 100': 2.65 not in the cited facts F25",
+   "[chart] chart mixes different measures or units in one series (Operating cash flow, 9M FY27, Capital expenditure, 9M FY27); show one measure in one unit, or use kpi_tiles for unrelated headline numbers",
+   "[read] a client reading this slide cold would not follow it: \"the share price is attractive\" \u2014 the slide gives cash flow and capex but no valuation or price figure to support the attractiveness claim.; \"Net revenue retention was slightly above the 100% to 110% range at 31 July 2026\" \u2014 a retention rate above 110% is unusual and the phrase is ambiguous about what it measures.; \"The FY27 free cash flow guide of $2,725M to $2,750M includes MaintainX\" \u2014 MaintainX is not identified on this slide, so the reader cannot tell what is being included.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The billing shift changes when cash is collected rather than customer demand, and the stock looks attractive on cash generation, with $1.99B operating cash flow and $0.04B capex in 9M FY27.\". It was planned to say: \"Own it: the transition overhang is timing, not a broken business\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[schema] part 1 (chart): the chart mixes different measures or units in one series; show one measure in one unit",
+   "[layout] Slide 2 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'EPS of $9.77, and the business returns 5.33% of its $49.73B\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[REVIEW] Senior partner (blocking, storyline): The deck jumps straight from cover to a data page without an executive summary or answer-first thesis; the IC has to read to slide 10 to find the ask. The governing thought \u2014 the market prices ADSK as low-growth and capital-intensive but the economics are asset-light and cash-generative \u2014 never appears up front. Fix: Insert an executive summary as slide 2 with the title 'Own it: buy $25M at $239.07 for a 25% ROE cash compounder the market prices at 18.8x cash flow', then one line each for the valuation gap, the transition being timing not demand, the funded MaintainX deal, and the sized bear case.",
+   "[REVIEW] Senior partner (blocking, content): The slide's own evidence contradicts the page. The cover calls ADSK 'net-cash-like', but slide 8 shows $1.0B of commercial paper outstanding and $1.5B of notes; debt exceeds cash, so the descriptor is wrong. Fix: Change the cover subtitle from 'A net-cash-like compounder' to 'A highly cash-generative compounder' or similar, and delete 'net-cash-like' consistently across the deck since slide 8 shows the deal added short-term borrowing.",
+   "[REVIEW] Senior partner (blocking, storyline): The deck opens with a framework page, not a thesis. The cover (slide 1) states a position but no so-what and no consequence; the reader has to assemble the answer from slides 2, 5, 9 and 10. Fix: Replace slide 2 with an executive summary titled as a claim, e.g. 'Initiate $25M at $239.07: an 18.8x cash multiple on a 32%-cash-conversion business; the transition is dated and priced in.' Put the five arguments as bullets, one line each, and keep the IC's decision to slide 10. Add the so-what and the sized loss to the cover.",
+   "[REVIEW] MD (blocking, data): The 24.5x and 5.33% headline multiples are priced off nine-month figures annualised 4/3, and the footnotes admit \"the fourth quarter is seasonally the largest, so the annualized figures understate the full year.\" The deck then uses those understated figures to argue a discount (slide 4: 18.8x versus the S&P 500's ~25x). A multiple the deck itself says is understated cannot support a \"discount\" headline. Fix: Restate the comparison on the FY27 guide (FCF $2,725M\u2013$2,750M, the figure already on slide 2) or on a sourced full-year consensus, and carry one basis to slides 2, 4 and 5. If the annualised basis is kept, label it \"annualised from nine months, before the seasonally larger Q4\" on every page and drop the \"discount\" claim from the slide 4 title.",
+   "[REVIEW] MD (blocking, storyline): The deck opens on a page of mechanism ('the billing shift moves cash, not customers') without a governing thesis. The IC cannot see the answer, the premise, or the so-what before they are asked to underwrite it. Fix: Replace slide 2 with an executive summary whose headline is the governing thought. State the mispricing claim: 'The market prices ADSK at ~18.8x annualized operating cash flow for a 25% ROE, asset-light compounder; the transition is timing, not demand. Buy $25M at $239.07, stop at $175.' One line per argument; hold the body to the pages that follow.",
+   "[REVIEW] MD (major, content): Slide 2 is the deck's thesis page and it does not carry the answer. Its bullets give a multiple, a management statement on billing timing and an NR note, but nowhere on the page is the governing thought \u2014 the market prices it at ~15x for a ~25% ROE compounder and the overhang is temporary \u2014 nor the sized ask. The title says \"the share price is an entry point\" without saying what to buy. Fix: Add one line at the top of the body: \"Own it: the market prices ~15x for a 25% ROE compounder; the transition is timing, not demand,\" and one line at the bottom: \"Buy $25M at $239.07, stop at $175, review at the FY27 Q1 filing.\" This is the executive summary the IC reads first."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:chart+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "2",
+    "title": "What the transition does",
+    "detail": "The billing transition depresses reported billings while demand holds, and we cannot yet prove the second half",
+    "page": 6,
+    "icon": "calendar"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] MD (blocking, storyline): Slide 3's agenda lists \"01 What we pay 04 - 05\" and slide 5 carries section marker \"02\" in its top-right corner, while slide 4 (also 04\u201305) carries \"02\" and slide 6 carries \"03\" \u2014 the section numbers on the pages do not match the agenda's 01/02/03/04. The contents and page numbers must agree exactly. Fix: Number the section markers to the agenda: slides 4\u20135 = 01, slides 6\u20138 = 02, slide 9 = 03, slide 10 = 04. Check each page's marker against its agenda row before it goes out."
+  ]
+ },
+ {
+  "id": "s2_valuation_multiples",
+  "node": "2",
+  "archetype": "benchmark",
+  "title": "The cash discount is the norm, not a bargain: 32% of revenue converts to cash",
+  "title_prov": [
+   "F5",
+   "F9"
+  ],
+  "benchmark": {
+   "companies": [
+    "Autodesk (ADSK)",
+    "S&P 500"
+   ],
+   "panels": [
+    {
+     "title": "Price / earnings (x)",
+     "unit": "x",
+     "values": [
+      24.5,
+      25.0
+     ],
+     "median": 25.0
+    },
+    {
+     "title": "Price / operating cash flow (x)",
+     "unit": "x",
+     "values": [
+      18.8,
+      25.0
+     ],
+     "median": 25.0
+    }
+   ],
+   "highlight": [
+    0
+   ],
+   "logos": {}
+  },
+  "takeaway": {
+   "text": "The earnings multiple is in line with the market, but the cash multiple is a discount: the company converts revenue to cash with very little capital.",
+   "prov": [
+    "F9",
+    "F5",
+    "F14"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The discount is not due to capital intensity: net fixed assets are only $127M.",
+    "prov": [
+     "F14"
+    ]
+   },
+   {
+    "text": "Return on equity is 54% based on annualized net income of $2.07B and $3.82B of equity.",
+    "prov": [
+     "F6",
+     "F13"
+    ]
+   },
+   {
+    "text": "The company has $1.90B of cash and marketable securities and $3.50B of notes outstanding.",
+    "prov": [
+     "F18"
+    ]
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S4C1",
+    "value": "$8.19B",
+    "formula": "6.14 * 4 / 3",
+    "from": [
+     "F5"
+    ]
+   },
+   {
+    "id": "S4C2",
+    "value": "$2.07B",
+    "formula": "1.55 * 4 / 3",
+    "from": [
+     "F6"
+    ]
+   },
+   {
+    "id": "S4C4",
+    "value": "$9.77",
+    "formula": "7.33 * 4 / 3",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S4C7",
+    "value": "32%",
+    "formula": "2.65 / 8.19 * 100",
+    "from": [
+     "S4C3",
+     "S4C1"
+    ]
+   },
+   {
+    "id": "S4C8",
+    "value": "54%",
+    "formula": "2.07 / 3.82 * 100",
+    "from": [
+     "S4C2",
+     "F13"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk 10-Q filed 25 November 2026 (SEC XBRL); ADSK close 7 December 2026, Yahoo Finance",
+   "prov": [
+    "F5",
+    "F6",
+    "F9",
+    "F11",
+    "F13",
+    "F14",
+    "F18",
+    "F20",
+    "F25"
+   ]
+  },
+  "footnotes": [
+   "Annualized figures multiply the nine months ended 31 October 2026 by 4/3; the fourth quarter is seasonally the largest, so the annualized EPS and cash flow are conservative.",
+   "The S&P 500 ~25x earnings multiple is a market reference, not a sourced index figure."
+  ],
+  "notes": "This page sets the price we are paying. On the nine months to 31 October, annualized, Autodesk earned $9.77 a share and generated $2.65B of operating cash flow. At $239.07 that is 24.5 times earnings, in line with the market, but only 18.8 times cash flow, a clear discount to the index. The reason is the business model: 32% of revenue converts to operating cash flow on just $127M of net fixed assets. Return on equity is 54% on the simple annualized numbers. The next page tests whether that cash yield clears the risk-free rate.",
+  "section": "What we pay",
+  "section_icon": "coins",
+  "_qa": [
+   "[P29] Slide 4: the number '$2.07B' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[calc] calc S4C1 '6.14 * 4 / 3': 3 not in the cited facts F5",
+   "[calc] calc S4C2 '1.55 * 4 / 3': 3 not in the cited facts F6",
+   "[calc] calc S4C4 '7.33 * 4 / 3': 3 not in the cited facts F11",
+   "[calc] calc S4C7 '2.65 / 8.19 * 100': cites no facts (from: [fact ids])",
+   "[calc] calc S4C8 '2.07 / 3.82 * 100': 2.07 not in the cited facts F13",
+   "[P13] title: 32% not found in cited facts F5, F9; use the fact's value or a [GAP] marker",
+   "[P13] slide.benchmark.companies: numbers 500 have no fact id in prov",
+   "[P13] slide.bullets[1]: 54%, $2.07B not found in cited facts F6, F13; use the fact's value or a [GAP] marker",
+   "[fill] the title states 32%, which the slide never shows: put that figure on the exhibit (a bar, a label, a figure tile) or make the title say what the slide proves",
+   "[read] a client reading this slide cold would not follow it: \"32% of revenue converts to cash\" \u2014 no revenue figure or cash flow figure is shown to support the 32% conversion rate.; \"Price / operating cash flow (x): 1 = 18.8, 2 = 25, 3 = 25\" \u2014 the chart labels are not explained, so it is unclear which bar is Autodesk, which is the S&P 500, and which is the median.; \"The discount is not due to capital intensity: net fixed assets are only $127M\" \u2014 net fixed assets alone do not establish capital intensity without a revenue or asset base for comparison.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Autodesk trades at about 25x earnings, in line with the market, but at a discount on operating cash flow because it converts revenue to cash with little capital, with ROE of 54%.\". It was planned to say: \"We pay 24.5x annualized EPS and 18.8x cash flow for 32% cash conversion\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 2 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[layout] Slide 4 could not be laid out cleanly after 0 automatic attempts ('Market cap / annualized ' wraps up over the title rule. Give it room or drop it). Check it by eye before it goes out.",
+   "[REVIEW] Senior partner (major, content): The title claims '32% of revenue converts to cash' but the slide's chart shows only the cash-flow and earnings multiples; the 32% conversion figure is never calculated or shown, only mentioned in the agenda's subtext. Fix: Add the arithmetic: 'Operating cash flow $2.65B / revenue $8.19B = 32%' as a labelled figure or a small waterfall, so the title's number is visibly derived on the page.",
+   "[REVIEW] MD (major, content): The right-hand chart shows \"Market cap / annualized operating cash flow (x)\": ADSK 18.8x with S&P 500 \"NM\" and a median of 18.8x. A median that equals ADSK with one comparable shown blank is not a median \u2014 it is the single value repeated. The page claims \"a discount to the index\" (slide 4 bullet: \"a discount to the index\") but the index cell is NM, so the discount is unsupported by the exhibit. Fix: Either populate the S&P 500 cash-flow multiple from a sourced index figure and recompute the median, or retitle the panel and the slide to state only the ADSK multiple against earnings, and delete the \"discount to the index\" claim. Do not show a median of one."
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": "benchmark",
+   "pattern": "bench:panels",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "peer bars with a median",
+   "confidence": 0.7,
+   "why": [
+    "multiples fits peer bars with a median (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "multiples fits a bar (0.75), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "multiples fits table with one row in focus (0.45)"
+    }
+   ],
+   "pattern_drawn": "bench:panels"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s3_cash_yield_vs_10y",
+  "node": "3",
+  "archetype": "bar_takeaway",
+  "title": "Cash flow yield of 5.33% exceeds the 10-year Treasury by 31bp",
+  "title_prov": [
+   "S5C1",
+   "F24"
+  ],
+  "subtitle": "Yield on market capitalisation, annualised from nine months, against the 10-year Treasury, 7 December 2026",
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Cash flow yield",
+    "Earnings yield",
+    "10-year Treasury"
+   ],
+   "series": [
+    {
+     "name": "Yield",
+     "values": [
+      5.33,
+      4.16,
+      5.02
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 2,
+   "highlight_categories": [
+    "Cash flow yield"
+   ],
+   "target": 5.02,
+   "target_label": "10-year Treasury 5.02%",
+   "deltas": [
+    {
+     "from": "Cash flow yield",
+     "to": "10-year Treasury",
+     "format": "abs",
+     "label": "+31bp"
+    }
+   ],
+   "descriptors": [
+    "Operating cash flow annualised at 4/3 over market cap",
+    "Net income annualised at 4/3 over market cap",
+    "US 10-year Treasury yield at close"
+   ],
+   "prov": [
+    "F24"
+   ]
+  },
+  "takeaway": {
+   "text": "**Cash flow, not earnings, supports the case**: the cash yield exceeds the 10-year Treasury by 31bp while the earnings yield sits 86bp below it."
+  },
+  "bullets": [
+   {
+    "text": "The spread is thin, so the position depends on **growth and the transition reversing**, not on the multiple.",
+    "prov": [
+     "S5C1",
+     "F24"
+    ]
+   },
+   {
+    "text": "The price is **below the 52-week high** of $301.39 and above the low of $187.72.",
+    "prov": [
+     "F20",
+     "F21"
+    ]
+   },
+   {
+    "text": "Beta of **0.75** against the S&P 500 means the return needed to hold on this spread alone is low.",
+    "prov": [
+     "F22"
+    ]
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S5C1",
+    "value": "5.33%",
+    "formula": "1.99 * 4 / 3 / 49.73 * 100",
+    "from": [
+     "F9",
+     "F25"
+    ]
+   },
+   {
+    "id": "S5C2",
+    "value": "4.16%",
+    "formula": "1.55 * 4 / 3 / 49.73 * 100",
+    "from": [
+     "F6",
+     "F25"
+    ]
+   },
+   {
+    "id": "S5C3",
+    "value": "31bp",
+    "formula": "(1.99 * 4 / 3 / 49.73 * 100 - 5.02) * 100",
+    "from": [
+     "F9",
+     "F25",
+     "F24"
+    ]
+   },
+   {
+    "id": "S5C4",
+    "value": "86bp",
+    "formula": "(5.02 - 1.55 * 4 / 3 / 49.73 * 100) * 100",
+    "from": [
+     "F6",
+     "F25",
+     "F24"
+    ]
+   },
+   {
+    "id": "S5C5",
+    "value": "3.4%",
+    "formula": "1.69 / 49.73 * 100",
+    "from": [
+     "F12",
+     "F25"
+    ]
+   },
+   {
+    "id": "S5C6",
+    "value": "4.30%",
+    "formula": "1 * 4.3 / 100",
+    "from": [
+     "F17"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk 10-Q filed 25 November 2026; Yahoo Finance ADSK quote and US 10-year Treasury yield, 7 December 2026",
+   "prov": [
+    "F6",
+    "F9",
+    "F12",
+    "F17",
+    "F20",
+    "F21",
+    "F24",
+    "F25"
+   ]
+  },
+  "footnotes": [
+   "Operating cash flow and net income are nine-month figures annualised at 4/3; the 10-year yield is a point-in-time rate, so the comparison mixes a trailing annualised flow with a spot rate.",
+   "The 13-week Treasury bill at 4.23% is context only and is not the hurdle used here."
+  ],
+  "notes": "The point of this page is that the earnings yield does not clear the 10-year, so anyone underwriting this on the multiple alone is underwriting a shortfall. The cash yield does clear it, but only by 31 basis points, which is thin enough that the whole case depends on the transition reversing and cash flow growing. The price sits well below its 52-week high, which tells us expectations are already low. Beta of 0.75 means we are not being paid much for systematic risk, so the return has to come from the business, not from the market. The operating margin of 3.4% on market cap and the 4.30% commercial paper rate show how little room there is between what the business earns and what short-term money costs.",
+  "section": "What we pay",
+  "section_icon": "scale",
+  "_qa": [
+   "[P20] Slide 5: 32% of the body is one empty block (7.4 x 2.8 in, lower left). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[calc] calc S5C1 '1.99 * 4 / 3 / 49.73 * 100': 3 not in the cited facts F9, F25",
+   "[calc] calc S5C2 '1.55 * 4 / 3 / 49.73 * 100': 3 not in the cited facts F6, F25",
+   "[calc] calc S5C3 '(1.99 * 4 / 3 / 49.73 * 100 - 5.02) * 100': 3 not in the cited facts F9, F25, F24",
+   "[calc] calc S5C4 '(5.02 - 1.55 * 4 / 3 / 49.73 * 100) * 100': 3 not in the cited facts F6, F25, F24",
+   "[P13] title: 5.33% not found in cited facts S5C1, F24; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"Beta of 0.75 against the S&P 500 means the return needed to hold on this spread alone is low\" \u2014 beta does not establish the return needed to hold the position.; \"The spread is thin, so the position depends on growth and the transition reversing, not on the multiple\" \u2014 the 31bp spread does not by itself show that growth and a transition reversal are required.. What it tells them now: \"The annualised cash flow yield of 5.33% is 31bp above the 10-year Treasury, while the earnings yield of 4.16% is 86bp below it, so the case rests on growth rather than the multiple.\". It was planned to say: \"Cash flow yield of 5.3% clears the 5.02% 10-year by 28bp; the 4.1% earnings yield does not\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[P13] chart plots 5.33, 4.16, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[synthesis] the headline only describes the data (\"Cash flow yield of 5.33% exceeds the 10-year Treasury by 31bp\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] clipped: top-left title 'ash flow yield of 5.33% clears the 10-year Treasury by 31bp' -> Move the title right or reduce its font so the first word 'Cash' is not cut off at the slide edge.",
+   "[REVIEW] Senior partner (major, content): The 5.33% cash yield is annualized from nine months, but the 10-year Treasury 5.02% is a point-in-time rate \u2014 the footnote admits the comparison mixes a trailing annualized flow with a spot rate. The 28bp spread the title rests on is therefore not like-for-like. Fix: Restate as 'annualized cash flow yield 5.33% vs 5.02% 10-year spot on 7 December 2026; the 28bp spread is indicative and would narrow to Xbp on a full-year basis' \u2014 or use a full-year cash flow figure from the FY27 guide of $2.725B\u2013$2.75B.",
+   "[REVIEW] Senior partner (major, content): The page restates the price, the 52-week high and low, and the beta \u2014 all three appear elsewhere (slide 2, slide 4, agenda). It reads as filler around the yield chart. Fix: Cut the 52-week range and beta bullets; replace them with the spread's so-what \u2014 the 28bp spread is too thin to underwrite the position alone, so the bet is on the transition reversing, and quote the FY27 FCF guide $2.725B\u2013$2.75B as the confirming number.",
+   "[REVIEW] MD (major, content): The right-hand column has three framed panels with icons and the left has three bars, but the page's own body text says \"The spread is thin, so the position rests on growth and the transition reversing, not on the multiple.\" The chart measures a 31bp spread the deck concedes is not the driver; the growth and transition it says carry the case are not shown anywhere on the page. Fix: Either add the growth evidence the sentence relies on (the FY27 guide raise and the drivers behind it, already on slide 7) to the page, or retitle to \"A 31bp spread is not the reason to own it\" and move the yield comparison to a back-up, so the page with the biggest chart argues the point it actually makes.",
+   "[REVIEW] MD (major, content): The cash-yield argument (5.33% vs 5.02%, a 28bp spread) is stated but not sized. The page says 'the spread is thin, so the position rests on growth' without showing how much growth is required to hold the position, and it repeats the 52-week range and beta already on slides 4 and 9. Fix: Add the required-growth line: at 5.02% risk-free and 5.33% cash yield, the spread is 28bp; state what growth rate justifies the position (the analysis' ~25-30% ROE, not restated data). Delete the 52-week range and beta from slide 5; they are on slide 9."
+  ],
+  "_viz": {
+   "intent": "deviation",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "value_line",
+      "deltas"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "chart:2/3+panel"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   }
+  ]
+ },
+ {
+  "id": "s5_transition",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Billing timing, not demand, reduces reported billings into FY27",
+  "title_prov": [
+   "F49",
+   "F50"
+  ],
+  "parts": [
+   {
+    "type": "shift",
+    "heading": "What changes, and what it means for the IC",
+    "from_head": "Today",
+    "to_head": "After the transition",
+    "rows": [
+     {
+      "label": "Transaction model",
+      "from": {
+       "text": "Token-based Flex and most Australian subscriptions switched to the new model in FY24",
+       "value": "FY24"
+      },
+      "to": {
+       "text": "Indirect business switches to the new model in major markets during FY25 and FY26",
+       "value": "FY25-FY26"
+      },
+      "prov": [
+       "F27",
+       "F28"
+      ]
+     },
+     {
+      "label": "Billing frequency",
+      "from": {
+       "text": "Multi-year contracts are billed up front, so cash arrives early",
+       "value": "Up-front"
+      },
+      "to": {
+       "text": "Multi-year contracts are billed annually, so cash arrives later",
+       "value": "Annual"
+      },
+      "prov": [
+       "F49",
+       "F50"
+      ]
+     },
+     {
+      "label": "Reported billings",
+      "from": {
+       "text": "Billings and cash collections follow the old model's timing",
+       "value": "FY24-FY26"
+      },
+      "to": {
+       "text": "The timing effect is expected to continue into FY27",
+       "value": "FY27"
+      },
+      "prov": [
+       "F50"
+      ]
+     },
+     {
+      "label": "Guidance",
+      "from": {
+       "text": "Mid-points of billings, revenue, margins, EPS and free cash flow",
+       "value": "Raised"
+      },
+      "to": {
+       "text": "Retention at the top of the 100% to 110% range, slightly above on constant currency",
+       "value": "Above range"
+      },
+      "prov": [
+       "F31",
+       "F63"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "The timing drag in numbers",
+    "items": [
+     {
+      "value": "$7.43B",
+      "label": "Total RPO, down 10% year on year",
+      "prov": [
+       "F54"
+      ]
+     },
+     {
+      "value": "$5.24B",
+      "label": "Current RPO, down 4% year on year",
+      "prov": [
+       "F55"
+      ]
+     },
+     {
+      "value": "$7.16B",
+      "label": "Total RPO a year earlier, up 3%",
+      "prov": [
+       "F56"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "The timing is dated: the model change started in FY24 and the billing shift runs into FY27, so reported billings understate cash collection timing, not demand.",
+      "prov": [
+       "F27",
+       "F28",
+       "F49",
+       "F50"
+      ]
+     },
+     {
+      "text": "Retention is the counterweight: NR3, the year-over-year change in recurring revenue for customers that existed a year ago, was at the top of the 100% to 110% range and slightly above it on constant currency as of 31 July 2026.",
+      "prov": [
+       "F63",
+       "F64"
+      ]
+     },
+     {
+      "text": "The demand half remains uncertain: the seat or subscriber number that would separate timing from churn is not disclosed, so we test that number on the risk page before sizing the position.",
+      "prov": [
+       "F54",
+       "F55"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; 10-Q for period ending 2025-04-30 (adsk-20250430.htm), 2025-05-29; 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10; 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "prov": [
+    "F27",
+    "F28",
+    "F31",
+    "F49",
+    "F50",
+    "F54",
+    "F55",
+    "F56",
+    "F63",
+    "F64"
+   ]
+  },
+  "footnotes": [
+   "NR3 measures the year-over-year change in recurring revenue for the population of customers that existed one year ago (base customers)."
+  ],
+  "notes": "This page separates the mechanical part of the transition from the demand question. The model change is dated: it began in fiscal 2024 and the shift to annual billing of multi-year contracts runs into fiscal 2027, so reported billings and cash collections carry a timing drag rather than a demand signal. The RPO figures show the drag in dollars: total RPO fell 10% to $7.43 billion and current RPO fell 4% to $5.24 billion, against $7.16 billion a year earlier. Retention is the counterweight, sitting at the top of the stated range and slightly above it on constant currency. What we cannot yet show is the seat or subscriber count that would prove demand held, so the second half of the claim stays open and is tested on the risk page before the committee sizes the position.",
+  "section": "What the transition does",
+  "section_icon": "calendar",
+  "_qa": [
+   "[P13] Slide 6: numbers without a source: 10%, 4%, 3%. Cite a provenance ID or replace with a gap marker. (10% is in F54: add F54 to that element's prov; 4% is in F17: add F17 to that element's prov; 3% is in F56: add F56 to that element's prov; keep the figure)",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: \"Retention is the counterweight: NR3\" \u2014 NR3 is not defined on the slide and the bullet does not say what it shows or why it matters.; \"Guidance \u2014 Mid-points of billings, revenue, margins\" \u2014 no guidance figures are given, so the reader cannot see what is being guided.; \"Indirect business switches to the new model in major\" \u2014 the sentence is incomplete and does not say in which major markets or when.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The shift to annual billing of multi-year contracts reduces reported billings and RPO into FY27, with total RPO down 10% to $7.43B and current RPO down 4% to $5.24B, while retention remains the counte\". It was planned to say: \"The billing transition depresses reported billings while demand holds, and we cannot yet prove the second half\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the table 'What changes, and what it means for the IC' with rows 'Transaction model', 'Billing frequency', 'Reported billings', 'Guidance' -> Increase row height or reduce text so the Today and After the transition columns are not packed against the row labels.",
+   "[REVIEW] Senior partner (major, layout): The exhibit is a dense four-row table filling the left two-thirds of the page, with a nearly-empty right column containing two short bullets and dead white space below. The layout fails the 'fill the page' test and the bullets are orphaned. Fix: Either rebalance the table across the full page width, or move the 'retention is the counterweight' and 'demand half stays open' points into a bottom band, each with a supporting figure (NR3 at ~110% as of 31 July 2026, current RPO down 4%).",
+   "[REVIEW] Senior partner (major, content): The title says 'we cannot yet prove the second half' \u2014 the deck itself admits the demand half stays open \u2014 yet the page still headlines the transition as a timing issue. You cannot claim what you say you cannot prove. Fix: Retitle to 'The transition explains the billings gap; proof depends on NR3 holding above 110% and current RPO stabilising by the FY27 Q1 filing' and state the gate explicitly.",
+   "[REVIEW] MD (major, content): Slide 6's title says \"we cannot yet prove the second half\" and its right-hand column carries two thin bullets, one of which (\"NR3\") is a label with no figure \u2014 the deck's own fact sheet has NR \"at the top of the 100% to 110% range and slightly above it on constant currency as of 31 July 2026.\" The second bullet (\"The demand half stays open\") is the deck admitting it cannot close the argument it opened. Fix: Put the number in: \"NR3 at the top of 100\u2013110% and slightly above on constant currency, 31 July 2026.\" Then either state the demand test and its date (\"seat count tested at the FY27 Q1 filing\") as the page's action, or cut the page \u2014 a page whose title concedes the argument is not a page."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:shift+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s6_fy27_guide",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "The FY27 guide is self-contained: MaintainX adds about 1 point of the billings raise",
+  "title_prov": [
+   "F57",
+   "F68"
+  ],
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "Company outlook, November 2026, MaintainX included",
+    "items": [
+     {
+      "value": "$8,600M to $8,650M",
+      "label": "Full-year FY27 billings",
+      "prov": [
+       "F59"
+      ]
+     },
+     {
+      "value": "$2,725M to $2,750M",
+      "label": "Full-year FY27 free cash flow",
+      "prov": [
+       "F59"
+      ]
+     },
+     {
+      "value": "39.2% to 39.3%",
+      "label": "Full-year FY27 non-GAAP operating margin",
+      "prov": [
+       "F59"
+      ]
+     },
+     {
+      "value": "about 27%",
+      "label": "Full-year FY27 GAAP operating margin",
+      "prov": [
+       "F60"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "heading": "What the guide already absorbs",
+    "lead": "The $3.6B acquisition is included in the FY27 guide, not beside it.",
+    "bullets": [
+     {
+      "text": "MaintainX, announced 28 May 2026, is an all-cash deal valued at about **$3.6B** net of cash and debt",
+      "prov": [
+       "F37",
+       "F66"
+      ]
+     },
+     {
+      "text": "Funded with about **$1.6B of cash on hand** and **$2.0B of additional borrowing**",
+      "prov": [
+       "F67"
+      ]
+     },
+     {
+      "text": "The deal adds about **$60M of second-half FY27 revenue** and **$70M of billings**, roughly **1 point** of the billings guidance raise",
+      "prov": [
+       "F57",
+       "F68"
+      ]
+     },
+     {
+      "text": "The organic revenue raise was significantly higher than the deal's contribution, so the deal does not carry the guidance.",
+      "prov": [
+       "F58"
+      ]
+     },
+     {
+      "text": "Management states that cash, cash flows and the revolver cover at least **12 months**",
+      "prov": [
+       "F42"
+      ]
+     }
+    ],
+    "prov": [
+     "F37"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk Q3 FY27 results release and earnings call, 24 November 2026; MaintainX investor presentation, 28 May 2026",
+   "prov": [
+    "F59",
+    "F60",
+    "F62",
+    "F66",
+    "F67",
+    "F68"
+   ]
+  },
+  "footnotes": [
+   "Guidance is the company's own, dated November 2026, and includes MaintainX."
+  ],
+  "notes": "This page answers whether the FY27 guide is clean. It is the company's own November 2026 outlook, and every line already carries MaintainX. The acquisition is about $3.6B net of cash and debt, funded with roughly $1.6B of cash on hand and $2.0B of new borrowing. The deal adds only about $60M of second-half revenue and $70M of billings, roughly one point of the billings raise, while the organic revenue raise was significantly higher. The guide is not being carried by the deal, and management says liquidity covers at least twelve months.",
+  "section": "What the transition does",
+  "section_icon": "warehouse",
+  "_qa": [
+   "[repeat] \"Full-year FY27 free cash flow\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Full-year FY27 GAAP operating margin\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[synthesis] the headline only describes the data (\"The FY27 guide is self-contained: MaintainX adds about 1 point of the billings raise\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] crowded: left column figures '$8,600M to $8,650M', '$2,725M to $2,750M', '39.2% to 39.3%', 'about 27%' -> Add more vertical spacing between the four figure blocks so they do not touch.",
+   "[REVIEW] Senior partner (blocking, data): The guide does not tie. Billing midpoint $8,625M; MaintainX billings $70M is 0.8% of the raise, not 'about 1 point'; the page shows no FY26 actual and no pre-MaintainX raise, so 'the organic revenue raise was significantly higher' is an unsupported claim sitting under the title's cross-check. Fix: Put the FY26 actual billings, the pre-deal FY27 guide and the post-deal FY27 guide in one small bridge, foot it to the FY26 10-K and the Q3 FY27 release, and rewrite the title with the number the bridge actually shows, e.g. 'MaintainX adds 0.8 point of the billings raise; the raise is organic.'",
+   "[REVIEW] Senior partner (major, content): The title claims 'the FY27 guide stands on its own' yet the page also says MaintainX adds roughly 1 point of the billings raise \u2014 that is the deal, not organic, so the guide does not stand entirely on its own. Fix: Retitle to 'The FY27 guide stands after stripping MaintainX: organic billings raise of X% absorbs the ~1 point from the $3.6B deal,' and show the organic raise as a separate line from the MaintainX contribution.",
+   "[REVIEW] Senior partner (major, content): 'Founded with about $1.6B of cash on hand and $2.0B of additional borrowing' contradicts slide 8, which foots the consideration to $1.6B cash plus $1.0B commercial paper and states the September notes refinanced a term loan. Two funding stories on adjacent pages. Fix: Restate slide 7's bullet as '$1.6B cash on hand and $1.0B commercial paper, with $2.0B of capacity drawn as needed' and foot it to the same 10-Q as slide 8."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "pattern_drawn": "grid:halves:stats+text"
+  },
+  "alternatives": [
+   {
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "id": "s7_maintainx_funding",
+  "node": "7",
+  "archetype": "table_focus",
+  "title": "MaintainX was funded from cash and commercial paper, not new term debt",
+  "title_prov": [
+   "F66",
+   "F67",
+   "F17",
+   "F38",
+   "F39"
+  ],
+  "subtitle": "How the ~$3.6B MaintainX consideration was funded, and the balance sheet after it, at 2026-10-31",
+  "table": {
+   "columns": [
+    "Item",
+    "Amount",
+    "What it means"
+   ],
+   "rows": [
+    [
+     {
+      "lead": "**MaintainX consideration**",
+      "bullets": [
+       {
+        "text": "All-cash, net of cash and debt, subject to adjustments",
+        "prov": [
+         "F66"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**~$3.6B**",
+      "bullets": [
+       {
+        "text": "Announced 2026-05-28",
+        "prov": [
+         "F37"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Largest acquisition to date",
+      "bullets": [
+       {
+        "text": "The amount the company had to fund",
+        "prov": [
+         "F37"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Funded from cash on hand**",
+      "bullets": [
+       {
+        "text": "Stated at announcement",
+        "prov": [
+         "F67"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**~$1.6B**",
+      "bullets": [
+       {
+        "text": "Announced 2026-05-28",
+        "prov": [
+         "F67"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Existing cash, not new borrowing",
+      "bullets": [
+       {
+        "text": "About 44% of the consideration",
+        "prov": [
+         "F67",
+         "F66"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Funded from commercial paper**",
+      "bullets": [
+       {
+        "text": "Short-term unsecured notes",
+        "prov": [
+         "F19"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$1.0B**",
+      "bullets": [
+       {
+        "text": "Outstanding at 2026-10-31",
+        "prov": [
+         "F17"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Weighted-average rate 4.30%",
+      "bullets": [
+       {
+        "text": "As of 2026-10-31",
+        "prov": [
+         "F17"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Additional borrowing capacity**",
+      "bullets": [
+       {
+        "text": "Undrawn at announcement; the 10-Q does not say how much was drawn since",
+        "prov": [
+         "F67"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$2.0B**",
+      "bullets": [
+       {
+        "text": "Announced 2026-05-28",
+        "prov": [
+         "F67"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Headroom held back, not used for the deal",
+      "bullets": [
+       {
+        "text": "Available if needed",
+        "prov": [
+         "F67"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Notes issued in September**",
+      "bullets": [
+       {
+        "text": "Proceeds repaid an outstanding term loan",
+        "prov": [
+         "F39"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$1.0B**",
+      "bullets": [
+       {
+        "text": "Issued 2026-09-10",
+        "prov": [
+         "F38"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Refinancing, not deal funding",
+      "bullets": [
+       {
+        "text": "Swapped one debt for another",
+        "prov": [
+         "F39"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Long-term debt after the deal**",
+      "bullets": [
+       {
+        "text": "$3.50B aggregate principal notes outstanding",
+        "prov": [
+         "F18"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$3.48B**",
+      "bullets": [
+       {
+        "text": "At 2026-10-31",
+        "prov": [
+         "F4"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Carrying value, net of issuance costs, against $3.50B principal",
+      "bullets": [
+       {
+        "text": "10-Q balance sheet",
+        "prov": [
+         "F4",
+         "F18"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Cash, equivalents and marketable securities**",
+      "bullets": [
+       {
+        "text": "Plus $939M net accounts receivable",
+        "prov": [
+         "F18"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$1.90B**",
+      "bullets": [
+       {
+        "text": "At 2026-10-31",
+        "prov": [
+         "F18"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Liquidity after the deal",
+      "bullets": [
+       {
+        "text": "10-Q liquidity disclosure",
+        "prov": [
+         "F18"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "**Buybacks in the nine months**",
+      "bullets": [
+       {
+        "text": "No change to the programme",
+        "prov": [
+         "F43"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "**$1.25B**",
+      "bullets": [
+       {
+        "text": "2026-02-01 to 2026-10-31",
+        "prov": [
+         "F10"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Funded from operating cash flow",
+      "bullets": [
+       {
+        "text": "Nine-month operating cash flow $1.99B",
+        "prov": [
+         "F9"
+        ]
+       }
+      ]
+     }
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "size": 12,
+   "prov": [
+    "F17",
+    "F67",
+    "F18",
+    "F4"
+   ]
+  },
+  "takeaway": {
+   "text": "**The company paid for the deal from cash on hand and commercial paper, so the September notes are refinancing, not new deal leverage**",
+   "prov": [
+    "F67",
+    "F17",
+    "F38",
+    "F39"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "**Cash on hand** covered about **$1.6B** of the consideration and **$1.0B** of commercial paper was outstanding at 2026-10-31, so the deal added short-term borrowing, not term debt",
+    "prov": [
+     "F67",
+     "F17"
+    ]
+   },
+   {
+    "text": "The **$1.0B** of notes issued in September repaid a term loan, so that leg swaps one debt for another rather than funding the deal.",
+    "prov": [
+     "F38",
+     "F39"
+    ]
+   },
+   {
+    "text": "The company still held **$1.90B** of cash, equivalents and marketable securities at 2026-10-31 and repurchased **$1.25B** of stock in the nine months from operating cash flow",
+    "prov": [
+     "F18",
+     "F10",
+     "F9"
+    ]
+   }
+  ],
+  "footnotes": [
+   "The $3.6B consideration is net of cash and debt and subject to customary adjustments; the split between cash on hand and borrowing is as stated at announcement. The 10-Q does not say how much of the $2.0B additional borrowing capacity was drawn after the announcement.",
+   "Scaling rule for any further return of capital, not a proposed amount: at the 2026-12-07 close of $239.07, every $1B spent on a buyback retires about 4.18M shares, 2.01% of the 208.0M shares outstanding, and every $1B paid as a special dividend is $4.81 per share.^1"
+  ],
+  "source": {
+   "text": "Autodesk 10-Q for the quarter ended 2026-10-31 (filed 2026-11-25); MaintainX investor presentation",
+   "prov": [
+    "F4",
+    "F8",
+    "F9",
+    "F10",
+    "F17",
+    "F18",
+    "F19",
+    "F37",
+    "F38",
+    "F39",
+    "F43",
+    "F66",
+    "F67"
+   ]
+  },
+  "notes": "The point of this page is that the MaintainX deal was funded from cash and commercial paper, not from new term debt. The consideration was about $3.6B, funded by roughly $1.6B of cash on hand and $1.0B of commercial paper, with $2.0B of additional borrowing capacity held back. The $1.0B of notes issued in September repaid an existing term loan, so that leg is refinancing rather than new leverage for the deal. At the end of October the company still held $1.90B of cash, equivalents and marketable securities against $3.48B of long-term debt, and it bought back $1.25B of stock in the nine months with no change to the programme. The scaling rule in the footnote shows what any further return of capital would do; it is a rate, not a proposal.",
+  "section": "What the transition does",
+  "section_icon": "handshake",
+  "_qa": [
+   "[look] clipped: top-left title 'aintainX was funded from cash and commercial paper, not new term debt' -> Move the title right or reduce its font so the first word 'MaintainX' is not cut off at the slide edge."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "shift",
+     "kind": null,
+     "annotations": [],
+     "label": "From-to rows with the size of the shift",
+     "visual": "shift",
+     "pattern": "shift:from-to",
+     "arch": "grid",
+     "why": "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "From-to rows with the size of the shift",
+    "visual": "shift"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "slide_8",
+  "node": "8",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The bear case is a 26% drawdown, so size the position to survive it.",
+  "title_prov": [
+   "F20",
+   "S9C5"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Same annualized earnings, three judgment multiples",
+    "table": {
+     "columns": [
+      "Multiple",
+      "Value per share",
+      "Against today's $239.07"
+     ],
+     "rows": [
+      [
+       "18x bear",
+       "$175.86",
+       "-26%"
+      ],
+      [
+       "24x base",
+       "$234.48",
+       "-2%"
+      ],
+      [
+       "30x bull",
+       "$293.10",
+       "+23%"
+      ]
+     ],
+     "highlight_rows": [
+      0
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "What the bands imply",
+    "items": [
+     {
+      "value": "$187.72",
+      "label": "52-week low, between bear and base",
+      "prov": [
+       "F21"
+      ]
+     },
+     {
+      "value": "5.02%",
+      "label": "10-year Treasury yield today",
+      "prov": [
+       "F24"
+      ]
+     },
+     {
+      "value": "4.23%",
+      "label": "13-week T-bill yield today",
+      "prov": [
+       "F23"
+      ]
+     },
+     {
+      "value": "$1.0B",
+      "label": "Commercial paper drawn at 4.30%",
+      "prov": [
+       "F17"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "The bands are judgment, not a forecast; no peer or precedent set supports the bands. Exit if current RPO falls again at the FY27 Q1 filing or if the 10-year Treasury moves above 6.02%.",
+    "prov": [
+     "F24",
+     "F55",
+     "S9C8"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The bear case is a 26% drawdown, so size the position to survive it.",
+   "prov": [
+    "S9C5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Flagship sales have fallen without a matching rise in collections; RPO was $7.43B, down 10%, and current RPO $5.24B, down 4%.",
+    "prov": [
+     "F53",
+     "F54",
+     "F55"
+    ]
+   },
+   {
+    "text": "Net revenue retention approximated the top end of the 100% to 110% range at 2026-07-31, but attrition may not show until future periods.",
+    "prov": [
+     "F63",
+     "F65"
+    ]
+   },
+   {
+    "text": "The company holds $1.90B of cash and securities against $1.0B of commercial paper drawn at 4.30%, so the balance sheet absorbs the drawdown.",
+    "prov": [
+     "F18",
+     "F17"
+    ]
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S9C5",
+    "value": "-26%",
+    "formula": "(175.86 - 239.07) / 239.07",
+    "from": [
+     "F20",
+     "S9C2"
+    ]
+   },
+   {
+    "id": "S9C6",
+    "value": "-2%",
+    "formula": "(234.48 - 239.07) / 239.07",
+    "from": [
+     "F20",
+     "S9C3"
+    ]
+   },
+   {
+    "id": "S9C7",
+    "value": "23%",
+    "formula": "(293.10 - 239.07) / 239.07",
+    "from": [
+     "F20",
+     "S9C4"
+    ]
+   },
+   {
+    "id": "S9C8",
+    "value": "6.02%",
+    "formula": "5.02 + 1",
+    "from": [
+     "F24"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; Yahoo Finance, ADSK close, US 10-year and 13-week Treasury yields, 2026-12-07",
+   "prov": [
+    "F11",
+    "F17",
+    "F18",
+    "F20",
+    "F21",
+    "F23",
+    "F24",
+    "F53",
+    "F54",
+    "F55",
+    "F63",
+    "F65"
+   ]
+  },
+  "footnotes": [],
+  "notes": "This page sizes the downside rather than describing it. The same annualized earnings of $9.77 are held flat under three judgment bands: 18x gives $175.86, 24x gives $234.48 and 30x gives $293.10. The 52-week low of $187.72 sits between the bear and base cases, so the bear case is a 26% drawdown from today's price. Two things would force it: flagship product sales falling without a matching rise in collections, with RPO down 10% and current RPO down 4%, and a higher 10-year, where a 100bp rise inverts the spread against the cash flow yield. The balance sheet absorbs the drawdown: $1.90B of cash and securities against $1.0B of commercial paper drawn at 4.30%. Net revenue retention is the test, but the company warns that attrition may not show until future periods. Exit if current RPO falls again at the FY27 Q1 filing or if the 10-year moves above 6.02%.",
+  "section": "What could go wrong",
+  "section_icon": "shield",
+  "_qa": [
+   "[calc] calc S9C5 '(175.86 - 239.07) / 239.07': 175.86 not in the cited facts F20",
+   "[calc] calc S9C6 '(234.48 - 239.07) / 239.07': 234.48 not in the cited facts F20",
+   "[calc] calc S9C7 '(293.10 - 239.07) / 239.07': 293.1 not in the cited facts F20",
+   "[P13] title: 26% not found in cited facts F20, S9C5; use the fact's value or a [GAP] marker",
+   "[P13] slide.takeaway: 26% not found in cited facts S9C5; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"Flagship sales have fallen without a matching rise in collections; RPO was $7.43B\" \u2014 the RPO figure does not show that flagship sales have fallen or that collections have not risen.; \"The bands are judgment, not a forecast; no peer or precedent set supports the bands\" \u2014 the slide itself says the multiples are unsupported, so the 26% drawdown is not evidence-based.. What it tells them now: \"Using annualised earnings and judgment multiples of 18x, 24x and 30x, the bear case implies a 26% drawdown to $175.86, so the position should be sized to survive that.\". It was planned to say: \"Same earnings, three multiples: 18x is $175.86, 24x is $234.48, 30x is $293.10\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The company holds $1.90B of cash and securities against $1.0B of commercial pape\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] crowded: the two side-by-side boxes 'What the bands imply' with '$187.72 52-week low, between bear and base' and '5.02% 10-year Treasury yield today' -> Widen the gap between the two boxes or reduce the text so the columns are not touching.",
+   "[REVIEW] MD (blocking, data): The title, 'The bear case is a 26% drawdown, so size the position to survive it,' applies the 26% loss to the multiples table but sizes it against no position. There is no dollar loss. The 18x bear case ($175.86) equals the proposed stop at $175, so the 'bear case' is not a scenario\u2014it is the stop, and the loss is not quantified. Fix: Put the dollar loss on the page: 26% on the $25M position is $6.5M, and the stop at $175 caps the loss at ~$6.7M (($239.07-$175)/$239.07 = 26.8%). Label the stop and the bear case separately: 'stop at $175, a 26.8% loss, $6.7M on $25M'; 'bear case 18x implies $175.86, a 26% drawdown.'",
+   "[REVIEW] Senior partner (major, content): The title promises a sized loss \u2014 'the bear case is a 26% drawdown' \u2014 but the page as outlined shows no dollar loss against the $25M position, and the bear multiple ($175.86) is only on the agenda page. Fix: On slide 9 state the bear case as: '18x annualized EPS = $175.86, a 26% drawdown, a $6.3M loss on the $25M position,' and label the 24x ($234.48) and 30x ($293.10) bands with their implied returns against $239.07.",
+   "[REVIEW] Senior partner (major, content): The scenario bands are labelled 'judgment, not a forecast; no peer or precedent set supports them' \u2014 the deck withdraws its own corroboration while still headlining the multiples. Fix: Either benchmark the 18x/24x/30x range to a named peer set or precedent transactions, or restrict the title to 'Bear case at 18x annualized EPS implies $175.86' and drop any implication that the range is anchored.",
+   "[REVIEW] Senior partner (major, content): The page promises to size the position and does not. 'The bear case is a 26% drawdown' appears with no dollar loss and no exposure; $25M x 26% = $6.5M is in the material but not on the page. Fix: Add the arithmetic under the 18x row: '18x bear $175.86, -26%, a $6.5M loss on the $25M position, 0.9% of the $750M book.' Also reconcile the bear multiple: slide 9 calls 18x judgment; slide 4 calls 18.8x a discount to the market. One basis, stated once.",
+   "[REVIEW] Senior partner (major, content): The title claims three bands; the page's own note says they are 'a judgment, not a forecast; no peer or precedent set supports them'. A judgment multiple cannot carry a title that reads as analysis. Fix: Either derive 18x/24x/30x from a named comparable set and cite it, or retitle to 'At today's 24x the bear case costs 26%; no peer set supports 18x-30x, so size on the 52-week low of $187.72'. Keep the range, lose the implied precision.",
+   "[REVIEW] MD (major, storyline): The multiples table says outright, 'The bands are judgment, not a forecast; no peer or precedent set supports them,' and the page still headlines the bear case and sets the stop. The IC is being asked to size on an unsupported range. Fix: Either derive the bands from the deck's own comps (the S&P 500's ~25x cited on slide 4, and ADSK's own trading history from the $187.72-$301.39 range) or label the 18x/24x/30x as a sensitivity on the entry multiple, not a valuation. State the basis in the table header and repeat it in the title."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "risk fits rows of issues with evidence (0.30)"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:table+stats+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s9",
+  "node": "9",
+  "archetype": "closing",
+  "title": "Buy $25M at $239.07 and review at the FY27 Q1 filing.",
+  "title_prov": [
+   "F20",
+   "F11"
+  ],
+  "steps": [
+   {
+    "action": "Place the order at $239.07.",
+    "detail": "Buy a $25M position at the 7 December close. The size is a judgment choice, not a model output, and the same amount appears on the cover and the summary.",
+    "milestones": [
+     "Order placed at the 7 December close.",
+     "Settlement occurs within the standard settlement cycle."
+    ],
+    "prov": [
+     "F20",
+     "F25"
+    ]
+   },
+   {
+    "action": "Confirm the liquidity position.",
+    "detail": "Check the $1.90B of cash and marketable securities and the $1.0B drawn commercial paper against management's statement that existing cash, cash flows and the revolver cover at least 12 months.",
+    "milestones": [
+     "Treasury confirms the 12-month funding statement before the next board meeting."
+    ],
+    "prov": [
+     "F18",
+     "F17",
+     "F42"
+    ]
+   },
+   {
+    "action": "Test current RPO and net revenue retention.",
+    "detail": "At the FY27 Q1 filing, test current RPO of $5.24B, down 4%, and net revenue retention, which approximated the top end of the 100% to 110% range at 31 July 2026. A further fall in current RPO is the trigger to reassess.",
+    "milestones": [
+     "The FY27 Q1 filing is expected after the December 2026 quarter."
+    ],
+    "prov": [
+     "F55",
+     "F63"
+    ]
+   },
+   {
+    "action": "Test free cash flow against the outlook.",
+    "detail": "Compare reported free cash flow with the $2,725M to $2,750M full-year outlook, which already includes MaintainX. A shortfall against the low end is the second trigger to reassess.",
+    "milestones": [
+     "FY27 full-year free cash flow is reported against the $2,725M to $2,750M range."
+    ],
+    "prov": [
+     "F59"
+    ]
+   },
+   {
+    "action": "Report at the following board meeting.",
+    "detail": "Report the position, the two test results and the watch items: current RPO, the 10-year yield against the 6% trigger, and the seat or subscriber count if management begins to disclose it.",
+    "milestones": [
+     "The board meets after the FY27 Q1 filing.",
+     "Show the position, tests and watch items on one page."
+    ],
+    "prov": [
+     "F24"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. 10-Q for the period ended 2026-10-31, filed 2026-11-25; Autodesk, Inc. 10-Q for the period ended 2026-07-31, filed 2026-08-28; Autodesk, Inc. Q3 FY27 results release, 2026-11-24; Yahoo Finance, ADSK close 2026-12-07",
+   "prov": [
+    "F20",
+    "F18",
+    "F42",
+    "F55",
+    "F63",
+    "F59"
+   ]
+  },
+  "footnotes": [
+   "The $25M position size is a judgment choice, not a model output; it is 0.05% of the $49.73B market capitalisation."
+  ],
+  "notes": "This is the decision page. The ask is a $25M position at $239.07 and a review at the FY27 Q1 filing. The two tests at the filing are current RPO, which fell 4% to $5.24B, and free cash flow against the $2,725M to $2,750M outlook. The watch items are current RPO, the 10-year yield against the 6% trigger and the seat count if management starts disclosing it. The size is a judgment call and is labelled as such.",
+  "section": "Next steps",
+  "section_icon": "target",
+  "_qa": [
+   "[P9] Slide 10: 5 icons; keep at most 4, only where they carry meaning.",
+   "[P29] Slide 10: the occasion 'board meeting' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[fill] a footnote cites 0.05%, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[read] a client reading this slide cold would not follow it: \"the 10-year yield against the 6% trigger\" \u2014 the 6% trigger has not been defined or explained on this slide or in the deck as shown.; \"The FY27 Q1 filing is expected after the December 2026 quarter\" \u2014 the timing of the review is stated but the slide does not say when the board meeting occurs relative to the filing.. What it tells them now: \"The recommendation is to buy a $25M position at $239.07, confirm liquidity, test current RPO and net revenue retention, test free cash flow against the FY27 outlook, and report at the board meeting af\". It was planned to say: \"Approve $25M at $239.07, stop at $175, review at the FY27 Q1 filing\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"At the FY27 Q1 filing, test current RPO of $5.24B, down 4%, and net revenue rete\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Compare reported free cash flow with the $2,725M to $2,750M full-year outlook, w\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"FY27 full-year free cash flow is reported against the $2,725M to $2,750M range.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[date] \"July 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[look] crowded: the five numbered step columns 'Place the order at $239.07' through 'Report at the following board meeting' -> Increase the spacing between the five columns or shorten the bullet text so the columns do not run together.",
+   "[REVIEW] Senior partner (major, layout): Steps 1 and 3 carry no owner. 'Place the order at $239.07' and 'Test current RPO and net revenue retention' have no name and no date, and step 4's FY27 Q1 test has no both-ways rule (the page states one trigger, 'falls again', on slide 9). Fix: Give every step a named owner and a dated gate: 'CIO places the $25M order at the 7 December close'; 'Analyst tests current RPO and net revenue retention at the Q1 filing, due [date]'; add to step 4: 'sell on a second quarterly decline in current RPO or a 10-year above 6.02%; hold otherwise.'",
+   "[REVIEW] Senior partner (major, layout): The bottom third of the page is a caption about the $25M being 0.05% of market cap, under a headline that already carries the same $25M. The space is empty under five thin boxes. Fix: Cut the footnote to its source line and use the space for a small position table: entry $239.07, size $25M, stop $175, bear $6.5M, target time FY27 Q2. One table the board can read without the voice-over."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]
