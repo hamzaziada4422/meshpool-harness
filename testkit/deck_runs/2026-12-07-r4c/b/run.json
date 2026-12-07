@@ -1,0 +1,244 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: slides vary in form; blocks line up and fill the page (3 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides. Storyboard: 4 review rounds before any slide was written, not signed off; research answered 3 of 22 reviewer questions with 6 sourced facts. Review panel after 4 rounds: Senior partner 5.8/10: revise, top issue: The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly fo (slide 3); MD 5.9/10: revise, top issue: The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is (slide 4 (\"Where the classification risk sits\")). Not signed off: 20 open issues (15 blocking), among them slide 3: The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly forbid ('Replace a bare agenda page with a storyline or delete it'); slides 2, 4, 5, 6 source lines: Every decision-critical fact is sourced to an aggregator: 'Source: Platform Work Directive 2024 - Wikipedia; Delivery Hero - Wikipedia', 'Uber BV v Aslam ... Gig worker - Wikipedia'. The house rule is primary sources for decision-critical facts; slide 4 chart: The bar chart plots 'Own fleet: rules to administer per market 3 / Own fleet: cost of a classification breach 3 / Platform partner: ... 1 / 1' with no units, no axis label and no source. The title claims a partner-avoidance conclusion but the exhibit is an unlabelled ordinal score, so the page proves nothing; slide 2, tiles 03 and 05 vs slide 6 footnote: Slide 2 states 'Gate one: basket of 30 or more per order', 'Gate two: delivery cost of 5 or less per order', but the slide 6 footnote calls these 'planning assumptions, not quoted figures' and slides 8-9 call them 'test thresholds, not proven break-even points'. The deck is running three different statuses for the same two numbers. The rest are in qa.json. Not ready to send: 8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide); slide 8 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r4c/b/work/deck.pptx"
+ ],
+ "seconds": 730,
+ "spend_usd": 0.187,
+ "calls": 100,
+ "tokens": {
+  "in": 524851,
+  "cached": 167424,
+  "cache_write": 0,
+  "out": 79650,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.187,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 100,
+   "cost": 0.187,
+   "in": 524851,
+   "out": 79650
+  }
+ },
+ "totals_raw": {
+  "in": 524851,
+  "cached": 167424,
+  "cache_write": 0,
+  "out": 79650,
+  "reasoning": 0,
+  "calls": 100,
+  "cost": 0.18704773800000005,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.08112324000000001,
+  "list_calls": 100,
+  "budget_cost": 0.18704773800000005
+ },
+ "review_rounds": 4,
+ "status": "revise",
+ "verdict": "Senior partner 5.8/10: revise, top issue: The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly fo (slide 3); MD 5.9/10: revise, top issue: The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is (slide 4 (\"Where the classification risk sits\"))",
+ "scores": [
+  5.84,
+  5.4,
+  5.2,
+  5.55
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly forbid ('Replace a bare agenda page with a storyline or delete it').",
+   "fix": "Delete slide 3. The executive summary on slide 2 already is the storyline; renumber the following pages.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "slides 2, 4, 5, 6 source lines",
+   "issue": "Every decision-critical fact is sourced to an aggregator: 'Source: Platform Work Directive 2024 - Wikipedia; Delivery Hero - Wikipedia', 'Uber BV v Aslam ... Gig worker - Wikipedia'. The house rule is primary sources for decision-critical facts.",
+   "fix": "Replace each source line with the primary document and date: the Directive's own text (Article 4) from EUR-Lex, Delivery Hero's annual report or 20-F for the contractor classification, and the Supreme Court judgment for Uber BV v Aslam.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 4 chart",
+   "issue": "The bar chart plots 'Own fleet: rules to administer per market 3 / Own fleet: cost of a classification breach 3 / Platform partner: ... 1 / 1' with no units, no axis label and no source. The title claims a partner-avoidance conclusion but the exhibit is an unlabelled ordinal score, so the page proves nothing.",
+   "fix": "State what 3 and 1 mean (e.g. '3 of 3 pilot markets require a separate employment-registration and social-security regime for an owned fleet; 1 for platform delivery') and add the source. If no source can be produced, replace the chart with the country-by-country table behind the count.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1 cover",
+   "issue": "The cover does not carry the ask: 'Should a mid-size European grocer launch quick commerce' is the question, and the sub-line 'test store picking in three dense urban stores before committing to dark stores' names no spend, no duration and no gates. The house lesson requires the governing thought and the ask on the cover.",
+   "fix": "Retitle slide 1 to 'Approve a 500k, 6-month, 3-store store-picking pilot, gated on a 30 basket and 5 delivery cost' and make the sub-line 'Do not approve a dark-store rollout at 2m+ per site until the pilot clears both gates.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The 'Pilot decision grid' panel is a bare bullet list of cells ('Basket size', 'Delivery cost 6.00', '20', 'Fail', 'Fail', 'Fail') with no rendered grid, no axis labels and no plotted thresholds; it does not prove the title and needs a voice-over.",
+   "fix": "Replace the bullet list with the actual 2x2 or matrix chart: basket size on one axis, delivery cost on the other, the \u20ac30 and \u20ac5 gates drawn as lines, and the pass/fail quadrants shaded. Add a one-line takeaway above it: 'Everything to the lower right of the two gates fails.' No cell text as bullets.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The exhibit is not the decision grid its own header promises; it is a list. The four right-hand boxes ('Basket gate', 'Delivery-cost gate', 'Classification risk', 'Legal test') are prose in framed boxes with no data and no owner.",
+   "fix": "Move the \u20ac30 and \u20ac5 gates out of the right-hand boxes and onto the chart itself; keep at most one box on classification risk pointing to the grid. If classification sits outside the grid, state it in one sentence under the chart, not as a fourth tile.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 9",
+   "issue": "The 'Base case' and 'Downside' columns (30 / 22, 5 / 7, 20% / 40%) are labelled as illustrative planning assumptions in the footnote, yet the title says 'Four variables decide the pilot'. A board cannot decide on placeholders.",
+   "fix": "Either source the base and downside to a named external benchmark or the pilot's own pre-launch test, or relabel the page as 'Variables the pilot must return a value for' and delete the base and downside columns. Do not carry both a claimed base case and a footnote disowning it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 4 (\"Where the classification risk sits\")",
+   "issue": "The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is risk-weighted, \u20acm, headcount or index. A chart that cannot be read is not evidence, and the title's claim (\"partner instead\") rests entirely on this unreadable exhibit.",
+   "fix": "Either delete the chart and keep the four driver bullets, or rebuild it with a stated unit and scale (e.g. 'rules to administer, indexed: own fleet = 3 vs platform = 1; source: [named legal/regulatory review, date]') and footnote the entitlement. Do not leave an unlabelled index bar in front of a board.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 2, 4, 5, 6 source lines",
+   "issue": "Decision-critical regulatory facts are sourced to 'Platform Work Directive 2024 - Wikipedia', 'Gig worker - Wikipedia', 'Delivery Hero - Wikipedia'. A board cannot approve a \u20ac500k spend on the strength of an encyclopaedia entry for the EU directive that drives the whole rider-classification argument.",
+   "fix": "Cite the primary sources: the Directive (EU) 2024/2831 text and Article 4 with the OJ reference; Uber BV v Aslam with the UKSC citation and judgment date; Delivery Hero's annual report or the specific company disclosure for the contractor classification. Replace every Wikipedia source line.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 6 (\"Store picking caps the board's risk at 500k, against 2m+ for every dark store\") and slide 2",
+   "issue": "The two numbers that are the entire ask \u2014 \u20ac500k for 3 stores and \u20ac2m+ per dark store \u2014 are admitted in the slide 6 footnote to be 'planning assumptions, not quoted figures; the property and finance teams are to confirm them before the board approves spend.' The deck asks the board to approve a number the deck says is unconfirmed, and the executive summary presents them as if settled.",
+   "fix": "Do not ask for approval on 'to confirm' inputs. Either (a) present the CFO's signed-off build on slide 6 (store fit-out, picking kit, courier fees, systems, by line, summing to \u20ac500k), or (b) restate the decision as 'approve the pilot subject to the CFO confirming the \u20ac500k build by [date]', with the \u20ac2m+ dark-store figure carrying its own source line.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 2, 6, 8, 9",
+   "issue": "The gates are set at basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order, yet the deck nowhere shows the cost stack or basket economics that make those the break-even-adjacent levels. Slide 8's title itself concedes they are 'not proven break-even', and slide 6's footnote concedes the cost base is unconfirmed. Without a cost build, \u20ac30/\u20ac5 are arbitrary thresholds, not a decision rule.",
+   "fix": "Add one page (or a panel on slide 8) that builds the economics: picking labour per order, courier fee per order, packaging/systems, store gross margin per order, summing to the delivery cost per order and the contribution per order at a \u20ac30 basket. If the answer is 'we cannot build it yet', then slide 6 must say which team will build it and by when, and the gates must be presented as hypotheses to be validated, not thresholds the pilot is approved against.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7, 'Set the stop rule before launch' box and slide 9's cannibalisation row (base 20%, downside 40%, flip 'Above 30%')",
+   "issue": "The stop rule 'stop if more than half of delivery orders replace a store trip' is proposed with no derivation and directly contradicts slide 9's flip threshold of 'Above 30%'. Two different cannibalisation thresholds on consecutive pages, neither sourced, means the board cannot see what rule governs.",
+   "fix": "Pick one threshold and state its basis. If 30% is the rule, rewrite slide 7's box to 'Stop the pilot if cannibalisation exceeds 30% of delivery sales; above that level the pilot adds no new margin at the assumed basket and delivery cost.' If 50% is the rule, correct slide 9. Add a footnote on both pages: 'Threshold derived from [model / store-margin vs delivery-margin arithmetic], not an external benchmark.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "slide 8, 'Basket gate' and 'Delivery-cost gate'; slide 9, basket base case 30, delivery base case 5",
+   "issue": "The two gates the board is asked to approve are asserted, not sourced. The footer admits 'the 30 basket and 5 delivery-cost gates are test thresholds set by the pilot design, not sourced break-even benchmarks.' A gate whose threshold is set by the design itself is not a gate \u2014 the board is being asked to approve numbers we chose. Slide 8's own right-hand column says 'below [30], no delivery-cost level passes', which asserts a structural relationship between the two gates that is not shown anywhere.",
+   "fix": "Benchmark both gates against an external comparator: a disclosed competitor basket or delivery cost, a published q-commerce cohort study, or the grocer's own store-margin arithmetic showing that at basket <30 and cost >5 the order is margin-negative. State the arithmetic on slide 8 in a small worked box ('at basket 30, gross margin \u20acX less pick \u20acY less delivery \u20acZ = \u20acW contribution'). If no external benchmark exists, say so and label the gates 'management-set test thresholds, no external benchmark' \u2014 but then they are not a decision test, they are a target, and slide 10 must say so.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 7, 'What the pilot must prove' column, first row",
+   "issue": "The right-hand column's first row says 'Tag every delivery order to the customer and match it to their store-trip history in the same week, so each order is classified as cannibalised or incremental.' This is a process description, not a proof. The title promises the page shows what the pilot must prove; the page shows how to tag, not what the result would have to be.",
+   "fix": "Replace the first row with the actual test: 'Classify every delivery order as cannibalised or incremental; report the split to the board monthly against the 30% stop rule.' Put the method in the exhibit on the left (where it already is) and keep the right column for the decision test.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8, exhibit 'Pilot decision grid: basket size against delivery cost per order'",
+   "issue": "The exhibit the title says shows 'the gates' contains a bare bullet list \u2014 'Basket size', 'Delivery cost 6.00', 'Delivery cost 5.00', 'Delivery cost 4.00', '20', 'Fail', 'Fail', 'Fail' \u2014 with no axes, no cells, no matrix. It is a list of labels where a 2x2 or a matrix of basket \u00d7 delivery-cost outcomes is required. The title says 'gates', the exhibit shows neither gate's boundary.",
+   "fix": "Rebuild as a grid: rows = basket (<20, 20-30, \u226530), columns = delivery cost (\u20ac4, \u20ac5, \u20ac6), cells = 'pass / fail / marginal' from a single stated margin formula. Put the formula in a footnote. The 'Fail/Fail/Fail' bullets go.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2, tiles 03 and 05 vs slide 6 footnote",
+   "issue": "Slide 2 states 'Gate one: basket of 30 or more per order', 'Gate two: delivery cost of 5 or less per order', but the slide 6 footnote calls these 'planning assumptions, not quoted figures' and slides 8-9 call them 'test thresholds, not proven break-even points'. The deck is running three different statuses for the same two numbers.",
+   "fix": "Pick one status. In the slide 2 gate tiles write 'Test gates, not proven break-even thresholds' and carry that exact wording to slides 6, 8 and 9.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 body panel",
+   "issue": "'The platform model is already under regulatory scrutiny' sits in a near-empty framed box under a four-column table, and the three giants '2 drivers / Proposed / Article 4' carry no numbers or dates. This page needs a voice-over.",
+   "fix": "Cut the near-empty box and absorb its point into the 'Why the design matters' panel, and give each of the three figures a date and a number: the Uber ruling date and what it decided, the Directive's status and year, and what Article 4 would change.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 6 title vs body",
+   "issue": "The title 'Store picking caps the board's risk at 500k, against 2m+ for every dark store' asserts numbers the house rule forbids: both are planning assumptions in the footnote, and the page presents them as a proven cap against a proven alternative.",
+   "fix": "Either keep the title and add a per-site capex line with source and date, or retitle to 'The pilot's modelled capital at risk is 500k; a dark-store site is modelled at 2m+, both unconfirmed' and mark each figure 'planning assumption' on the row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5",
+   "issue": "The left panel splits into four narrow columns whose text overflows its boxes ('Existing colleagues pick and pack in the store, so no new picking payroll'), while the right panel sits half empty under three giant words. The page looks busy and says nothing.",
+   "fix": "Collapse the four columns into a single three-row sequence (pick, last mile, payroll) and move the three giant words down into a supporting strip so the left and right panels are the same height.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 4 / slide 6",
+   "issue": "Slide 4's exhibit is a two-value ordinal bar chart and slide 6's 'exhibit' is the title repeated three times in a table. The reference pages (your own LOGIC benchmark pages) pair every cell or bar with a labelled driver and a sourced insight.",
+   "fix": "On slide 4 replace the bar chart with the country-by-country registration table the bars are counting; on slide 6 convert the middle column into a numbered capital-timeline (pilot capex now, dark-store capex on gate pass) so the difference is visible at a glance.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r4c/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  3,
+  0,
+  0,
+  4
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 1,
+  "facts": 3,
+  "failures": [
+   "{'what': 'search: Getir Gorillas Flink Zapp economics post-consolidation', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: Connect",
+   "{'what': 'search: online grocery incremental demand cannibalization', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError",
+   "{'what': 'search: Tesco Whoosh economics vs quick commerce', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error s",
+   "{'what': 'search: dark store capex model mid-size grocer', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sen",
+   "{'what': 'search: grocery micro-fulfillment investment payback', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('err",
+   "{'what': 'https://quickbooks.intuit.com/global/login/?msockid=00769de0e79d637806a685c8e6f062af', 'why': 'could not reach quickbooks.intuit.com: The read operation timed out'}"
+  ]
+ }
+}

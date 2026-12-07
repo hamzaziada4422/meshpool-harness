@@ -1,0 +1,1943 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r4c/b/work/deck.pptx",
+ "sha256": "4ff53e77a9800fb3094a1873337fe09d61f24e4edf31e6db20667151805200fe",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: 38% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 7,
+   "measured": 0.38,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8, Table: 1 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 8,
+   "shape": "Table"
+  },
+  {
+   "rule": "P15",
+   "check": "same_look",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 9: looks like slide 8 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "slide": 9
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 62,
+   "Arial": 301
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:bar:clustered": 1
+  },
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 7,
+  "avg_body_words": 79.5,
+  "max_body_words": 142,
+  "avg_bullets": 2.8,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.1,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 153
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.6,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "44.0": 1
+   },
+   "body": {
+    "10.0": 9,
+    "12.0": 4,
+    "13.0": 30,
+    "14.0": 21,
+    "16.0": 31,
+    "22.0": 17
+   },
+   "subtitle": {
+    "16.0": 2,
+    "18.0": 1
+   },
+   "footnote": {
+    "9.0": 17,
+    "10.0": 19,
+    "11.0": 1
+   },
+   "chart_labels": {
+    "13.0": 3
+   }
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.14,
+   0.05,
+   0.15,
+   0.07,
+   0.38,
+   0.09,
+   0.09,
+   0.14
+  ],
+  "bottom_blank_by_slide": [
+   0.06,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-4ff53e77-generator",
+  "generator_version": "EV-4ff53e77-generator_version",
+  "slides": "EV-4ff53e77-slides",
+  "masters": "EV-4ff53e77-masters",
+  "layouts_available": "EV-4ff53e77-layouts_available",
+  "layouts_used": "EV-4ff53e77-layouts_used",
+  "body_in_placeholders_share": "EV-4ff53e77-body_in_placeholders_share",
+  "theme_fonts": "EV-4ff53e77-theme_fonts",
+  "typefaces": "EV-4ff53e77-typefaces",
+  "embedded_fonts": "EV-4ff53e77-embedded_fonts",
+  "scheme_color_share": "EV-4ff53e77-scheme_color_share",
+  "native_charts": "EV-4ff53e77-native_charts",
+  "charts_with_embedded_workbook": "EV-4ff53e77-charts_with_embedded_workbook",
+  "chart_types": "EV-4ff53e77-chart_types",
+  "native_tables": "EV-4ff53e77-native_tables",
+  "pictures": "EV-4ff53e77-pictures",
+  "icons": "EV-4ff53e77-icons",
+  "avg_body_words": "EV-4ff53e77-avg_body_words",
+  "max_body_words": "EV-4ff53e77-max_body_words",
+  "avg_bullets": "EV-4ff53e77-avg_bullets",
+  "max_bullet_levels": "EV-4ff53e77-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-4ff53e77-titles_in_placeholder_share",
+  "avg_title_words": "EV-4ff53e77-avg_title_words",
+  "source_line_share": "EV-4ff53e77-source_line_share",
+  "autofit": "EV-4ff53e77-autofit",
+  "overflow_shapes": "EV-4ff53e77-overflow_shapes",
+  "notes_share": "EV-4ff53e77-notes_share",
+  "slide_numbers_share": "EV-4ff53e77-slide_numbers_share",
+  "sections": "EV-4ff53e77-sections",
+  "max_group_depth": "EV-4ff53e77-max_group_depth",
+  "avg_distinct_left_edges": "EV-4ff53e77-avg_distinct_left_edges",
+  "font_size_hist": "EV-4ff53e77-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 36,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34,
+   "undone": [
+    4,
+    5,
+    6,
+    9,
+    10
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 32,
+   "undone": [
+    2,
+    8
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38,
+   "undone": [
+    8
+   ]
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 38
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "fail",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 40
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 37
+  },
+  {
+   "round": "gate-kept=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 31
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 6,
+   "before": 6
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 2: points cut to 6",
+    "slide 6, ov_RowText2_1: text cut from 14 to 4 words to fit",
+    "slide 6, ov_ShiftFrom1_1: text cut from 11 to 8 words to fit",
+    "slide 6, ov_ShiftTo1_1: text cut from 9 to 6 words to fit",
+    "slide 6, ov_RowText2_2: text cut from 17 to 7 words to fit",
+    "slide 6, ov_ShiftFrom1_2: text cut from 10 to 7 words to fit",
+    "slide 6, ov_ShiftTo1_2: text cut from 11 to 6 words to fit",
+    "slide 6, ov_RowText2_3: text cut from 11 to 5 words to fit",
+    "slide 6, ov_ShiftFrom1_3: text cut from 11 to 8 words to fit",
+    "slide 6, ov_RowText2_4: text cut from 15 to 8 words to fit",
+    "slide 7, Column1: text cut from 28 to 18 words to fit",
+    "slide 7, Column2: text cut from 25 to 15 words to fit",
+    "slide 7, ov_SoWhat: text cut from 20 to 16 words to fit",
+    "slide 10: points cut to 10"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "7": [
+   "[P20] Slide 7: 38% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[read] a client reading this slide cold would not follow it: Tag every delivery order to the customer and match the order to their store-trip history in the same \u2014 the sentence is cut off and does not say in the same what.; Proposed test threshold: stop if more than half of delivery orders replace a store trip \u2014 'more than half' is a different threshold from the 'above one in three' flip level on slide 9, and the slide does not reconcile th; Rider classification risk sits with the delivery partner, not the grocer, and this bounds the test. \u2014 the link between classification risk and bounding the cannibalisation test is not explained.. What it tells them now: \"It says the pilot must split delivery orders into cannibalised versus incremental and stop if more than half replace a store trip.\". It was planned to say: \"Cannibalisation is unmeasured; the pilot must instrument it\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Tag every delivery order to the customer and match the order to their store-trip\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"The stop rule is set before launch, not after the result.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Store picking keeps the rider question off our payroll, unlike an owned fleet' / \"The pilot's gates are a 30 basket and a 5 delivery cost, not proven break-even.\") and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] chart needs 'categories' and 'series' [{name, values}] with one value per category",
+   "[schema] chart kind 'funnel' is not supported; use one of bar, column, stacked_column, stacked_bar, pct_stacked_column, pct_stacked_bar, line, area, stacked_area, pct_stacked_area, combo, waterfall, marimekko, scatter, bubble, tornado, pie, doughnut"
+  ],
+  "9": [
+   "[P15] Slide 9: looks like slide 8 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: Cannibalisation rate | One in five delivery sales | Two in five delivery sales | Above one in three \u2014 the flip level 'above one in three' sits between the base and downside, but the slide does not explain why that is the; Rider-cost pass-through | Third-party platform rate | Own fleet with employment costs | Own-fleet cost per order above the third-party platform rate \u2014 the base and downside are described in words while the flip level is ; Delivery cost above 5 per order makes the model margin-dilutive against store sales. \u2014 no margin figure or store-sales comparison is given to support 'margin-dilutive'.. What it tells them now: \"It lists four variables \u2014 basket size, delivery cost, cannibalisation and rider-cost pass-through \u2014 with base case, downside and flip levels the pilot must measure.\". It was planned to say: \"What would change the answer: basket size, delivery cost, cannibalisation and rider-cost pass-through\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] slides 8 and 9 use the same layout (table_focus); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[repeat] \"units taken off (EUR): the request and the sources give none\" repeats slide 8: make a new point with evidence the deck has not used, or drop it",
+   "[look] clipped: title at top left 'Our variables decide the pilot: basket size, delivery cost, cannibalisation and rider-cost pass-through' -> Move the title right or reduce its font size so the first word is not cut off at the slide edge.",
+   "[look] crowded: table columns 'Base case', 'Downside', 'Flip level', 'What the pilot measures' -> Widen the table or shorten cell text so columns are not touching."
+  ],
+  "4": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: [chart] Relative exposure: Own fleet: rules to administer per market = 3, Own fleet: cost of a classification breach = 3, Platform partner: rules to administer per market = 1, Platform partner: cost of a classification b; Delivery Hero's subsidiaries such as Foodora and Foodpanda usually classify their workers as independent contractors, not employees \u2014 this describes what another company does, not evidence that partnering removes our own; The Platform Work Directive 2024 is a proposed EU directive \u2014 it is labelled 'proposed' but the slide does not say what it would require or why that matters to the decision.. What it tells them now: \"It argues that owning a rider fleet carries classification risk and that we should instead partner with third-party platforms and use store staff for picking.\". It was planned to say: \"Owning the rider fleet means owning the classification risk; partner instead\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the right-hand panel 'Why the contractor label does not settle it' -> shorten the bullet text or widen the panel so the four bullets are not packed edge to edge"
+  ],
+  "5": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: 2 drivers / Uber BV v Aslam (October 2016) backed two drivers as workers \u2014 a single UK case about two drivers is offered as support for the claim that the platform model keeps classification risk off the grocer, which it; The platform carries the rider relationship, as its subsidiaries do with independent contractors. \u2014 'its subsidiaries' has no referent on the slide; I cannot tell whose subsidiaries are meant.; Article 4 / Employment status set by law and collective agreements, not contracts \u2014 this is stated as a fact about the directive but the slide does not explain how it affects the grocer's exposure.. What it tells them now: \"It describes the pilot design: store staff pick and pack, a third-party platform handles last-mile delivery, and riders stay off the grocer's payroll.\". It was planned to say: \"Store staff pick and third-party platforms deliver: the pilot contracts the classification risk out rather than owning it\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The directive is proposed, not in force, and Article 4 leaves status to law and \" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Employment status set by law and collective agreements, not contracts\" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[date] \"October 2016\" is in the past (today is December 2026): every date in the plan comes after today"
+  ],
+  "2": [
+   "[read] a client reading this slide cold would not follow it: Gate one: basket of 30 or more per order. / Gate two: delivery cost of 5 or less per order. \u2014 no currency or unit is given for either figure, so I cannot tell what '30' or '5' measures.; Basket size, delivery cost, cannibalisation and rider-cost pass-through decide scale-up. \u2014 'rider-cost pass-through' appears here for the first time with no explanation of what it is or how it decides scale-up.; EU Platform Work Directive 2024/2831 would make employment status a matter of law \u2014 the slide asserts this as a claim but gives no support for what the directive would actually do.. What it tells them now: \"It asks me to approve a six-month, three-store store-picking pilot with two gates (basket of 30 or more, delivery cost of 5 or less) and to reject a dark-store rollout now.\". It was planned to say: \"Approve a \u20ac500k, 6-month, 3-store store-picking pilot, gated on basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Delivery cost gate per order\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 10: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] crowded: the numbered list rows '01 Rider classification risk is growing' through '05 What would change the decision' -> increase vertical spacing between the numbered rows so the left labels and right descriptions do not sit so tightly"
+  ],
+  "6": [
+   "[read] a client reading this slide cold would not follow it: Country employment and social security rules raise \u2014 the sentence is cut off and does not parse; I cannot tell what the rules raise.; Deliveroo argued that employment legislation forces on-demand companies \u2014 the sentence is incomplete and does not say what it forces them to do.; Riders get flexible work or benefits, not both. / We face no such choice. \u2014 this asserts we avoid the trade-off but gives no reason why the platform model removes it.. What it tells them now: \"It compares an owned delivery fleet with third-party platforms and store picking, arguing the platform model keeps the rider question off our payroll.\". It was planned to say: \"Store picking caps capital at risk at \u20ac500k versus \u20ac2m+ per dark store\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Store picking keeps the rider question off our payroll, unlike an owned fleet\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Store staff pick and platforms deliver, keeping rider classification risk off the grocer' / 'The pilot must measure cannibalisation, which is currently unmeasured') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "8": [
+   "[read] a client reading this slide cold would not follow it: Basket size per order | euro per order | 30 \u2014 the unit is given as 'euro per order' but a basket size is normally a value, not a cost, so the label is confusing.; Delivery cost per order | euro per delivered order | 5 | Measured cost per delivered order, split into rider pay, platform fee and store picking \u2014 the gate is a single figure but the pilot returns three components; the s; Rider classification | status of the rider | Independent contractor | Whether riders stay on third-party platforms for the pilot \u2014 the 'test threshold' is a status, not a measurable value, so it is unclear how the pilot . What it tells them now: \"It sets out the pilot's gates \u2014 a 30 basket, a 5 delivery cost, and riders staying as independent contractors \u2014 and states these are test thresholds, not break-even points.\". It was planned to say: \"The pilot's gates are \u20ac30 basket and \u20ac5 delivery cost, set as test thresholds not yet proven break-even\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Riders stay on third-party platforms, so the pilot does not test an own-employed\" repeats slide 5: make a new point with evidence the deck has not used, or drop it"
+  ],
+  "10": [
+   "[read] a client reading this slide cold would not follow it: Basket size at or above 30 and delivery cost at or below 5 per order \u2014 no currency or unit is given for either figure, so I cannot tell what '30' or '5' measures.; A dark-store rollout carries a heavy per-site cost, so it stays off the table until the pilot proves incremental demand and viable unit economics. \u2014 'heavy per-site cost' is not quantified and 'viable unit economics' is ; Source: Brief: mid-size European grocer quick-commerce review, December 2026 \u2014 the source is dated December 2026, which is in the future relative to the pilot timeline, so I cannot tell when this evidence was produced.. What it tells them now: \"It asks me to approve the store-picking pilot, set the two gates before launch, instrument cannibalisation from day one, and revisit dark stores only on pilot evidence.\". It was planned to say: \"Approve the bounded test, set the gates, and revisit dark stores only on evidence\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: four numbered column headers '1', '2', '3', '4' and their body text -> Increase spacing between the four columns or reduce body text length."
+  ]
+ },
+ "render_errors": [
+  "slide 7 (exhibit_argument): chart needs 'categories' and 'series' [{name, values}] with one value per category",
+  "slide 7 (exhibit_argument): chart kind 'funnel' is not supported; use one of bar, column, stacked_column, stacked_bar, pct_stacked_column, pct_stacked_bar, line, area, stacked_area, pct_stacked_area, combo, waterfall, marimekko, scatter, bubble, tornado, pie, doughnut"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.8/10: revise, top issue: The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly fo (slide 3); MD 5.9/10: revise, top issue: The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is (slide 4 (\"Where the classification risk sits\"))",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.85,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.75,
+      "md": 4.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [
+      "F6",
+      "F7",
+      "F8",
+      "F9",
+      "F10"
+     ],
+     "research": [
+      {
+       "question": "What is the disclosed or filed capex per dark store for any European quick-commerce player in the last three years?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What were the disposed or written-down asset values, last-disclosed revenues, and exit dates for Getir, Gorillas, Flink and Zapp in Europe?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What public data exists on basket size and delivery cost per order for any supermarket-operated quick-commerce model (Tesco Whoosh, Carrefour Sprint, or comparable)?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the current employment-classification rules and enforcement posture for gig riders in the grocer's home market and in one or two peer markets?",
+       "status": "found",
+       "facts": [
+        "F6",
+        "F7",
+        "F8"
+       ]
+      },
+      {
+       "question": "What is the incremental capex and operating cost of running a store-picking quick-commerce pilot for 6 months across 3 stores for a mid-size European grocer?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the current (2025\u20132026) EU and national rules on platform/rider classification, and have any member states transposed the Platform Work Directive?",
+       "status": "found",
+       "facts": [
+        "F9",
+        "F10"
+       ]
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 5.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.3,
+      "md": 5.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 18,
+     "replanned": true,
+     "new_facts": [
+      "F11"
+     ],
+     "research": [
+      {
+       "question": "What basket size and delivery cost per order have European grocery-delivery operators disclosed, or what has been filed by Tesco Whoosh, Carrefour Sprint, Delivery Hero's food-delivery unit, and the surviving quick-commerce players (Flink, Getir, Gorillas, Zapp) on order value, order volume and deli",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What have European regulators actually imposed on gig-economy classification \u2014 named enforcement actions, fines, or court rulings in the grocer's home market or comparable EU markets \u2014 as distinct from 'possible fines'?",
+       "status": "found",
+       "facts": [
+        "F11"
+       ]
+      },
+      {
+       "question": "What capex and payback has a mid-size European grocer actually incurred per dark store, and per store-picking retrofit, in any disclosed programme?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What observed substitution rates between grocery delivery and in-store trips exist in European markets \u2014 any published cannibalisation or channel-shift study, even directional?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the transposition status and operative obligation of Directive (EU) 2024/2831 as at December 2026, per EUR-Lex and the national transposing measures?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What do Carrefour Sprint, Tesco Whoosh and each named pure-play operator (Getir, Gorillas, Flink, Zapp) actually disclose in their most recent filings \u2014 revenue, orders, store count, delivery model \u2014 and what unit economics do they leave out?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 5.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.25,
+      "md": 5.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What are the disclosed or estimated unit economics of European quick-commerce and supermarket-operated store-picking models: average basket size, delivery cost per order, and capex per dark store versus per store-picking retrofit?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of quick-commerce orders in comparable European urban catchments has been incremental versus cannibalised from existing store trips?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What have Tesco Whoosh and Carrefour Sprint disclosed about the operating model and the economics of their quick-commerce offers?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the capex per dark store for a European quick-commerce build (fit-out, cold chain, picking equipment, lease) and the incremental capex per store to add store-picking, both sourced to a filed company report or a credible transaction report?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What cannibalisation rate have listed European grocers with an online delivery channel disclosed, or what range is available from a published industry study \u2014 expressed as share of delivery orders that substitute for an in-store trip?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the transposition status and deadline of Directive (EU) 2024/2831 in the specific member states of operation, and what does Article 4 require of a grocer using a third-party courier platform rather than employing riders?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 4.62,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 3.25
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.0,
+     "md": 3.25
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The recommendation is the right one, but the deck does not earn it: five slides rest on facts that are not in hand, F11 is unused, and two pages repeat the same regulatory point while the capital and cannibalisation arguments have no evidence at all.",
+     "md": "There is no model in this model: the recommendation asks the board for a pilot to discover the two numbers that decide the answer \u2014 basket size and delivery cost \u2014 but every 'sensitivity' and 'economics' slide is a grid with no figures, no cash, and no sources, and the entire evidence base is Wikipedia. I cannot sign this."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 5 'Store picking caps capital at risk; a dark-store rollout does not'",
+      "issue": "The slide's own brief says 'where no disclosed figure exists, the slide states the comparison as a mechanism'. The cover of the storyboard is 'Should a mid-size European grocer launch quick commerce' and the governing thought promises a \u20ac500k pilot against '\u20ac2m+ per site'; the slide carries no capex figures at all, so the central capital argument is asserted, not evidenced.",
+      "fix": "Source a dark-store capex per site and a store-picking incremental capex figure for a mid-size European grocer. If none is found, retitle to 'Store picking caps capital at risk at pilot scale; a dark-store rollout requires un-underwritten per-site capex' and put the sourced number you do have on the page. Do not print '\u20ac2m+' unless a source supports it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 7 'At basket \u2265 EUR 30 and delivery cost \u2264 EUR 5 per order, the pilot economics work'",
+      "issue": "The thresholds are stated as targets to be calibrated, which is honest, but the slide then claims the economics work at those levels. That is a claim the deck cannot support: no sourced basket size or delivery cost benchmark exists in the facts, and the sensitivity table has no values.",
+      "fix": "Either research a European quick-commerce basket and cost-per-order benchmark to anchor the grid, or retitle to 'The pilot must prove basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order; no European benchmark exists today' and show the empty grid as the measurement instrument, with the gates as the decision rule only.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, slides 5-8",
+      "issue": "The governing thought is 'a dark-store rollout at \u20ac2m+ per site cannot be underwritten', but no slide in the deck contains a source for the \u20ac2m+ per dark-store figure, a store-picking capex figure, or any unit-economics arithmetic. Slides 5 (\"Store picking caps capital at risk\"), 6 (\"Cannibalisation rate, not demand, decides the pilot's verdict\"), 7 (\"At basket >= EUR 30 and delivery cost <= EUR 5 per order, the pilot economics work\") and 8 (\"sensitivities to basket size, delivery cost, cannibalisation and rider-cost pass-through\") are all titled as if they contain numbers, and none of them does. Slide 7's own title asserts 'the pilot economics work' at those thresholds \u2014 an assertion the slide itself cannot support because it explicitly says 'the table is a decision grid, and the pilot supplies the values'. This is a void, not a storyline.",
+      "fix": "Either (a) build a simple per-order P&L on slide 7 with only researched, sourced inputs (basket \u20acX, gross margin %, pick cost \u20acY, delivery cost \u20acZ, basket-level contribution), and show the pass/fail regions explicitly; or (b) if the inputs are genuinely unavailable, retitle slides 5-8 so they describe what they actually show \u2014 e.g., slide 5 'Dark-store capex per site is ~X times store-picking incremental capex' only once X is sourced; otherwise 'What store-picking avoids: the dark-store cost stack' with the cost stack itemised and each item labelled 'to be sourced'. Do not write a title that claims 'the pilot economics work' on a slide that supplies no economics.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Storyline, sourcing throughout slides 3, 4, 5, 7, 8, 9",
+      "issue": "Every cited fact is from Wikipedia: F3 'Country specific and economic requirements\u2026 increase the complexity of the rider management' (en.wikipedia.org, Delivery Hero); F4 'Non-compliance with regulatory requirements may lead to higher rider costs and possible non-compliance fines' (en.wikipedia.org, Delivery Hero); F5 'Delivery Hero's national subsidiaries\u2026 classify their workers as independent contractors' (en.wikipedia.org); F9 'The Platform Work Directive 2024 (EU) 2024/2831 is a proposed European Union Directive' (en.wikipedia.org, dated 2022-01-05). The directive is dated 2024/2831 in its own citation and the Wikipedia page is sourced 2022 \u2014 the date and the source cannot both be right. Article 4's wording is cited to the same Wikipedia page, not to the Official Journal. For a board paper, this is not an evidence base.",
+      "fix": "Source the Platform Work Directive from EUR-Lex (Directive (EU) 2024/2831, Official Journal, Article 4 text); source rider-classification rules from the national transposition statutes of each pilot country (e.g., DE, FR, NL) and from a named law firm or Big-4 regulatory tracker; source the classification cases from the court record, not a Wikipedia summary; source the \u20ac2m+ dark-store capex from a named company's filings, a landlord/REIT data point, or a broker report. Replace every 'en.wikipedia.org' citation on slides 3, 4, 7, 8 and 9.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, slide 6 vs slide 8",
+      "issue": "Slide 6's title is 'Cannibalisation rate, not demand, decides the pilot's verdict' \u2014 an insight. Slide 8's title is 'What would change the answer: sensitivities to basket size, delivery cost, cannibalisation and rider-cost pass-through' \u2014 a description of the exhibit. Two adjacent slides in the same argument line; one leads with the mechanism, the other leads with the list of variables. The second contradicts the first by demoting cannibalisation to one of four sensitivities when slide 6 says it is the deciding variable.",
+      "fix": "Make slide 6 the mechanism (title stays as is) and make slide 8's title state the finding, e.g. 'Cannibalisation above X% flips the pilot verdict; basket and delivery cost move the size, not the sign.' Alternatively merge 6 and 8 \u2014 the flow from existing store trips and the sensitivity to cannibalisation are the same argument \u2014 into one slide titled 'Cannibalisation is the variable that decides; basket and delivery cost set the size.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3 and 4 ('Own the rider fleet and we own the classification risk; partner instead' and 'Store staff pick and third-party platforms deliver...')",
+      "issue": "Both slides make the same argument: rider classification risk is real and is contracted out by using third-party platforms. Slide 3's implication is already in its title ('partner instead'), which slide 4 then restates as the process design. The reader gets the same point twice before reaching the capital argument.",
+      "fix": "Merge slides 3 and 4. Keep slide 4's process steps and attach the three regulatory facts as the risk each step removes, so one page carries the argument and its design. Use the freed slide for the capital argument with its capex evidence.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 6 'Cannibalisation rate, not demand, decides the pilot's verdict'",
+      "issue": "The slide says 'the share is not known, so the exhibit shows the mechanism and the pilot measures it'. That is a description of a research gap, not a slide. Argument 3 in the analysis has no evidence and the deck has no number to make the claim land.",
+      "fix": "Find one European or UK grocery-delivery cannibalisation datapoint, even directional, and put it on the page as the range the pilot must beat. If none exists, retitle to 'Cannibalisation is the swing factor; the pilot measures it before any scale decision' and show the flow as a measurement design, not as a claim about magnitude.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 8 'What would change the answer: sensitivities to basket size, delivery cost, cannibalisation and rider-cost pass-through'",
+      "issue": "This is the second sensitivity table in three slides. Slide 7 already shows the pass/fail grid on basket and delivery cost. Slide 8 adds cannibalisation and rider-cost pass-through but presents the same visual and the same 'decision grid, not a forecast' caveat. The board will read the same page twice.",
+      "fix": "Cut slide 8 and fold cannibalisation and rider-cost pass-through into slide 7's grid as two extra rows. Use the freed slide for the competitive-comparison argument (Tesco Whoosh, Carrefour Sprint, Delivery Hero), which the analysis raises but the deck never covers.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 2 executive_summary 'Test quick commerce with a 3-store store-picking pilot, not a dark-store rollout'",
+      "issue": "The summary promises the answer, the rider risk, the capital fit, what the pilot must prove and what would change the answer, in that order. But the deck never argues the capital fit with numbers (slide 5 has none) and never argues what would change the answer except on slide 8. The summary is ahead of the support.",
+      "fix": "After merging and adding, rewrite the summary to mirror the actual slide order: rider risk, capital mechanism, the two gates as targets, cannibalisation as the swing factor, and the explicit flip conditions from the sensitivity grid. Every line must point to a slide that carries it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 9 closing 'Approve the bounded test, set the gates, and revisit dark stores only on evidence'",
+      "issue": "The page is a roadmap visual but carries no owners, dates or budget because the brief forbids inventing them. A board decision page that asks for a \u20ac500k, 6-month pilot with no owner and no next step is not a decision page.",
+      "fix": "Keep the visual; add the two facts the deck already has: the 3-store, 6-month pilot and the two gates. Replace the roadmap visual with a decision table: approve / reject / defer, the gate thresholds, and the review date. If the brief allows, name the owner in the room at the meeting, not on the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Storyline, Argument 2; slide 7",
+      "issue": "Argument 2 says 'Quick commerce unit economics are unproven at scale in Europe' \u2014 evidence list is empty. Slide 7 gates the decision at basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order, but the storyboard states these are 'targets to be calibrated in the pilot, not sourced benchmarks'. So the two gates that the governing thought says decide scale-up are asserted, not derived. A committee will ask where \u20ac30 and \u20ac5 come from and there is no answer in the deck.",
+      "fix": "Request the benchmark set: European quick-commerce basket sizes and delivery cost per order from disclosed filings (Getir, Gorillas, Flink, Zapp pre/post consolidation) or broker notes; supermarket-operated models (Tesco Whoosh, Carrefour Sprint) where disclosed. Anchor \u20ac30 and \u20ac5 to at least one named source each and label them 'benchmark range' rather than 'target'. If no public benchmark exists, say so explicitly on slide 7 and make the gates 'to be set from pilot week 4 data' \u2014 but then slide 7's title 'the pilot economics work' must be removed.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Storyline, Argument 4; slide 5",
+      "issue": "Slide 5 asserts the capex gap is 'the argument' but states 'where no disclosed figure exists, the slide states the comparison as a mechanism'. Argument 4's evidence list is empty. The governing thought rests on 'a dark-store rollout at \u20ac2m+ per site cannot be underwritten' \u2014 that \u20ac2m+ has no source anywhere in the material. A board member will ask 'per site, for how many square metres, in which city, and whose number is that?'",
+      "fix": "Source the dark-store capex per site: fit-out, cold chain, racking, lease/rent-free, technology, working capital \u2014 from a named quick-commerce filing, a broker note, or a comparable European grocery dark-store build disclosed publicly. Present it as a range with the source. Then state store-picking incremental capex as a sourced range (labour hours, in-store picking technology, order staging). If neither is available, do not use \u20ac2m+ in the executive summary; replace with 'materially higher' and flag it as the first research task.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, slide 2 (executive summary)",
+      "issue": "The executive summary says 'the pilot caps capital at risk' but the governing thought in the brief specifies \u20ac500k. \u20ac500k does not appear on any slide in the storyboard, including slide 9's closing ('No owners, dates or budget invented beyond what the brief and facts give'). The board is being asked to approve a budget it cannot see.",
+      "fix": "Put the \u20ac500k pilot budget on slide 2's metrics panel and on slide 9. Break it into the components the pilot will actually consume \u2014 picking staff hours, staging and bags, technology/licence, third-party courier fee trial, measurement and analytics \u2014 with each line either sourced or labelled 'to be scoped'. If \u20ac500k is not defensible, restate as 'up to \u20ac500k' and say what triggers the top end.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, slide 3 vs slide 4",
+      "issue": "Slides 3 and 4 both use F3, F4, F5 (and slide 4 adds F9, F10) to make the same point \u2014 own the fleet, own the risk. Slide 3's title: 'Own the rider fleet and we own the classification risk; partner instead.' Slide 4's title: 'Store staff pick and third-party platforms deliver: the pilot contracts the classification risk out.' The second restates the first with the solution. Two slides, one argument.",
+      "fix": "Merge into one slide titled with the insight ('Rider classification is the risk; third-party couriers and store picking are the mitigation') with a two-column structure: exposure (country rules, fines, competitor classification) and mitigation (store pick, third-party last mile, monitoring). That frees a slide for the missing unit-economics or capex slide.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Storyline, slide 9 (closing)",
+      "issue": "The closing says 'revisit dark stores only if the pilot proves incremental demand and viable economics' \u2014 but no slide sets the numeric hurdle for 'incremental demand' or 'viable economics'. Slide 7 names basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5. Slide 8 names risks to those. The closing adds 'cannibalisation' as a criterion with no threshold anywhere. The decision rule is incomplete.",
+      "fix": "On slide 9, state the full gate set with thresholds: basket \u2265 \u20acX, delivery cost per order \u2264 \u20acY, cannibalisation \u2264 Z% of pilot delivery orders, contribution margin per order \u2265 \u20acW. Each threshold must trace back to slide 7 or slide 8. If a threshold cannot be set until the pilot, say 'gate to be calibrated from weeks 1-4; scale-up decision at month 6 on the calibrated gate'.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 6.0/10: revise, top issue: The slide's own brief says 'where no disclosed figure exists, the slide states the comparison as a mechanism'. The cover of the storyboard is 'Should a mid-size (Slide 5 'Store picking caps capital at risk; a dark-store rollout does not'); MD 3.3/10: revise, top issue: The governing thought is 'a dark-store rollout at \u20ac2m+ per site cannot be underwritten', but no slide in the deck contains a source for the \u20ac2m+ per dark-store  (Storyline, slides 5-8)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.84,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.75,
+      "md": 5.93
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 45,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 3,
+      "storyline": {
+       "status": "rejected",
+       "why": "locked slide 3 moved, merged or cut"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the sourced per-market cost of an owned employed rider fleet vs platform delivery (rates, registration or social-security burden) in the three pilot countries?",
+        "What is the sourced capex per dark store and the pilot capex, with a named source and date?",
+        "What is the sourced basket size and delivery cost per order at which European store-picking or quick-commerce models break even today?",
+        "What is the third-party platform's actual per-order delivery cost and the employed-rider cost per order in the target markets?",
+        "What is a sourced external benchmark for the cannibalisation share of quick-commerce orders, and a sourced per-order break-even basket size for European store-picking models?",
+        "What is the capex and per-site payback for a dark store in the target markets, sourced to a filing or press release?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.4,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.35,
+      "md": 5.45
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 38,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 3,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the sourced per-market cost of an owned employed rider fleet vs platform delivery (rates, registration or social-security burden) in the three pilot countries?",
+        "What is the sourced capex per dark store and the pilot capex, with a named source and date?",
+        "What is the sourced basket size and delivery cost per order at which European store-picking or quick-commerce models break even today?",
+        "What is the third-party platform's actual per-order delivery cost and the employed-rider cost per order in the target markets?",
+        "What is a sourced external benchmark for the cannibalisation share of quick-commerce orders, and a sourced per-order break-even basket size for European store-picking models?",
+        "What is the capex and per-site payback for a dark store in the target markets, sourced to a filing or press release?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       6,
+       8,
+       9,
+       10
+      ],
+      "revision": "whole deck"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.2,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.72,
+      "md": 4.67
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 41,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 3,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 9 slides, the deck 10"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the sourced per-market cost of an owned employed rider fleet vs platform delivery (rates, registration or social-security burden) in the three pilot countries?",
+        "What is the sourced capex per dark store and the pilot capex, with a named source and date?",
+        "What is the sourced basket size and delivery cost per order at which European store-picking or quick-commerce models break even today?",
+        "What is the third-party platform's actual per-order delivery cost and the employed-rider cost per order in the target markets?",
+        "What is a sourced external benchmark for the cannibalisation share of quick-commerce orders, and a sourced per-order break-even basket size for European store-picking models?",
+        "What is the capex and per-site payback for a dark store in the target markets, sourced to a filing or press release?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.55,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 5.1
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 42,
+     "reverted_to": 1
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.75,
+     "md": 5.93
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is right and the ask is finally sized, but the evidence is roundly out of order and slides 8 and 9 still show placeholders where the argument should be \u2014 this does not go to the board yet.",
+     "md": "The storyline is the right one and slide 6 finally sizes the ask, but the deck never manufactures its own decisive number \u2014 cost per order and the \u20ac500k build \u2014 and it sources its core regulatory claim to Wikipedia, so it cannot go to a board."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly forbid ('Replace a bare agenda page with a storyline or delete it').",
+      "fix": "Delete slide 3. The executive summary on slide 2 already is the storyline; renumber the following pages.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slides 2, 4, 5, 6 source lines",
+      "issue": "Every decision-critical fact is sourced to an aggregator: 'Source: Platform Work Directive 2024 - Wikipedia; Delivery Hero - Wikipedia', 'Uber BV v Aslam ... Gig worker - Wikipedia'. The house rule is primary sources for decision-critical facts.",
+      "fix": "Replace each source line with the primary document and date: the Directive's own text (Article 4) from EUR-Lex, Delivery Hero's annual report or 20-F for the contractor classification, and the Supreme Court judgment for Uber BV v Aslam.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 4 chart",
+      "issue": "The bar chart plots 'Own fleet: rules to administer per market 3 / Own fleet: cost of a classification breach 3 / Platform partner: ... 1 / 1' with no units, no axis label and no source. The title claims a partner-avoidance conclusion but the exhibit is an unlabelled ordinal score, so the page proves nothing.",
+      "fix": "State what 3 and 1 mean (e.g. '3 of 3 pilot markets require a separate employment-registration and social-security regime for an owned fleet; 1 for platform delivery') and add the source. If no source can be produced, replace the chart with the country-by-country table behind the count.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1 cover",
+      "issue": "The cover does not carry the ask: 'Should a mid-size European grocer launch quick commerce' is the question, and the sub-line 'test store picking in three dense urban stores before committing to dark stores' names no spend, no duration and no gates. The house lesson requires the governing thought and the ask on the cover.",
+      "fix": "Retitle slide 1 to 'Approve a 500k, 6-month, 3-store store-picking pilot, gated on a 30 basket and 5 delivery cost' and make the sub-line 'Do not approve a dark-store rollout at 2m+ per site until the pilot clears both gates.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The 'Pilot decision grid' panel is a bare bullet list of cells ('Basket size', 'Delivery cost 6.00', '20', 'Fail', 'Fail', 'Fail') with no rendered grid, no axis labels and no plotted thresholds; it does not prove the title and needs a voice-over.",
+      "fix": "Replace the bullet list with the actual 2x2 or matrix chart: basket size on one axis, delivery cost on the other, the \u20ac30 and \u20ac5 gates drawn as lines, and the pass/fail quadrants shaded. Add a one-line takeaway above it: 'Everything to the lower right of the two gates fails.' No cell text as bullets.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The exhibit is not the decision grid its own header promises; it is a list. The four right-hand boxes ('Basket gate', 'Delivery-cost gate', 'Classification risk', 'Legal test') are prose in framed boxes with no data and no owner.",
+      "fix": "Move the \u20ac30 and \u20ac5 gates out of the right-hand boxes and onto the chart itself; keep at most one box on classification risk pointing to the grid. If classification sits outside the grid, state it in one sentence under the chart, not as a fourth tile.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9",
+      "issue": "The 'Base case' and 'Downside' columns (30 / 22, 5 / 7, 20% / 40%) are labelled as illustrative planning assumptions in the footnote, yet the title says 'Four variables decide the pilot'. A board cannot decide on placeholders.",
+      "fix": "Either source the base and downside to a named external benchmark or the pilot's own pre-launch test, or relabel the page as 'Variables the pilot must return a value for' and delete the base and downside columns. Do not carry both a claimed base case and a footnote disowning it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 4 (\"Where the classification risk sits\")",
+      "issue": "The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is risk-weighted, \u20acm, headcount or index. A chart that cannot be read is not evidence, and the title's claim (\"partner instead\") rests entirely on this unreadable exhibit.",
+      "fix": "Either delete the chart and keep the four driver bullets, or rebuild it with a stated unit and scale (e.g. 'rules to administer, indexed: own fleet = 3 vs platform = 1; source: [named legal/regulatory review, date]') and footnote the entitlement. Do not leave an unlabelled index bar in front of a board.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slides 2, 4, 5, 6 source lines",
+      "issue": "Decision-critical regulatory facts are sourced to 'Platform Work Directive 2024 - Wikipedia', 'Gig worker - Wikipedia', 'Delivery Hero - Wikipedia'. A board cannot approve a \u20ac500k spend on the strength of an encyclopaedia entry for the EU directive that drives the whole rider-classification argument.",
+      "fix": "Cite the primary sources: the Directive (EU) 2024/2831 text and Article 4 with the OJ reference; Uber BV v Aslam with the UKSC citation and judgment date; Delivery Hero's annual report or the specific company disclosure for the contractor classification. Replace every Wikipedia source line.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 6 (\"Store picking caps the board's risk at 500k, against 2m+ for every dark store\") and slide 2",
+      "issue": "The two numbers that are the entire ask \u2014 \u20ac500k for 3 stores and \u20ac2m+ per dark store \u2014 are admitted in the slide 6 footnote to be 'planning assumptions, not quoted figures; the property and finance teams are to confirm them before the board approves spend.' The deck asks the board to approve a number the deck says is unconfirmed, and the executive summary presents them as if settled.",
+      "fix": "Do not ask for approval on 'to confirm' inputs. Either (a) present the CFO's signed-off build on slide 6 (store fit-out, picking kit, courier fees, systems, by line, summing to \u20ac500k), or (b) restate the decision as 'approve the pilot subject to the CFO confirming the \u20ac500k build by [date]', with the \u20ac2m+ dark-store figure carrying its own source line.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slides 2, 6, 8, 9",
+      "issue": "The gates are set at basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order, yet the deck nowhere shows the cost stack or basket economics that make those the break-even-adjacent levels. Slide 8's title itself concedes they are 'not proven break-even', and slide 6's footnote concedes the cost base is unconfirmed. Without a cost build, \u20ac30/\u20ac5 are arbitrary thresholds, not a decision rule.",
+      "fix": "Add one page (or a panel on slide 8) that builds the economics: picking labour per order, courier fee per order, packaging/systems, store gross margin per order, summing to the delivery cost per order and the contribution per order at a \u20ac30 basket. If the answer is 'we cannot build it yet', then slide 6 must say which team will build it and by when, and the gates must be presented as hypotheses to be validated, not thresholds the pilot is approved against.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7, 'Set the stop rule before launch' box and slide 9's cannibalisation row (base 20%, downside 40%, flip 'Above 30%')",
+      "issue": "The stop rule 'stop if more than half of delivery orders replace a store trip' is proposed with no derivation and directly contradicts slide 9's flip threshold of 'Above 30%'. Two different cannibalisation thresholds on consecutive pages, neither sourced, means the board cannot see what rule governs.",
+      "fix": "Pick one threshold and state its basis. If 30% is the rule, rewrite slide 7's box to 'Stop the pilot if cannibalisation exceeds 30% of delivery sales; above that level the pilot adds no new margin at the assumed basket and delivery cost.' If 50% is the rule, correct slide 9. Add a footnote on both pages: 'Threshold derived from [model / store-margin vs delivery-margin arithmetic], not an external benchmark.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 8, 'Basket gate' and 'Delivery-cost gate'; slide 9, basket base case 30, delivery base case 5",
+      "issue": "The two gates the board is asked to approve are asserted, not sourced. The footer admits 'the 30 basket and 5 delivery-cost gates are test thresholds set by the pilot design, not sourced break-even benchmarks.' A gate whose threshold is set by the design itself is not a gate \u2014 the board is being asked to approve numbers we chose. Slide 8's own right-hand column says 'below [30], no delivery-cost level passes', which asserts a structural relationship between the two gates that is not shown anywhere.",
+      "fix": "Benchmark both gates against an external comparator: a disclosed competitor basket or delivery cost, a published q-commerce cohort study, or the grocer's own store-margin arithmetic showing that at basket <30 and cost >5 the order is margin-negative. State the arithmetic on slide 8 in a small worked box ('at basket 30, gross margin \u20acX less pick \u20acY less delivery \u20acZ = \u20acW contribution'). If no external benchmark exists, say so and label the gates 'management-set test thresholds, no external benchmark' \u2014 but then they are not a decision test, they are a target, and slide 10 must say so.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 7, 'What the pilot must prove' column, first row",
+      "issue": "The right-hand column's first row says 'Tag every delivery order to the customer and match it to their store-trip history in the same week, so each order is classified as cannibalised or incremental.' This is a process description, not a proof. The title promises the page shows what the pilot must prove; the page shows how to tag, not what the result would have to be.",
+      "fix": "Replace the first row with the actual test: 'Classify every delivery order as cannibalised or incremental; report the split to the board monthly against the 30% stop rule.' Put the method in the exhibit on the left (where it already is) and keep the right column for the decision test.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8, exhibit 'Pilot decision grid: basket size against delivery cost per order'",
+      "issue": "The exhibit the title says shows 'the gates' contains a bare bullet list \u2014 'Basket size', 'Delivery cost 6.00', 'Delivery cost 5.00', 'Delivery cost 4.00', '20', 'Fail', 'Fail', 'Fail' \u2014 with no axes, no cells, no matrix. It is a list of labels where a 2x2 or a matrix of basket \u00d7 delivery-cost outcomes is required. The title says 'gates', the exhibit shows neither gate's boundary.",
+      "fix": "Rebuild as a grid: rows = basket (<20, 20-30, \u226530), columns = delivery cost (\u20ac4, \u20ac5, \u20ac6), cells = 'pass / fail / marginal' from a single stated margin formula. Put the formula in a footnote. The 'Fail/Fail/Fail' bullets go.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 2, tiles 03 and 05 vs slide 6 footnote",
+      "issue": "Slide 2 states 'Gate one: basket of 30 or more per order', 'Gate two: delivery cost of 5 or less per order', but the slide 6 footnote calls these 'planning assumptions, not quoted figures' and slides 8-9 call them 'test thresholds, not proven break-even points'. The deck is running three different statuses for the same two numbers.",
+      "fix": "Pick one status. In the slide 2 gate tiles write 'Test gates, not proven break-even thresholds' and carry that exact wording to slides 6, 8 and 9.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5 body panel",
+      "issue": "'The platform model is already under regulatory scrutiny' sits in a near-empty framed box under a four-column table, and the three giants '2 drivers / Proposed / Article 4' carry no numbers or dates. This page needs a voice-over.",
+      "fix": "Cut the near-empty box and absorb its point into the 'Why the design matters' panel, and give each of the three figures a date and a number: the Uber ruling date and what it decided, the Directive's status and year, and what Article 4 would change.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 6 title vs body",
+      "issue": "The title 'Store picking caps the board's risk at 500k, against 2m+ for every dark store' asserts numbers the house rule forbids: both are planning assumptions in the footnote, and the page presents them as a proven cap against a proven alternative.",
+      "fix": "Either keep the title and add a per-site capex line with source and date, or retitle to 'The pilot's modelled capital at risk is 500k; a dark-store site is modelled at 2m+, both unconfirmed' and mark each figure 'planning assumption' on the row.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 5",
+      "issue": "The left panel splits into four narrow columns whose text overflows its boxes ('Existing colleagues pick and pack in the store, so no new picking payroll'), while the right panel sits half empty under three giant words. The page looks busy and says nothing.",
+      "fix": "Collapse the four columns into a single three-row sequence (pick, last mile, payroll) and move the three giant words down into a supporting strip so the left and right panels are the same height.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 4 / slide 6",
+      "issue": "Slide 4's exhibit is a two-value ordinal bar chart and slide 6's 'exhibit' is the title repeated three times in a table. The reference pages (your own LOGIC benchmark pages) pair every cell or bar with a labelled driver and a sourced insight.",
+      "fix": "On slide 4 replace the bar chart with the country-by-country registration table the bars are counting; on slide 6 convert the middle column into a numbered capital-timeline (pilot capex now, dark-store capex on gate pass) so the difference is visible at a glance.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 45.9,
+     "questions": [
+      {
+       "question": "What is the disclosed or filed capex per dark store for any European quick-commerce player in the last three years?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What were the disposed or written-down asset values, last-disclosed revenues, and exit dates for Getir, Gorillas, Flink and Zapp in Europe?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What public data exists on basket size and delivery cost per order for any supermarket-operated quick-commerce model (Tesco Whoosh, Carrefour Sprint, or comparable)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the current employment-classification rules and enforcement posture for gig riders in the grocer's home market and in one or two peer markets?",
+       "status": "found",
+       "facts": [
+        "F6",
+        "F7",
+        "F8"
+       ],
+       "sources": [
+        "https://en.wikipedia.org/wiki/Delivery_Hero",
+        "https://en.wikipedia.org/wiki/Deliveroo",
+        "https://en.wikipedia.org/wiki/Gig_worker"
+       ]
+      },
+      {
+       "question": "What is the incremental capex and operating cost of running a store-picking quick-commerce pilot for 6 months across 3 stores for a mid-size European grocer?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the current (2025\u20132026) EU and national rules on platform/rider classification, and have any member states transposed the Platform Work Directive?",
+       "status": "found",
+       "facts": [
+        "F9",
+        "F10"
+       ],
+       "sources": [
+        "https://en.wikipedia.org/wiki/Platform_Work_Directive_2024"
+       ]
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F6",
+       "text": "In contrast to Delivery Hero's 2018 annual report, which includes \"riders\" as employees, Delivery Hero's national subsidiaries (Foodora, Foodpanda, etc.) usually classify their workers as independent contractors and not employees. (Source: en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28; https://en.wikipedia.org/wiki/Delivery_Hero)",
+       "url": "https://en.wikipedia.org/wiki/Delivery_Hero"
+      },
+      {
+       "id": "F7",
+       "text": "Deliveroo argued that current employment legislation meant that companies in the on-demand economy were forced to choose between offering riders flexible work or benefits. (Source: en.wikipedia.org, Deliveroo - Wikipedia, 2015-07-30; https://en.wikipedia.org/wiki/Deliveroo)",
+       "url": "https://en.wikipedia.org/wiki/Deliveroo"
+      },
+      {
+       "id": "F8",
+       "text": "In most cases, the providers of labour services via platforms are formally independent contractors rather than employees. (Source: en.wikipedia.org, Gig worker - Wikipedia, 2019-05-13; https://en.wikipedia.org/wiki/Gig_worker)",
+       "url": "https://en.wikipedia.org/wiki/Gig_worker"
+      },
+      {
+       "id": "F9",
+       "text": "The Platform Work Directive 2024 (EU) 2024/2831 is a proposed European Union Directive on the regulation of platform work in EU law. (Source: en.wikipedia.org, Platform Work Directive 2024 - Wikipedia, 2022-01-05; https://en.wikipedia.org/wiki/Platform_Work_Directive_2024)",
+       "url": "https://en.wikipedia.org/wiki/Platform_Work_Directive_2024"
+      },
+      {
+       "id": "F10",
+       "text": "Article 4 says that employment status is to be determined by law and collective agreements, not contracts: (Source: en.wikipedia.org, Platform Work Directive 2024 - Wikipedia, 2022-01-05; https://en.wikipedia.org/wiki/Platform_Work_Directive_2024)",
+       "url": "https://en.wikipedia.org/wiki/Platform_Work_Directive_2024"
+      }
+     ]
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 19.9,
+     "questions": [
+      {
+       "question": "What basket size and delivery cost per order have European grocery-delivery operators disclosed, or what has been filed by Tesco Whoosh, Carrefour Sprint, Delivery Hero's food-delivery unit, and the surviving quick-commerce players (Flink, Getir, Gorillas, Zapp) on order value, order volume and deli",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What have European regulators actually imposed on gig-economy classification \u2014 named enforcement actions, fines, or court rulings in the grocer's home market or comparable EU markets \u2014 as distinct from 'possible fines'?",
+       "status": "found",
+       "facts": [
+        "F11"
+       ],
+       "sources": [
+        "https://en.wikipedia.org/wiki/Gig_worker"
+       ]
+      },
+      {
+       "question": "What capex and payback has a mid-size European grocer actually incurred per dark store, and per store-picking retrofit, in any disclosed programme?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What observed substitution rates between grocery delivery and in-store trips exist in European markets \u2014 any published cannibalisation or channel-shift study, even directional?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the transposition status and operative obligation of Directive (EU) 2024/2831 as at December 2026, per EUR-Lex and the national transposing measures?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What do Carrefour Sprint, Tesco Whoosh and each named pure-play operator (Getir, Gorillas, Flink, Zapp) actually disclose in their most recent filings \u2014 revenue, orders, store count, delivery model \u2014 and what unit economics do they leave out?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F11",
+       "text": "An example is the October 2016 ruling against Uber in Uber BV v Aslam, which supported the claim of two Uber drivers that they should be classified as workers and receive the associated worker rights and benefits. (Source: en.wikipedia.org, Gig worker - Wikipedia, 2019-05-13; https://en.wikipedia.org/wiki/Gig_worker)",
+       "url": "https://en.wikipedia.org/wiki/Gig_worker"
+      }
+     ]
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 41.8,
+     "questions": [
+      {
+       "question": "What are the disclosed or estimated unit economics of European quick-commerce and supermarket-operated store-picking models: average basket size, delivery cost per order, and capex per dark store versus per store-picking retrofit?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of quick-commerce orders in comparable European urban catchments has been incremental versus cannibalised from existing store trips?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What have Tesco Whoosh and Carrefour Sprint disclosed about the operating model and the economics of their quick-commerce offers?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the capex per dark store for a European quick-commerce build (fit-out, cold chain, picking equipment, lease) and the incremental capex per store to add store-picking, both sourced to a filed company report or a credible transaction report?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What cannibalisation rate have listed European grocers with an online delivery channel disclosed, or what range is available from a published industry study \u2014 expressed as share of delivery orders that substitute for an in-store trip?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the transposition status and deadline of Directive (EU) 2024/2831 in the specific member states of operation, and what does Article 4 require of a grocer using a third-party courier platform rather than employing riders?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 20.3,
+     "questions": [
+      {
+       "question": "What is the source figure for \"Store picking caps the board's risk at 500k, against 2m+ for every dark store\" (500k)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"ost per order | 5 | 7 | Above 5 | Cost per delivered order, all- | Cannibalisation rate | 20% | 40% | Above 30\" (20%)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"r order | 5 | 7 | Above 5 | Cost per delivered order, all- | Cannibalisation rate | 20% | 40% | Above 30% | Sh\" (40%)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Approve the 500k pilot, set the two gates, and revisit dark stores only on e\" (500k)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Should a mid-size European grocer launch quick commerce",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Approve a 6-month, 3-store picking pilot, gated on basket size and delivery cost",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "words_only",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Owning the rider fleet means owning the classification risk; partner instead",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Store staff pick and platforms deliver, keeping rider classification risk off the grocer",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Store picking caps the board's risk at 500k, against 2m+ for every dark store",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "The pilot must measure cannibalisation, which is currently unmeasured.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "The pilot's gates are a 30 basket and a 5 delivery cost, not proven break-even.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Four variables decide the pilot: basket size, delivery cost, cannibalisation and rider-cost pass-through.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Approve the 500k pilot, set the two gates, and revisit dark stores only on evidence.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a client reading it cold would not follow the slide); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide); slide 8 (a client reading it cold would not follow the slide) ....",
+  "rework_rounds": {
+   "2": 9,
+   "6": 6,
+   "7": 1,
+   "8": 9
+  }
+ }
+}
