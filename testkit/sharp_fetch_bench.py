@@ -150,10 +150,11 @@ def pages(out):
 
 def research(out):
     rows = []
-    for q in QUESTIONS:
-        for mode in ("off", "fallback"):
+    for i, q in enumerate(QUESTIONS):
+        for mode in (("off", "fallback") if i % 2 == 0 else ("fallback", "off")):   # alternate who goes first
             os.environ["MH_SHARP_FETCH"] = mode
             web._CACHE.clear()
+            web._COOL.clear()                           # one arm's rate-limit rest must not skip engines for the other
             t = time.monotonic()
             try:
                 txt = web.research(q)
@@ -166,7 +167,7 @@ def research(out):
             print(f"{mode:<9} read {rows[-1]['sources_read']} sources, {rows[-1]['chars']} chars, "
                   f"{rows[-1]['seconds']} s  {q[:60]}" + (f"\n          {rows[-1]['head']!r}" if rows[-1]["head"] else ""),
                   flush=True)
-            time.sleep(20)                              # let the free engines rest between runs
+            time.sleep(30)                              # let the free engines rest between runs
     if out:
         Path(out).write_text(json.dumps(rows, indent=1))
 
