@@ -92,6 +92,40 @@ def pid_alive(pid: int) -> bool:
         return True
 
 
+def _started(pid: int) -> float | None:
+    """When the process started (seconds since the epoch), or None when it cannot be told."""
+    try:
+        import psutil
+        return round(psutil.Process(pid).create_time(), 2)
+    except Exception:  # noqa: BLE001 - no psutil, or the process is gone
+        return None
+
+
+def still_ours(pid: int, started: float | None) -> bool:
+    """pid is still the LibreOffice an earlier broker wrote down: a LibreOffice process, started when it was then.
+    After a restart, or a long while, the number can belong to anything else (a shell, the app itself), and killing
+    its process group would take that down."""
+    if not pid_alive(pid):
+        return False
+    try:
+        import psutil
+        p = psutil.Process(pid)
+        if started is not None and abs(p.create_time() - float(started)) > 1.0:
+            return False
+        cmd = p.cmdline()
+        names = (p.name() + " " + (Path(cmd[0]).name if cmd else "")).lower()
+    except ImportError:
+        if not sys.platform.startswith("linux"):
+            return False                                     # cannot tell: leave it alone
+        try:
+            names = Path(f"/proc/{pid}/cmdline").read_bytes().split(b"\0")[0].decode(errors="replace").lower()
+        except OSError:
+            return False
+    except Exception:  # noqa: BLE001 - gone, or not ours to read
+        return False
+    return "soffice" in names or "oosplash" in names
+
+
 def _kill_group(pid: int) -> None:
     try:
         if os.name == "nt":
@@ -169,8 +203,9 @@ class Server:
     def _clean_stale(self) -> None:
         old = read_info()
         if old:
+            started = old.get("lo_started") or {}
             for pid in old.get("lo_pids") or []:
-                if pid_alive(int(pid)):
+                if still_ours(int(pid), started.get(str(pid))):
                     _kill_group(int(pid))
         try:
             info_path().unlink()
@@ -224,6 +259,8 @@ class Server:
         pids += [p.pid for p in list(proc._LIVE)]
         if pids != self.info.get("lo_pids"):
             self.info["lo_pids"] = pids
+            known = self.info.get("lo_started") or {}
+            self.info["lo_started"] = {str(p): known.get(str(p)) or _started(p) for p in pids}
             try:
                 _write_private(info_path(), self.info)
             except OSError:

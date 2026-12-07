@@ -3,6 +3,7 @@ the cache keyed by content, the restart after a crash, the broker that every pro
 kept bounded. Replaces tests/test_lo_session.py (the kept session is now the runtime's uno driver)."""
 import json
 import os
+import shutil
 import subprocess
 import sys
 import threading
@@ -382,6 +383,39 @@ def test_a_stale_broker_file_is_replaced(broker, tmp_path):
                                          "lo_pids": []}))
     assert OR.convert(_docx(tmp_path / "a.docx", "a"), "pdf", tmp_path / "o").exists()
     assert B.read_info()["pid"] != 999999
+
+
+@pytest.mark.skipif(os.name == "nt", reason="POSIX process groups")
+def test_a_stale_broker_file_never_kills_a_process_that_reused_the_number(broker, tmp_path):
+    """After a restart the LibreOffice numbers in an old broker.json can belong to anything: a shell, the app. The
+    next broker killed the whole process group of each live one; it now kills only a LibreOffice started then."""
+    other = subprocess.Popen(["sleep", "60"], start_new_session=True)
+    try:
+        B.base().mkdir(parents=True, exist_ok=True)
+        B.info_path().write_text(json.dumps({"protocol": B.PROTOCOL, "pid": 999999, "port": 9, "token": "x",
+                                             "lo_pids": [other.pid]}))
+        assert OR.convert(_docx(tmp_path / "a.docx", "a"), "pdf", tmp_path / "o").exists()
+        assert other.poll() is None, "a process that only shares the number was killed"
+    finally:
+        other.kill()
+        other.wait()
+
+
+@pytest.mark.skipif(os.name == "nt" or not shutil.which("bash"), reason="POSIX exec -a")
+def test_a_leftover_libreoffice_is_still_ended(tmp_path):
+    left = subprocess.Popen(["bash", "-c", "exec -a soffice.bin sleep 60"], start_new_session=True)
+    try:
+        deadline = time.time() + 5
+        while time.time() < deadline and not B.still_ours(left.pid, None):
+            time.sleep(0.05)
+        started = B._started(left.pid)
+        assert B.still_ours(left.pid, started)
+        assert not B.still_ours(left.pid, started - 60)       # same number, another start: not the one written down
+        B._kill_group(left.pid)
+        assert left.wait(timeout=5) is not None
+    finally:
+        if left.poll() is None:
+            left.kill()
 
 
 def test_the_broker_reports_time_waiting_apart_from_converting(broker, tmp_path):
