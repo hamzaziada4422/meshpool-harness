@@ -23,9 +23,14 @@ HEAD_SHA=$(git rev-parse HEAD); INT_SHA=$(git rev-parse "origin/$INT"); DECK_SHA
 cd "$BASE"
 OUT="$BASE/out/$ROUND"; rm -rf "$OUT"; mkdir -p "$OUT"
 export PYTHONPATH="$BASE/code/app"
+# the code runs from a checkout, not the app bundle: point it at the app's own LibreOffice, or the review panel
+# cannot render the deck and no reviewer scores it (round 2: "the deck could not be rendered for review")
+[ -n "$SOFFICE" ] && export MH_SOFFICE="$SOFFICE"
 echo "{\"merged_head\": \"$HEAD_SHA\", \"o5iqjy\": \"$INT_SHA\", \"v0v8yd\": \"$DECK_SHA\", \"python\": \"$PY\"}" > "$OUT/code.json"
 echo "== diagnostic"
 "$PY" -P "$BASE/code/testkit/deck_bench/diag.py" "$OUT/diag.json" > "$OUT/diag.log" 2>&1; tail -c 1500 "$OUT/diag.log"; echo
+# a round without research or without the review render measures the bench, not the app: stop before spending
+"$PY" -c 'import json,sys; d=json.load(open(sys.argv[1])); ok=d["allowed"][0] and (d.get("soffice") or [None])[0]; print("preflight:", "ok" if ok else "FAILED", d["allowed"], d.get("soffice")); sys.exit(0 if ok else 1)' "$OUT/diag.json" || { echo "preflight failed; not running decks"; exit 6; }
 for k in a b c d e; do
   echo "== deck $k"
   mkdir -p "$OUT/$k"
