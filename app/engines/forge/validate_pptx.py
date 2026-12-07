@@ -195,8 +195,9 @@ def _grid(m: dict, R: dict) -> tuple[list[float], tuple[float, float]]:
         try:
             from .render import LEFT as _RL, RIGHT as _RR, COLS as _RC, GUT as _RG
             grids.append((_RL, _RR, _RC, _RG))
-        except Exception:                                  # noqa: BLE001 - the template grid alone
-            pass
+        except Exception as _e:                            # noqa: BLE001 - the template grid alone
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "forge.validate_pptx.render_grid")
     for lo, hi, cols, gut in grids:
         cw = (hi - lo - gut * (cols - 1)) / cols
         edges.update({lo, hi})
