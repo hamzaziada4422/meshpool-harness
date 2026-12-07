@@ -42,9 +42,10 @@ def _descendants(pid: int) -> list:
 
 
 def _killpg(pid: int, sig) -> bool:
-    """Signal the group led by pid. False when there is no such group (or it is ours: never signal ourselves)."""
+    """Signal the group led by pid. False when there is no such group, or it is one never to signal: ours, or init's
+    (group 1: a stand-in process object with pid 1, from a test's fake Popen, took the whole machine down)."""
     try:
-        if pid <= 0 or pid == os.getpgrp():
+        if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1 or pid == os.getpgrp():
             return False
         os.killpg(pid, sig)
         return True
@@ -62,6 +63,8 @@ def kill_tree(p, grace: float = 0.0) -> None:
     if p is None:
         return
     pid = getattr(p, "pid", None)
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 1:
+        pid = None                            # not a process of ours: no group or tree to signal
     try:
         alive = p.poll() is None
     except Exception:  # noqa: BLE001

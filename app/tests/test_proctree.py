@@ -124,3 +124,33 @@ def test_mutate_run_uses_the_tree_kill(monkeypatch, tmp_path):
     monkeypatch.setattr(proctree, "kill_tree", lambda p, **k: (seen.append(p.pid), real(p, **k)))
     assert mutate._run([[sys.executable, "-c", "import time; time.sleep(30)"]], str(tmp_path), 0.5) is None
     assert seen
+
+
+def test_a_stand_in_process_with_pid_1_is_never_signalled(monkeypatch):
+    """A test's fake Popen with pid 1 reached kill_tree at exit (core/tools' background list): the group signal went to
+    init and ended the machine. Pids of 1 or less and non-integers are never signalled, nor their 'children' looked up;
+    the object is still asked to stop itself."""
+    from meshpool_harness import proctree
+    sent = []
+    monkeypatch.setattr(proctree.os, "killpg", lambda pg, sig: sent.append(("killpg", pg, sig)))
+    monkeypatch.setattr(proctree.os, "kill", lambda pid, sig: sent.append(("kill", pid, sig)))
+    monkeypatch.setattr(proctree, "_descendants", lambda pid: sent.append(("descendants", pid)) or [])
+
+    class Fake:
+        def __init__(self, pid):
+            self.pid, self.killed = pid, False
+
+        def poll(self):
+            return None
+
+        def kill(self):
+            self.killed = True
+
+        def wait(self, timeout=None):
+            return 0
+    for pid in (1, 0, -5, True, "7", None):
+        f = Fake(pid)
+        proctree.kill_tree(f, grace=0.2)
+        assert f.killed
+    assert sent == []
+    assert proctree._killpg(1, 9) is False and sent == []
