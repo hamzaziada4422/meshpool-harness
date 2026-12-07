@@ -1,0 +1,81 @@
+{
+ "build_usd": 3.0,
+ "runs": [
+  {
+   "company": "Autodesk",
+   "ticker": "ADSK",
+   "seconds": 1473,
+   "state": "working",
+   "error": null,
+   "build_usd": 1.502,
+   "workbook": "adsk/ADSK_DCF_Valuation (2).xlsx",
+   "deck": "adsk/deck.pptx",
+   "rubric_score": 8.9,
+   "rubric_blocking": 2,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M22 deck_ties"
+   ],
+   "md_workbook": {
+    "overall": 3.85,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Unit collision across tabs. Revenue is stated in 'millions' but the value 0.007206 is the raw statement amount (7,206 thousand), i.e. it is in billions against a 'millions' label. Every DCF line inherits this: DCF!B11 EBITDA = 0.002062, DCF!B49 EV = 0.0188, DCF!B67 equity = -2,799.98. The cure cannot be a rescale of the DCF alone; the whole chain from Historicals through DCF to Reverse DCF is in the same wrong unit.",
+     "The change in NWC is computed against a base that is ten to the power of error away from the forecast. With revenue_base = 0.007206 and B8 = 0.008253, the delta is 1e-4, not the ~1,000m the driver implies. The FCF line (DCF!B19 = 0.001556) is therefore not a cash flow in any senses; it is the arithmetic of two mismatched units.",
+     "The model's headline answer is negative. A DCF can produce a negative per-share value (a net-debt-heavy, low-FCF company), but not with the inputs on the page: EBITDA is positive every year, capex is under 3% of revenue, and terminal growth is 2.5%. The negative per-share is a symptom of the unit error, not of the business, and the market-check tab confirms it: mc_ev_ebitda_mkt = 26,517,787.92x, which is nonsensical. The gap-flag 'REVIEW' is written as if a real disagreement has been identified when nothing has.",
+     "The two terminal methods are not in the same unit world and do not agree: Gordon implies 6.91x EBITDA against an exit multiple of 23.10x, a 138.4% gap. A cross-check gap over 25% must be explained; 138.4% is the model telling you the terminal-value math and the exit multiple are measuring different businesses. With a 64.2% TV share, the model is also not far from the sanity threshold.",
+     "Rubric M1 fails on this sheet. Revenue is a single growth rate driver, not an operating driver. There is no customer count, seat count, ARPU, renewal rate or segment build. The range is also self-referential: 3.7% low is the last year of the fade, not an independent view, and the bull/bear cases are 'Base +/- 3%' which is not a stress on anything the business reports.",
+     "The balance-sheet claims, the share count and the exit multiple are typed in as 'Given by the user', but Historicals!D25 shows total borrowings of 2,540 as of FY2026 while the model uses 4,700. That is a 2,160 gap with no explanation. Cash 1,900 does not tie to any line on the Historicals tab either. Diluted shares 208 is presented without a TSM calculation. These are the inputs the equity bridge and per-share value stand on and they are unsourced."
+    ]
+   },
+   "md_deck": {
+    "overall": 6.35,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The rubric's M22 FAIL reads \"slide 1: '$13.46 a share' vs workbook -13.46, -13.46\". The deck's own value per share is the model's own output and cannot be shown as a deck-generated number. Either it ties to the workbook or it is wrong.",
+     "The margin path is given three different descriptions: slide 2 \"Margin falls to a 21.3% floor\"; slide 3 \"The margin path dips to 21.3% in year three\"; slide 7 \"Starts at 25.0% and moves a third of the way to the 2.7% emerging-market industry margin\" and elsewhere slides 2/4 say the floor is the emerging-market industry margin of 21.3%. 21.3% and 2.7% cannot both be the emerging-market margin the path converges on. The trough year is also stated as both \"year three\" (slide 3) and \"by year five\" (slide 4).",
+     "Slides 4 and 6 state \"The value per share with each input corrected is not shown: the workbook has not been rerun with the corrected inputs.\" A deck whose entire output is \"no valuation\" and \"cannot present a valuation yet\" has no thesis it can stand on and no value range; the reader leaves with only the negative number. The rubric's M22 already flags the number; the deck compounds the problem by refusing to quantify the fix."
+    ]
+   }
+  },
+  {
+   "company": "Oriental Weavers",
+   "ticker": "ORWE.CA",
+   "seconds": 1500,
+   "state": "working",
+   "error": null,
+   "build_usd": 1.502,
+   "workbook": "orwe/Oriental_Weavers_DCF.xlsx",
+   "deck": null,
+   "rubric_score": 9.5,
+   "rubric_blocking": 1,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build"
+   ],
+   "md_workbook": {
+    "overall": 5.45,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Unit-scale error across the entire model. Raw statement amounts are in EGP; h_to_m = 1e-06 converts to millions, but the values are already being read at a scale that makes every named cell a millionth of what it should be. Revenue FY2025 reads 0.02662 'millions' when Historicals shows revenue in the tens of thousands; equity value computes to 0.01434 (DCF!B68) and value per share to 2.825e-05 (DCF!B73) against a share price of 23.5 (Market check!B13). That is a ~10^6x error, and because every downstream formula is internally consistent, no check fires.",
+     "The market check reports the DCF EV is 100% below the market and the 'market' EV/EBITDA is 3.0 million times while the DCF multiple is 2.9x. These are the same scale error showing up on the face of a comparison tab. A REVIEW flag at -100% is not a review, it is a broken tab: either the market side or the DCF side is in different units and nobody looked. A client reading EV/EBITDA of 3,034,242x stops reading anything else.",
+     "M1 is failed and I agree: revenue is one fade-from-growth rate with no volume, price or segment driver, and rev_growth = 23.6% is sourced to 'statements, median of FY2024-FY2025' (Assumption book) \u2014 that is a back-cast, not a forward driver. The company reports segments; the answer depends on whether carpets and the (higher-margin) rug/export mix hold. A single blended growth rate hides the mix that drives the margin schedule."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}

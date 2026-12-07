@@ -1,0 +1,23 @@
+DCF MD rubric: 9.5/10, 1 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 FAIL [blocking] revenue_build: revenue is last year's grown at Revenue growth (driver): one rate, no operating drivers. Build it from operating drivers (volume x price, customers x ARPU, capacity x utilisation x price) or from the reported segments, each driver sourced (DCF!A8)
+- M2 ok [blocking] sources: 38 inputs sourced
+- M3 ok [blocking] margins: EBITDA margin (%) (DCF!A10)
+- M4 ok [blocking] da: Depreciation and amortisation (EGP m, negative) (DCF!A12)
+- M5 ok [blocking] capex: Capex (EGP m, negative) (DCF!A17)
+- M6 ok [blocking] nwc: Investment in working capital (EGP m, negative) (DCF!A19)
+- M7 ok [blocking] ufcf: from investment in working capital (egp m, negative) | capex (egp m, negative) | ebitda (egp m) | tax on ebit (egp m, negative; none on losses) (DCF!A20)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (DCF!A22)
+- M9 ok [major] beta_source: A. Damodaran, NYU Stern, 2026-01-05 (Inputs!A49)
+- M10 ok [blocking] tv_gordon: Terminal value, Gordon growth (EGP m; #N/A unless growth is below WACC) (DCF!A47)
+- M11 ok [blocking] tv_exit: Terminal value, exit multiple (EGP m) (DCF!A54)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A56)
+- M13 ok [blocking] mid_year: Discount period (years from the last year end, mid-year convention) (DCF!A21)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A68)
+- M15 ok [blocking] per_share: Value per share (EGP) on Diluted shares (m) (DCF!A73)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 25 live cells (DCF!A76)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (DCF!A84)
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 ok [major] sanity: WACC 29.7%, g 8.6%, TV 50% of EV
+- M20 ok [major] scenarios: base / bull / bear behind the scenario switch
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given

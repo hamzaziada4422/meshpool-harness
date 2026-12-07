@@ -1,0 +1,147 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 5.0,
+   "assumptions": 6.0,
+   "valuation": 5.0,
+   "structure": 7.0,
+   "outputs": 5.0
+  },
+  "overall": 5.45,
+  "calibrated": 5.45,
+  "verdict": "revise",
+  "headline": "The engine passed everything because no check divides EGP by a share count, but the workbook is off by a factor of a million and a half: the model values Oriental Weavers at 0.00003 EGP against a 23.5 EGP market price, and you are proposing to send that to a client.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!h_to_m and every scaled named cell: revenue_base (DCF!B4 area) = 0.02662, mc_mcap = 15,630.08 (Market check!B50), dcf_ev = 0.01505 (DCF!B50), dcf_per_share = 2.825e-05 (DCF!B73)",
+    "issue": "Unit-scale error across the entire model. Raw statement amounts are in EGP; h_to_m = 1e-06 converts to millions, but the values are already being read at a scale that makes every named cell a millionth of what it should be. Revenue FY2025 reads 0.02662 'millions' when Historicals shows revenue in the tens of thousands; equity value computes to 0.01434 (DCF!B68) and value per share to 2.825e-05 (DCF!B73) against a share price of 23.5 (Market check!B13). That is a ~10^6x error, and because every downstream formula is internally consistent, no check fires.",
+    "fix": "Find the scale step: either h_to_m is applied twice or the statements are being read at a different unit than the header states. Correct h_to_m so that revenue_base times the forecast growth lands in the same units as the Historicals tab (revenue FY2025 should be in the same millions as h_ebitda_2024 = 3,803). Then propagate and confirm dcf_per_share is a two-digit EGP number before anything else is touched.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Market check!B54 = -100.0%, B62/B62 gap = -100.0%, C63 = 3,034,241.88x, C62 = 4,474,688.15x, C64 = 587,089.57x, mc_gap_flag (B58) = REVIEW",
+    "issue": "The market check reports the DCF EV is 100% below the market and the 'market' EV/EBITDA is 3.0 million times while the DCF multiple is 2.9x. These are the same scale error showing up on the face of a comparison tab. A REVIEW flag at -100% is not a review, it is a broken tab: either the market side or the DCF side is in different units and nobody looked. A client reading EV/EBITDA of 3,034,242x stops reading anything else.",
+    "fix": "Do not ship the market check until the DCF and market EV are in the same unit. After the h_to_m fix, mc_mcap (B50) and mc_ev (B52) and dcf_ev (B53) must be within a normal multiple of each other; the EV/EBITDA rows (B62, B63, B64) should land in a plausible single-digit-to-low-teens range against peers, and mc_gap_price (B47) should be a real percentage, not -100%.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B6 = EXP(LN(1+rev_growth)+growth_fade*(LN(1+terminal_growth)-LN(1+rev_growth))*(B5-1)/MAX(1,COUNT(...))), with rev_growth = 23.6% (DCF!B5 named rev_growth)",
+    "issue": "M1 is failed and I agree: revenue is one fade-from-growth rate with no volume, price or segment driver, and rev_growth = 23.6% is sourced to 'statements, median of FY2024-FY2025' (Assumption book) \u2014 that is a back-cast, not a forward driver. The company reports segments; the answer depends on whether carpets and the (higher-margin) rug/export mix hold. A single blended growth rate hides the mix that drives the margin schedule.",
+    "fix": "Rebuild DCF!B7:F7 as the sum of the reported segments (volume x price or capacity x utilisation x price per segment), each driver with its own source, rationale and low/high range on Inputs. Keep the fade formula for the outer years but let it fade each driver, not a blended rate.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs: rev_growth_bull = 26.6% / rev_growth_bear = 20.6%, source 'Base +/- 3% (no researched range)'; ebitda_margin_base = 15.7%, source cites 'moving toward the industry margin (Damodaran, Emerging Markets): statements, median of FY2023-FY2025' \u2014 two sources spliced into one label with no split",
+    "issue": "The scenario ranges are an invention (+/-3% around a modelled base, self-labelled 'no researched range') dressed as a researched range, and the EBITDA margin source label is internally contradictory: it claims both Damodaran and 'median of FY2023-FY2025'. The Assumption research tab rows for these all say 'source: MISSING'. So M2's '38 inputs sourced' counts labels, not real provenance.",
+    "fix": "Go to the filings and analyst notes and put a real low/high on the revenue growth and margin drivers, or delete the bull/bear cases and say the scenario switch is a method, not a range. Split the EBITDA margin source into the two components (history vs. Damodaran) with a page/date for each.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs 'Risk-free rate (country risk premium included)' [risk_free] = 28.1%, source 'local bond less default spread: Central Bank of Egypt, 2026-12-07'; Assumption research tab shows 'risk free = 18.36%' and 'country risk premium = 9.71%' with source MISSING; the WACC line (DCF!B35 = 29.7%) is built off 28.1%",
+    "issue": "The risk-free is two different numbers in two places \u2014 28.1% on Inputs and 18.36% on the research tab \u2014 and the country-risk add-on of 9.71% has no source. On a 29.7% WACC the risk-free is more than half the answer, so this is not a footnote. The WACC sensitivity grid (DCF!A76) is built around a number that the model itself contradicts.",
+    "fix": "Pick one risk-free. If 28.1% is risk-free-plus-country-premium, show the build: country risk-free (which source, date) plus CRP (Damodaran country spread, which date). Reconcile the research tab entry (18.36%) to the Inputs entry or explain why they differ, and re-run the WACC grid on the reconciled number.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B29 = 24.7% (debt weight from Damodaran, 2026-01-05); DCF!B33 = 26.2% (cost of debt); no distressed-debt / probability-of-default adjustment shown despite WACC of 29.7%",
+    "issue": "Debt weight is a Damodaran industry average applied to a company whose own balance sheet shows total borrowings of 7,564.64 (Historicals!D25) against an equity value near zero on these numbers. The cost of debt of 26.2% plus risk-free of 28.1% plus ERP of 4.4% levered to 33.4% cost of equity (DCF!B32) \u2014 spelling out a company in stress \u2014 but no distress or structural-break adjustment is shown. On the corrected scale this could be fine, but at 29.7% the model should say why the company is not in trouble.",
+    "fix": "Lay out the WACC build line by line on the DCF: target debt/total capital with a source (peer set at market values, dated, not just a Damodaran industry label), pre-tax cost of debt from OW's own yields or rating, and either a distress adjustment to the debt weight or a sentence explaining why none is needed given a 29.7% WACC.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Checks tab: 17 checks, 2 not OK \u2014 'DCF value per share against the market price (gap): difference -1, status REVIEW' and 'Implied exit multiple against the sector: difference 2.56, status REVIEW'",
+    "issue": "MasterCheck (Checks!F3) reads OK while two individual checks read REVIEW. That is a false green light: either MasterCheck is not an AND of the individual statuses, or the two REVIEW lines are being excluded from the rollup. A reader who looks only at F3 sees a clean file; the workbook is not clean.",
+    "fix": "Make MasterCheck = IF(COUNTIF(status_range,\"REVIEW\")+COUNTIF(status_range,\"FAIL\")=0,\"OK\",\"REVIEW\") and fix the underlying gaps. Do not ship with MasterCheck OK and any child check non-OK.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "DCF!A47, A54, A56, A68, A73 label text subjects ('Terminal value, Gordon growth (EGP m; #N/A unless growth is below WACC)')",
+    "issue": "Labelling is dense and laced with hedging ('#N/A unless'), and the named-cell style mixes a subject clause with a caveat. Reader has to parse two sentences for one line.",
+    "fix": "Trim one clause per row label; move the '#N/A unless g<WACC' condition to a single footnote. Banker label style is 'Terminal value (Gordon)' with the number to the right.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Market check!G81 'WACC is 29.7% against a sensible EGP band of 28.0% to 30.0%: risk-free 18.4% in EGP plus beta 0.7 to 1.3 times a 4.4%...' vs Inputs risk_free = 28.1%",
+    "issue": "The sanity band text states the risk-free is 18.4% while Inputs sets 28.1% and the DCF builds WACC off 28.1%. Same workbook, two risk-free rates, both displayed. That is exactly the kind of thing a client catches.",
+    "fix": "Harmonise the number or the label. If 28.1% includes a country risk premium, the band text should say so and use 28.1%; if 18.4% is the correct risk-free, the DCF WACC and the Inputs line must be rebuilt.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "DCF!B21 (0.5, 1.5, ... 4.5), DCF!B23 discount factors, DCF!B43 Gordon discount period uses F21",
+    "what": "Mid-year convention is applied consistently and the Gordon value is discounted on the same 4.5-period factor as the final year cash flow.",
+    "why": "This is the item most first drafts get wrong (Q4-only discounting, or a mismatched TV period). It is right here."
+   },
+   {
+    "where": "DCF!A47 (Gordon) and DCF!A54 (exit) with A56 implied multiple and A57/58 implied growth",
+    "what": "Terminal value is done both ways with a cross-check, and dcf_tv_gap = 38.4% is flagged (over 25%) rather than hidden.",
+    "why": "Two methods plus a quantified gap is the standard a hostile committee expects; keep the flag even after the fix, it is the point."
+   },
+   {
+    "where": "Assumption research tab (108 rows x 13 cols)",
+    "what": "A separate tab exists to trace every assumption to its source.",
+    "why": "The intent is right and the folder is there to be filled \u2014 38 inputs are named and the structure for provenance is in place. Fix the units and the sourcing, and this becomes a real strength rather than a stub."
+   },
+   {
+    "where": "Reverse DCF tab with live solvers (rd_need_g, rd_need_m, rd_need_w, rd_need_gt) reproducing the market price at difference 0",
+    "what": "The workbook runs the DCF backwards to show what the market is pricing in, with a proof the shadow DCF reproduces value per share.",
+    "why": "Once the scale bug is fixed, this is the tab that turns the market price gap from an embarrassment into the thesis. It is the right tool; the units of its output (rd_imp_g = n/a) are the only problem."
+   }
+  ],
+  "to_8": [
+   "Fix the unit scale (Inputs!h_to_m and every scaled named cell) so dcf_per_share and mc_mcap are in the same units, then re-tie dcf_per_share to mc_px (23.5). Do not touch anything else until the market check reads a plausible gap, not -100%.",
+   "Rebuild revenue (DCF!B7:F7) from the reported segments with volume and price drivers, each sourced with a range; drop the single rev_growth = 23.6% blended rate. Then redo the margin schedule so the segment mix drives it, not a fade from 15.7% to 14.8%.",
+   "Reconcile the two risk-free rates (Inputs = 28.1%, Assumption research tab = 18.36%) and the 9.71% country risk premium, put a single dated source on each line of the WACC build, and re-run the WACC grid on the reconciled number.",
+   "Fix MasterCheck (Checks!F3) so it fail-safes on any REVIEW child, and clear the two REVIEWs (market gap and implied exit multiple) to OK or explain them on the face of the model."
+  ],
+  "research_requests": [
+   {
+    "question": "What are the correct statement units \u2014 are the raw amounts in EGP, EGP thousands or EGP millions \u2014 and what does the statements JSON header say?",
+    "why": "The entire model is off by ~10^6. Until the units are confirmed, no figure in the file can be used in a client conversation."
+   },
+   {
+    "question": "What is Oriental Weavers' reported segment revenue and volume/price breakdown for FY2023-FY2025, and what is the market-implied volume or price growth in the reverse DCF?",
+    "why": "M1 cannot be fixed without operating drivers; the reverse DCF's implied growth (rd_imp_g = n/a) is the number the bull/bear cases should be arguing against."
+   },
+   {
+    "question": "What is a single, dated risk-free rate and country risk premium for Egypt in EGP from a named source (CBE, Damodaran country spread), and which value at what date is correct?",
+    "why": "The model has 28.1% on Inputs and 18.36% on the research tab. WACC is 29.7% and the answer depends on which number is right."
+   },
+   {
+    "question": "What are Oriental Weavers' leases, NCI, associates and pension claims as reported in the FY2025 statements?",
+    "why": "Inputs carries lease_liabilities = 0, nci_claims = 0, non_op_investments = 0, all labelled 'not read: zero until answered'. On a company of this size the equity bridge is likely understated until these are read."
+   },
+   {
+    "question": "What is the correct diluted share count (treasury stock method) as of the valuation date, and does 665.11m tie to the FY2025 share capital and any outstanding options?",
+    "why": "Per-share value is the final output; diluted_shares = 665.11 is 'Given by the user' with no tie to the statements."
+   },
+   {
+    "question": "What is the peer set behind the EV/EBITDA exit multiple of 4.96x and the target debt weight of 24.7% (Damodaran industry label, 2026-01-05)?",
+    "why": "M9 cites Damodaran; a client committee will ask which companies and why, and whether the multiple is risk-adjusted to Egyptian conditions."
+   }
+  ]
+ }
+}

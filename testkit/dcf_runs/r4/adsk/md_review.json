@@ -1,0 +1,377 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 4.0,
+   "assumptions": 4.0,
+   "valuation": 3.0,
+   "structure": 5.0,
+   "outputs": 4.0
+  },
+  "overall": 3.85,
+  "calibrated": 3.85,
+  "verdict": "revise",
+  "headline": "The whole model is denominated in scripts: revenue is $0.0072 million, the DCF produces -$13.46 a share, and every downstream tab inherits the same unit error, so nothing here can go to a client.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!revenue_base = 0.007206; DCF!B8 = 0.008253; Historicals!D5 = 7,206 (USD m)",
+    "issue": "Unit collision across tabs. Revenue is stated in 'millions' but the value 0.007206 is the raw statement amount (7,206 thousand), i.e. it is in billions against a 'millions' label. Every DCF line inherits this: DCF!B11 EBITDA = 0.002062, DCF!B49 EV = 0.0188, DCF!B67 equity = -2,799.98. The cure cannot be a rescale of the DCF alone; the whole chain from Historicals through DCF to Reverse DCF is in the same wrong unit.",
+    "fix": "Fix the h_to_m path so Historicals feed Inputs in millions. In Inputs!revenue_base, set the formula to =h_revenue_2026*1000 (or change h_to_m to 0.001 if the statements are in thousands). Recompute, confirm DCF!B8 = 8,253, DCF!B49 is on the order of 30,000-60,000, and DCF!B71 is positive and plausible. Then re-run every DCF, market check, reverse DCF and Checks cell. Do not patch individual cells: fix the multiplier and let the model roll.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B18 =-(B8-revenue_base)*nwc_pct -> -0.0001192; DCF!F18 =-(F8-E8)*nwc_pct -> -0.00002987",
+    "issue": "The change in NWC is computed against a base that is ten to the power of error away from the forecast. With revenue_base = 0.007206 and B8 = 0.008253, the delta is 1e-4, not the ~1,000m the driver implies. The FCF line (DCF!B19 = 0.001556) is therefore not a cash flow in any senses; it is the arithmetic of two mismatched units.",
+    "fix": "After fixing the unit chain, re-derive DCF!B18 as =-(B8-INDEX('Historicals'!$B$5:$D$5,MATCH(revenue_base,'Historicals'!$B$5:$D$5,0)))... In practice: point it to the FY2026 revenue input in the same unit as B8, verify by hand that the first forecast year's NWC change is roughly 11.4% of the year-on-year revenue increase, and add a check in Checks that ties (revenue(F)-revenue(E))*nwc_pct to F18.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "DCF!B71 =dcf_per_share = -13.46; Market check!B47 gap = -105.7%; mc_gap_flag (Market check!B58) = REVIEW",
+    "issue": "The model's headline answer is negative. A DCF can produce a negative per-share value (a net-debt-heavy, low-FCF company), but not with the inputs on the page: EBITDA is positive every year, capex is under 3% of revenue, and terminal growth is 2.5%. The negative per-share is a symptom of the unit error, not of the business, and the market-check tab confirms it: mc_ev_ebitda_mkt = 26,517,787.92x, which is nonsensical. The gap-flag 'REVIEW' is written as if a real disagreement has been identified when nothing has.",
+    "fix": "Rebuild the unit chain first. Then, on Market check, sanity-check the DCF against the market with matched units: at mc_px 237.82 and diluted shares 208, market cap is ~$49.5bn; the model's mc_mcap = 49,466.56 is already close, and mc_ev = 52,266.56 is the only figure on the page that is in the right ballpark. Align the DCF to that. The 9.54x / 26.5 million x pair on rows 62-64 must resolve to a real multiple comparison before you put a flag on it.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!B50 =dcf_tv_share = 64.2%; DCF!B57 =dcf_tv_gap = 138.4%; DCF!B55 = mc_impl_mult = 6.91x; DCF!B51 = 23.10x",
+    "issue": "The two terminal methods are not in the same unit world and do not agree: Gordon implies 6.91x EBITDA against an exit multiple of 23.10x, a 138.4% gap. A cross-check gap over 25% must be explained; 138.4% is the model telling you the terminal-value math and the exit multiple are measuring different businesses. With a 64.2% TV share, the model is also not far from the sanity threshold.",
+    "fix": "After the unit fix, recompute both methods. Then either (a) reconcile by moving the exit multiple to a defensible industry figure and documenting it, or (b) if both are right, put one paragraph on the DCF tab naming the reason for the gap and what would close it. Do not leave 138.4% unexplained. The exit multiple of 23.10x is taken from a 'risk-adjusted' Damodaran industry multiple; check whether that is the right hyper-growth SaaS peer set or whether it is a small-cap-biased average.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!rev_growth_base = 14.5% (range 3.7% to 14.5%); Inputs!rev_growth_bull / rev_growth_bear = 'Base +/- 3% (no researched range)'",
+    "issue": "Rubric M1 fails on this sheet. Revenue is a single growth rate driver, not an operating driver. There is no customer count, seat count, ARPU, renewal rate or segment build. The range is also self-referential: 3.7% low is the last year of the fade, not an independent view, and the bull/bear cases are 'Base +/- 3%' which is not a stress on anything the business reports.",
+    "fix": "Rebuild DCF!B7 / DCF!B8 from an operating driver tree that matches Autodesk's reporting: seats/subscribers x ARPU by segment (AEC, AutoCAD, Media & Entertainment), or net revenue retention x new customer adds. Source each with a filing page or a named sell-side range with date, put a low/base/high on each driver, and let revenue fall out of the tree. Replace rev_growth_bull / rev_growth_bear with explicit driver cases (e.g. NRR 105% vs 110% vs 95%) rather than 'Base +/- 3%'.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!total_debt = 4,700 (source 'Given by the user'); Inputs!cash = 1,900 (source 'Given by the user'); Inputs!diluted_shares = 208 (source 'Given by the user'); Inputs!exit_multiple = 23.10x; Inputs!ebitda_margin_base = 25.0%",
+    "issue": "The balance-sheet claims, the share count and the exit multiple are typed in as 'Given by the user', but Historicals!D25 shows total borrowings of 2,540 as of FY2026 while the model uses 4,700. That is a 2,160 gap with no explanation. Cash 1,900 does not tie to any line on the Historicals tab either. Diluted shares 208 is presented without a TSM calculation. These are the inputs the equity bridge and per-share value stand on and they are unsourced.",
+    "fix": "Replace total_debt with the FY2026 balance sheet figures (short-term borrowings + long-term debt from Historicals!D16:D17, currently 2,540) and label any difference (leases, converts, off-balance-sheet) on its own bridge line. Replace cash with the Historicals!D cash and equivalents line, plus short-term investments if they are non-operating. Rebuild diluted shares via the treasury stock method using the option and RSU disclosures, not a typed 208. Source each: filing, page, date.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "M22 deck_ties: slide 1: '$13.46 a share' vs workbook -13.46",
+    "issue": "The deck's first page prints a positive $13.46 while the workbook produces -13.46. Either the deck dropped the sign or it is quoting a number the workbook does not produce. Both are blocking under M22.",
+    "fix": "Once the workbook's per-share is rebuilt and positive, regenerate the deck from the workbook (named ranges, not values) and confirm slide 1's figure equals DCF!B71 to the cent. If the headline is still negative after the unit fix, the deck must carry the negative sign and the surrounding narrative must explain why.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Reverse DCF!B33 = -13.46; B48 = n/a; B49 = 'price outside the search range'; Market check!C70:C73 = n/a",
+    "issue": "The Reverse DCF cannot solve for the market price at any input because the shadow DCF value is -13.46 and the target is +237.82. Every solver row in the 240-row tab reports n/a. The Market check's four 'solved' checks show difference 0 because both sides are n/a. That is a check passing on nothing, which is worse than a check failing.",
+    "fix": "After the unit fix, confirm the shadow DCF at model inputs equals DCF!B71 and then re-run the four solves. If a solve still cannot bracket 237.82, widen the search range and record the highest and lowest value the input can produce (Reverse DCF!B51/C51) so the reader can see how far the market is from the model, and say so in the reading line.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!exit_multiple = 23.10x (source 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2026-01-05'); DCF!B55 = mc_impl_mult = 6.91x",
+    "issue": "The exit multiple is 23.10x EBITDA against an implied Gordon multiple of 6.91x. Either the exit multiple is wrong or the terminal growth/capex/reinvestment assumptions are. The model uses the higher figure on both the exit-method value and (via the implied multiple cross-check) on the sanity test, so the higher number is doing double duty.",
+    "fix": "Replace the 23.10x with a peer-derived EV/EBITDA for Autodesk's actual peer set (Adobe, Salesforce, Siemens DI, PTC, Bentley, Dassault Systemes) at a named date, showing the median and the range. Recompute. If the peer multiple is still near 23x, then the gap to 6.91x is the finding and it belongs in a paragraph on the DCF tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B45 =dcf_ronic = 125.1%; DCF!B44 = terminal reinvestment rate 2.0%",
+    "issue": "The implied return on new capital in perpetuity is 125.1%, which is only arithmetically possible because the reinvestment rate is 2.0% of NOPAT (a net-capex figure that ignores the working-capital reinvestment a 2.5% growth rate requires). No business earns 125% on incremental capital, and no reviewer will let that number through. It is the terminal value doing all the work with a plug behind it.",
+    "fix": "Rebuild terminal reinvestment as g / ROIC with a defensible long-run ROIC (say 15-25% for a software business at maturity), then let terminal FCF = terminal NOPAT x (1 - g/ROIC). Recompute DCF!B45 and DCF!B46 and confirm the implied multiple is inside 50% of the exit multiple.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B34 =dcf_wacc = 12.3%; DCF!B31 =dcf_ke = 12.7%; DCF!B28 =debt_weight = 5.0%; DCF!B33 = after-tax cost of debt 4.9%",
+    "issue": "The WACC is 12.3% with a 5% debt weight. That is a target structure lifted from a Damodaran industry average (possibly including companies with no debt at all). Autodesk has $2.5bn+ of debt on the balance sheet at FY2026 (Historicals!D25 = 2,540) and, per the model's own expanded debt figure of 4,700, materially more. Using 5% debt weight understates the tax shield and lifts the WACC.",
+    "fix": "Justify the target capital structure against the company's own debt level and the peer set. If Autodesk's target is 5%, say so with a source (management guidance or a peer median with the peer names and date). If the target is closer to the current 5-10%, use that. Recompute dcf_ke, dcf_wacc and the per-share value, and record the sensitivity in the WACC grid.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Inputs!cost_of_debt = 6.5% ('convention: U.S. Department of the Treasury, 2026-12-07'); Inputs!risk_free = 5.2% ('U.S. Department of the Treasury, 2026-12-07'); Inputs!equity_risk_premium = 4.4% ('A. Damodaran, NYU Stern, 2026-12-01')",
+    "issue": "The risk-free rate is labelled 'country risk premium included' on Inputs at 5.2% while the Assumption research tab lists risk free = 5.01% and country risk premium = 0.23% separately, implying a risk-free of 4.78% and a separate CRP. The Inputs figure and the source build on the research tab do not reconcile. The cost of debt is sourced to the Treasury curve, which is a risk-free rate, not a company cost of debt. Autodesk's credit spread over Treasuries is what belongs there.",
+    "fix": "Reconcile the Inputs risk_free to the Assumption research build: risk free 5.01% + CRP 0.23% = 5.24% or 5.01% flat, pick one and say which. Replace cost_of_debt with the yield on Autodesk's outstanding notes (or the spread on its rating) at a dated market reference, not the Treasury curve. Keep the ERP source and date.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumption research tab, rows 5-20: every 'source' cell on the researched lines reads 'MISSING'",
+    "issue": "The tab is titled 'Assumption research' and is the place a reviewer goes to see where the 38 sourced inputs came from. Every source field on the research lines is 'MISSING'. The Inputs tab shows dated sources (Damodaran 2026-01-05, Treasury 2026-12-07) but the research tab, which is supposed to be the evidence trail, is empty. The two tabs also disagree on the numbers (risk free 5.01% vs 5.2%, cost of debt 6.51% vs 6.5%).",
+    "fix": "Either fill the research tab with the document, page and date for each figured line and make it agree with Inputs, or delete the research tab. An empty evidence tab is worse than no tab. If it is kept, the numbers on it must be the same numbers as Inputs.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!rev_growth_base = 14.5%, range 3.7% to 14.5% (source 'statements, median of FY2025-FY2026'); Inputs!capex_pct 1.1% rising to 2.8%; Inputs!ebitda_margin 25.0% rising to 27.4%",
+    "issue": "The growth range is a two-year median of a company that has been growing 11.5-17.5%; the bear case is the bottom of the fade, not a scenario about subscriptions, seat counts or renewal rates. The capex driver 'Given by the user' is 1.1% rising to 2.8%, but no historical capex/revenue is shown on the tab (last historical is 0.76%). The EBITDA margin range is 25.0-27.4%, essentially the historical range, which is fine but is presented as a 'Given by the user' figure rather than anchored to the 23.3-27.4% history.",
+    "fix": "Add a line to the Inputs tab under the driver section for each of revenue, capex and margin, with: value, low, high, source (filing or consensus with date), rationale (one sentence), and the driver the range comes from. Replace 'Given by the user' with a named source or with the word 'illustrative: confirm with management' per the rubric.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Assumption research tab, 82 rows x 13 cols; rows 20-40 show empty labels '[MISSING]' and '(review round 1) = 3'",
+    "issue": "The tab has the shape of a working paper, not a deliverable, and it contains review-round counters ('review round 1' = 3, 'cross-check' = 0.000%) that are internal and do not belong in a client workbook. A client opening the file would see the review history.",
+    "fix": "Either complete the tab as an evidence trail (see above) or move it to a working-papers file. Remove internal review counters from the client-facing workbook.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Checks tab: 17 checks, 3 not OK; Master status (Checks!F3) = 'OK'",
+    "issue": "The Master status says OK while three checks report REVIEW. Either the REVIEW statuses are non-fatal by design, in which case say so in a sentence next to the master cell, or the master should reflect the worst status. As written, the master is a false green light.",
+    "fix": "Change Checks!F3 to show worst-of status or add a sentence: 'REVIEW items are judgement calls, not errors; see the notes on each line.' Either way, a reviewer must not be able to read 'OK' and skip the three REVIEW lines.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Market check!B75 = 'The DCF is 106% below the market price (limit 25%), a wide gap. The DCF has not been changed to match. The input that...' (truncated)",
+    "issue": "The reading line stops mid-sentence ('The input that...'). This is the line the reviewer goes to first to understand the gap; it is truncated and unreadable.",
+    "fix": "Complete the sentence: name the single input that comes closest to closing the gap (WACC per mc_driver = 'WACC'), state the value it would have to take and whether it is defensible. Then re-run after the unit fix.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "DCF!B21 and DCF!B22 (WACC of the year, discount factor); B42 (Gordon TV discount period = F20 = 4.5)",
+    "issue": "The WACC is held flat at 12.3% in every forecast year, then a 'terminal WACC' of 12.3% is applied in the TV (DCF!B36 = B34). Two ways of computing the same number that produce the same result is not a problem, but the model is carrying the machinery of a WACC fade (B21 uses EXP(LN(...))) for no movement. Either the WACC fades or the fade code comes out.",
+    "fix": "Either drop the annual WACC fade and use a flat discount factor, or make the fade do real work (a two-to-three-point fade from today's WACC to the terminal rate) and show it in the sensitivity. Right now the fade is a placeholder that a reviewer will read as unfinished.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Inputs!valuation_date = 2026-12-08 vs Inputs!fy_end = 2026-12-31; stub_years = 0",
+    "issue": "The valuation date is before the FY2026 year-end, implying a stub period, but stub_years is 0 and the DCF starts discount periods at 0.5 as if the last year-end had passed. Either the valuation date is the wrong date or the stub is missing.",
+    "fix": "Set the valuation date to a date after the FY2026 year-end (the model's Historicals!D already shows FY2026 actuals) or, if you intend to value as of 2026-12-08, add the stub and re-anchor the mid-year periods.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "DCF tab, rows 20-23 (discount factor, mid-year convention)",
+    "what": "The discount periods use 0.5, 1.5, ... and the discount factor compounds at the annual rate; DCF!F22 = 0.5926 is the correct mid-year factor for the final year. M13 passes on a real check, not an assertion.",
+    "why": "Mid-year convention is a place most first drafts skip; here it is done and the final-year TV discount period (DCF!B42 = 4.5) matches the final cash flow period, which is the common error."
+   },
+   {
+    "where": "DCF tab, rows 28-34 (WACC build)",
+    "what": "CAPM is built line by line: risk-free, beta (relevered via debt weight), ERP, cost of equity, pre- and after-tax cost of debt, weights, WACC = 12.3%. Each input has a named source on Inputs and a dated reference (Damodaran 2026-01-05, Treasury 2026-12-07).",
+    "why": "The build is auditable: a reviewer can trace every WACC cell to an input. Many models collapse the WACC into a single typed number and cannot be checked."
+   },
+   {
+    "where": "DCF tab, rows 46-57 (terminal value)",
+    "what": "Both Gordon growth and exit multiple are shown with the implied multiple (6.91x) and the gap (138.4%) on the page, not hidden. M12 passes because the cross-check is real and the gap is visible.",
+    "why": "Doing both methods and showing the gap is exactly the discipline that catches the error the model is currently living with. The tab found its own problem."
+   },
+   {
+    "where": "Reverse DCF tab",
+    "what": "The four solvers (growth, margin, WACC, terminal growth) are built as live formulas that re-run with the model, and the input search ranges and directions are set. When they work, they will let a reviewer see what the market is assuming.",
+    "why": "This is a difficult tab to build correctly and the structure is right; it is waiting on the unit fix to become useful."
+   },
+   {
+    "where": "Checks tab",
+    "what": "17 checks including tie-outs against the sensitivity grid centre, the exit-multiple value, the terminal growth vs WACC, and the shadow DCF vs the base model. The checks are live and specific.",
+    "why": "The checks are doing the work of finding unit and cross-check errors before a reviewer does. A first draft rarely has a checks tab this thought-through."
+   }
+  ],
+  "to_8": [
+   "Fix the unit chain end to end. Inputs!revenue_base should feed millions, not thousands; DCF!B8 should be ~8,253, DCF!B49 should be on the order of $30-60bn, DCF!B71 should be positive and near the market. Recompute the DCF, Market check, Reverse DCF and Checks in one pass. This single fix resolves most of what I have listed below it.",
+   "Replace the Revenue growth (driver) at DCF!B8 with an operating build. CRITICAL: sources, ranges and rationale for each driver. Without this, M1 fails blocking and the deck cannot go. The growth number 14.5% and the range 3.7-14.5% are a median of two years, not a driver.",
+   "Reconcile the balance sheet and share count to the Historicals tab. Inputs!total_debt = 4,700 vs Historicals!D25 = 2,540 is a 2,160 gap that nothing on the page explains. Replace debt and cash with the Historicals figures, add a line for anything excluded (leases, converts), and build diluted shares via the treasury stock method rather than typing 208.",
+   "Explain or close the terminal value gap. DCF!B55 = 6.91x implied vs DCF!B51 = 23.10x exit is a 138.4% gap with no note. Either the exit multiple source (Damodaran 23.1x, risk-adjusted) is wrong for this peer set or the terminal economics (reinvestment 2.0% of NOPAT, ROIC 125.1%) are, and both cannot be right. Fix one, document the other."
+  ],
+  "research_requests": [
+   {
+    "question": "What is Autodesk's reported segment or operating driver disclosure for FY2026: subscribers or seats by product family (AEC, AutoCAD, M&E), ARPU or price per seat, net revenue retention?",
+    "why": "M1 requires revenue built from operating drivers. Without this, revenue is a single growth rate and the forecast cannot be tested against how the business actually makes money."
+   },
+   {
+    "question": "What is Autodesk's total debt (short-term borrowings + long-term debt) and cash and equivalents as of the FY2026 balance sheet date, including lease liabilities and any convertible notes?",
+    "why": "Inputs shows total_debt = 4,700 and cash = 1,900, both 'Given by the user'; Historicals FY2026 total borrowings = 2,540. The equity bridge and per-share value cannot be computed until the actual figures are known."
+   },
+   {
+    "question": "What are Autodesk's diluted shares under the treasury stock method (options outstanding, weighted-average exercise price, unvested RSUs) as of the latest 10-K or 10-Q?",
+    "why": "Inputs!diluted_shares = 208 is typed in. The per-share value is the headline output and it depends on this number; 208 may be basic, diluted or stale."
+   },
+   {
+    "question": "What is every line item on Autodesk's balance sheet that represents a claim on enterprise value other than debt and cash: non-controlling interests, associates, lease liabilities under ASC 842, pension and other post-retirement obligations?",
+    "why": "The bridge currently sets nci_claims, non_op_investments and lease_liabilities to 0 ('Given by the user'). If any of those is non-zero, the equity value is wrong."
+   },
+   {
+    "question": "What is the current EV/EBITDA multiple for Autodesk's peer set (Adobe, Salesforce, PTC, Bentley Systems, Dassault Systemes, Siemens Digital Industries) at a dated market reference, and what is the median?",
+    "why": "The exit multiple of 23.10x is the single largest swing factor in the exit-method value (DCF!B53). The source given is a broad Damodaran industry average; the peer median would show whether 23.1x is defensible."
+   },
+   {
+    "question": "What is the yield to maturity on Autodesk's outstanding notes (or its credit rating and the corresponding spread over Treasuries) at a dated market reference?",
+    "why": "Inputs!cost_of_debt = 6.5% is sourced to the Treasury curve, which is a risk-free rate, not a company cost of debt. The after-tax cost of debt feeds the WACC (5% weight) and the WACC feeds everything."
+   },
+   {
+    "question": "What is management's guidance for FY2027 revenue growth, subscription additions and operating margin, and what is sell-side consensus for FY2027-FY2029?",
+    "why": "Revenue growth 14.5% (first forecast year) and EBITDA margin 25.0-27.4% are typed in as 'Given by the user'. Guidance and consensus give the sourced range and the low/base/high cases the rubric requires."
+   }
+  ]
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 6.0,
+   "consistency": 5.0,
+   "sourcing": 6.0,
+   "rigour": 7.0,
+   "honesty": 8.0,
+   "polish": 7.0
+  },
+  "overall": 6.35,
+  "calibrated": 6.35,
+  "verdict": "revise",
+  "headline": "The diagnosis is honest and the fix list is right, but the deck contradicts itself on the headline number and never states a value range: correct slide 1's sign, align the margin/capex values across slides 2-4-7, and either rerun the corrected model or say plainly that no range can be given.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "data",
+    "where": "Slide 1, headline figure \"\u2212$13.46\" and \"Workbook value per share\"",
+    "issue": "The rubric's M22 FAIL reads \"slide 1: '$13.46 a share' vs workbook -13.46, -13.46\". The deck's own value per share is the model's own output and cannot be shown as a deck-generated number. Either it ties to the workbook or it is wrong.",
+    "fix": "Confirm the workbook cell (DCF!A71) and quote the exact value on slide 1, with the cell reference in the source line: \"Value per share (DCF!A71): \u2212$13.46\". If the sign is right, say so; if the workbook is \u221213.46 and the deck printed $13.46, correct the slide. Either way the source line must name the cell.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 2 vs slide 3 vs slide 4 vs slide 7",
+    "issue": "The margin path is given three different descriptions: slide 2 \"Margin falls to a 21.3% floor\"; slide 3 \"The margin path dips to 21.3% in year three\"; slide 7 \"Starts at 25.0% and moves a third of the way to the 2.7% emerging-market industry margin\" and elsewhere slides 2/4 say the floor is the emerging-market industry margin of 21.3%. 21.3% and 2.7% cannot both be the emerging-market margin the path converges on. The trough year is also stated as both \"year three\" (slide 3) and \"by year five\" (slide 4).",
+    "fix": "Open the workbook's margin schedule and state one path, one trough year, one comparator: e.g. \"EBITDA margin path: 25.0% (Y1) fading to a 21.3% floor by Y5; the comparator is the company's reported 23.3%-27.4% range (Y3 trough), not the 2.7% EM industry margin.\" Use the same sentence on slides 2, 3, 4 and 7; delete the \"2.7%\" reference unless the workbook actually uses it, in which case quote the cell.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slides 4 and 6, and the deck as a whole",
+    "issue": "Slides 4 and 6 state \"The value per share with each input corrected is not shown: the workbook has not been rerun with the corrected inputs.\" A deck whose entire output is \"no valuation\" and \"cannot present a valuation yet\" has no thesis it can stand on and no value range; the reader leaves with only the negative number. The rubric's M22 already flags the number; the deck compounds the problem by refusing to quantify the fix.",
+    "fix": "Either rerun the workbook with the corrected inputs and put the corrected value-per-share range and the football field in the deck (M22 must then tie), or, if the corrected run genuinely cannot be done today, present a bounded range for the two inputs the deck already quantifies: state the value per share with margin held at the low end of the reported range (23.3%) and with capex held at the top of the reported range (1.5%), each as a single live figure tied to the workbook. \"No value\" is not an answer a client accepts; \"\u2212$13.46 today, X to Y once corrected\" is.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 2 vs slide 4",
+    "issue": "Slide 2 and slide 4 give the same numbers with different labels: slide 2 calls the exit multiple \"23.1x, scaled 1.60x\" against \"The model implies 6.9x\"; slide 4 calls it \"23.1x: Scaled by 1.60x from the industry 14.4x\" against the model's \"6.9x\" implied. 23.1 vs 6.9 is a 3.3x gap, yet the deck never says the imputed exit multiple is 6.9x against its own 23.1x input on the exit-multiple line of the same slide set. The cross-check gap is the single largest unexplained number in the deck and it is asserted, not shown.",
+    "fix": "Put the exit-multiple cross-check on one slide, with both figures labelled: \"Terminal value, exit multiple: 23.1x (industry average 14.4x scaled 1.60x) implies EV/EBITDA of ...; Terminal value, Gordon growth: implies 6.9x; gap = 16.2x (234% of the exit multiple), unexplained.\" Add the implied EV/EBITDA from the Gordon TV as a single cell tied to DCF!A46.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 3, headline \"The margin path dips to 21.3% in year three\" and bullets 01/02/03",
+    "issue": "The page describes its own chart (a path, a band, a trough) and then restates it in three bullets with numbers already on the chart (\"23.3%\", \"21.3%\", \"27.4%\"). No analysis: why the path was built this way, what would have to be true for 21.3% to be right, what it does to the value. The one line that matters \u2014 \"A path inside the reported range removes the negative value\" \u2014 is asserted and not computed.",
+    "fix": "Cut the chart-restating bullets. Replace with the sensitivity the reader needs: the value per share at 21.3%, at 23.3% and at 27.4% margin, each tied to the workbook, so the reader sees the slope. Title becomes the finding, e.g. \"Holding margin at the reported 23.3% floor moves value per share from \u2212$13.46 to X\".",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 3 and slide 4 source lines",
+    "issue": "Slides 3 and 4 carry no usable source: slide 3 \"Source: Illustrative figures, as you asked\" and slide 4 \"Source: Illustrative figures, as you asked\". The numbers on those pages are the company's reported history (23.3%-27.4%, 0.8%-1.5%) and they are load-bearing. \"Illustrative\" destroys the page.",
+    "fix": "Replace both source lines with the actual provenance: the company's reported income statement and capex disclosure, with the filing, period and page or the workbook sheet and cells (e.g. \"ADSK_DCF_Valuation (2).xlsx, Inputs!B12:B14, reported FY2024-FY2026\"). If the figures are not from a filing, say where they are from.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slides 5 and 6, WACC build and fix list",
+    "issue": "Slide 5 lists \"5.24% risk-free rate\" but slide 7 says \"1.5% spread over the 5.0% Treasury yield\" and the source line dates the Treasury at \"7 December 2026\". 5.24% vs 5.00% is two risk-free rates in one deck, and the cost-of-debt build (6.51% pre-tax) is a spread over a 5.0% yield, not the 5.24% on slide 5. The debt cost is also admitted to be \"unread\".",
+    "fix": "Use one risk-free rate throughout and show the WACC build as a build: Rf, unlevered beta, relevered beta, ERP, cost of equity, pre-tax and after-tax cost of debt with the source of the company's actual borrowing cost or rating, weights, WACC, each to a workbook cell. If the 5.24% and the 5.0% are different instruments, say which and why.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "data",
+    "where": "Slide 6",
+    "issue": "The four fix rows are labelled only by number (\"Four fixes\") with no owner, no cost and no sequence; and the header says \"Four fixes, each with a pass gate\", but only the last row has a gate (\"Checks tab shows OK\"). Slide 7's \"Decision today: no capital action\" is the recommendation, yet it does not appear on slide 6 where the fixes are.",
+    "fix": "Give each fix an owner, a gate that can be tested (e.g. \"margin path inside 23.3%-27.4% in every forecast year\", \"capex/revenue \u2264 1.5% in every forecast year\", \"WACC built on a US/global software beta, source and date\", \"implied exit multiple within 25% of 23.1x\"), and put the decision (\"no capital action until all four gates pass\") on the same slide as the fixes.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 5, the exit multiple line",
+    "issue": "The deck says the exit multiple is \"a cross-check, not an input\" and then uses 23.1x as the second terminal value. Rubric M12 requires the implied multiple of the Gordon value and the implied growth of the exit value to be shown and a gap over 25% explained; slide 5 gives the 6.9x and the 16.2x gap but no implied growth and no explanation of why 23.1x was chosen at all (\"scaled 1.60x\" \u2014 scaled how, from what, why 1.60x).",
+    "fix": "State the exit multiple's source (comps set, date, the 14.4x base and the 1.60x scaling factor with its rationale) and show both cross-checks: implied exit multiple from the Gordon TV (6.9x) and implied perpetual growth from the exit-multiple TV. Explain the gap or remove the exit multiple as a second method.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 1, headline and bullets",
+    "what": "The deck refuses to present a negative value per share as a valuation and says so explicitly: \"Value per share is the workbook's own output, not a valuation this deck endorses.\"",
+    "why": "Honesty above the answer. The instinct is right and it is the reason this deck can be fixed rather than restarted."
+   },
+   {
+    "where": "Slide 7, the three \"What is still open\" notes",
+    "what": "The deck flags the working-capital rate as an estimate (\"11.4% of revenue\"), the exit-multiple gap as unresolved, and the cost of debt as unread.",
+    "why": "These are exactly the three places a hostile committee would push, and the deck gets ahead of it. Keep them and quantify each."
+   },
+   {
+    "where": "Slide 1, the line \"A negative value per share means an input is wrong: units, sign, or a claim counted twice.\"",
+    "what": "The deck names the failure mode rather than the symptom.",
+    "why": "That is the correct diagnostic frame, and it is what makes the four-fix list on slides 2, 4 and 7 legible."
+   },
+   {
+    "where": "Slide 2",
+    "what": "The four broken inputs are tabulated with \"What the evidence says\" beside each.",
+    "why": "The right structure: assertion, comparator, source. Slides 4 and 7 should be folded into this one page so the deck says the same thing once."
+   }
+  ],
+  "to_8": [
+   "Fix the blocking number first: slide 1 must quote DCF!A71 exactly and carry its cell in the source line, and the sign must match the workbook. Until that ties, nothing else on the page matters.",
+   "Kill the contradictions: pick one margin path, one trough year, one comparator (21.3% or 2.7%, Y3 or Y5) and use the identical sentence on slides 2, 3, 4 and 7; one risk-free rate (5.24% or 5.00%) across slides 5 and 7.",
+   "Replace \"the workbook has not been rerun\" with a number. Rerun the corrected workbook and show the corrected value-per-share range and a football field; if you cannot rerun today, show the value per share at 23.3% margin and at 1.5% capex as two live cells from the workbook. A deck that ends \"no valuation\" is not a deck.",
+   "Give slides 3 and 4 real source lines (filing, period, page or workbook cells) in place of \"Illustrative figures, as you asked\", and put the exit multiple's provenance and both cross-checks on slide 5."
+  ],
+  "research_requests": [
+   {
+    "question": "What are the company's reported revenue, EBITDA margin, D&A, capex and trade working capital for each of the last three fiscal years, with the filing and page for each?",
+    "why": "Every comparator on slides 2, 3, 4 and 7 (23.3%-27.4%, 0.8%-1.5%, 11.4%) currently rests on \"Illustrative figures, as you asked\"; without the actual reported series the fixes cannot be gated or repeated."
+   },
+   {
+    "question": "What is the company's actual pre-tax cost of debt \u2014 its outstanding bond yields or its credit rating and the corresponding spread as of the valuation date?",
+    "why": "Slide 7 admits the 6.51% is a 1.5% spread over the 5.0% Treasury, not the company's borrowing rate; the WACC and therefore the whole valuation turn on it."
+   },
+   {
+    "question": "What is the correct unlevered beta for a US or global software peer set, and its source and date, to replace Damodaran's emerging-market software average of 1.64?",
+    "why": "Slide 7 names the 1.64 as the emerging-market average; the deck's own case is that it overstates the discount rate. Relevering a sourced US/global beta is a required input."
+   },
+   {
+    "question": "What is the implied perpetual growth rate behind the exit-multiple terminal value of 23.1x, and what is the source and rationale for the 14.4x industry multiple and the 1.60x scaling factor?",
+    "why": "Rubric M12 requires the implied growth of the exit value and an explanation of the 16.2x gap; neither is in the material."
+   },
+   {
+    "question": "What is the workbook's corrected value per share once the margin, capex and WACC inputs are replaced with the sourced values?",
+    "why": "The deck's own slides 4 and 6 say it has not been rerun; without it the deck cannot state a range and has no recommendation."
+   }
+  ]
+ }
+}

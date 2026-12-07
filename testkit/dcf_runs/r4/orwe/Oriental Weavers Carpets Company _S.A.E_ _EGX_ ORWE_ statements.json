@@ -1,0 +1,67 @@
+{
+ "currency": "EGP",
+ "unit": "m",
+ "source": "Oriental Weavers consolidated financial statements FY2023 to FY2025 and interim statements to 30 September 2026; company FY2025 earnings release 11 March 2026, 3Q 2025 earnings release 16 November 2025, 1H 2026 release 12 August 2026; market data from stockanalysis.com/quote/egx/ORWE and investing.com Egypt government bonds, both read 7 to 8 December 2026",
+ "years": {
+  "2023": {
+   "revenue": 17659,
+   "operating_income": 1990,
+   "pretax_income": 2086,
+   "income_tax": 193.63,
+   "da": 786.34,
+   "capex": 452.55,
+   "cash": 4567,
+   "short_debt": 4767,
+   "long_debt": 246.05,
+   "receivables": 2422,
+   "inventory": 6927,
+   "payables": 1585,
+   "shares": 665.11
+  },
+  "2024": {
+   "revenue": 24289,
+   "operating_income": 2643,
+   "pretax_income": 2804,
+   "income_tax": 262.64,
+   "da": 1160,
+   "capex": 786.46,
+   "cash": 6304,
+   "short_debt": 7479,
+   "long_debt": 129.45,
+   "receivables": 4486,
+   "inventory": 11461,
+   "payables": 2901,
+   "shares": 665.11
+  },
+  "2025": {
+   "revenue": 26623,
+   "operating_income": 2375,
+   "pretax_income": 2638,
+   "income_tax": 375.07,
+   "da": 1118,
+   "capex": 1878,
+   "cash": 6856,
+   "short_debt": 7455,
+   "long_debt": 109.64,
+   "receivables": 3782,
+   "inventory": 10153,
+   "payables": 1951,
+   "shares": 665.11
+  }
+ },
+ "line_sources": {
+  "revenue": "Consolidated income statement, FY2023 to FY2025: 17,659 / 24,289 / 26,623",
+  "operating_income": "EBIT excluding unusual items: 1,990 / 2,643 / 2,375",
+  "pretax_income": "Reported pretax income including asset disposal gains: 2,086 / 2,804 / 2,638",
+  "income_tax": "Reported income tax expense: 193.6 / 262.6 / 375.1",
+  "da": "Depreciation and amortisation, cash flow statement: 786 / 1,160 / 1,118",
+  "capex": "Purchase of property, plant and equipment, cash flow statement: 453 / 786 / 1,878",
+  "cash": "Cash and equivalents plus short-term investments and trading securities: 4,567 / 6,304 / 6,856",
+  "short_debt": "Short-term debt plus current portion of long-term debt and current leases: 4,767 / 7,479 / 7,455",
+  "long_debt": "Long-term debt plus long-term leases: 246 / 129 / 110",
+  "receivables": "Trade accounts receivable: 2,422 / 4,486 / 3,782",
+  "inventory": "Inventory: 6,927 / 11,461 / 10,153",
+  "payables": "Trade accounts payable: 1,585 / 2,901 / 1,951",
+  "shares": "665.11m shares outstanding on the Egyptian Exchange filing"
+ }
+}
