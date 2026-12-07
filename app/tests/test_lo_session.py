@@ -196,12 +196,19 @@ def test_closing_the_app_stops_the_kept_libreoffice_without_waiting(lo, tmp_path
     from engines.forge.common import kill_all_soffice
     assert LS.convert(lo, str(_docx(tmp_path / "a.docx", "a")), "pdf", str(tmp_path / "o")) is not None
     s = LS._SESSIONS[lo]
+    import psutil
+    kept = psutil.Process(s.office.pid)
+    mine = [kept] + kept.children(recursive=True)            # the kept LibreOffice and what it started (soffice.bin)
     with s.lock:                                             # a conversion in progress holds the lock
         t0 = time.time()
         kill_all_soffice()
         assert time.time() - t0 < 15 and s.office is None
-    time.sleep(1)
-    assert not [p for p in _soffice_children() if p.is_running() and p.status() != "zombie"]
+    # the kept LibreOffice is gone. Only its own processes are looked at: under xdist another test on this worker may
+    # start a LibreOffice of its own just after the kill (a soffice.bin started a second later was seen)
+    deadline = time.time() + 5
+    while time.time() < deadline and [p for p in mine if p.is_running() and p.status() != "zombie"]:
+        time.sleep(0.1)
+    assert not [p for p in mine if p.is_running() and p.status() != "zombie"]
 
 
 def test_libreoffice_ends_when_the_app_goes_away_without_closing_it(lo, tmp_path):
