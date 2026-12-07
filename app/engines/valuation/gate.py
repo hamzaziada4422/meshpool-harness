@@ -287,18 +287,11 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         B("country_currency", f"The country given ({cm[0]}) does not use the reporting currency ({cm[1]}, {cm[2]}'s): "
                               "the default spread, the country premium and the tax would come from one country and the "
                               "cash flows from another. Give the country whose currency the statements are in.")
-    for it in ex.get("unverified") or []:
-        k_, v_ = it[0], it[1]
-        dr, lim = (it[2] if len(it) > 2 else ("up", 0.5))
-        what = (f"lifts the value from {v_:,.2f} a share (the researched value, held under any missing-line "
-                f"estimates) by more than {lim:.0%}" if dr == "up" else
-                f"cuts the value from {v_:,.2f} a share (the researched value, or its floor under any missing-line "
-                f"estimates) by more than {lim:.0%}" if dr == "down" else
-                "lifts the value above zero from a researched value at or below it")
-        R("lever_unverified", f"{k_.replace('_', ' ')} {what} (on its own or with the other answers) on a ground the "
-                              "statements cannot show: a draft until a ground the model can check holds (a margin held "
-                              "for two years, fixed assets or working capital falling for three, years of real "
-                              "decline) or the figure is checked.")
+    for k_, v_ in ex.get("unverified") or []:
+        R("lever_unverified", f"{k_.replace('_', ' ')} lifts the value from the researched {v_:,.2f} a share by more "
+                              "than half (on its own or with the other long-run answers) on a ground the statements "
+                              "cannot show: a draft until a ground the model can check holds (a margin held for two "
+                              "years, fixed assets or working capital falling for three, years of real decline).")
     lc = ex.get("levers_close_gap")
     if lc and ex.get("levers_close_gap_open"):
         R("levers_close_gap_open", "Answers the statements cannot show closed most of the gap to the market price: "
@@ -314,11 +307,8 @@ def evaluate(p, aset=None, fin=None, extras: dict | None = None) -> dict:
         R("shares_unanchored", "The share count was given and nothing in the statements (issued capital, profit / "
                                "EPS, the share line) can check it: a draft until it is checked or found with a source.")
     if ex.get("fixed_unread"):
-        fu = ex["fixed_unread"]
-        least = f" above {fu:.0%} of revenue (under that it changes nothing)" if isinstance(fu, float) else ""
         R("fixed_unread", "Property, plant and equipment was not read, so the capex floor covers worn assets only, not "
-                          f"the fixed capital growth needs: give fixed_long_run (fixed assets / revenue){least} to "
-                          "clear it.")
+                          "the fixed capital growth needs: give fixed_long_run (fixed assets / revenue) to clear it.")
     if ex.get("listed_no_price"):
         R("market_price_open", "A listed company with no market price: the value has no market cross-check. Give the "
                                "share price (market_price) to make it final.")
