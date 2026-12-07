@@ -218,7 +218,22 @@ def test_ctrl_c_and_job_control_reach_the_program_in_front(folder, monkeypatch, 
         monkeypatch.setattr(PT, "_helper_python", lambda: "")
     v = PT.open_pty(str(folder), "chat-1", "", 100, 30)
     PT.write(v["id"], "sleep 60; echo after-$((1+1))\r")
-    time.sleep(0.8)
+    # Ctrl+C only once sleep runs in front: on a busy machine the shell was still starting after a fixed 0.8 s, the
+    # Ctrl+C reached the shell at its prompt, and sleep 60 then ran past the test's 10 s
+    import psutil
+    shell, end = PT.get(v["id"]).pid, time.time() + 15
+
+    def _sleeping() -> bool:
+        for k in PT._descendants(shell):
+            try:
+                if psutil.Process(k).name() == "sleep":
+                    return True
+            except psutil.Error:
+                pass
+        return False
+    while time.time() < end and not _sleeping():
+        time.sleep(0.05)
+    assert _sleeping()
     t0 = time.time()
     PT.write(v["id"], "\x03")
     PT.write(v["id"], "echo back-$((2+3))\r")
