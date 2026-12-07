@@ -1081,6 +1081,10 @@ class Handler(BaseHTTPRequestHandler):
             if u.path == "/api/import-status":        # the background read of an export's context: working, done or failed
                 from meshpool_harness import chat_import as CI
                 return self._send(200, CI.context_status())
+            if u.path == "/api/import-history":       # earlier imports of exports, newest first, each with what it added
+                from meshpool_harness import import_job as IJ
+                return self._send(200, {"imports": [{k: r.get(k) for k in ("id", "at", "kind", "counts", "summary")}
+                                                    for r in IJ.history()]})
             if u.path == "/api/diagnostics":          # Help > Copy diagnostics: made here, shown before copying, never sent
                 from meshpool_harness import diagnostics as DG
                 return self._send(200, {"text": DG.report()})
@@ -1508,6 +1512,9 @@ class Handler(BaseHTTPRequestHandler):
                     except OSError:
                         pass
                     raise
+                if q.get("job", ["0"])[0] == "1":         # the whole import in the background, with progress to poll
+                    from meshpool_harness import import_job as IJ
+                    return self._send(200, IJ.start(tf.name, use_model=q.get("model", ["1"])[0] != "0"))
                 want_ctx = q.get("context", ["1"])[0] != "0"
                 try:
                     r = CI.import_export(tf.name, chats=q.get("chats", ["1"])[0] != "0", context=False)
@@ -1536,6 +1543,9 @@ class Handler(BaseHTTPRequestHandler):
                         os.unlink(path)
                 threading.Thread(target=learn, daemon=True).start()
                 return self._send(200, dict(r, context_pending=True))
+            if u.path == "/api/import-undo":          # {id}: take back one import of an export
+                from meshpool_harness import import_job as IJ
+                return self._send(200, IJ.undo(str(self._json().get("id") or "")))
             if u.path == "/api/import-chats":
                 from meshpool_harness import chat_import as CI
                 b = self._json()

@@ -13,6 +13,7 @@ already there, so it is safe to repeat. Nothing leaves this computer.
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import json
 import os
@@ -346,7 +347,14 @@ def _default_folder() -> str:
     return str(p)
 
 
-def write_threads(convs: list[dict]) -> dict:
+def list_dirty() -> None:
+    """The sidebar keeps the saved-chat list for a moment; tell it these threads changed."""
+    with contextlib.suppress(Exception):          # the list refreshes itself within seconds
+        from meshpool_harness.ui import agent_api
+        agent_api.list_dirty()
+
+
+def write_threads(convs: list[dict], progress=None) -> dict:
     """Save conversations as Meshpool threads. Ones already imported are skipped (their id comes from the source), and
     so are ones the person deleted. Each is written under a temporary name and renamed when whole, so a crash never
     leaves a folder that later imports mistake for finished."""
@@ -354,7 +362,9 @@ def write_threads(convs: list[dict]) -> dict:
     gone = tombstones()
     folder = None
     done = {"imported": 0, "skipped": 0, "removed_earlier": 0, "messages": 0, "ids": []}
-    for cv in convs:
+    for i, cv in enumerate(convs):
+        if progress:
+            progress(i, len(convs))
         tid = _tid(cv["source"], cv["id"])
         if tid in have:
             done["skipped"] += 1
@@ -388,6 +398,8 @@ def write_threads(convs: list[dict]) -> dict:
         done["imported"] += 1
         done["messages"] += len(cv["messages"])
         done["ids"].append(tid)
+    if done["imported"]:
+        list_dirty()
     done["summary"] = summary(done)
     return done
 
