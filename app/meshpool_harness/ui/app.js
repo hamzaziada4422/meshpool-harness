@@ -4195,13 +4195,21 @@ async function contextPanel(box, opts = {}) {
   const upload = async f => {
     if (!f) return;
     if (!/\.zip$/i.test(f.name)) return res(T('onb.choose_the_export_file_you'), true);
-    res(`Importing ${f.name}…`);
+    res(T('memimp.ph_upload'));
     try {
-      const r = await api("/api/import-file?chats=1&context=1", {method: "POST", body: f, headers: {"Content-Type": "application/zip"}});
-      await refresh();
-      res(`${r.kind === "claude" ? "Assistant" : "ChatGPT"} export: ${r.summary || ""}` + (r.context_pending ? " Reading it for facts about you…" : ""), false, true);
-      if (r.imported && r.ids?.[0]) toast(`${n(r.imported)} chat${r.imported === 1 ? "" : "s"} imported.`, 9000, {label: "Open", fn: () => { try { closeSettings(); } catch (e) { /* onboarding */ } openThread(r.ids[0]); }});
-      if (r.context_pending) { const t0 = Date.now(); const poll = async () => { try { const st = await api("/api/import-status"); if (st.state === "failed") return res(`${r.summary} Could not read facts about you from it: ${st.error}`, true); if (st.state === "done") return res(`${r.summary} ${n(st.memory)} fact${st.memory === 1 ? "" : "s"} to review in Memory.`, false, true); } catch (e) { return; } if (Date.now() - t0 < 180000) setTimeout(poll, 3000); }; setTimeout(poll, 3000); }
+      await api("/api/import-file?job=1&model=1", {method: "POST", body: f, headers: {"Content-Type": "application/zip"}});
+      for (let tries = 0; tries < 3000; tries++) {          // the same background import as the Memory page, with its progress
+        await new Promise(ok => setTimeout(ok, 700));
+        let st; try { st = await api("/api/import-status"); } catch (e) { continue; }
+        if (st.state === "failed") return res(st.error || T('memimp.failed'), true);
+        if (st.state === "done") {
+          await refresh(); const c = st.counts || {};
+          res(T('memimp.done', {chats: n(c.imported), facts: n(c.memory)}) + ". " + T('memimp.next'), false, true);
+          if (c.imported && st.first) toast(T('memimp.done', {chats: n(c.imported), facts: n(c.memory)}), 9000, {label: T('memimp.review'), fn: () => { try { closeSettings(); } catch (e) { /* onboarding */ } goPage("memory"); }});
+          return;
+        }
+        res(T('memimp.ph_' + (st.phase || "reading"), {done: n(st.done), total: n(st.total)}));
+      }
     } catch (e) { res(e.message, true); }
   };
   const dz = $("#ctxDrop", box);

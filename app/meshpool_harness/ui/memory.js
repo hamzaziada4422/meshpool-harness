@@ -122,7 +122,7 @@ async function pageMemory(redraw) {
   // over nothing and a health line about nothing.
   const bare = !d.counts.active && !MEM.q && !MEM.cat && !MEM.scope && !MEM.kind && !MEM.unused;
   const tidy = !!(d.health?.proposal && (d.health.proposal.merges?.length || d.health.proposal.archive?.length));
-  if (tab === "memory") body = bare ? memPortraitHTML(d) + memTrayHTML(d) + (tidy ? memHealthHTML(d) : "") :memPortraitHTML(d) + memConflictsHTML(d) + memTrayHTML(d) + memFiltersHTML(d) + memListHTML(d) + memHealthHTML(d);
+  if (tab === "memory") body = memImportHTML(bare) + (bare ? memPortraitHTML(d) + memTrayHTML(d) + (tidy ? memHealthHTML(d) : "") :memPortraitHTML(d) + memConflictsHTML(d) + memTrayHTML(d) + memFiltersHTML(d) + memListHTML(d) + memHealthHTML(d));
   else if (tab === "projects") body = memProjectsHTML(d);
   else if (tab === "history") body = await memHistoryHTML();
   else body = memReviewHTML(d);
@@ -130,7 +130,7 @@ async function pageMemory(redraw) {
   shell0(`<header class="gh"><h1>${PAGE_TITLE.memory}</h1></header>
     <div class="gbar"><div class="gtabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-mtab="${k}" aria-selected="${tab === k}">${esc(l)}</button>`).join("")}</div><span class="sp"></span>
       <div class="mem-search"><input id="memQ" placeholder="Search memory" aria-label="Search memory" value="${esc(MEM.q)}" autocomplete="off"></div>
-      <button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
+      <button class="btn" id="mimpOpen">${T('memimp.button')}</button><button class="iconbtn gbtn" id="memExp" data-tip="Export" data-tip-pos="below" aria-label="Export">${ICON.dl}</button><button class="iconbtn gbtn" id="memImp" data-tip="Import memory" data-tip-pos="below" aria-label="Import memory">${ICON.share}</button><input type="file" id="memImpFile" accept=".md,.markdown,.txt,.json" hidden><button class="btn primary" id="memAdd">Add memory</button></div>${off}<div class="mem-body">${body}</div>`);
   const q = $("#memQ"); if (focusQ) { q.focus(); q.setSelectionRange(caret, caret); }
   if ($("#conv")) $("#conv").scrollTop = scrollY;
   bindMemory(d);
@@ -171,6 +171,7 @@ function bindMemory(d) {
   $$("[data-mtab]").forEach(b => b.onclick = () => { MEM.tab = b.dataset.mtab; pageMemory(true); });
   $("#memQ")?.addEventListener("input", e => { MEM.q = e.target.value; clearTimeout(memT); memT = setTimeout(() => memLoad(true), 120); });
   $("#memAdd")?.addEventListener("click", memAddFlow);
+  mimpBind();
   $("#memOn")?.addEventListener("click", async () => { await post("/api/memory", {action: "settings", memory_on: true}); memLoad(true); });
   $("#memExp")?.addEventListener("click", e => ctxMenu(e, [{label: "Export all", fn: () => memExport("md")}, {label: "How I work (1 page)", fn: () => memExport("onepager")}]));
   $("#memImp")?.addEventListener("click", async () => {
@@ -223,9 +224,9 @@ function bindMemory(d) {
     else if (e.key === "Backspace" || e.key === "Delete") { e.preventDefault(); const n = rows[i + 1] || rows[i - 1]; if (n) MEM.sel = n.dataset.id; memArchive(id); }
   };
   col.ondragstart = e => { const r = e.target.closest("[data-id]"); if (r) { MEM.drag = r.dataset.id; e.dataTransfer.setData("text/plain", MEM.drag); e.dataTransfer.effectAllowed = "move"; } };
-  col.ondragover = e => { const z = e.target.closest("[data-drop]"); if (z && MEM.drag) { e.preventDefault(); z.classList.add("over"); } };
-  col.ondragleave = e => e.target.closest?.("[data-drop]")?.classList.remove("over");
-  col.ondrop = e => { const z = e.target.closest("[data-drop]"); if (!z || !MEM.drag) return; e.preventDefault(); const id = MEM.drag, was = d.facts.find(x => x.id === id)?.scope; MEM.drag = ""; memAct({action: "scope", id, scope: z.dataset.drop}, {text: "Moved.", body: () => ({action: "scope", id, scope: was})}); };
+  col.ondragover = e => { if (mimpFiles(e)) { e.preventDefault(); $("#memZip")?.classList.add("over"); return; } const z = e.target.closest("[data-drop]"); if (z && MEM.drag) { e.preventDefault(); z.classList.add("over"); } };
+  col.ondragleave = e => { $("#memZip")?.classList.remove("over"); e.target.closest?.("[data-drop]")?.classList.remove("over"); };
+  col.ondrop = e => { if (mimpFiles(e)) { e.preventDefault(); $("#memZip")?.classList.remove("over"); const f = [...e.dataTransfer.files].find(x => /\.zip$/i.test(x.name)); return f ? mimpUpload(f) : toast(T('memimp.not_zip')); } const z = e.target.closest("[data-drop]"); if (!z || !MEM.drag) return; e.preventDefault(); const id = MEM.drag, was = d.facts.find(x => x.id === id)?.scope; MEM.drag = ""; memAct({action: "scope", id, scope: z.dataset.drop}, {text: "Moved.", body: () => ({action: "scope", id, scope: was})}); };
 }
 async function memAddFlow() {
   const v = await ask({title: "Add a memory", text: "For example: Prefers sentence case.", value: "", ok: "Add"});
@@ -262,3 +263,105 @@ window.pageYourWork = function () {
 };
 /* A suggestion on the "Your work" page (or a card) acts here: the same actions the insight cards use. */
 document.addEventListener("meshpool:work-action", e => { const a = e.detail && e.detail.action; if (a && window.runInsightAction) window.runInsightAction(a, e.detail); });
+
+
+/* Bring your history: the .zip ChatGPT or Claude gives you, dropped on this page or chosen. It is read in the background
+   (chats saved and searchable, projects kept as skills, facts about you sent to the review tray) with a progress bar, and
+   each import can be undone. /api/import-file?job=1, /api/import-status, /api/import-history, /api/import-undo. */
+const MIMP = {st: null, hist: null, open: false, busy: false, links: null};
+const MIMP_W = {reading: [0, 5], chats: [5, 70], projects: [70, 75], memory: [75, 98]};
+const mimpN = x => Number(x || 0).toLocaleString();
+const mimpFiles = e => !!e.dataTransfer && [...(e.dataTransfer.types || [])].includes("Files") && !MEM.drag;
+function mimpPct(st) {
+  const w = MIMP_W[st.phase]; if (st.state === "done") return 100; if (!w) return 3;
+  return Math.round(w[0] + (w[1] - w[0]) * (st.total ? Math.min(1, (st.done || 0) / st.total) : 0));
+}
+function mimpProgressHTML() {
+  const st = MIMP.st; if (!st) return "";
+  if (st.state === "failed") return `<div class="mimp-res bad" role="alert">${esc(st.error || T('memimp.failed'))}</div>`;
+  if (st.state === "done") {
+    const c = st.counts || {};
+    return `<div class="mimp-res ok" role="status"><b>${T('memimp.done', {chats: mimpN(c.imported), facts: mimpN(c.memory)})}</b>
+      <span>${c.skipped ? T('memimp.already', {n: mimpN(c.skipped)}) + " " : ""}${(st.skills || []).length ? T('memimp.skills', {n: mimpN(st.skills.length)}) + " " : ""}${T('memimp.next')}</span>
+      <div class="mimp-acts"><button class="btn primary" id="mimpReview">${T('memimp.review')}</button>${st.first ? `<button class="btn" id="mimpOpenChat">${T('memimp.open_chats')}</button>` : ""}${st.job ? `<button class="btn" data-mimp-undo="${esc(st.job)}">${T('memimp.undo')}</button>` : ""}</div></div>`;
+  }
+  const label = st.phase === "upload" ? T('memimp.ph_upload') : T('memimp.ph_' + (st.phase || "reading"), {done: mimpN(st.done), total: mimpN(st.total)});
+  return `<div class="mimp-prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${mimpPct(st)}" aria-label="${esc(label)}"><span class="mimp-bar"><i style="width:${mimpPct(st)}%"></i></span><small>${esc(label)}</small></div>`;
+}
+function mimpHistoryHTML() {
+  const h = (MIMP.hist || []).filter(x => !(MIMP.st && MIMP.st.state === "done" && MIMP.st.job === x.id));
+  if (!h.length) return "";
+  return `<div class="mimp-hist"><small>${T('memimp.earlier')}</small>${h.map(x => `<div class="mimp-row"><span>${esc(x.kind === "claude" ? "Claude" : "ChatGPT")} · ${new Date((x.at || 0) * 1000).toLocaleDateString("en", {month: "short", day: "numeric"})} · ${T('memimp.row', {chats: mimpN(x.counts?.imported), facts: mimpN(x.counts?.memory)})}</span><button class="linkbtn" data-mimp-undo="${esc(x.id)}">${T('memimp.undo')}</button></div>`).join("")}</div>`;
+}
+function memImportHTML(bare) {
+  if (!(bare || MIMP.open || MIMP.busy || MIMP.st || (MIMP.hist || []).length)) return "";
+  const links = (MIMP.links || [{name: "ChatGPT", url: "https://chatgpt.com/#settings/DataControls"}, {name: "Claude", url: "https://claude.ai/settings/data-privacy-controls"}]);
+  const working = MIMP.busy || (MIMP.st && MIMP.st.state === "working");
+  return `<section class="mimp" id="memImpCard" aria-label="${esc(T('memimp.title'))}"><div class="mimp-head"><b>${T('memimp.title')}</b><span>${T('memimp.lede')}</span></div>
+    ${working ? "" : `<div class="dropzone mimp-drop" id="memZip" tabindex="0" role="button" aria-label="${esc(T('memimp.drop'))}"><b>${T('memimp.drop')}</b><span>${T('memimp.drop_sub')}</span><input type="file" id="memZipFile" accept=".zip" hidden></div>
+    <div class="mimp-get"><span>${T('memimp.get')}</span>${links.map(l => `<button class="btn" data-mimp-ext="${esc(l.url)}">${esc(l.name)}</button>`).join("")}</div>
+    <label class="mimp-opt"><input type="checkbox" id="mimpModel" ${MIMP.model === false ? "" : "checked"}> ${T('memimp.model')}</label>`}
+    <div id="mimpProg">${mimpProgressHTML()}</div>${working ? "" : `<div id="mimpHist">${mimpHistoryHTML()}</div>`}</section>`;
+}
+function mimpPaint(full) {
+  if (!(S.view === "page" && S.page === "memory")) return;
+  if (full || !$("#mimpProg")) return pageMemory(true);
+  $("#mimpProg").innerHTML = mimpProgressHTML();
+  mimpBindActs();
+}
+function mimpBindActs() {
+  $("#mimpReview")?.addEventListener("click", () => { MEM.tab = "memory"; pageMemory(true).then(() => ($(".mem-tray") || $(".mem-portrait"))?.scrollIntoView({block: "start", behavior: "smooth"})); });
+  $("#mimpOpenChat")?.addEventListener("click", () => { try { openThread(MIMP.st.first); } catch (e) { /* the list refreshes later */ } });
+}
+function mimpBind() {
+  if (!MIMP.hist && !MIMP.loading) {
+    MIMP.loading = true;
+    Promise.all([api("/api/import-history").catch(() => ({imports: []})), api("/api/import-status").catch(() => ({})),
+                 api("/api/import-context").catch(() => ({}))]).then(([h, st, ic]) => {
+      MIMP.loading = false; MIMP.hist = h.imports || []; MIMP.links = ic.links || null;
+      if (st.state === "working" && !MIMP.busy && st.phase) { MIMP.busy = true; MIMP.st = st; mimpPoll(); }
+      pageMemory(true);
+    });
+  }
+  $("#mimpOpen")?.addEventListener("click", () => { MIMP.open = true; pageMemory(true).then(() => $("#memImpCard")?.scrollIntoView({block: "start"})); });
+  const dz = $("#memZip"), fin = $("#memZipFile");
+  if (dz && fin) {
+    dz.onclick = () => fin.click();
+    dz.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fin.click(); } };
+    fin.onchange = () => { const f = fin.files[0]; fin.value = ""; mimpUpload(f); };
+  }
+  $("#mimpModel")?.addEventListener("change", e => { MIMP.model = e.target.checked; });
+  $$("[data-mimp-ext]").forEach(b => b.onclick = () => { try { openExternal(b.dataset.mimpExt); } catch (e) { window.open(b.dataset.mimpExt, "_blank", "noopener"); } });
+  $$("[data-mimp-undo]").forEach(b => b.onclick = async () => {
+    if (!await ask({title: T('memimp.undo_title'), text: T('memimp.undo_text'), ok: T('memimp.undo')})) return;
+    try {
+      const r = await post("/api/import-undo", {id: b.dataset.mimpUndo});
+      MIMP.st = null; MIMP.hist = (MIMP.hist || []).filter(x => x.id !== b.dataset.mimpUndo);
+      try { if (typeof loadThreads === "function") await loadThreads(); } catch (e) { /* refreshes later */ }
+      await memLoad(true);
+      toast(T('memimp.undone', {chats: mimpN(r.chats), facts: mimpN(r.memory)}), 7000);
+    } catch (e) { toast(e.message); }
+  });
+  mimpBindActs();
+}
+async function mimpUpload(file) {
+  if (!file) return;
+  if (!/\.zip$/i.test(file.name)) return toast(T('memimp.not_zip'));
+  if (MIMP.busy) return toast(T('memimp.busy'));
+  MIMP.busy = true; MIMP.open = true; MIMP.st = {state: "working", phase: "upload"}; mimpPaint(true);
+  try {
+    await api(`/api/import-file?job=1&model=${MIMP.model === false ? 0 : 1}`, {method: "POST", body: file, headers: {"Content-Type": "application/zip"}});
+  } catch (e) { MIMP.busy = false; MIMP.st = {state: "failed", error: e.message}; return mimpPaint(true); }
+  mimpPoll();
+}
+async function mimpPoll() {
+  let st;
+  try { st = await api("/api/import-status"); } catch (e) { st = null; }
+  if (st && st.state) MIMP.st = st;
+  if (!st || st.state === "working") { MIMP.tries = (MIMP.tries || 0) + 1; if (MIMP.tries < 3000) setTimeout(mimpPoll, 700); else MIMP.busy = false; return mimpPaint(false); }
+  MIMP.busy = false; MIMP.tries = 0;
+  try { MIMP.hist = (await api("/api/import-history")).imports || []; } catch (e) { /* the list stays as it was */ }
+  try { if (typeof loadThreads === "function") { await loadThreads(); setTimeout(() => loadThreads().catch(() => {}), 2500); } } catch (e) { /* refreshes later */ }   // a list asked for mid-import can answer late
+  await memLoad(true);
+  mimpPaint(true);
+}
