@@ -207,6 +207,9 @@ def _mac_environment() -> None:
     py = os.environ.get("MESHPOOL_PYTHON")
     if py and Path(py).exists():
         sys.executable = py                    # helpers (Hermes, MCP servers, engines) run on the bundled python3
+    # A script the agent runs that draws a chart with matplotlib's default macOS backend starts a GUI app of its own
+    # (a "Python" Dock icon that bounces). Charts here are saved to files, so every child gets the file-only backend.
+    os.environ.setdefault("MPLBACKEND", "Agg")
     path = os.environ.get("PATH", "")
     try:
         shell = os.environ.get("SHELL") or "/bin/zsh"

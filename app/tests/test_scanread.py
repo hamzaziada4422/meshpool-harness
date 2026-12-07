@@ -242,7 +242,10 @@ def test_the_spread_marks_the_unsure_number_and_names_it_in_one_sentence(tmp_pat
 # ---- the spread is a live workbook: inputs are blue, totals margins growth and the balance check are formulas (qa1-012) ---
 def _read_report():
     VR.set_transport(_page_router())
-    return SN.read_financials(FIX / "report_en.pdf")
+    try:
+        return SN.read_financials(FIX / "report_en.pdf")
+    finally:
+        VR.set_transport(None)        # the stand-in model belongs to this read: a later test on this worker has none
 
 
 def _blue(c):

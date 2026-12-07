@@ -1045,8 +1045,9 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
                           company or "")
         if client is not None and len(ask.strip()) >= 12:      # what the user says feeds the lessons too
             from engines.review import memory as _MEM2
-            threading.Thread(target=_MEM2.learn_from_comment, args=("excel", ask, client, reviewer_models()[0],
-                             str(company or "")), daemon=True, name="dcf-user-lesson").start()
+            for kind_ in ("excel",) + (("analyst",) if "analyst" in getattr(_MEM2, "SCOPES", {}) else ()):
+                threading.Thread(target=_MEM2.learn_from_comment, args=(kind_, ask, client, reviewer_models()[0],
+                                 str(company or "")), daemon=True, name="dcf-user-lesson").start()
     except Exception as e:  # noqa: BLE001 - advice only
         swallowed(e, "office_mcp_server.dcf_consult")
         return ""
@@ -1060,8 +1061,10 @@ def _dcf_consult(company, financials, revenue_build, answers) -> str:
         return ""
     try:                                         # what the MD pushed back on becomes a lasting rule for later builds
         from engines.review import memory as _MEM
-        _MEM.record("excel", [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300]
-                              for o in res["objections"]], f"MD one-on-one on {company}")
+        notes_ = [f"[MD one-on-one] {o['point']} FIX: {o.get('change', '')}"[:300] for o in res["objections"]]
+        _MEM.record("excel", notes_, f"MD one-on-one on {company}")
+        if "analyst" in getattr(_MEM, "SCOPES", {}):        # the analyst's own memory (the deck thread's kind), if present
+            _MEM.record("analyst", notes_, f"MD one-on-one on {company}")
     except Exception as e:  # noqa: BLE001 - lessons are best effort
         swallowed(e, "office_mcp_server.dcf_consult.record")
     return ("Not built yet: the MD read your plan first and would send it back as it stands. " + _CS.reply(res)
@@ -2071,7 +2074,162 @@ def find_icon(query: str = "", set: str | None = None, limit: int = 8, style: st
             + "\n".join(lines)), False
 
 
+# ---------------------------------------------------------------- edit helpers (engines/forge/edits.py)
+# For an agent changing a deck or workbook itself: the same measurements and colours the engines and checks use.
+def _edits():
+    if str(APP) not in sys.path:
+        sys.path.insert(0, str(APP))
+    from engines.forge import edits
+    return edits
+
+
+def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
+    """Run fn(part) on a part file copied from `path` and move it into place, with edit_office_file's rules: a file
+    outside the project folder, one open in another app, or a workbook openpyxl would lose parts of gets a copy
+    '<name> (edited).<ext>' instead. Returns (text, result of fn), or (text, True) when nothing was changed."""
+    import shutil
+    p = _resolve(path)
+    if p.suffix.lower() not in exts:
+        return f"This works on {' and '.join(exts)} files.", True
+    if not p.exists() and not (create and _in_project(p)):
+        return f"File not found: {p}", True
+    why, out = "", p
+    if p.exists():
+        lost = _xlsx_lost_parts(p) if p.suffix.lower() in (".xlsx", ".xlsm") else []
+        busy = _open_in(p)[0]
+        if not _in_project(p):
+            why = "it is outside the project folder"
+        elif lost:
+            why = f"openpyxl would drop its {', '.join(lost)}"
+        elif busy:
+            why = f"it is open in {busy}"
+        if why:
+            out = _free(p.with_name(f"{p.stem} (edited){p.suffix}"))
+    part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{out.suffix}")
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        if p.exists():
+            shutil.copyfile(p, part)
+        res = fn(str(part))
+        if out == p and p.exists():
+            shutil.copymode(p, part)                 # in place: the file keeps its permissions
+        os.replace(part, out)
+    except (ValueError, KeyError, TypeError) as e:
+        part.unlink(missing_ok=True)
+        return f"Did not change {p.name}: {e}", True
+    except Exception as e:  # noqa: BLE001
+        part.unlink(missing_ok=True)
+        return f"Could not change {p.name}: {e}", True
+    head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
+            if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
+    return head, res
+
+
+def fit_text(text: str, width_in: float, height_in: float, font: str = "Calibri", bold: bool = False,
+             max_pt: float = 28, title: bool = False):
+    try:
+        r = _edits().fit_text(text, float(width_in), float(height_in), font or "Calibri", bool(bold),
+                              float(max_pt or 28), title=bool(title))
+    except (ValueError, TypeError) as e:
+        return str(e), True
+    if r["fits"]:
+        return (f"{r['size_pt']:g} pt fits: {r['lines']} line(s), {r['height_in']:g} in of {float(height_in):g} in "
+                f"(measured with {font or 'Calibri'}'s own metrics)."), False
+    return (f"Does not fit at the {r['min_pt']:g} pt floor: {r['lines']} line(s) need {r['height_in']:g} in of "
+            f"{float(height_in):g} in. Cut words, split the text or give it a bigger box; never go below "
+            f"{r['min_pt']:g} pt."), False
+
+
+def place_on_grid(col: int = 1, span: int = 24, deck: str | None = None):
+    try:
+        if deck:
+            p = _resolve(deck)
+            if not _readable(p) or not p.is_file():
+                return f"{deck}: not a deck in the project folder.", True
+        E = _edits()
+        g = E.grid(str(_resolve(deck)) if deck else None)
+        r = E.place_on_grid(int(col), int(span), g=g)
+    except (ValueError, TypeError) as e:
+        return str(e), True
+    return (f"left_in {r['left_in']:g}, width_in {r['width_in']:g} (columns {int(col)} to {int(col) + int(span) - 1} "
+            f"of {g['columns']}; column {g['column_in']:g} in, gutter {g['gutter_in']:g} in, content area "
+            f"{g['left']:g} to {g['right']:g} in)."), False
+
+
+def _grid_box(deck: str, col, span, left_in, width_in):
+    if left_in is not None and width_in is not None:
+        return float(left_in), float(width_in)
+    E = _edits()
+    p = _resolve(deck)
+    r = E.place_on_grid(int(col or 1), int(span or 24), g=E.grid(str(p) if p.is_file() else None))
+    return r["left_in"], r["width_in"]
+
+
+def add_chart(deck: str, slide: int, kind: str, categories: list | None = None, series: dict | None = None,
+              top_in: float = 1.5, height_in: float = 4.5, col: int = 1, span: int = 24,
+              left_in: float | None = None, width_in: float | None = None, title: str = "", number_format: str = ""):
+    try:
+        left, width = _grid_box(deck, col, span, left_in, width_in)
+    except (ValueError, TypeError, OSError) as e:
+        return str(e), True
+    E = _edits()
+    head, res = _edit_in_place(deck, (".pptx",), lambda f: E.add_chart(
+        f, slide, kind, list(categories or []), dict(series or {}), left, float(top_in), width, float(height_in),
+        title=title or "", number_format=number_format or ""))
+    if res is True:
+        return head, True
+    return (f"{head}\nA native {res['kind']} chart on slide {res['slide']} ({res['series']} series, {res['points']} "
+            f"points), its data editable in PowerPoint; at {left:g}, {float(top_in):g} in, {width:g} x "
+            f"{float(height_in):g} in. Run check_deck on the deck."), False
+
+
+def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in: float = 4.0, col: int = 1,
+              span: int = 24, left_in: float | None = None, width_in: float | None = None, header: bool = True):
+    try:
+        left, width = _grid_box(deck, col, span, left_in, width_in)
+    except (ValueError, TypeError, OSError) as e:
+        return str(e), True
+    E = _edits()
+    head, res = _edit_in_place(deck, (".pptx",), lambda f: E.add_table(
+        f, slide, rows, left, float(top_in), width, float(height_in), header=header is not False))
+    if res is True:
+        return head, True
+    fit = (f"{res['size_pt']:g} pt, the largest size that fits, each row as tall as its text ({res['height_in']:g} in "
+           "in all)" if res["fits"] else
+           f"{res['size_pt']:g} pt, the floor, and it is still {res['height_in']:g} in tall, more than the "
+           f"{float(height_in):g} in given: cut rows or words, or split the table")
+    return (f"{head}\nA native table on slide {res['slide']}: {res['rows']} rows x {res['columns']} columns at {fit}. "
+            "Run check_deck on the deck."), False
+
+
+def write_cells(path: str, sheet: str, cells: list):
+    E = _edits()
+    head, res = _edit_in_place(path, (".xlsx", ".xlsm"), lambda f: E.write_cells(f, sheet, cells), create=True)
+    if res is True:
+        return head, True
+    return (f"{head}\n{res['written']} cell(s) on {res['sheet']}: {res['input']} input (blue on yellow), "
+            f"{res['formula']} formula (black), {res['link']} link (green), {res['label']} label. Formulas are "
+            "stored as formulas: call recalc_values for their results."), False
+
+
+def recalc_values(path: str, refs: list):
+    p = _resolve(path)
+    if not _readable(p) or not p.is_file():
+        return f"{path}: not a workbook in the project folder.", True
+    try:
+        r = _edits().recalc_and_read(str(p), [str(x) for x in (refs or [])])
+    except (ValueError, KeyError) as e:
+        return str(e), True
+    if not r["checked"]:
+        return f"Values not checked: {r['why']}.", False
+    lines = [f"{k} = {v!r}" for k, v in r["values"].items()]
+    if r["errors"]:
+        lines.append(f"Excel errors in {', '.join(r['errors'])}: fix those formulas.")
+    return ("Recalculated by LibreOffice (the file itself is unchanged):\n" + "\n".join(lines)), False
+
+
 S = {"type": "string"}
+NUM, INT, BOOL = {"type": "number"}, {"type": "integer"}, {"type": "boolean"}
 FILES = {"type": "array", "items": S, "description": "Input files (project-relative or absolute)"}
 PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when the user asks; else from their region"}
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
@@ -2154,6 +2312,37 @@ TOOLS = {
     "office_job_status": (office_job_status, "Result of an office job that was still running.",
                           {"job_id": S}, ["job_id"]),
 }
+# The edit helpers: what an agent changing a deck or workbook itself needs, measured as the checks measure. They are
+# offered with the edit set (MH_OFFICE_TOOLS=edit, an agent asked to change a file), not with the full set, whose
+# engines build new files: the full set's schemas ride in every request and stay within their budget.
+HELPERS = {
+    "fit_text": (fit_text, "The largest type size (pt) at which text fits a box, measured with the font's own "
+                 "metrics; never below the check's floor. Inches.",
+                 {"text": S, "width_in": NUM, "height_in": NUM, "font": S, "bold": BOOL, "max_pt": NUM,
+                  "title": BOOL}, ["text", "width_in", "height_in"]),
+    "place_on_grid": (place_on_grid, "left_in and width_in of a shape spanning grid columns (1-based, of 24) on the "
+                      "deck's own grid, the edges check_deck accepts.",
+                      {"col": INT, "span": INT, "deck": S}, ["col", "span"]),
+    "add_chart": (add_chart, "Add a native, editable chart to a slide of a .pptx (kind: column, bar, line, pie, "
+                  "stacked_column, area, scatter...; series {name: [values]}). Place it by grid col/span or "
+                  "left_in/width_in; top_in, height_in.",
+                  {"deck": S, "slide": INT, "kind": S, "categories": {"type": "array"}, "series": {"type": "object"},
+                   "title": S, "number_format": S, "col": INT, "span": INT, "top_in": NUM, "height_in": NUM,
+                   "left_in": NUM, "width_in": NUM}, ["deck", "slide", "kind", "series"]),
+    "add_table": (add_table, "Add a native table to a slide of a .pptx, its type fitted to the cells. rows: "
+                  "[[header...], [cells...]]. Place it like add_chart.",
+                  {"deck": S, "slide": INT, "rows": {"type": "array", "items": {"type": "array"}}, "header": BOOL,
+                   "col": INT, "span": INT, "top_in": NUM, "height_in": NUM, "left_in": NUM, "width_in": NUM},
+                  ["deck", "slide", "rows"]),
+    "write_cells": (write_cells, "Write cells into an .xlsx, formula first: cells [{ref, value: number | \"=formula\" "
+                    "| text, role?: input|formula|link|label, format?: usd|pct|num|x|int or an Excel format}]. "
+                    "Inputs blue on yellow, formulas black, links to other sheets green.",
+                    {"path": S, "sheet": S, "cells": {"type": "array", "items": {"type": "object"}}},
+                    ["path", "sheet", "cells"]),
+    "recalc_values": (recalc_values, "Recalculate an .xlsx with LibreOffice and read back the computed values of "
+                      "refs (\"Sheet!B4\"); the file is not changed.",
+                      {"path": S, "refs": {"type": "array", "items": S}}, ["path", "refs"]),
+}
 
 def _forge_tool(name):
     def call(path: str | None = None, **kw):
@@ -2229,12 +2418,13 @@ def _as_mcp(fn, props: dict):
 
 
 EDIT_TOOLS = ("edit_office_file", "read_document", "read_financials", "convert_document", "check_deck", "check_workbook", "check_document",
-              "revise_slides")
+              "revise_slides", "fit_text", "place_on_grid", "add_chart", "add_table", "write_cells", "recalc_values")
 
 
 def tools() -> dict:
-    """Every office tool; with MH_OFFICE_TOOLS=edit only those that read, change and check a file the user has (an
-    outside agent that was asked to change a file, not to make one, pays for six schemas, not sixteen)."""
+    """Every office tool; with MH_OFFICE_TOOLS=edit only those that read, change and check a file the user has, and
+    the edit helpers (an outside agent that was asked to change a file, not to make one, pays for no engine
+    schemas)."""
     from meshpool_harness.agent.mcp_stdio import Tool
     only = EDIT_TOOLS if os.environ.get("MH_OFFICE_TOOLS", "") == "edit" else None
     from meshpool_harness import ocr
@@ -2251,7 +2441,8 @@ def tools() -> dict:
             d = f"{d} {lib}"
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
-    return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in TOOLS.items()
+    offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
+    return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
             if only is None or k in only}
 
 

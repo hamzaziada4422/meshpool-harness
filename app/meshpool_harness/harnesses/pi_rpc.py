@@ -806,6 +806,41 @@ class PiAgent:
             self._request({"type": "steer", "message": text}, timeout=30)
             return True
 
+    def _office_finish(self) -> str:
+        """office_finish at the end of a turn: the .pptx/.xlsx/.docx files it wrote are checked with meshpool's
+        validators; failures go back to Pi as fix prompts in the same turn (up to office_finish.ROUNDS times). Returns
+        what still fails or was not checked, for the answer (also recorded in the session's qa.json)."""
+        from meshpool_harness import office_finish as OF
+        if not OF.enabled():
+            return ""
+        broke = []
+
+        def ask(msg: str) -> None:
+            self._flush_text()
+            self._emit({"type": "status", "text": "meshpool's office checks found problems in the files; "
+                                                  "the agent is fixing them."})
+            self._done.clear()
+            try:
+                self._request({"type": "prompt", "message": msg}, timeout=120)
+            except PiError:
+                broke.append(True)
+                return
+            while not self._done.wait(0.3):
+                if self._exited.is_set():
+                    broke.append(True)
+                    return
+                if self._stop and time.time() - getattr(self, "_stop_t", 1e18) > 3:
+                    self.close()                         # Pi ignored the abort, as in send()
+                    self._p, self.resume = None, True
+                    broke.append(True)
+                    return
+
+        try:
+            return OF.run(self.root, getattr(self, "_turn_t0", 0) or time.time(), ask, getattr(self, "dir", None),
+                          stopped=lambda: bool(self._stop or broke))
+        except Exception:  # noqa: BLE001 - a gate never breaks the turn
+            return ""
+
     def _turn_over(self):
         with self.__dict__.setdefault("_turn_gate", threading.Lock()):
             self._turn_live = False
@@ -828,6 +863,7 @@ class PiAgent:
             self.title = text.strip().splitlines()[0][:80] if text.strip() else "Session"  # first line only
         shown = text.split("\n\n\u200b")[0]          # attached skill text and image OCR go to the agent only
         self._turn_at = len(self.events)                 # the chat before this turn (earlier_context)
+        self._turn_t0 = time.time()                      # what this turn wrote (the office finish gate)
         if _show:
             self._emit({"type": "user", "text": shown, "images": [im.get("name", "image") for im in images or []],
                         "plan": self.plan})
@@ -892,12 +928,18 @@ class PiAgent:
                     self.close()
                     self._p, self.resume = None, True
                     break
+            note = ""
+            if not self._stop and not self.plan and not self._exited.is_set():
+                note = self._office_finish()             # every office file the turn wrote, checked (office_finish)
             self._turn_over()                         # a nudge after this point is refused
             final = "".join(self._text)
             self._flush_text()
             # Text is flushed into the chat at each message boundary, so the buffer is often empty by now: the
             # answer is the turn's last flushed reply (send() returned "" before, to schedules and sub-agents).
             final = final or self._turn_reply
+            if note:
+                self._emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
+                final = (str(final or "").rstrip() + "\n\n" + note).strip()
             if self._stop:
                 self._emit({"type": "interrupted", "text": "Stopped. Send a message to continue."})
             try:
