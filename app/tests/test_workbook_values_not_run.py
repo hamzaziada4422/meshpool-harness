@@ -28,6 +28,7 @@ def no_values(request, monkeypatch, tmp_path):
     monkeypatch.setattr(OR, "find_soffice", lambda: None)
     monkeypatch.setattr(OR, "is_packaged", lambda: False)
     monkeypatch.setattr(OR, "_system_copy", lambda: None)
+    monkeypatch.setattr(OR, "missing_reason", lambda: "install it from https://www.libreoffice.org/download/")
     exc = OR.Unavailable() if request.param == "unavailable" else _failed_run()
 
     def boom(path):
