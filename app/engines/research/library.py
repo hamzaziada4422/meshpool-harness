@@ -422,7 +422,7 @@ class Corpus:
         try:
             return search(query, n, recency, "", site)
         except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": f"search: {query}", "why": str(e)[:200]})
+            self.failures.append({"what": f"search: {query}", "why": str(e)[:700]})
             return []
 
     def search_and_read(self, queries: list[str], per_query: int = 6, recency: str = "", site: str = "",
