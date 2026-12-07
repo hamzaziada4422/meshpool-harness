@@ -18,7 +18,9 @@ SOFFICE="$(find "$APP" -type f -name soffice -perm -u+x 2>/dev/null | head -1)"
 mkdir -p "$BASE"; cd "$BASE" || exit 2
 if [ ! -d code/.git ]; then git clone -q "$REPO" code || exit 2; fi
 cd code && git fetch -q origin "$INT" "$DECK" && git checkout -q -B bench "origin/$INT" && \
-  git -c user.name=deckbench -c user.email=deckbench@localhost merge -q --no-edit "origin/$DECK" || { echo "merge failed"; exit 3; }
+  { git -c user.name=deckbench -c user.email=deckbench@localhost merge -q --no-edit "origin/$DECK" || \
+    { echo "merge conflict: using the deck branch as it is (it carries the integration branch up to its last merge)"; \
+      git merge --abort 2>/dev/null; git checkout -q -B bench "origin/$DECK"; }; } || { echo "checkout failed"; exit 3; }
 HEAD_SHA=$(git rev-parse HEAD); INT_SHA=$(git rev-parse "origin/$INT"); DECK_SHA=$(git rev-parse "origin/$DECK")
 cd "$BASE"
 OUT="$BASE/out/$ROUND"; rm -rf "$OUT"; mkdir -p "$OUT"
