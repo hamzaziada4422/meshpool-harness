@@ -816,7 +816,7 @@ def _on_main_thread(fn) -> bool:
     try:
         from Foundation import NSThread
         main = main and bool(NSThread.isMainThread())
-    except Exception:  # noqa: BLE001 - no NSThread: Python's answer stands
+    except Exception:  # noqa: BLE001, S110 - no NSThread: Python's answer stands
         pass
     if main:
         fn()
@@ -825,7 +825,7 @@ def _on_main_thread(fn) -> bool:
         from PyObjCTools import AppHelper           # pyobjc-framework-Cocoa, which pywebview needs on macOS
         AppHelper.callAfter(fn)
         return True
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
     try:
         from Foundation import NSOperationQueue

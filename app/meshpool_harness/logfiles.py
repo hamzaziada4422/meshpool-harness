@@ -205,7 +205,7 @@ def install_crash_handlers(folder) -> Path | None:
         _crash_write(f"\n=== {time.strftime('%Y-%m-%d %H:%M:%S%z')} pid {os.getpid()} started\n")
         try:
             faulthandler.enable(file=f, all_threads=True)
-        except Exception:  # noqa: BLE001 - no fileno (an odd stream): the hooks below still log
+        except Exception:  # noqa: BLE001, S110 - no fileno (an odd stream): the hooks below still log
             pass
         prev_sys, prev_thread = sys.excepthook, threading.excepthook
 
@@ -213,7 +213,7 @@ def install_crash_handlers(folder) -> Path | None:
             _crash_exception("main thread", tp, value, tb)
             try:
                 prev_sys(tp, value, tb)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
                 pass
 
         def thread_hook(args):
@@ -223,7 +223,7 @@ def install_crash_handlers(folder) -> Path | None:
             _crash_exception(f"thread {name}", args.exc_type, args.exc_value, args.exc_traceback)
             try:
                 prev_thread(args)
-            except Exception:  # noqa: BLE001
+            except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
                 pass
 
         sys.excepthook, threading.excepthook = sys_hook, thread_hook
@@ -238,7 +238,7 @@ def _crash_write(text: str) -> None:
         try:
             f.write(text)
             f.flush()
-        except Exception:  # noqa: BLE001 - a full disk must not make a crash worse
+        except Exception:  # noqa: BLE001, S110 - a full disk must not make a crash worse
             pass
 
 

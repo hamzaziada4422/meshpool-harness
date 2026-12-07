@@ -74,13 +74,13 @@ def kill_tree(p, grace: float = 0.0) -> None:
         try:
             from meshpool_harness import winjob
             winjob.terminate(p)               # the command's job: everything it started, even after its shell is gone
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
         try:
             if p.poll() is None:
                 subprocess.run(["taskkill", "/F", "/T", "/PID", str(pid)], capture_output=True, timeout=15,
                                creationflags=_NO_WINDOW)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     elif pid:
         if grace > 0 and _killpg(pid, signal.SIGTERM):
@@ -90,7 +90,7 @@ def kill_tree(p, grace: float = 0.0) -> None:
                     p.wait(timeout=0.1)
                 except subprocess.TimeoutExpired:
                     continue
-                except Exception:  # noqa: BLE001
+                except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
                     pass
                 if not _group_alive(pid):    # leader gone: wait for the rest of the group too
                     break
@@ -99,15 +99,15 @@ def kill_tree(p, grace: float = 0.0) -> None:
     for k in kids:
         try:
             k.kill()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     try:
         p.kill()
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
     try:
         p.wait(timeout=5)
-    except Exception:  # noqa: BLE001
+    except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
         pass
 
 
@@ -130,7 +130,7 @@ def run(cmd, timeout: float | None = None, *, input=None, capture_output: bool =
         try:
             from meshpool_harness import winjob
             winjob.confine(p, cap=0)
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     try:
         out, err = p.communicate(input, timeout=timeout)

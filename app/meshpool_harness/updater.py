@@ -744,7 +744,7 @@ def run_exit_cleanup(deadline: float | None = None) -> bool:
     def go():
         try:
             atexit._run_exitfuncs()
-        except Exception:  # noqa: BLE001
+        except Exception:  # noqa: BLE001, S110 - best effort: cleanup or a log that must never raise
             pass
     t = threading.Thread(target=go, daemon=True, name="exit-cleanup")
     t.start()
