@@ -1,0 +1,68 @@
+{
+ "currency": "USD",
+ "line_sources": {
+  "capex": "Purchases of property, equipment and leasehold improvements, FY2026 10-K (TTM $61m)",
+  "cash": "Cash and cash equivalents plus short-term investments at 31 Oct 2026: $1,900m (Q3 FY2027 10-Q)",
+  "da": "Depreciation, amortisation and accretion, Consolidated Statements of Cash Flows, FY2026 10-K and Q3 FY2027 10-Q",
+  "income_tax": "Provision for income taxes, FY2026 10-K; TTM effective rate 13.8% (stockanalysis.com)",
+  "inventory": "Not applicable: a software company with no inventory",
+  "long_debt": "Total debt of $4,700m at 31 Oct 2026 (Q3 FY2027 10-Q), comprising $2,540m of senior notes plus the drawn revolving facility and finance leases",
+  "operating_income": "GAAP income from operations, FY2026 10-K; non-GAAP operating margin guided at 38.5-39.0% for FY2027",
+  "payables": "Accounts payable and accrued liabilities plus deferred revenue, balance sheet, FY2026 10-K",
+  "pretax_income": "Income before income taxes, FY2026 10-K",
+  "receivables": "Accounts receivable, net, balance sheet, FY2026 10-K",
+  "revenue": "Consolidated Statements of Operations, FY2026 10-K; FY2027 guidance $8,100-8,170m (Q4 FY2026 results release, 26 Feb 2026)",
+  "shares": "Diluted weighted-average shares outstanding, FY2026 10-K; 208.0m shares outstanding at 7 Dec 2026 (stockanalysis.com)",
+  "short_debt": "No commercial paper or short-term borrowings outstanding; FY2026 10-K",
+  "stock_based_comp": "Stock-based compensation is a real, cash-like economic cost for a software business and is NOT added back to unlevered free cash flow in this model; it is shown as a memo line only (house rule 6)"
+ },
+ "source": "Autodesk, Inc. FY2026 Form 10-K for the fiscal year ended 31 January 2026 (filed 3 March 2026, SEC accession 0000769397-26-000015) and Q3 FY2027 Form 10-Q for the quarter ended 31 October 2026 (filed 24 November 2026, SEC accession 0000769397-26-000071); market data stockanalysis.com, 7 December 2026. All figures are in USD millions and already in the engine's target unit; the unit conversion factor is 1.00, not 1e-06.",
+ "unit": "m",
+ "years": {
+  "2024": {
+   "capex": 61,
+   "cash": 2250,
+   "da": 153,
+   "income_tax": 173,
+   "inventory": 0,
+   "long_debt": 2280,
+   "operating_income": 1129,
+   "payables": 300,
+   "pretax_income": 1081,
+   "receivables": 875,
+   "revenue": 5497,
+   "shares": 217.0,
+   "short_debt": 0
+  },
+  "2025": {
+   "capex": 90,
+   "cash": 1888,
+   "da": 166,
+   "income_tax": 192,
+   "inventory": 0,
+   "long_debt": 2285,
+   "operating_income": 1366,
+   "payables": 320,
+   "pretax_income": 1300,
+   "receivables": 1000,
+   "revenue": 6131,
+   "shares": 213.0,
+   "short_debt": 0
+  },
+  "2026": {
+   "capex": 55,
+   "cash": 2600,
+   "da": 181,
+   "income_tax": 236,
+   "inventory": 0,
+   "long_debt": 2540,
+   "operating_income": 1790,
+   "payables": 360,
+   "pretax_income": 1350,
+   "receivables": 1180,
+   "revenue": 7206,
+   "shares": 211.0,
+   "short_debt": 0
+  }
+ }
+}

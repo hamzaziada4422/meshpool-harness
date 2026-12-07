@@ -1,0 +1,8 @@
+{"company": "Autodesk", "ticker": "ADSK", "seconds": 1473, "state": "working", "error": null, "build_usd": 1.502, "workbook": "adsk/ADSK_DCF_Valuation (2).xlsx", "deck": "adsk/deck.pptx", "rubric_score": 8.9, "rubric_blocking": 2, "rubric_passed": false, "rubric_failed": ["M1 revenue_build", "M22 deck_ties"], "md_workbook": {"overall": 3.85, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Unit collision across tabs. Revenue is stated in 'millions' but the value 0.007206 is the raw statement amount (7,206 thousand), i.e. it is in billions against a 'millions' label. Every DCF 
+{"company": "Oriental Weavers", "ticker": "ORWE.CA", "seconds": 1500, "state": "working", "error": null, "build_usd": 1.502, "workbook": "orwe/Oriental_Weavers_DCF.xlsx", "deck": null, "rubric_score": 9.5, "rubric_blocking": 1, "rubric_passed": false, "rubric_failed": ["M1 revenue_build"], "md_workbook": {"overall": 5.45, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Unit-scale error across the entire model. Raw statement amounts are in EGP; h_to_m = 1e-06 converts to millions, but the values are already being read at a scale that makes every named cell a millionth of what 
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Autodesk | 8.9 | M1 revenue_build, M22 deck_ties | 3.85 revise | 6.35 revise | 1473s | $1.502 |
+| Oriental Weavers | 9.5 | M1 revenue_build | 5.45 revise | None  | 1500s | $1.502 |
+
+Build spend (app usage): $3.00; reviewer calls not included.
