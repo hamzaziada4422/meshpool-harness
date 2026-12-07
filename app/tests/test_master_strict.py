@@ -306,13 +306,29 @@ def test_learning_the_template_turns_strict_on(tmp_path):
     assert not kw.get("strict")
 
 
-def test_sample_deck_on_a_strict_profile(tmp_path):
+def test_sample_deck_on_a_strict_profile(tmp_path, monkeypatch):
+    """The placeholder-only builder (MH_FIRM_TEMPLATE_MODE=strict) obeys the master's every rule."""
+    monkeypatch.setenv("MH_FIRM_TEMPLATE_MODE", "strict")
     prof = B.learn([str(TEMPLATE)], folder=str(tmp_path / "brand"))
     out = tmp_path / "sample.pptx"
     res = B.sample_deck(prof, str(out))
     assert res["slides"] == 3
     r = MK.check(str(out), prof["template"], prof["rules_text"])
     assert r["ok"], MK.plain(r, 20)
+
+
+def test_sample_deck_on_a_firm_master_by_default(tmp_path, monkeypatch):
+    """By default meshpool's own layouts are drawn on the firm's master: its masters, theme fonts and artwork, with
+    every exhibit kept (engines/forge/render.py firm_mode)."""
+    monkeypatch.delenv("MH_FIRM_TEMPLATE_MODE", raising=False)
+    prof = B.learn([str(TEMPLATE)], folder=str(tmp_path / "brand"))
+    out = tmp_path / "sample.pptx"
+    res = B.sample_deck(prof, str(out))
+    assert res["slides"] == 3 and res["errors"] == []
+    assert not MK.is_strict_deck(str(out))
+    prs, tpl = Presentation(str(out)), Presentation(str(TEMPLATE))
+    assert [lay.name for m in prs.slide_masters for lay in m.slide_layouts] == \
+        [lay.name for m in tpl.slide_masters for lay in m.slide_layouts]
 
 
 def test_render_without_strict_keeps_the_usual_path(tmp_path):

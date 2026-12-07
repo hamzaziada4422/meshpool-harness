@@ -91,3 +91,12 @@ def test_reviewers_see_the_fact_sheet_and_the_machine_findings(tmp_path):
     text = mats[0][0]["text"]
     assert "DECK FACT SHEET" in text and "4. [bar_takeaway] On EV / EBITDA Acme trades above its peers" in text
     assert "MACHINE CHECKS" in text and "slide 4: [consistency]" in text
+
+
+def test_a_guided_or_forward_figure_is_not_read_as_the_trailing_one():
+    """"19.4x on FY27 FCF guidance" is a different basis from the table's LTM multiple: no contradiction."""
+    d = deck()
+    d[1]["points"][0]["bullets"] = ["Acme 25.1x EBITDA on FY27 guidance, level with Beta (22.0x)"]
+    assert 2 not in K.check(d)
+    d[1]["points"][0]["bullets"] = ["Acme 25.1x EBITDA, level with Beta (22.0x)"]
+    assert any("Acme" in m for m in K.check(d).get(2, []))

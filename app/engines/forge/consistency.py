@@ -33,6 +33,10 @@ KIND = {"in line with": "eq", "level with": "eq", "on par with": "eq", "similar 
         "above": "gt", "higher than": "gt", "ahead of": "gt", "exceeds": "gt", "exceeding": "gt", "tops": "gt",
         "at a premium to": "gt", "a premium to": "gt", "beats": "gt", "outpaces": "gt"}
 GROUP = re.compile(r"\b(peers?|competitors?|rivals?|comparables?|comps|market|sector|industry|index|benchmark)\b", re.I)
+# A figure stated on another basis than the deck's data (guided, forward, next year, adjusted, pro forma) is not the
+# same figure as the table's LTM value: "FY27 FCF guidance puts Autodesk at 19.4x" next to an 18.2x LTM column.
+BASIS = re.compile(r"\b(guid\w*|forward|ntm|next[- ]year|fy\d{2,4}e?|estimate[sd]?|consensus|pro forma|adjusted|"
+                   r"after stock|ex[- ]sbc|run[- ]rate|projected|forecast\w*|target)\b")
 EQ_TOL, GAP_TOL = 0.05, 0.01      # "in line": within 5%; "below"/"above": at least 1% apart
 
 
@@ -269,7 +273,9 @@ def text_vs_data(slides: list[dict]) -> dict[int, list[str]]:
                     between = clause[before.rfind(ent) + len(ent):m.start()]
                     if REL.search(between) or NUM.search(between):   # "A's 29% sits below the 33% median": the
                         continue                                    # figure belongs to what A is compared with
-                    cands = [(f, j) for f, j in table[ent] if f["unit"] == n[1] and f["tokens"] and f["tokens"] <= toks]
+                    basis = BASIS.findall(low)                  # "on FY27 guidance ... 19.4x": another basis than
+                    cands = [(f, j) for f, j in table[ent] if f["unit"] == n[1] and f["tokens"] and f["tokens"] <= toks
+                             and not (basis and not BASIS.search(f["metric"].lower()))]   # the LTM column
                     if not cands or any(_same(f["value"], n[0], n[2]) for f, _ in cands):
                         continue
                     if len({round(f["value"], 3) for f, _ in cands}) != 1:

@@ -64,10 +64,10 @@ T = {"title": 25, "sub": 18, "note": 9, "src": 9, "tag": 9, "label": 12, "body":
 DENSE = {"cell": 10, "lead": 10, "head": 14, "num": 20, "label": 10}            # challenge matrix (page 8)
 ARGUMENT = {"intro": 14, "bullet": 12, "callout": 12, "exhibit": 16, "unit": 12}  # exhibit + argument (page 3)
 FIRM = ""                   # a user's deck never carries the product name: the footer is empty unless a brand sets one
-BRAND = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+BRAND = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
          "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
          "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}   # the company look for this render (engines/forge/brand.py); the chrome keys: engines/forge/chrome.py
-BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_right": None, "footer_every": None,
+BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
              "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
              "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 _BASE = {"T": dict(T), "DENSE": dict(DENSE), "ARGUMENT": dict(ARGUMENT)}
@@ -832,6 +832,8 @@ def _header(ctx, s, sl, n, title_w=None):
     if (tracker or secno) and title_w is None:         # the section number sits in the top right corner
         title_w = span24(0, 21)[1]                     # ends on a column edge (P7)
     lres = 0.0 if band else CH_logo_reserve()          # client and advisor logos at the top right (chrome.py)
+    if not band and BRAND.get("head_reserve"):         # a firm master's own tag or artwork up there
+        lres = max(lres, float(BRAND["head_reserve"]))
     if lres:                                           # the title keeps clear of them; the rule stays full width
         title_w = min(title_w or (RIGHT - LEFT), RIGHT - LEFT - lres)
         title_w = max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= LEFT + title_w + 1e-6]
@@ -1161,6 +1163,8 @@ def _footer(ctx, s, sl, n):
         t = (src["text"] if re.match(r"(?i)^(source|note|المصدر|ملاحظة)", src["text"].strip()) else
              ("المصدر: " if _rtl(src["text"]) else "Source: ") + src["text"])
         sx, sw = span(0, 9)
+        if BRAND.get("footer_left") and BRAND["footer_left"] > sx:   # a firm master's logo in the corner
+            sw, sx = sw - (BRAND["footer_left"] - sx), BRAND["footer_left"]
         if BRAND.get("footer_every") and BRAND.get("footer"):   # a long footer the request spells out: the source
             lx_ = _label_x(BRAND["footer"] + "      00", RIGHT)    # ends a column before it, on the grid
             sw = min(sw, max([colx24(i) + CW for i in range(COLS) if colx24(i) + CW <= lx_ - GUT + 1e-6]
@@ -1717,7 +1721,8 @@ def _range_chart(ctx, sl, n, c, x, y, w, h, name="FootballField"):
         tw = _need_w(txt, T["label"]) + 0.1                    # as wide as its text, opaque: the marker runs behind
         lx = xx - tw if right else xx
         for _ in mxs:                                          # a reference line through the figure: step the
-            hit = [m_ for m_ in mxs if lx - 0.04 < m_ < lx + tw + 0.04]   # label past it, away from its bar
+            hit = [m_ for m_ in mxs if lx - 0.1 < m_ < lx + tw + 0.1]     # label past it, away from its bar (a line
+            # just beside the figure reads as touching it: blind MD review, $309 against an analyst mean of $308)
             if not hit:
                 break
             lx = (min(hit) - 0.09 - tw) if right else (max(hit) + 0.09)
@@ -2181,12 +2186,16 @@ def _chart(ctx, sl, n, c, x, y, w, h, name="Chart"):
                     keep = {nums[-1][0]}                  # latest value only, as a banker labels them
                 keep |= {j for j, cat in enumerate(cats) if cat in hl}
                 s.data_labels.show_value = False
-                for j in sorted(keep):
+                if multi:                                 # several lines: each one's end value beside its end, in
+                    keep = {nums[-1][0]}                  # its own colour (blind MD review: end labels stacked above
+                for j in sorted(keep):                    # close ends overlapped and did not say which line)
                     dl = s.points[j].data_label
                     dl.show_value = True
-                    dl.position = XL_LABEL_POSITION.ABOVE
+                    dl.position = XL_LABEL_POSITION.RIGHT if multi else XL_LABEL_POSITION.ABOVE
                     dl.font.size = Pt(T["label"])
                     dl.font.bold = j == nums[-1][0]
+                    if multi:
+                        dl.font.color.theme_color = palette[k % 4]
             if multi:                                     # lines that meet: one label above, one below, none between
                 from .chartforms import _crowded_line_label, _delete_label, _point_label_pos
                 shown = range(len(vals)) if len(vals) <= 12 else sorted(keep)
@@ -4116,10 +4125,13 @@ def a_exhibit_argument(ctx, s, sl, n):
     a0, a1 = (16, 17) if wide else (13, 14)           # thirds of the page, the argument in the last third (p3
     lxx, lw = span24(0, a0 - 1)                       # battery: a half-width Mekko in its names and slivers)
     split = colx24(a0) + 0.05
-    panel = _fill(sl, split, TITLE_RULE_Y + 0.02, 13.333 - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
-                  TC.BACKGROUND_2, "ov_ArgumentPanel")                                              # white top
+    panel = _fill(sl, split, TITLE_RULE_Y + 0.02, RIGHT - split, FOOT_RULE_Y - 0.08 - TITLE_RULE_Y,   # under the
+                  TC.BACKGROUND_2, "ov_ArgumentPanel")   # white top; it ends at the right margin, with the title rule
+                                                         # and the footer (blind MD review: a panel to the slide edge
+                                                         # read as bleeding past the margin)
     _header(ctx, s, sl, n)                              # the standard frame: a full-width title, its rule and the
     rx, rw = span24(a1, 23)                             # section number, like every content slide
+    rw -= PANEL_PAD                                     # the text keeps an inset from the panel's right edge
     tr = s.get("title_right", "")
     pt_y = BODY_Y + 0.08                                # where the argument starts in the panel
     if tr:                                              # the panel's heading inside the panel, level with the
@@ -5508,6 +5520,15 @@ def _one_deck_at_a_time(fn):
     return run
 
 
+def firm_mode() -> str:
+    """How a designed company master is used. "native" (the default since 7 Dec 2026): the deck is drawn by the
+    forge renderer on the firm's master, so its fonts, colours, logo, tag and footer frame every page and every
+    exhibit, panel and argument is kept. "strict" (MH_FIRM_TEMPLATE_MODE=strict): content only goes into the master's
+    own placeholders (engines/forge/strict.py), which drops what a layout has no box for."""
+    v = (os.environ.get("MH_FIRM_TEMPLATE_MODE") or "native").strip().lower()
+    return "strict" if v == "strict" else "native"
+
+
 @_one_deck_at_a_time
 def render(slides: list[dict], out_path: str, template: str | None = None, fix_labels: bool = True,
            carry: bool = True, theme=None, density: str | None = None, brand: dict | None = None,
@@ -5528,7 +5549,7 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
     and the logo in the footer of every page and on the cover.
     icon_set: one icon set for the whole deck ("phosphor", "material", "carbon", ... engines/icons SETS), also read
     from theme["icon_set"]; icons are then embedded as SVG with a PNG fallback. Default: Lucide as PNG."""
-    if strict and template:
+    if strict and template and firm_mode() == "strict":
         from .strict import render_strict
         return render_strict(slides, out_path, template, house_rules, notes_words=notes_words)
     from .template import theme_spec
@@ -5540,12 +5561,24 @@ def render(slides: list[dict], out_path: str, template: str | None = None, fix_l
         PICTURES["allow"] = False
     _set_icons(icon_set or (theme.get("icon_set") if isinstance(theme, dict) else None))
     BRAND.update({**BRAND_OFF, **{k: v for k, v in (brand or {}).items() if k in BRAND}})
+    if template:                                           # the firm's master prints its own tag and logo
+        marks = master_marks(template)
+        if marks["confidential"]:
+            BRAND["confidential"] = False
+        if marks["logo"]:
+            BRAND["logo"] = None
     DENSITY["deck"] = set_density(density)
     NOTES["words"] = notes_words or NT.WORDS               # speaker notes: about 40 to 120 words unless asked for more
     NOTES["off"] = not notes                               # "no notes": nothing moved to the notes while drawing either
     spec = theme_spec(theme)
     FRAME["band"] = spec.get("frame") == "band"
     FACE["head"], FACE["body"] = spec["fonts"]["major"], spec["fonts"]["minor"]
+    CONTEXT_SLOTS.clear()
+    if template and isinstance(theme, dict) and isinstance(theme.get("context_slots"), dict):
+        CONTEXT_SLOTS.update(theme["context_slots"])
+    if template:                                           # a firm master: the source line starts after its logo
+        marks_ = master_marks(template)
+        BRAND["footer_left"], BRAND["head_reserve"] = marks_.get("footer_left"), marks_.get("head_reserve")
     template = template or default_template(theme)
     res = _render(slides, out_path, template, carry)
     if not fix_labels:
@@ -5838,6 +5871,83 @@ def _finite(s: dict) -> dict:
     return dict(s, chart=fix(s["chart"])) if isinstance(s.get("chart"), (dict, list)) else s
 
 
+_KEEP_PH = {"title", "ctrTitle", "dt", "ftr", "sldNum"}
+CONTEXT_SLOTS: dict = {}       # theme slots a firm master holds a brand colour in where the renderer draws context
+
+
+def _set_context_slots(prs, slots: dict) -> None:
+    """Set only the context slots (accent5 rules and peers, accent6 muted text) in every master's theme; the firm's
+    other colours and its fonts are untouched (engines/forge/brand.py context_roles)."""
+    from lxml import etree as _et
+    seen = set()
+    for m in prs.slide_masters:
+        part = next((r.target_part for r in m.part.rels.values() if r.reltype.endswith("/theme")), None)
+        if part is None or id(part) in seen:
+            continue
+        seen.add(id(part))
+        x = _et.fromstring(part.blob)
+        a = "http://schemas.openxmlformats.org/drawingml/2006/main"
+        cs = x.find(f".//{{{a}}}clrScheme")
+        if cs is None:
+            continue
+        for el in cs:
+            name = _et.QName(el).localname
+            if name in slots and re.fullmatch(r"[0-9A-Fa-f]{6}", str(slots[name])):
+                for c in list(el):
+                    el.remove(c)
+                _et.SubElement(el, f"{{{a}}}srgbClr", val=str(slots[name]).upper())
+        part._blob = _et.tostring(x, xml_declaration=True, encoding="UTF-8", standalone=True)
+
+
+def _drop_empty_placeholders(prs) -> None:
+    """Placeholders a slide left empty go: on a firm's master the renderer draws on its titled layout, and that layout's
+    body, tracker and source boxes would show 'Click to add text' in PowerPoint (and a grey frame in some viewers)."""
+    for sl in prs.slides:
+        for ph in list(sl.placeholders):
+            pe = ph._element.find(".//" + qn("p:ph"))
+            kind = (pe.get("type") if pe is not None else None) or "body"
+            if kind in _KEEP_PH:
+                continue
+            if ph.has_text_frame and ph.text_frame.text.strip():
+                continue
+            if ph._element.tag != qn("p:sp"):              # a filled chart, table or picture placeholder stays
+                continue
+            ph._element.getparent().remove(ph._element)
+
+
+def master_marks(template: str | None) -> dict:
+    """What a firm's master already prints on every page: a confidentiality tag, a logo. The renderer then adds
+    neither again (the firm-template Autodesk deck printed 'Strictly Private & Confidential' twice)."""
+    out = {"confidential": False, "logo": False, "footer_left": None, "head_reserve": None}
+    if not template:
+        return out
+    try:
+        prs = open_pptx(template)
+    except Exception:                                      # noqa: BLE001 - unreadable: nothing is known
+        return out
+    for m in prs.slide_masters:
+        for sh in m.shapes:
+            if sh.is_placeholder:
+                continue
+            if sh.shape_type in (6, 13) and "logo" in (sh.name or "").lower() or sh.shape_type == 13:
+                out["logo"] = True
+                try:                                       # artwork in the bottom-left corner: the source line
+                    h_in = prs.slide_height / 914400       # starts after it
+                    if sh.top / 914400 > h_in - 0.9 and sh.left / 914400 < 2.5:
+                        out["footer_left"] = max(out["footer_left"] or 0, (sh.left + sh.width) / 914400 + 0.12)
+                except Exception as _swx:                  # noqa: BLE001 - a shape without a position
+                    swallowed(_swx, "forge.render.master_marks")
+            if sh.has_text_frame and re.search(r"(?i)confidential|private", sh.text_frame.text or ""):
+                out["confidential"] = True
+            try:                                           # artwork in the title band, right half: titles keep
+                w_in = prs.slide_width / 914400            # clear of it
+                if sh.top / 914400 < 0.5 and sh.left / 914400 > w_in / 2 and sh.width / 914400 < w_in / 2:
+                    out["head_reserve"] = max(out.get("head_reserve") or 0, RIGHT - sh.left / 914400 + 0.1)
+            except Exception as _swx:                      # noqa: BLE001 - a shape without a position
+                swallowed(_swx, "forge.render.master_marks")
+    return out
+
+
 def _render(slides: list[dict], out_path: str, template: str | None = None, carry: bool = True) -> dict:
     _register_diagram_archetypes()
     _register_library_archetype()
@@ -5846,6 +5956,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     for sid in list(prs.slides._sldIdLst):
         prs.part.drop_rel(sid.rId)
         prs.slides._sldIdLst.remove(sid)
+    if template and CONTEXT_SLOTS:
+        _set_context_slots(prs, CONTEXT_SLOTS)
     ctx = Ctx({})
     ctx.design = {}                                       # slide number -> which path drew it (design.py)
     errors = []
@@ -5982,7 +6094,8 @@ def _render(slides: list[dict], out_path: str, template: str | None = None, carr
     _one_icon_family(prs)                                   # library icons and a set's icons never share a deck
     from .chrome import finish_agendas
     finish_agendas(ctx)                                     # the agenda's "03 - 07" from the deck as built
-    apply_rtl(prs)
+    _drop_empty_placeholders(prs)                           # a firm master's body, tracker or source boxes the
+    apply_rtl(prs)                                          # slide did not use ("Click to add text" in PowerPoint)
     _reading_order(prs)
     try:                                                    # File > Info: the deck's title and the user, never
         from .docmeta import set_core                       # "generated using python-pptx" / "Steve Canny" (0.0.19)

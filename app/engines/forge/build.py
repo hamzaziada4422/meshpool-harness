@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 from engines.forge.common import load_rules  # noqa: E402
 from engines.forge.density import DEFAULT as DEFAULT_DENSITY, FILL, STORY, WRITE, normalize as _density  # noqa: E402
-from engines.forge.render import _PERIOD, ARCHETYPES, render  # noqa: E402
+from engines.forge.render import _PERIOD, ARCHETYPES, firm_mode, render  # noqa: E402
 from engines.forge.common import numbers as _numbers  # noqa: E402
 from engines.forge.validate_pptx import validate  # noqa: E402
 from engines.forge import fit as FT  # noqa: E402
@@ -2932,8 +2932,28 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             + house_rules.strip()[:4000])
     fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
+    # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
+    # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
+    # causes, risks, scenarios and surprises, the counter-argument and the recommendation
+    from engines.forge import synthesis as SY
+    synthesis_on = SY.on(client) and not insert
+    syn: dict = {}
+    if synthesis_on and not start:
+        _stage("working out what the facts mean")
+        syn, syn_log = SY.synthesize(lambda sys_, user_, tid_, budget_: _call(client, STORY_MODEL, sys_, user_, tid_,
+                                                                              budget_),
+                                     brief, facts, findings, task_id)
+        calls += syn_log.get("calls", 0)
+        (out / "synthesis.json").write_text(json.dumps({"analysis": syn, "log": syn_log}, indent=1))
+    elif start and (out / "synthesis.json").exists():
+        try:
+            syn = json.loads((out / "synthesis.json").read_text()).get("analysis") or {}
+        except Exception as _sx:  # noqa: BLE001 - a resumed run without its analysis
+            swallowed(_sx, "forge.build.synthesis_resume")
+    syn_txt = SY.block(syn)
+
     # ---- stage 2: storyline (ghost deck)
-    viz_cons = VG.constraints_for(template, strict, brief, house_rules)   # what a company master or the brief rules out
+    viz_cons = VG.constraints_for(template, strict and firm_mode() == "strict", brief, house_rules)   # what a company master or the brief rules out
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
@@ -2951,7 +2971,7 @@ Each slide must have the evidence its point needs. Plan ONLY slides whose eviden
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
 make the same point. Titles: one sentence with a verb, <= 15 words, stating the takeaway with a number where a fact
-supports it. Choose varied archetypes that prove each title.
+supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
 {help_}"""
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = frame_brief(brief, slides_wanted)
@@ -2963,7 +2983,8 @@ supports it. Choose varied archetypes that prove each title.
     for budget in (() if start else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens
         try:
             story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
-                          + (f"\n\n{findings}" if findings else ""), task_id + "-story", budget)
+                          + (f"\n\n{findings}" if findings else "")
+                          + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
         except (RuntimeError, ValueError) as e:
             why = str(e)
         calls += 1
@@ -2972,6 +2993,8 @@ supports it. Choose varied archetypes that prove each title.
     else:
         if not (start and isinstance(story, dict) and story.get("slides")):   # a resumed run brings its storyline
             raise RuntimeError(f"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}")
+    if syn.get("governing_thought") and isinstance(story, dict) and not story.get("governing_thought"):
+        story["governing_thought"] = syn["governing_thought"]
     notes = story_variety([x for x in story.get("slides", []) if isinstance(x, dict)], brief) if not insert else []
     planned = [x for x in story.get("slides", []) if isinstance(x, dict) and x.get("archetype") != "agenda"]
     short_by = narrative_n - len(planned) if not insert else 0
@@ -3001,6 +3024,7 @@ supports it. Choose varied archetypes that prove each title.
     # issues and the new facts, until both sign off or the round cap (engines/forge/critics.py, research.py)
     from engines.forge import critics, research as RS
     cfg = critics.settings(rules)
+    cfg["analysis"] = syn_txt                          # the reviewers read the deck against its synthesis
     panel_on = critics.personas_on(client, rules) and not insert
     rs_ok, rs_why = RS.allowed(client, rules, brief, research)
     rcaps = RS.caps(rules)
@@ -3012,6 +3036,9 @@ supports it. Choose varied archetypes that prove each title.
         for rnd in range(1, max_sb + 1):
             _stage(f"reviewers read the storyline (round {rnd})")
             mat = critics.storyboard_material(story, facts, brief, narrative_n, agenda=agenda)
+            if syn_txt:
+                mat += ("\n\nTHE ANALYSIS the deck must argue (fail a storyline that drops an argument, the "
+                        "recommendation, or turns insights into descriptions of the data):\n" + syn_txt)
             pn = critics.run_panel(client, "storyboard", mat, critics.text_models(cfg), bar=cfg["bar"],
                                    timeout=float(cfg["timeout_s"]), task_id=f"{task_id}-sb{rnd}", who=cfg["who"])
             calls += len(pn["reviews"])
@@ -3141,7 +3168,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{help_}{spec_txt}{VG.spec_text(x)}""", "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
+{SY.WRITER_RULES if syn_txt else ""}
+{help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
+                                         if syn_txt else "")
+                + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
                 + f"\n\nThis slide: {json.dumps({k_: v_ for k_, v_ in x.items() if k_ != '_viz'})}\n\nFacts (cite by id):\n"
                 + "\n".join(f"{f['id']}: {f['text']}" for f in rel) + sizing_txt, f"{task_id}-c{x.get('node')}", 6000)
         except Exception as e:
@@ -3246,6 +3276,10 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for n, msgs in _K.check(slides).items():
             if not is_fixed(n - 1):
                 fails.setdefault(n, []).extend(msgs)
+        if synthesis_on:                                # pages that restate data, no thesis, no recommendation
+            for n, msgs in SY.deck_checks(slides).items():
+                if not is_fixed(n - 1):
+                    fails.setdefault(n, []).extend(msgs)
         for n, msgs in arith_checks(slides).items():
             fails.setdefault(n, []).extend(f"[calc] {m}" for m in msgs)
         for n, msgs in multiple_checks(slides).items():
@@ -3395,11 +3429,11 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         for _ in range(3):                    # a designed page that fails its checks is redrawn by its archetype
             specs, view_ = designed()
             r = render(view_, str(pptx), carry=False, theme=theme, density=density, template=template,
-                       brand=brand, notes_words=notes_words, strict=strict,
+                       brand=brand, notes_words=notes_words, strict=strict and firm_mode() == "strict",
                        house_rules=house_rules, notes=_NT.wanted(brief.split("\n--- ", 1)[0]))   # the brief's slide count is a hard limit
             r.setdefault("remarks", []).extend(grounded_log)
             prov = json.loads(Path(r["provenance"]).read_text())
-            follow_ = {"template": template, "rules": house_rules} if strict else None
+            follow_ = {"template": template, "rules": house_rules} if strict and firm_mode() == "strict" else None
             res = validate(str(pptx), rules, brief=qbrief, provenance=prov, storyline={"nodes": nodes}, render=True,
                            density=density, follow=follow_)
             _last_v.update(qbrief=qbrief, prov=prov, follow=follow_)

@@ -19,6 +19,7 @@ reviewer that never ran is reported as not run, never scored.
 """
 from __future__ import annotations
 
+from meshpool_harness.core.swallowed import swallowed
 import json
 import os
 import re
@@ -188,7 +189,7 @@ def deck_pngs(pptx: str, out_dir: str, width: int) -> list[tuple[int, Path]]:
     return render_pngs(pptx, out_dir, width_px=width)
 
 
-def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int) -> list[list[dict]]:
+def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int, analysis: str = "") -> list[list[dict]]:
     """One user message (content parts) per batch of pages: the outline of the whole deck, then each page's number,
     archetype and title followed by its image."""
     from engines.forge.review import image_part
@@ -209,8 +210,18 @@ def deck_material(pngs: list[tuple[int, Path]], slides: list[dict], batch: int) 
     if lessons:
         cross += ("\n\nHOUSE LESSONS (learned from earlier MD reviews and the user's own comments; a page that breaks "
                   "one is an issue, at least major):\n" + lessons)
+    if analysis:                                          # the synthesis the deck was planned from (synthesis.py)
+        cross += ("\n\nTHE ANALYSIS this deck was built to argue. Fail the deck (blocking) when it has no clear thesis "
+                  "or no recommendation, and fail any page that only restates data instead of proving an insight:\n"
+                  + analysis)
+        try:
+            from engines.forge import synthesis as _SY
+            for n_, ms in _SY.deck_checks(slides).items():
+                found.setdefault(n_, []).extend(ms)
+        except Exception as _swx:  # noqa: BLE001 - the reviewers still read the pages
+            swallowed(_swx, "forge.critics.deck_material")
     if found:
-        cross += ("\n\nMACHINE CHECKS flagged these possible contradictions. Confirm each one you agree with as a "
+        cross += ("\n\nMACHINE CHECKS flagged these possible contradictions and pages that restate data. Confirm each one you agree with as a "
                   "BLOCKING data issue on its slide; ignore any that is wrong:\n"
                   + "\n".join(f"slide {n_}: {m}" for n_, ms in sorted(found.items()) for m in ms))
     out = []
@@ -314,7 +325,7 @@ def deck_panel(client, pptx: str, slides: list[dict], out_dir: str, cfg: dict, t
         return _assemble("deck", [{"persona": p, "target": "deck", "status": "not_run", "verdict": None,
                                    "overall": None, "scores": {}, "issues": [], "research_requests": [],
                                    "headline": "", "error": f"render: {str(e)[:200]}"} for p in who])
-    mats = deck_material(pngs, slides, int(cfg.get("batch") or 6))
+    mats = deck_material(pngs, slides, int(cfg.get("batch") or 6), analysis=str(cfg.get("analysis") or ""))
     models = deck_models(cfg)
     with ThreadPoolExecutor(max(1, min(4, len(mats)))) as ex:
         per = list(ex.map(lambda m: run_panel(client, "deck", m, models, bar=cfg["bar"],
@@ -523,7 +534,8 @@ CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the
                     "[P29]": "the page states a target the sources do not set",
                     "[restated]": "a figure is stated more than twice on the slide",
                     "[read]": "a client reading it cold would not follow the slide",
-                    "[consistency]": "a claim contradicts the figures or another page"}
+                    "[consistency]": "a claim contradicts the figures or another page",
+                    "[synthesis]": "the page restates data instead of arguing, or the deck has no thesis or recommendation"}
 
 
 _BLANK = re.compile(r"\[schema\] (?:'(?:parts|items|rows|bullets|chart)' is missing or empty|a table needs at least \d+ rows)"

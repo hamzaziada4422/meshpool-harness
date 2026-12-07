@@ -486,6 +486,11 @@ def find_layout(prs, name: str):
     minor = {"dt", "ftr", "sldNum"}
     if name.lower() == "title only":
         hit = [lay for lay in lays if "title" in kinds(lay) and kinds(lay) - minor == {"title"}]
+        if not hit:      # a designed master with no bare title layout: the titled layout with the fewest other
+            # placeholders; the renderer removes the ones it leaves empty (empty_placeholders below)
+            titled = [lay for lay in lays if "title" in kinds(lay) and lay._element.get("show") != "0"]
+            hit = sorted(titled, key=lambda lay: (sum(not sh.is_placeholder for sh in lay.shapes),
+                                                  len(lay.placeholders)))[:1]
     elif name.lower() == "title slide":
         hit = [lay for lay in lays if "ctrTitle" in kinds(lay)] or [lay for lay in lays if "title" in kinds(lay)]
     else:
@@ -890,12 +895,35 @@ def for_request(task: str) -> dict | None:
     return active()
 
 
+def context_roles(colors: dict) -> dict:
+    """The renderer draws rules, peers and other context in accent5 and muted text in accent6. A firm theme taken as
+    it is can hold a brand colour there (the Harbor Ridge master's accent5 is a brick red, so every peer bar and
+    gridline came out red): such a slot gets the theme's own most neutral accent, else a grey mixed from its text
+    colour. Slots that are already neutral are left alone."""
+    out: dict = {}
+    accents = [colors.get(f"accent{i}") for i in range(1, 7) if colors.get(f"accent{i}")]
+    greys = sorted((h for h in accents if chroma(h) <= 0.12), key=lambda h: contrast(h, "FFFFFF"))
+    dk = colors.get("dk1") or "1B1F2A"
+    if chroma(colors.get("accent5") or "BFBFBF") > 0.12:
+        out["accent5"] = next((g for g in greys if 1.25 <= contrast(g, "FFFFFF") <= 3.0), mix(dk, "FFFFFF", 0.7))
+    a6 = colors.get("accent6") or "6B6B6B"
+    if chroma(a6) > 0.12 or contrast(a6, "FFFFFF") < 4.5:      # muted text still reads (4.5:1 on white)
+        out["accent6"] = next((g for g in reversed(greys) if contrast(g, "FFFFFF") >= 4.5),
+                              _until(mix(dk, "FFFFFF", 0.4), "000000", lambda c: contrast(c, "FFFFFF") >= 4.5))
+    return out
+
+
 def render_kwargs(prof: dict | None) -> dict:
     """theme / template / brand arguments for forge render() and build()."""
     if not prof:
         return {}
     prof = clean(prof)
     theme = {"palette": "navy", **prof["colors"], "fonts": prof["fonts"]}
+    if prof.get("strict_master"):
+        ctx_ = context_roles(prof["colors"])
+        theme.update(ctx_)
+        if ctx_:
+            theme["context_slots"] = ctx_      # the renderer sets only these slots in the firm master's theme
     out = {"theme": theme, "brand": {"firm": prof["name"] or None, "footer": prof["footer"] or None,
                                      "logo": prof["logo"] if prof.get("logo") and Path(prof["logo"]).exists() and
                                      not (prof["template_mode"] == "master" and prof.get("logo_on_master")) else None}}
