@@ -49,7 +49,7 @@ def test_make_spreadsheet_builds_the_model_in_code_without_the_engine(tmp_path, 
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     seen = {}
 
-    def fake_build(company, ticker, out, years=5, cache_dir=None):
+    def fake_build(company, ticker, out, years=5, cache_dir=None, dcf=None):
         seen.update(company=company, ticker=ticker)
         open(out, "wb").write(b"x")
         return {"path": out, "notes": ["note"], "checks_ok": True}

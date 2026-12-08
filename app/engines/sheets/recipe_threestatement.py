@@ -25,7 +25,42 @@ def _clamp(v, lo, hi):
     return max(lo, min(hi, v))
 
 
-def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: str | None = None) -> dict:
+_DCF = re.compile(r"(?i)\bdcf\b|discounted cash|intrinsic value|value per share|valuation")
+
+
+def wants_dcf(task: str) -> bool:
+    """The request also asks for a valuation: the DCF reads its free cash flow from the statements."""
+    return bool(_DCF.search(task or ""))
+
+
+class Ask(Exception):
+    """One short question for the person (a company the filings cannot give, a driver the model left out)."""
+
+
+def check_picks(picks: dict, rf: float) -> dict:
+    """The two judgement drivers of the DCF (terminal growth, exit multiple), each with a source and why, checked for
+    range. Everything else in the valuation is read from a dated market source or the filing."""
+    out = {}
+    for key, lo, hi in (("terminal_growth", 0.0, 0.045), ("exit_multiple", 3.0, 40.0)):
+        it = (picks or {}).get(key)
+        it = it if isinstance(it, dict) else {"value": it}
+        try:
+            v = float(str(it.get("value")).replace("%", "").replace("x", "").strip())
+        except (TypeError, ValueError):
+            raise Ask(f"What {key.replace('_', ' ')} should the valuation use, and from what source?") from None
+        if key == "terminal_growth" and v > 0.5:
+            v /= 100.0                                   # 2.5 meant 2.5%
+        if not lo <= v <= hi or (key == "terminal_growth" and v >= rf):
+            raise Ask(f"The {key.replace('_', ' ')} of {v:g} is outside a sensible range. What value should the valuation use?")
+        out[key] = {"value": v, "source": str(it.get("source") or "assumption"), "rationale": str(it.get("rationale") or "")}
+    return out
+
+
+def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: str | None = None,
+          dcf: dict | None = None) -> dict:
+    """dcf: None for the statements alone; {"industry": <Damodaran industry name>, "terminal_growth": {...},
+    "exit_multiple": {...}} adds a DCF tab that reads its free cash flow from the statements (builder.dcf_from_statements).
+    The risk-free rate, equity risk premium, beta and debt weight come from dated market sources, never from the model."""
     from . import builder as B
     from . import qa
     from . import sec_financials as SF
@@ -62,8 +97,9 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: s
     da_pct = (abs(da) / ppe0) if da and ppe0 else 0.1
     life_existing = _clamp(1 / da_pct, 2, 15) if da_pct else 6.0
     payout = _clamp(h["payout"] or 0.0, 0.0, 0.9)
-    wb = B.banker_workbook(sp.entity or company, "Three-statement model: income statement, balance sheet and cash flow, linked",
-                           "meshpool", "", middle=("Historicals", "Inputs", "Model"))
+    middle = ("Historicals", "Inputs", "Model") + (("DCF", "Outputs") if dcf else ())  # Alerts added by builder.alerts
+    wb = B.banker_workbook(sp.entity or company, "Three-statement model: income statement, balance sheet and cash flow, linked"
+                           + (" and valued by DCF" if dcf else ""), "meshpool", "", middle=middle)
     S.write_spread(wb["Historicals"], 4, sp)
     I = wb["Inputs"]
     B.title(I, "Inputs")
@@ -111,11 +147,51 @@ def build(company: str, ticker: str, out_path: str, years: int = 5, cache_dir: s
     sb.add("Dividend payout (% of net income)", round(payout, 4), None, None, "pct", "payout_ratio",
            f"{src_h}: dividends over net income" if h["payout"] is not None else "Assumption: none paid in the filing", "Held")
     sb.add("Share buybacks per year ($m)", 0.0, None, None, "usd", "buyback", "Assumption: none", "Add the programme if any")
+    if dcf:
+        from . import market as MK
+        try:
+            mk = MK.add_wacc_inputs(sb, industry=str(dcf.get("industry") or ""))
+        except (KeyError, ValueError, OSError) as e:
+            return {"question": f"I could not read the market inputs for the valuation ({type(e).__name__}: {e}). "
+                                "Which Damodaran industry is this company in, and is the internet on?"}
+        rf = mk["risk_free"]["value"]
+        try:
+            picks = check_picks(dcf, rf)
+        except Ask as a:
+            return {"question": str(a)}
+        bm = mk["beta_unlevered"]
+        de = bm["de"]
+        sb.section("Valuation")
+        sb.add("Pre-tax cost of debt (%)", round(max(term_rate, rf + 0.01), 4), None, None, "pct", "cost_of_debt",
+               f"{src_h}: interest expense over debt, never below the risk-free rate plus one point"
+               if intexp and debt else "Assumption: risk-free rate plus one point (no interest line in the filing)",
+               "Held")
+        sb.add("Debt weight in the capital structure (%)", round(de / (1 + de), 4), None, None, "pct", "debt_weight",
+               bm["source"], f"Industry debt to equity {de:.0%} turned into a weight; replace with the company's own target")
+        sb.add("Terminal growth (%)", round(picks["terminal_growth"]["value"], 4), None, None, "pct", "terminal_growth",
+               picks["terminal_growth"]["source"], picks["terminal_growth"]["rationale"])
+        sb.add("Exit multiple, EV / EBITDA (x)", round(picks["exit_multiple"]["value"], 2), None, None, "num", "exit_multiple",
+               picks["exit_multiple"]["source"], picks["exit_multiple"]["rationale"])
+        sb.add("Mid-year discounting (1 = on)", 1, None, None, "int", "mid_year", "Convention: cash arrives through the year",
+               "Standard for a going concern")
+        sh = v("diluted_shares")
+        if not sh:
+            return {"question": f"The {company} filing does not give diluted shares. How many diluted shares does it have, in millions?"}
+        sb.add("Diluted shares (m)", round(sh, 3), None, None, "num", "diluted_shares", f"{src_h}: diluted weighted average shares",
+               "Latest filed count")
+        sb.add("WACC grid step", 0.005, None, None, "pct", "wacc_step", "Convention: half a point either side", "")
+        sb.add("Growth grid step", 0.005, None, None, "pct", "g_step", "Convention: half a point either side", "")
     segs = [{"name": "Total", "drivers": [{"key": "rev", "label": "Revenue ($m)", "start": "rev_start",
                                            "growth": "rev_growth", "fmt": "usd"}], "revenue": "{rev}", "gross_margin": "gm"}]
     opex = [{"key": "opex", "label": "Operating expenses excluding D&A ($m, negative)", "pct": "opex_pct"}]
-    B.three_statement(wb["Model"], 3, labels, segs, opex=opex, last_actual=f"{fy}A",
-                      title_text=f"{sp.entity or company}: three-statement model")
+    margs = dict(years=labels, segments=segs, opex=opex, last_actual=f"{fy}A")
+    m = B.three_statement(wb["Model"], 3, title_text=f"{sp.entity or company}: three-statement model", **margs)
+    if dcf:
+        B.title(wb["DCF"], f"{sp.entity or company}: DCF from the statements")
+        d = B.dcf_from_statements(wb["DCF"], 3, m)
+        B.alerts(wb, m, d)                              # banker sanity tests: growth fade, capex vs depreciation, TV share
+        B.title(wb["Outputs"], "Outputs: value in each case")
+        B.scenario_summary(wb["Outputs"], 3, margs)     # pinned base, bull and bear copies of the model and DCF
     p = Path(out_path)
     p.parent.mkdir(parents=True, exist_ok=True)
     wb.save(str(p))

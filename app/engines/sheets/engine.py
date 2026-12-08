@@ -1184,6 +1184,9 @@ def _pipeline(task: str, ws, client, model: str, task_id: str, rv) -> dict | Non
         return None
     try:
         res = PL.build(task, ws, client, model, task_id)
+    except PL.Ask as a:                               # one question for the person; a model-written script would not answer it
+        return {"ok": False, "answer": str(a), "artifacts": [], "evidence": [], "turns": 1,
+                "reason": "needs an answer", "usage": {}, "recipe": recipe}
     except Exception as e:  # noqa: BLE001 - the agent is the fallback
         ws.pipeline_note = f"The {recipe} recipe could not build it ({type(e).__name__}: {e}); the agent built it."
         return None

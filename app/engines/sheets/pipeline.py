@@ -10,7 +10,9 @@ which model is plugged in.
     if pipeline.applies(task):
         res = pipeline.build(task, ws, client, model, task_id)     # {"path", "inputs", "missing", "notes"}
 
-Recipes: capital allocation (return cash vs fund growth, buybacks, special dividends, uses of cash); LBO and
+Recipes: three-statement model, alone or with a DCF on its free cash flow (engines/sheets/recipe_threestatement.py:
+statements from the company's filings, market inputs from dated sources, the model names the company and picks two
+drivers); capital allocation (return cash vs fund growth, buybacks, special dividends, uses of cash); LBO and
 take-private (engines/sheets/recipe_deal.py: operating model, debt schedule, returns grids, comps, football field).
 MH_SHEETS_PIPELINE=0 sends every request to the agent instead.
 """
@@ -55,6 +57,10 @@ CA_INPUTS = [
 ]
 
 
+class Ask(Exception):
+    """The recipe needs one thing from the person: the text is the question, in one plain sentence."""
+
+
 def applies(task: str) -> str | None:
     """The recipe for this request, or None (the agent builds it)."""
     if os.environ.get("MH_SHEETS_PIPELINE", "1") == "0":
@@ -68,6 +74,9 @@ def applies(task: str) -> str | None:
     if recipe_deal.applies_comps(t) and not re.search(r"(?i)\bdcf\b|three[- ]statement|merger|accretion|"
                                                       r"precedent|income statement|balance sheet", t):
         return "comps"                            # comps alone: peers from filings, multiples as formulas
+    from engines.sheets import recipe_threestatement as TS
+    if TS.applies(t):                             # three-statement alone, or with a DCF on top
+        return "three_statement"
     return "capital_allocation" if _WEAK_CA.search(t) and not _OTHER_MODEL.search(t) else None
 
 
@@ -112,6 +121,61 @@ def ask_inputs(task: str, client, model: str, task_id: str) -> dict:
     raise RuntimeError(f"the model did not return the model inputs: {last}")
 
 
+TS_PROMPT = """You pick the subject and two judgement drivers of a three-statement model that code builds from the company's
+SEC filings. You write no code and no figures from the filings. Return ONLY JSON:
+{"company": "legal or common name of a US-listed company", "ticker": "its US ticker",
+ "industry": "the closest industry name in Damodaran's US Betas by Sector table (e.g. Machinery, Software (System &
+ Application), Aerospace/Defense)",
+ "terminal_growth": {"value": 0.025, "source": "assumption or a cited source", "rationale": "one line"},
+ "exit_multiple": {"value": 12.0, "source": "peer set and date, or assumption", "rationale": "one line"}}
+If the request names a company use it. If it names only a kind of company (for example "a US industrial company") choose
+one well-known US-listed company of that kind and say so in the rationale. terminal_growth is a decimal below the
+risk-free rate; exit_multiple is EV / EBITDA for the company's peers."""
+
+
+def ask_target(task: str, client, model: str, task_id: str) -> dict:
+    last = ""
+    for budget in (1500, 3000):
+        try:
+            r = client.chat(model=model, messages=[{"role": "system", "content": TS_PROMPT},
+                                                   {"role": "user", "content": task[:6000]}],
+                            max_tokens=budget, temperature=0.0, task_id=f"{task_id}-target",
+                            extra={"response_format": {"type": "json_object"}})
+            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            if "{" in txt:
+                return json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+            last = "no JSON in the reply"
+        except Exception as e:  # noqa: BLE001
+            last = f"{type(e).__name__}: {e}"
+    raise RuntimeError(f"the model did not name the company: {last}")
+
+
+def _build_three_statement(task: str, ws, client, model: str, task_id: str) -> dict:
+    from engines.sheets import recipe_threestatement as TS
+    from meshpool_harness.office_intent import three_statement_target
+    got = ask_target(task, client, model, task_id)
+    company, ticker = three_statement_target(task)          # the person's own words win over the model's pick
+    company = company or str(got.get("company") or "").strip()
+    ticker = ticker or str(got.get("ticker") or "").strip().upper()
+    if not company and not ticker:
+        raise Ask("Which company should the three-statement model be built for?")
+    dcf = None
+    if TS.wants_dcf(task):
+        dcf = {"industry": got.get("industry") or "", "terminal_growth": got.get("terminal_growth"),
+               "exit_multiple": got.get("exit_multiple")}
+    safe = re.sub(r"[^\w]+", "_", company or ticker).strip("_")[:60] or "Company"
+    out = Path(ws.root) / f"{safe}_three_statement_model.xlsx"
+    res = TS.build(company, ticker, str(out), dcf=dcf)
+    if res.get("question"):
+        raise Ask(res["question"])
+    notes = list(res.get("notes") or [])
+    if not three_statement_target(task)[0]:
+        notes.insert(0, f"The request named no company, so it is built on {company} ({ticker}) as a worked example.")
+    if res.get("checks_ok") is False:
+        raise RuntimeError("the balance sheet or cash checks failed after recalculation")
+    return {"path": res["path"], "inputs": {}, "missing": [], "notes": notes}
+
+
 def _col(n_years: int) -> str:
     from openpyxl.utils import get_column_letter
     return get_column_letter(1 + n_years)
@@ -127,6 +191,8 @@ def _num(v):
 def build(task: str, ws, client, model: str, task_id: str = "sheets") -> dict:
     """Write the workbook into ws.root. Returns {"path", "inputs", "missing", "notes"}; raises when inputs are missing."""
     from engines.sheets import builder as B
+    if applies(task) == "three_statement":
+        return _build_three_statement(task, ws, client, model, task_id)
     if applies(task) == "lbo":
         from engines.sheets import recipe_deal
         return recipe_deal.build(task, ws, client, model, task_id)
