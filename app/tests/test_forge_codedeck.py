@@ -614,3 +614,32 @@ def test_a_title_figure_no_fact_holds_is_flagged_unless_the_page_shows_the_sum(t
     prs.save(str(p))
     got = CD.numbers_unsupported(p, [{"text": "Rivers hold 2,120 km3 of water", "source": "USGS"}])
     assert [n for n, _ in got] == [2]
+
+
+def test_science_questions_get_an_issuer_query(tmp_path):
+    from engines.forge import research
+    seen = []
+
+    def search(q, n=8, recency="", region="", site=""):
+        seen.append(q)
+        return []
+    research.investigate([{"question": "Global annual evaporation from oceans, km3 per year", "queries": ["ocean evaporation km3"]}],
+                         [], out_dir=str(tmp_path), search_fn=search, fetch_fn=lambda u: "", names=[])
+    assert any(research.AUTHORITY_HINT in q for q in seen)
+    seen.clear()
+    research.investigate([{"question": "Ferrari FY2025 net revenues, EUR m", "queries": ["Ferrari net revenues"]}],
+                         [], out_dir=str(tmp_path), search_fn=search, fetch_fn=lambda u: "", names=["Ferrari"])
+    assert not any(research.AUTHORITY_HINT in q for q in seen)
+
+
+def test_bullets_become_an_icon_list_with_translucent_circles(tmp_path):
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.bullets(sl, 0.6, 1.5, 7.0, 4.0, ["Evaporation lifts 505,000 km3 of water a year", "Rain returns it to land and ocean", "Rivers carry runoff back to the sea"], head="The cycle")
+    xml = sl._element.xml
+    assert xml.count('prstGeom prst="ellipse"') >= 3 and "a:alpha" in xml          # a translucent circle per point
+    assert "Rivers carry runoff" in xml
+    sl2 = prs.slides.add_slide(prs.slide_layouts[6])
+    K.bullets(sl2, 0.6, 1.5, 7.0, 1.0, ["one", "two", "three"])                        # no room for rows: plain bullets
+    assert "a:alpha" not in sl2._element.xml
+    prs.save(str(tmp_path / "x.pptx"))

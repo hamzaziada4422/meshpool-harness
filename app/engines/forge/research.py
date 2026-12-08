@@ -620,6 +620,9 @@ def _namesake(text: str, names: list[str]) -> str | None:
     return None
 
 
+AUTHORITY_HINT = "official data USGS NOAA NASA IPCC World Bank OECD UN report"   # nudges any engine toward issuers, not wiki mirrors
+
+
 def investigate(questions: list[dict | str], facts: list[dict], *, client=None, models: list[str] | None = None,
                 out_dir: str | None = None, rules: dict | None = None, task_id: str = "forge-research",
                 search_fn=None, fetch_fn=None, names: list[str] | None = None) -> dict:
@@ -641,6 +644,11 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     mq = _queries_model([q["question"] for q in need], client, models, task_id, dead0) if need else None
     for i, q in enumerate(need):                         # short queries a search engine can use, not the sentence
         q["queries"] = [x for x in ((mq[i] if mq else []) + [_keywords(q["question"])]) if x.strip()][:3]
+
+    for q in qs if not names else []:                   # a market or a science topic: one query aimed at the issuers
+        kw = _keywords(q["question"], 8)
+        if kw and not any(AUTHORITY_HINT in x for x in q["queries"]):
+            q["queries"] = (q["queries"] + [f"{kw} {AUTHORITY_HINT}"])[:4]
 
     subj = [w for w in (re.sub(r"[^\w ]", " ", str(n or "")).split()[:1] for n in (names or [])) if w]
     subj = [w[0] for w in subj if len(w[0]) >= 3]       # "Costco Wholesale" -> "Costco": the name people search

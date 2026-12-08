@@ -485,11 +485,49 @@ def cover(prs, title, subtitle, footer="", logo=None, sections=None):
     return sl
 
 
+def _soft_circle(sl, x, y, d, fill=None, alpha=0.16):
+    """A translucent filled circle (the icon sits on it)."""
+    sh = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
+    sh.fill.solid(); sh.fill.fore_color.rgb = fill or ACC; sh.line.fill.background()
+    clr = sh.fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+    a = etree.SubElement(clr, qn("a:alpha")); a.set("val", str(int(alpha * 100000)))
+    return sh
+
+
+def icon_list(sl, x, y, w, h, items, size=13, head=None, meanings=None):
+    """The default for a bullet page: one separated row per point, its icon in a translucent circle on the left and the
+    text on the right (consulting style). items: str or (bold lead, body); meanings: optional icon words per row."""
+    items = list(items)
+    top = y
+    if head:
+        tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1); top = y + 0.42
+    n = max(1, len(items)); rh = (y + h - top) / n; d = min(0.62, max(0.4, rh - 0.2))
+    for i, it in enumerate(items):
+        ry = top + i * rh
+        if i:
+            rect(sl, x, ry, w, 0.012, MG)
+        cx, cy = x + 0.05, ry + (rh - d) / 2
+        _soft_circle(sl, cx, cy, d)
+        words = (meanings[i] if meanings and i < len(meanings) else
+                 " ".join(re.sub(r"[^\w ]", " ", str(it[0] if isinstance(it, (tuple, list)) else it)).split()[:6]))
+        pad = d * 0.2
+        if not icon(sl, words, cx + pad, cy + pad, d - 2 * pad, color=ACC):
+            tb(sl, cx, cy, d, d, str(i + 1), size=size, bold=True, color=ACC, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        runs = [[(str(it[0]), True, NAVY), (" " + str(it[1]), False, GREY)]] if isinstance(it, (tuple, list)) else [str(it)]
+        tb(sl, x + d + 0.25, ry + 0.04, w - d - 0.3, rh - 0.08, runs, size=size, anchor=MSO_ANCHOR.MIDDLE)
+    return True
+
+
 def bullets(sl, x, y, w, h, items, size=13, head=None):
-    """items: list of str or [(text, bold, color)...] runs; an optional bold head line sits above."""
-    out = ([[(head, True, ACC)]] if head else []) + list(items)
+    """items: list of str or [(text, bold, color)...] runs; an optional bold head line sits above. Plain string points
+    with room for a row each become an icon list (translucent icon circle left, text right, rows separated)."""
+    items = list(items)
+    rows = h - (0.42 if head else 0)
+    if 2 <= len(items) <= 7 and rows / len(items) >= 0.62 and all(isinstance(i, (str, tuple)) for i in items):
+        return icon_list(sl, x, y, w, h, items, size=size, head=head)
+    out = ([[(head, True, ACC)]] if head else []) + items
     return tb(sl, x, y, w, h, out, size=size, bullet=True, space=5) if not head else \
-        (tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1), tb(sl, x, y + 0.38, w, h - 0.38, list(items), size=size, bullet=True, space=5))
+        (tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1), tb(sl, x, y + 0.38, w, h - 0.38, items, size=size, bullet=True, space=5))
 
 
 # ------------------------------------------------------------------ lint
