@@ -47,6 +47,20 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   margin bridge, capex and cash, leverage, WACC, DCF output, sensitivities and scenarios, comps, precedents, risks. Adapt
   it to the facts in hand; a section the facts cannot support is left out, never padded. Each title carries its number.
   Every deck number ties to the model's output sheet when a workbook is given.
+- A decision ask ("should X acquire / buy / invest in Y") is answered on page one in one sentence (yes, no, or yes on
+  conditions, with the price and the funding), then the deck covers in order: the alternatives to full acquisition
+  (minority stake, joint venture, partnership, do nothing) with a verdict on each; the effect on the buyer's own valuation
+  (EPS, leverage, multiple); the customer question; the path to control; price and financing with the source of every
+  input; real comparables and precedent transactions (name, date, multiple); and the risks. Every number carries a filing
+  or a dated source on its page.
+- Dot-dash discipline: every dash of the outline appears on its page as a sourced fact; nothing on a page is unsupported
+  by a dash. A page proves its title and no other.
+
+WORKED PAGE (the shape every content page takes; real values come from the facts, never from this example):
+  sl = K.frame(prs, "Services grew 14% a year to 41% of revenue and now carry the margin, not the hardware", "Source: FY2025 10-K p.38; Q3 2026 call, 21 Oct 2026", n, total)
+  K.chart(sl, 0.4, 1.45, 7.4, 4.5, ["FY22","FY23","FY24","FY25"], [("Services",[F['s22'],F['s23'],F['s24'],F['s25']]),("Hardware",[...])], stacked=True)
+  K.bullets(sl, 8.0, 1.45, 4.9, 4.5, ["Services revenue rose from $X bn to $Y bn (FY22-FY25), a 14% CAGR, against 2% for hardware", "Gross margin on services is 71% against 36% on hardware (10-K p.40)", "..."], size=13, head="What the numbers say")
+  K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
 - Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.
