@@ -3461,8 +3461,14 @@ built by the engine: do not write them.""",
                 _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
             (out / "facts_gate.json").write_text(json.dumps({"figures": _have, "need": _need, "ok": _ok}))
             if not _ok:
-                raise _RS2.NeedFacts(f"Only {_have} sourced figures found, {_need} needed: check the internet connection "
-                                     "or attach the figures, then try again.")
+                # a file always comes out: build with the figures in hand, flag the gap for the team (never for the user
+                # as a failure), and tell the writer to leave unsourced numbers out rather than invent them
+                TLN.fallback("research gate", f"only {_have} sourced figures, {_need} wanted: built with what was found")
+                facts.append({"id": f"F{_RS2.next_fact_no(facts)}", "source": "build note",
+                              "text": f"Research found only {_have} sourced figures for this deck. Use only the figures given; "
+                                      "where a figure is missing say what would be measured and by when. Invent nothing."})
+                if os.environ.get("MH_DECK_STRICT_FACTS") == "1":
+                    raise _RS2.NeedFacts(f"Only {_have} sourced figures found, {_need} needed")
         _stage("writing the deck as code")
         def _cd_chat(system, user, mt):
             # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the

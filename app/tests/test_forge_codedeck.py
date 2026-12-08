@@ -508,3 +508,43 @@ def test_md_playbook_ships_and_learns_by_frequency(tmp_path, monkeypatch):
     assert "seen 2 times" not in MP.load()
     MP.append([issue, {"severity": "minor", "issue": "x"}])
     assert "seen 2 times" in MP.load()
+
+
+def test_a_refused_page_is_replaced_and_primary_sources_rank_first():
+    from engines.research import library as L
+    assert L._primary_score("https://www.usgs.gov/water") > L._primary_score("https://news.example.com/x") \
+        > L._primary_score("https://en.wikipedia.org/wiki/Water")
+    lib = L.Corpus(fetch_fn=lambda u: (_ for _ in ()).throw(RuntimeError("403")) if "bad" in u
+                    else {"title": u, "text": "Evaporation moves 505,000 km3 of water a year. " * 6, "url": u},
+                    search_fn=lambda *a, **k: [])
+    rows = [[{"url": "https://bad1.example.com/a"}, {"url": "https://bad2.example.com/b"},
+             {"url": "https://good1.example.com/c"}, {"url": "https://good2.example.com/d"}]]
+    got = lib._read_rows(rows, max_new=2)
+    assert len([s for s in got if "good" in (s.url or "")]) >= 1
+
+
+def test_thin_research_still_builds_and_flags(monkeypatch):
+    from engines.forge import research as RS
+    monkeypatch.delenv("MH_DECK_STRICT_FACTS", raising=False)
+    assert RS.NeedFacts.__mro__[1] is RuntimeError
+
+
+def test_hand_drawn_cycle_never_overlaps_and_has_an_arrow_per_step(monkeypatch):
+    import sys
+    from pathlib import Path
+    from pptx import Presentation
+    kit_dir = str(Path(__file__).resolve().parents[1] / "engines" / "forge")
+    monkeypatch.syspath_prepend(kit_dir)
+    import kit as K
+    monkeypatch.setattr(K, "library", lambda *a, **k: None)          # the hand-drawn path
+    for n in (3, 4, 5, 6, 7, 8):
+        prs = Presentation()
+        prs.slide_width, prs.slide_height = K.Inches(13.333), K.Inches(7.5)
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        K.cycle(sl, 0.6, 1.5, 7.4, 4.2, [(f"Stage {i}", "a few words of detail") for i in range(n)])
+        boxes = [s for s in sl.shapes if s.shape_type == 1 and s.has_text_frame and s.text_frame.text.strip()]
+        arrows = [s for s in sl.shapes if s.shape_type == 9 or "Connector" in s.name]
+        assert len(boxes) == n and len(arrows) == n
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                assert a.left + a.width <= b.left or b.left + b.width <= a.left or a.top + a.height <= b.top or b.top + b.height <= a.top

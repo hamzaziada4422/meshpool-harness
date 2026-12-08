@@ -406,24 +406,36 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
         return                                    # a library cycle layout fitted: used as it is
     USAGE["cycle_used"] = True
     _drawn(sl, "cycle")
-    n = len(steps); cx, cy = x + w / 2, y + h / 2
-    rx, ry = w / 2 - 1.55, h / 2 - 0.62
-    nw, nh = min(2.7, max(1.6, w / 2 - 1.5)), 0.95
+    n = len(steps)
     with_icons = _all_have_icons([st[0] for st in steps])        # all or none: a mixed set reads as an error
-    pts = []
+    # A closed ring of boxes, clockwise: the top row left to right, the bottom row right to left, an arrow from each box's
+    # edge to the next box's edge and the last back to the first. Nodes never overlap by construction (water10b: a drawn
+    # ellipse put six boxes on top of each other with the arrows hidden between them).
+    top = math.ceil(n / 2); bot = n - top
+    cols = max(top, 1)
+    gap = 0.75
+    nw = min(3.2, (w - gap * (cols - 1)) / cols)
+    nh = min(1.25, max(0.8, (h - 1.0) / 2))
+    ytop, ybot = y, y + h - nh
+    pos = []
+    for i in range(top):
+        pos.append((x + i * (nw + gap) + nw / 2, ytop + nh / 2))
+    x0 = x + (w - (bot * nw + gap * max(bot - 1, 0))) / 2 if bot < cols else x
+    for j in range(bot):                                         # right to left
+        pos.append((x0 + (bot - 1 - j) * (nw + gap) + nw / 2, ybot + nh / 2))
+
+    def edge(cx, cy, tx, ty):
+        dx, dy = tx - cx, ty - cy
+        k = min((nw / 2) / abs(dx) if dx else 9e9, (nh / 2) / abs(dy) if dy else 9e9)
+        return cx + dx * k, cy + dy * k
     for i in range(n):
-        a = -math.pi / 2 + 2 * math.pi * i / n
-        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
-    for i in range(n):
-        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
-        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-        d = math.hypot(x2 - x1, y2 - y1) or 1
-        ux, uy = (x2 - x1) / d, (y2 - y1) / d
-        ln = sl.shapes.add_connector(1, Inches(mx - ux * 0.35), Inches(my - uy * 0.35), Inches(mx + ux * 0.35), Inches(my + uy * 0.35))
+        (ax, ay), (bx, by) = pos[i], pos[(i + 1) % n]
+        x1, y1 = edge(ax, ay, bx, by); x2, y2 = edge(bx, by, ax, ay)
+        ln = sl.shapes.add_connector(1, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
         ln.line.color.rgb = ACC; ln.line.width = Pt(2.5)
         etree.SubElement(ln.line._get_or_add_ln(), qn('a:tailEnd'), type='triangle')
     for i, st in enumerate(steps):
-        px, py = pts[i]
+        px, py = pos[i]
         b = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(px - nw / 2), Inches(py - nh / 2), Inches(nw), Inches(nh))
         b.fill.solid(); b.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; b.line.fill.background(); b.shadow.inherit = False
         tf = b.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
@@ -433,8 +445,9 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
         _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         if len(st) > 1 and st[1]:
             p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
-    if center and (2 * rx - nw) > 2.0:        # a centre label only when it clears the side nodes
-        tb(sl, cx - 1.0, cy - 0.5, 2.0, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    if center and (ybot - ytop - nh) > 0.9:   # a centre label in the middle band, only when the rows leave room
+        tb(sl, x + w / 2 - 1.2, ytop + nh + 0.15, 2.4, ybot - ytop - nh - 0.3, center, size=size + 2, bold=True, color=NAVY,
+           align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
 
 
 def icon(sl, meaning, x, y, d=0.5, color=None):
