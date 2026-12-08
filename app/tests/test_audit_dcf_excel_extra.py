@@ -178,3 +178,13 @@ def test_the_rubric_carries_the_reference_depth_item(tmp_path):
     TS.build_model(p)
     items = {i["key"] if "key" in i else i["id"]: i for i in dcf_md.grade(str(p))["items"]}
     assert any(k == "reference_depth" or v.get("id") == "M40" for k, v in items.items())
+
+
+def test_an_incomplete_earlier_year_is_left_out_and_a_debt_total_is_kept(tmp_path):
+    from engines.sheets.scanned import financials_from_spec
+    row = {"revenue": 100, "operating_income": 20, "da": 5, "capex": 8, "cash": 10, "income_tax": 4, "pretax_income": 18, "debt": 30}
+    spec = {"currency": "EGP", "unit": "m", "source": "FY2025 release",
+            "years": {"2023": {"revenue": 70}, "2024": dict(row, revenue=80), "2025": row}}
+    fin, probs = financials_from_spec(spec, tmp_path / "s.json")
+    assert fin is not None and not probs and fin.years == [2024, 2025]
+    assert fin.value("long_debt", 2025) == 30 and any("FY2023 is left out" in n for n in fin.notes)

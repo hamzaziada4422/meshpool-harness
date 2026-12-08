@@ -368,12 +368,18 @@ def _tidy_spec(spec: dict) -> dict:
                 clean[y] = row
                 continue
             tidy: dict = {}
+            total_debt = None
             for k, v in row.items():
                 kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
                 kk = _LINE_ALIASES.get(kk, kk)
+                if kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
+                    total_debt = v if total_debt is None else total_debt      # one borrowings figure: kept as long-term debt
+                    continue
                 if kk in _DROPPED_LINES:
                     continue
                 tidy.setdefault(kk, v)
+            if total_debt is not None and "short_debt" not in tidy and "long_debt" not in tidy:
+                tidy["long_debt"] = total_debt
             clean[m.group(0)] = tidy
         out["years"] = clean
     return out
@@ -413,12 +419,22 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
         miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
         if miss:
             probs.append(f"FY{ys[-1]} lacks {miss}: the DCF needs them; research them from the filing")
-        for y in ys[:-1]:                    # the earlier years carry the same core lines (M33): the next release prints them
+        keep = [ys[-1]]
+        dropped = []
+        for y in reversed(ys[:-1]):          # earlier years carry the same core lines (M33); one that does not is left out
             row = years.get(str(y)) or {}
             gap = [k for k in HISTORY_CORE if isinstance(last.get(k), (int, float)) and not isinstance(row.get(k), (int, float))]
             if gap:
-                probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has: the filing or results release shows the prior year "
-                             "beside the current one; read them there (or leave FY" + str(y) + " out)")
+                dropped.append((y, gap))
+            else:
+                keep.append(y)
+        if dropped and len(keep) >= 2:
+            ys = sorted(keep)            # build with the years that are complete; the notes below name the ones left out
+            spec["_dropped"] = dropped
+        elif dropped:
+            y, gap = dropped[0]
+            probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has (and no other complete earlier year is given): the filing "
+                         "or results release shows the prior year beside the current one; read them there")
         debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
         # no interest line: the cost of debt then comes from the researched rate (answers cost_of_debt), not an error
     if probs:
@@ -435,6 +451,8 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    for y, gap in spec.get("_dropped", []):
+        fin.notes.append(f"FY{y} is left out: the statements give no {', '.join(gap)} for it.")
     return fin, []
 
 
