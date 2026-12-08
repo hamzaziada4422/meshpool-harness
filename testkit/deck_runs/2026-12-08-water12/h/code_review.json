@@ -1,0 +1,696 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 6.5,
+    "proof": 6.0,
+    "visuals": 6.5,
+    "craft": 6.5,
+    "language": 7.0
+   },
+   "overall": 6.42,
+   "calibrated": 6.42,
+   "verdict": "revise",
+   "headline": "The answer is on page 2 and it is the right one, but the loop diagram routes water wrongly, the jug chart hides its own point, the evidence ends in sources like Wikipedia mirrors, and the deck closes on a description instead of an ask.",
+   "issues": [
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 (outline)",
+     "issue": "The deck ends on 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'. That is a description of causes. There is no takeaway, no ask and no next step. The machine check is right that it ends without a recommendation. I rate it major, not blocking, because slide 2 and slide 4 already carry a thesis and 'groundwater is the one to protect'.",
+     "fix": "Retitle slide 7 'Farming takes 69% of withdrawals and drains the slowest store, so the levers are irrigation and land design, not household taps'. Add a closing box: what a reader should watch or do (protect groundwater, favour land that soaks water in). Name an owner or timing where the facts allow it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline, slides 3-5",
+     "issue": "The order is wrong for a general reader. The stocks (slide 3) and speeds (slide 4) come before the loop that explains why those stocks exist (slide 5). The analysis wanted the loop first, because 'water is moved, not used up' is the first idea that has to land. The exec summary on slide 2 also numbers its four boxes 1 to 4 in a different order from the slides that follow.",
+     "fix": "Move the loop slide to position 3. Then run thin slice, speeds, warming, people. Number slide 2's four boxes in that order and say 'slide 3' to 'slide 7' in each.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 5",
+     "issue": "The diagram routes water wrongly. Arrow '4 Runoff' to '5 Infiltration' says runoff is 'Water not absorbed' and then soaks in. Precipitation splits into runoff and infiltration. The ocean, the biggest source and store, is missing as a node. Runoff's text mentions 'sea' but the arrow does not go there.",
+     "fix": "Redraw with the ocean as a node. Split precipitation into two arrows, one to runoff then to ocean and rivers, one to infiltration then to plants. Remove the runoff-to-infiltration link. Keep an arrowhead on every link.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 5",
+     "issue": "Boxes alternate dark navy and grey with no legend, and the centre label 'Sun-driven loop' floats in empty space. Colour carries no claim. The bullet 'Solar energy powers all six stages' is also false for runoff and infiltration, which gravity drives.",
+     "fix": "Colour sun-driven stages (evaporation, condensation, transpiration) one colour and gravity stages (precipitation, runoff, infiltration) another, and add a key. Change the bullet to 'The sun powers evaporation and transpiration; gravity brings water back down'. Delete the floating label.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3",
+     "issue": "The chart leaves out the key contrast. Oceans at 6,844 oz are 'off the scale', so the 'plenty of water' half of the argument is not drawn. Lakes show as a flat line. The right column stops at about two-thirds of the chart height and leaves dead space.",
+     "fix": "Replace the chart with a single stacked proportion bar or a jug graphic: ocean, ice, groundwater, other fresh, lakes and rivers, in one scale. Add a zoom inset for the fresh slice. Cut the bullets to two and enlarge the so-what, or let the visual fill the page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 3",
+     "issue": "The chart and the text do not agree. The chart gives ice 140.0 oz and groundwater 43.4 oz, which is about 76% and 24% of the two together. The bullet says 'over 68% is ice and 30% is ground'. The 'Atmosphere 20.5' bar would be about 0.3% of the jug, against lakes at 1/150th of 1%. It sits oddly with the bullet that rivers and lakes are the smallest pool, and nothing on the page explains it.",
+     "fix": "Verify the NOAA jug figures. Either reconcile the bars with the 68/30 split and the atmosphere figure, or state which source each uses and why they differ. Drop the atmosphere bar if the page does not use it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slide 4, source line",
+     "issue": "Sources include 'Safekipedia' and 'Open WIKI, Residence time'. Wikipedia mirrors under a 10,000-year claim will not survive a committee. Lakes are given as '17 to 100 years, by source', which reflects disagreement between weak sources.",
+     "fix": "Replace with USGS, NOAA or a peer-reviewed residence-time table. Give one range per pool and cite it once.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4",
+     "issue": "The residence-time table is a good page but not a chart, and the analysis called for a log-scale chart. Ranges from days to hundreds of thousands of years are hard to feel in a table. The three KPI tiles repeat the title word for word.",
+     "fix": "Replace the KPI tiles with a horizontal log-scale bar chart (rivers to ice sheets). Highlight air and groundwater, and show the 400,000x gap as one arrow. Keep the table's multiples as labels on the bars.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6",
+     "issue": "The title lists two findings ('more rain across most of the U.S., bigger lakes on the Tibetan Plateau') and leaves the insight to the so-what box ('more rain is not relief... plan on new patterns'). The page also gives little evidence for 'when' water arrives. The second KPI, '2 cases', is not a number the reader needs.",
+     "fix": "Retitle: 'More rain in the U.S. and bigger Tibetan lakes are shifts, not relief: past patterns no longer guide supply'. Replace '2 cases' with a figure from the facts, such as the 1945-1974 versus 1985-2014 comparison.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 6",
+     "issue": "The table has an oversized header band, all-bold body text and a solid orange fill over every row. Nothing is emphasised because everything is. The 'Effect on supply' cells ('River flows and rain timing shift from past patterns') are vague.",
+     "fix": "Shrink the header, use regular weight in the body, bold only the key finding in each row, and drop the fill. Make the effect column concrete.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 3 and 4, note line",
+     "issue": "The note text runs into the bottom edge of the grey 'So what' box. It sits too close, with text on the box border.",
+     "fix": "Move the so-what box up about 15 px, or move the note below it. Shorten the note to one line and keep the same gap on every page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 2",
+     "issue": "The first KPI card says '96.5% is salty ocean, USGS: over 96%'. The title and body use 'over 96%', and slide 3 gives about 96.5%. The 400,000x tile mixes a ratio and two scopes. The exec summary repeats numbers from the tiles in boxes 1 to 4 and gives no new insight. The title chains three claims across two lines.",
+     "fix": "Use one figure for ocean share everywhere. Cut the numbers from the box text and let each box state its so-what. Shorten the title to 'Fresh water is 2.5% of Earth's water and refills slowly; warming and land use shift where it arrives'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 5, title",
+     "issue": "The title 'The sun drives a loop in which rain that soaks in is drawn up by plants and returned to the air' describes a mechanism. The conclusion (shortage is location and timing, not loss) is only in the so-what box.",
+     "fix": "Retitle: 'Water is recycled, not used up, so shortage means the wrong place, form or season'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, chart vs table",
+     "issue": "The chart ('Share of global annual water withdrawals, %': 69 / 19 / 12) measures who takes water. The table lists land-use changes (paving, irrigation, clearing). Only the irrigation row connects to the chart. Paving and clearing have no data behind them. The title claims three redirections but the only number supports one.",
+     "fix": "Cut the title to the claim the numbers prove: 'Farming takes 69% of withdrawals, and irrigation draws on the slowest-refilling store'. Keep paving and clearing as short secondary rows, or move them to a one-line note. Alternatively, add a figure for paving's effect on runoff, if research finds one.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, table row 2 and so-what: 'irrigation draws the slowest store'",
+     "issue": "Slide 4 says ice sheets hold water for hundreds of thousands of years, longer than groundwater's 10,000. 'Slowest store' is therefore wrong here. The table also says 'groundwater can hold water over 10,000 years' next to 'slow to refill'. That is residence time, not refill time. The two are not the same.",
+     "fix": "Write 'one of the slowest stores to refill' and keep the claim consistent with slide 4. In the table say 'groundwater can take up to 10,000 years to refill', but only if the source says so; otherwise keep it as residence time.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 so-what: 'protect groundwater and design land to let water soak in.'",
+     "issue": "This is the only call to action in the deck. It is vague. Nothing says what 'protect' means or who acts. The pressure on groundwater is also inferred from a withdrawal-share chart, not shown. A general reader finishes without knowing what to do or watch.",
+     "fix": "State one concrete, evidenced action, for example 'Priority one is irrigation efficiency, because agriculture takes 69% of withdrawals; priority two is letting rain soak in where we build'. Do not invent owners or dates the material cannot support. Say the levers are farming and land design, not household taps (12%).",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, title: 'Warming shifts where and when water arrives: more rain across most of the U.S., bigger lakes on the Tibetan Plateau'",
+     "issue": "I confirm the machine check as major, not blocking. The title is a claim, but it lists findings and stops. The so-what from the analysis is missing: 'more rain' is not relief, because planning on past patterns is what fails.",
+     "fix": "Retitle: 'Warming changes where and when water arrives, so past patterns stop being a safe guide: more rain in most of the U.S., swelling Tibetan lakes from melting ice'. Label the U.S. finding 'U.S. only' and the Tibet finding 'local'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slide 2 and cover",
+     "issue": "I do not confirm the machine check that there is no thesis up front. Slide 2's title is the governing thought and the cover states the answer. The weakness is that slide 2 is a summary only in its title. It needs a line per argument, or it reads as one more content page.",
+     "fix": "Make slide 2 an explicit summary: four short rows (loop, thin slice, slow stores, shifting arrival and human use), each with its key number, ending in the ask that reappears on slide 7.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, table",
+     "issue": "The navy header row is tall and mostly empty. Row 2 is fully bold on a peach band while rows 1 and 3 are plain, so the emphasis lands on a whole sentence, not a number. Row 3 ('alter natural landscapes and the cycle') says nothing specific. The row label 'Clearing and pumping' conflates two causes.",
+     "fix": "Halve the header height. Bold only '69%' or 'groundwater' in row 2. Split row 3 into two short rows, or rewrite it with a concrete effect such as 'less water drawn up by plants'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "research",
+     "where": "slide 7, source line: 'Wikipedia, Groundwater depletion and Water cycle ... Wikipedia, Water issues in developing countries'",
+     "issue": "Wikipedia is cited three times for the page's main claim. An investment committee or sceptical reader would discount it. The 69/19/12 split is global, but one cited source is about developing countries.",
+     "fix": "Cite the primary source for the 69/19/12 split (FAO or UN Water) and one for irrigation and groundwater depletion. Drop the developing-countries page.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Primary-source (FAO / UN Water) citation for the 69% agriculture, 19% industry and 12% households global withdrawal split, and the share of irrigation water drawn from groundwater.",
+     "why": "It lets slide 7 link farming to groundwater depletion with a number instead of an inference, and replaces Wikipedia as the source."
+    },
+    {
+     "question": "A quantified effect of paving on runoff or infiltration (for example, the share of rain that runs off from impervious surfaces versus natural ground).",
+     "why": "The paving row is the only part of the title with no figure behind it."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.5,
+    "consistency": 6.0,
+    "sourcing": 5.5,
+    "rigour": 5.5,
+    "honesty": 7.0,
+    "polish": 7.0
+   },
+   "overall": 6.18,
+   "calibrated": 6.18,
+   "verdict": "revise",
+   "headline": "Slide 7 has the right closing idea, that agriculture and groundwater are the levers, but the title buries it, the 69% is mis-scoped and sourced to Wikipedia, and the table asserts effects without a single number.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "slide 3, chart vs bullets",
+     "issue": "The chart does not tie to the page's own claims. Ice 140.0 and groundwater 43.4 make ice 76% of the fresh pools shown (140/183.4), groundwater 24%. Bullet 3 says 'over 68% is ice and 30% is ground'. Atmosphere is plotted at 20.5 oz with no derivation in the note. That is about 0.3% of the jug (20.5/~7,028), and 41x the lakes' 0.5 oz. It also clashes with the bullet saying rivers and lakes are 'about 1/150th of one percent', since 0.5 oz is exactly that share. Either the atmosphere bar is wrong or the 68/30 split is not the jug's split.",
+     "fix": "Re-pull every bar from the NOAA jug source and show the derivation of 20.5 oz in the note. Reconcile the ice/groundwater ratio with the 68%/30% USGS shares, or label them as two different sources. If atmosphere is not a fresh-water pool of that size, remove or correct the bar.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 (outline) and storyline",
+     "issue": "I agree with the machine check. The deck closes on slide 7, 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'. That is a description, not a recommendation. Nowhere does the deck say what a reader should do, under what conditions, or what comes next. The 'So what' lines on slides 2-6 end in 'protect' and 'plan on new patterns' with no action behind them.",
+     "fix": "Retitle slide 7 as an action, e.g. 'Agriculture and land design, not household taps, are the levers; protect groundwater and plan on new patterns'. Add a closing block of 3 concrete actions for the reader. Use only facts already in the evidence, such as the 69% / 19% / 12% withdrawal split.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, title",
+     "issue": "The machine check is partly right: the headline 'Warming shifts where and when water arrives: more rain across most of the U.S., bigger lakes on the Tibetan Plateau' restates the two findings. The insight sits in the so-what box ('more rain is not relief'). I do not call it blocking, because the page does carry a conclusion. But the title should say it. 'More rain' also overstates the finding, which is that water-cycle intensity rose 'mainly from more precipitation'.",
+     "fix": "Retitle: 'More rain is not relief: warming is changing when and where water arrives, and Tibet's gain is drawn from an ice store'. Define 'water-cycle intensity' in a footnote.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 (machine check on slide 2)",
+     "issue": "I reject the machine check that the deck has no thesis up front. Slide 2 is an executive summary with an answer headline, four numbered points and a 'So what'. Keep it. Its real faults are that 'Usable water is a thin slice' treats the 2.5% fresh share as usable, when most of it is ice. Card 4 also says irrigation 'serves the 69% farm share', but 69% is agriculture's share of withdrawals, not irrigation's.",
+     "fix": "Change point 1 to 'Fresh water is a thin slice, and most of it is locked in ice or underground'. Change card 4 to 'agriculture takes 69% of withdrawals; irrigation is a leading cause of groundwater depletion'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, so-what vs table",
+     "issue": "The so-what says 'groundwater, the slowest large store, is the one to protect'. The table on the same page lists ice sheets at 'Hundreds of thousands of years', slower than groundwater's 'Over 10,000 years'. Slide 3 also shows ice (140 oz) as larger. The claim contradicts the page.",
+     "fix": "Say 'groundwater, the slowest store people actually draw on, is the one to protect' and state in a line that ice sheets are slower but not withdrawn.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, title and cards",
+     "issue": "The headline fixes 'about 400,000 times longer' on the 9-day baseline and pairs a lower bound ('over 10,000 years') with a point ratio. The page's own note shows the NOAA 16-day baseline gives about 230,000x. The range appears only in a third bullet. Slide 2 repeats 400,000x with no range.",
+     "fix": "Put the range in the title: 'about 230,000 to 400,000 times longer' (16 vs 9 days). Say 'at least' for the lower bound. Carry the same range onto slide 2's card.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 4, source line",
+     "issue": "Residence times are sourced to 'Safekipedia' and 'Open WIKI', which are Wikipedia-type mirrors. Lakes at '17 to 100 years' mix a NOAA figure with a wiki figure. 'Rivers: A few days' and 'Soil moisture: 1 to 2 months' carry no source or number. That is not board-grade sourcing.",
+     "fix": "Replace the wiki sources with USGS, NOAA or a peer-reviewed hydrology source for each row. Add the source per row, or state the range and which source gives which end. Replace 'a few days' with a number.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 5, diagram",
+     "issue": "The diagram has no ocean or groundwater store, which are the dominant nodes. It draws 4 Runoff -> 5 Infiltration, which wrongly implies runoff soaks in. Runoff is the water not absorbed, so the two are parallel branches of precipitation. It then sends 6 Transpiration -> 1 Evaporation as though they were one step. Boxes alternate dark and grey with no legend, and the page says 'Solar energy powers all six stages', yet gravity drives precipitation, runoff and infiltration.",
+     "fix": "Redraw with a precipitation split into runoff and infiltration, with the ocean and groundwater shown. Join transpiration and evaporation into the vapour step. Colour sun-driven and gravity-driven stages differently with a key, or say 'solar energy powers the loop, with gravity bringing water back down'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, evidence",
+     "issue": "The warming claim rests on two regional cases. One is a U.S. comparison of 1945-1974 vs 1985-2014, which is stale for a December 2026 deck and shows intensity, not rain totals. The other is a Tibetan anecdote. The KPI '2 cases' is a count of anecdotes, not a measure. 'Effect on supply: River flows and rain timing shift from past patterns' carries no figure.",
+     "fix": "Replace the '2 cases' card with a quantified figure from the evidence, or drop it. Add a dated, quantified indicator of changed river flow or timing from the sources already cited. State the period limitation in a footnote.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slides 2-7, visuals",
+     "issue": "Slides 2 and 6 are text and number tiles with no icons or pictures. Slide 4's speeds are a table, not the log-scale residence-time chart the argument called for. A reader cannot see the 9-day versus 10,000-year gap.",
+     "fix": "Turn slide 4's table into a horizontal log-scale bar chart with ranges shown for the pools where sources disagree. Add fitting icons to slide 2's four points.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 7, chart 'Share of global annual water withdrawals, %' and source line 'Wikipedia, Water issues in developing countries'",
+     "issue": "The chart is labelled 'global', but the cited page is about developing countries. A global headline over a developing-world source breaks the scope rule. No year is given, and 'withdrawals' versus 'consumption' is not defined. The 69/19/12 split does sum to 100, so the arithmetic is fine; the scope and period are not.",
+     "fix": "Replace this source with the primary one (FAO AQUASTAT or UN-Water) and state the year. Either confirm the 69/19/12 split is global and label it 'withdrawals, latest year', or retitle it with the actual scope. Make sure slide 7 and the cover or slide 2 use the same scope.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, So-what box: 'farming takes 69% of withdrawals and irrigation draws the slowest store'",
+     "issue": "This is an inferential leap. 69% is agriculture's share of all withdrawals, surface water included. It is not the share drawn from groundwater. The deck never shows how much irrigation relies on groundwater. 'The slowest store' also overreaches. Per the analysis, ice sheets hold water for hundreds of thousands of years, which is longer than groundwater's 10,000, and slide 4 gives groundwater as the long-residence figure.",
+     "fix": "Add the groundwater share of irrigation withdrawals, or a depletion rate, from a sourced fact. If none exists, reword to 'irrigation is a leading cause of groundwater depletion, a store that can take 10,000 years to refill'. Change 'the slowest store' to 'one of the slowest stores we tap'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7, title: 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'",
+     "issue": "The title lists the three table rows. The insight on the page is that pressure is concentrated: agriculture is 69% of withdrawals and it draws on the slow store, so the levers are farming and land design, not household taps. The title says nothing about that, and 'alters the cycle' is empty.",
+     "fix": "Retitle: 'Farming takes 69% of withdrawals and irrigation drains groundwater that takes up to 10,000 years to refill, so the levers are farms and land design, not household taps'. Keep the three-row table as support.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 and the deck close, machine check 'deck ends without a recommendation'",
+     "issue": "I only partly agree with the check. The So-what line, 'protect groundwater and design land to let water soak in', is an action, so the deck is not recommendation-free. But it is one generic sentence. It has no owner, no next step, and no return to the reader's fear that water could run short. It also does not reconcile the cover's 'water is moved, not used up' with 'irrigation drains groundwater'. A general reader is left wondering whether the risk is real.",
+     "fix": "Make the So-what a closing answer in two or three lines. First, water is not lost, but slow stores drawn faster than they refill behave like savings. Second, the shortage risk is local and about timing and access. Third, what to watch or do: back efficient irrigation and groundwater limits, and keep permeable land. Use only actions the facts support.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, table columns 'Effect on the loop' and 'Stage hit'",
+     "issue": "Every effect is qualitative ('cut the water that soaks in and raise runoff', 'alter natural landscapes and the cycle'). There is no figure for how much infiltration falls, how much groundwater is drawn down, or how much forest is cleared. The page proves nothing quantitatively beyond the 69%. The third row, 'Clearing and pumping', merges two separate changes, and its effect text is vague.",
+     "fix": "Add one sourced figure per row, such as infiltration or runoff change for paved versus natural ground, or a groundwater depletion rate. If the facts hold none, ask research for them. Split row 3 into deforestation and pumping, or cut it so the table stays on the two levers the so-what names.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, table versus chart",
+     "issue": "The table and chart sit side by side with no visual link. Only the 'Irrigation' row is highlighted, and only 'Agriculture' is orange, but nothing connects the two. There are no icons for the three land-use changes. The source line is tiny and lists three Wikipedia pages.",
+     "fix": "Add a small icon per row (pavement, irrigation, tree or pump). Add a callout from the Irrigation row to the Agriculture bar, or a shared accent colour with a one-line key. Enlarge the source line slightly and give each source a year.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "research",
+     "where": "slide 7, sources 'Wikipedia, Groundwater depletion and Water cycle; Wikipedia, Water issues in developing countries'",
+     "issue": "The load-bearing claims (69% of withdrawals, irrigation as a leading cause of depletion, the effects of paving) rest on encyclopedic secondary pages, with NOAA only for the cycle itself. A board or a client would not accept this for the closing slide.",
+     "fix": "Cite FAO/AQUASTAT or UN-Water for the withdrawal split, and USGS or NASA for groundwater depletion and for paving and runoff.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What share of global irrigation withdrawals comes from groundwater, and what is the global groundwater depletion rate (year and source)?",
+     "why": "It would show that agriculture's 69% of withdrawals draws on the slow store, and it would replace the current inference."
+    },
+    {
+     "question": "Is the 69/19/12 withdrawal split global or developing-countries only, and for which year (FAO AQUASTAT or UN-Water)?",
+     "why": "The chart is labelled global while the cited page is about developing countries."
+    },
+    {
+     "question": "What are the quantified effects of paving on infiltration and runoff (USGS or EPA), and of deforestation on local rainfall or runoff?",
+     "why": "The table rows are currently qualitative and need a number each."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 3, chart vs bullets",
+   "issue": "The chart does not tie to the page's own claims. Ice 140.0 and groundwater 43.4 make ice 76% of the fresh pools shown (140/183.4), groundwater 24%. Bullet 3 says 'over 68% is ice and 30% is ground'. Atmosphere is plotted at 20.5 oz with no derivation in the note. That is about 0.3% of the jug (20.5/~7,028), and 41x the lakes' 0.5 oz. It also clashes with the bullet saying rivers and lakes are 'about 1/150th of one percent', since 0.5 oz is exactly that share. Either the atmosphere bar is wrong or the 68/30 split is not the jug's split.",
+   "fix": "Re-pull every bar from the NOAA jug source and show the derivation of 20.5 oz in the note. Reconcile the ice/groundwater ratio with the 68%/30% USGS shares, or label them as two different sources. If atmosphere is not a fresh-water pool of that size, remove or correct the bar.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 (outline) and storyline",
+   "issue": "I agree with the machine check. The deck closes on slide 7, 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'. That is a description, not a recommendation. Nowhere does the deck say what a reader should do, under what conditions, or what comes next. The 'So what' lines on slides 2-6 end in 'protect' and 'plan on new patterns' with no action behind them.",
+   "fix": "Retitle slide 7 as an action, e.g. 'Agriculture and land design, not household taps, are the levers; protect groundwater and plan on new patterns'. Add a closing block of 3 concrete actions for the reader. Use only facts already in the evidence, such as the 69% / 19% / 12% withdrawal split.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 (outline)",
+   "issue": "The deck ends on 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'. That is a description of causes. There is no takeaway, no ask and no next step. The machine check is right that it ends without a recommendation. I rate it major, not blocking, because slide 2 and slide 4 already carry a thesis and 'groundwater is the one to protect'.",
+   "fix": "Retitle slide 7 'Farming takes 69% of withdrawals and drains the slowest store, so the levers are irrigation and land design, not household taps'. Add a closing box: what a reader should watch or do (protect groundwater, favour land that soaks water in). Name an owner or timing where the facts allow it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline, slides 3-5",
+   "issue": "The order is wrong for a general reader. The stocks (slide 3) and speeds (slide 4) come before the loop that explains why those stocks exist (slide 5). The analysis wanted the loop first, because 'water is moved, not used up' is the first idea that has to land. The exec summary on slide 2 also numbers its four boxes 1 to 4 in a different order from the slides that follow.",
+   "fix": "Move the loop slide to position 3. Then run thin slice, speeds, warming, people. Number slide 2's four boxes in that order and say 'slide 3' to 'slide 7' in each.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 5",
+   "issue": "The diagram routes water wrongly. Arrow '4 Runoff' to '5 Infiltration' says runoff is 'Water not absorbed' and then soaks in. Precipitation splits into runoff and infiltration. The ocean, the biggest source and store, is missing as a node. Runoff's text mentions 'sea' but the arrow does not go there.",
+   "fix": "Redraw with the ocean as a node. Split precipitation into two arrows, one to runoff then to ocean and rivers, one to infiltration then to plants. Remove the runoff-to-infiltration link. Keep an arrowhead on every link.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5",
+   "issue": "Boxes alternate dark navy and grey with no legend, and the centre label 'Sun-driven loop' floats in empty space. Colour carries no claim. The bullet 'Solar energy powers all six stages' is also false for runoff and infiltration, which gravity drives.",
+   "fix": "Colour sun-driven stages (evaporation, condensation, transpiration) one colour and gravity stages (precipitation, runoff, infiltration) another, and add a key. Change the bullet to 'The sun powers evaporation and transpiration; gravity brings water back down'. Delete the floating label.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3",
+   "issue": "The chart leaves out the key contrast. Oceans at 6,844 oz are 'off the scale', so the 'plenty of water' half of the argument is not drawn. Lakes show as a flat line. The right column stops at about two-thirds of the chart height and leaves dead space.",
+   "fix": "Replace the chart with a single stacked proportion bar or a jug graphic: ocean, ice, groundwater, other fresh, lakes and rivers, in one scale. Add a zoom inset for the fresh slice. Cut the bullets to two and enlarge the so-what, or let the visual fill the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 3",
+   "issue": "The chart and the text do not agree. The chart gives ice 140.0 oz and groundwater 43.4 oz, which is about 76% and 24% of the two together. The bullet says 'over 68% is ice and 30% is ground'. The 'Atmosphere 20.5' bar would be about 0.3% of the jug, against lakes at 1/150th of 1%. It sits oddly with the bullet that rivers and lakes are the smallest pool, and nothing on the page explains it.",
+   "fix": "Verify the NOAA jug figures. Either reconcile the bars with the 68/30 split and the atmosphere figure, or state which source each uses and why they differ. Drop the atmosphere bar if the page does not use it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 4, source line",
+   "issue": "Sources include 'Safekipedia' and 'Open WIKI, Residence time'. Wikipedia mirrors under a 10,000-year claim will not survive a committee. Lakes are given as '17 to 100 years, by source', which reflects disagreement between weak sources.",
+   "fix": "Replace with USGS, NOAA or a peer-reviewed residence-time table. Give one range per pool and cite it once.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4",
+   "issue": "The residence-time table is a good page but not a chart, and the analysis called for a log-scale chart. Ranges from days to hundreds of thousands of years are hard to feel in a table. The three KPI tiles repeat the title word for word.",
+   "fix": "Replace the KPI tiles with a horizontal log-scale bar chart (rivers to ice sheets). Highlight air and groundwater, and show the 400,000x gap as one arrow. Keep the table's multiples as labels on the bars.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The title lists two findings ('more rain across most of the U.S., bigger lakes on the Tibetan Plateau') and leaves the insight to the so-what box ('more rain is not relief... plan on new patterns'). The page also gives little evidence for 'when' water arrives. The second KPI, '2 cases', is not a number the reader needs.",
+   "fix": "Retitle: 'More rain in the U.S. and bigger Tibetan lakes are shifts, not relief: past patterns no longer guide supply'. Replace '2 cases' with a figure from the facts, such as the 1945-1974 versus 1985-2014 comparison.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, chart vs table",
+   "issue": "The chart ('Share of global annual water withdrawals, %': 69 / 19 / 12) measures who takes water. The table lists land-use changes (paving, irrigation, clearing). Only the irrigation row connects to the chart. Paving and clearing have no data behind them. The title claims three redirections but the only number supports one.",
+   "fix": "Cut the title to the claim the numbers prove: 'Farming takes 69% of withdrawals, and irrigation draws on the slowest-refilling store'. Keep paving and clearing as short secondary rows, or move them to a one-line note. Alternatively, add a figure for paving's effect on runoff, if research finds one.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, table row 2 and so-what: 'irrigation draws the slowest store'",
+   "issue": "Slide 4 says ice sheets hold water for hundreds of thousands of years, longer than groundwater's 10,000. 'Slowest store' is therefore wrong here. The table also says 'groundwater can hold water over 10,000 years' next to 'slow to refill'. That is residence time, not refill time. The two are not the same.",
+   "fix": "Write 'one of the slowest stores to refill' and keep the claim consistent with slide 4. In the table say 'groundwater can take up to 10,000 years to refill', but only if the source says so; otherwise keep it as residence time.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 so-what: 'protect groundwater and design land to let water soak in.'",
+   "issue": "This is the only call to action in the deck. It is vague. Nothing says what 'protect' means or who acts. The pressure on groundwater is also inferred from a withdrawal-share chart, not shown. A general reader finishes without knowing what to do or watch.",
+   "fix": "State one concrete, evidenced action, for example 'Priority one is irrigation efficiency, because agriculture takes 69% of withdrawals; priority two is letting rain soak in where we build'. Do not invent owners or dates the material cannot support. Say the levers are farming and land design, not household taps (12%).",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title: 'Warming shifts where and when water arrives: more rain across most of the U.S., bigger lakes on the Tibetan Plateau'",
+   "issue": "I confirm the machine check as major, not blocking. The title is a claim, but it lists findings and stops. The so-what from the analysis is missing: 'more rain' is not relief, because planning on past patterns is what fails.",
+   "fix": "Retitle: 'Warming changes where and when water arrives, so past patterns stop being a safe guide: more rain in most of the U.S., swelling Tibetan lakes from melting ice'. Label the U.S. finding 'U.S. only' and the Tibet finding 'local'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title",
+   "issue": "The machine check is partly right: the headline 'Warming shifts where and when water arrives: more rain across most of the U.S., bigger lakes on the Tibetan Plateau' restates the two findings. The insight sits in the so-what box ('more rain is not relief'). I do not call it blocking, because the page does carry a conclusion. But the title should say it. 'More rain' also overstates the finding, which is that water-cycle intensity rose 'mainly from more precipitation'.",
+   "fix": "Retitle: 'More rain is not relief: warming is changing when and where water arrives, and Tibet's gain is drawn from an ice store'. Define 'water-cycle intensity' in a footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 (machine check on slide 2)",
+   "issue": "I reject the machine check that the deck has no thesis up front. Slide 2 is an executive summary with an answer headline, four numbered points and a 'So what'. Keep it. Its real faults are that 'Usable water is a thin slice' treats the 2.5% fresh share as usable, when most of it is ice. Card 4 also says irrigation 'serves the 69% farm share', but 69% is agriculture's share of withdrawals, not irrigation's.",
+   "fix": "Change point 1 to 'Fresh water is a thin slice, and most of it is locked in ice or underground'. Change card 4 to 'agriculture takes 69% of withdrawals; irrigation is a leading cause of groundwater depletion'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, so-what vs table",
+   "issue": "The so-what says 'groundwater, the slowest large store, is the one to protect'. The table on the same page lists ice sheets at 'Hundreds of thousands of years', slower than groundwater's 'Over 10,000 years'. Slide 3 also shows ice (140 oz) as larger. The claim contradicts the page.",
+   "fix": "Say 'groundwater, the slowest store people actually draw on, is the one to protect' and state in a line that ice sheets are slower but not withdrawn.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, title and cards",
+   "issue": "The headline fixes 'about 400,000 times longer' on the 9-day baseline and pairs a lower bound ('over 10,000 years') with a point ratio. The page's own note shows the NOAA 16-day baseline gives about 230,000x. The range appears only in a third bullet. Slide 2 repeats 400,000x with no range.",
+   "fix": "Put the range in the title: 'about 230,000 to 400,000 times longer' (16 vs 9 days). Say 'at least' for the lower bound. Carry the same range onto slide 2's card.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 4, source line",
+   "issue": "Residence times are sourced to 'Safekipedia' and 'Open WIKI', which are Wikipedia-type mirrors. Lakes at '17 to 100 years' mix a NOAA figure with a wiki figure. 'Rivers: A few days' and 'Soil moisture: 1 to 2 months' carry no source or number. That is not board-grade sourcing.",
+   "fix": "Replace the wiki sources with USGS, NOAA or a peer-reviewed hydrology source for each row. Add the source per row, or state the range and which source gives which end. Replace 'a few days' with a number.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5, diagram",
+   "issue": "The diagram has no ocean or groundwater store, which are the dominant nodes. It draws 4 Runoff -> 5 Infiltration, which wrongly implies runoff soaks in. Runoff is the water not absorbed, so the two are parallel branches of precipitation. It then sends 6 Transpiration -> 1 Evaporation as though they were one step. Boxes alternate dark and grey with no legend, and the page says 'Solar energy powers all six stages', yet gravity drives precipitation, runoff and infiltration.",
+   "fix": "Redraw with a precipitation split into runoff and infiltration, with the ocean and groundwater shown. Join transpiration and evaporation into the vapour step. Colour sun-driven and gravity-driven stages differently with a key, or say 'solar energy powers the loop, with gravity bringing water back down'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, evidence",
+   "issue": "The warming claim rests on two regional cases. One is a U.S. comparison of 1945-1974 vs 1985-2014, which is stale for a December 2026 deck and shows intensity, not rain totals. The other is a Tibetan anecdote. The KPI '2 cases' is a count of anecdotes, not a measure. 'Effect on supply: River flows and rain timing shift from past patterns' carries no figure.",
+   "fix": "Replace the '2 cases' card with a quantified figure from the evidence, or drop it. Add a dated, quantified indicator of changed river flow or timing from the sources already cited. State the period limitation in a footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slides 2-7, visuals",
+   "issue": "Slides 2 and 6 are text and number tiles with no icons or pictures. Slide 4's speeds are a table, not the log-scale residence-time chart the argument called for. A reader cannot see the 9-day versus 10,000-year gap.",
+   "fix": "Turn slide 4's table into a horizontal log-scale bar chart with ranges shown for the pools where sources disagree. Add fitting icons to slide 2's four points.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 7, chart 'Share of global annual water withdrawals, %' and source line 'Wikipedia, Water issues in developing countries'",
+   "issue": "The chart is labelled 'global', but the cited page is about developing countries. A global headline over a developing-world source breaks the scope rule. No year is given, and 'withdrawals' versus 'consumption' is not defined. The 69/19/12 split does sum to 100, so the arithmetic is fine; the scope and period are not.",
+   "fix": "Replace this source with the primary one (FAO AQUASTAT or UN-Water) and state the year. Either confirm the 69/19/12 split is global and label it 'withdrawals, latest year', or retitle it with the actual scope. Make sure slide 7 and the cover or slide 2 use the same scope.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, So-what box: 'farming takes 69% of withdrawals and irrigation draws the slowest store'",
+   "issue": "This is an inferential leap. 69% is agriculture's share of all withdrawals, surface water included. It is not the share drawn from groundwater. The deck never shows how much irrigation relies on groundwater. 'The slowest store' also overreaches. Per the analysis, ice sheets hold water for hundreds of thousands of years, which is longer than groundwater's 10,000, and slide 4 gives groundwater as the long-residence figure.",
+   "fix": "Add the groundwater share of irrigation withdrawals, or a depletion rate, from a sourced fact. If none exists, reword to 'irrigation is a leading cause of groundwater depletion, a store that can take 10,000 years to refill'. Change 'the slowest store' to 'one of the slowest stores we tap'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7, title: 'People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle'",
+   "issue": "The title lists the three table rows. The insight on the page is that pressure is concentrated: agriculture is 69% of withdrawals and it draws on the slow store, so the levers are farming and land design, not household taps. The title says nothing about that, and 'alters the cycle' is empty.",
+   "fix": "Retitle: 'Farming takes 69% of withdrawals and irrigation drains groundwater that takes up to 10,000 years to refill, so the levers are farms and land design, not household taps'. Keep the three-row table as support.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 and the deck close, machine check 'deck ends without a recommendation'",
+   "issue": "I only partly agree with the check. The So-what line, 'protect groundwater and design land to let water soak in', is an action, so the deck is not recommendation-free. But it is one generic sentence. It has no owner, no next step, and no return to the reader's fear that water could run short. It also does not reconcile the cover's 'water is moved, not used up' with 'irrigation drains groundwater'. A general reader is left wondering whether the risk is real.",
+   "fix": "Make the So-what a closing answer in two or three lines. First, water is not lost, but slow stores drawn faster than they refill behave like savings. Second, the shortage risk is local and about timing and access. Third, what to watch or do: back efficient irrigation and groundwater limits, and keep permeable land. Use only actions the facts support.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, table columns 'Effect on the loop' and 'Stage hit'",
+   "issue": "Every effect is qualitative ('cut the water that soaks in and raise runoff', 'alter natural landscapes and the cycle'). There is no figure for how much infiltration falls, how much groundwater is drawn down, or how much forest is cleared. The page proves nothing quantitatively beyond the 69%. The third row, 'Clearing and pumping', merges two separate changes, and its effect text is vague.",
+   "fix": "Add one sourced figure per row, such as infiltration or runoff change for paved versus natural ground, or a groundwater depletion rate. If the facts hold none, ask research for them. Split row 3 into deforestation and pumping, or cut it so the table stays on the two levers the so-what names.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 6",
+   "issue": "The table has an oversized header band, all-bold body text and a solid orange fill over every row. Nothing is emphasised because everything is. The 'Effect on supply' cells ('River flows and rain timing shift from past patterns') are vague.",
+   "fix": "Shrink the header, use regular weight in the body, bold only the key finding in each row, and drop the fill. Make the effect column concrete.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 3 and 4, note line",
+   "issue": "The note text runs into the bottom edge of the grey 'So what' box. It sits too close, with text on the box border.",
+   "fix": "Move the so-what box up about 15 px, or move the note below it. Shorten the note to one line and keep the same gap on every page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The first KPI card says '96.5% is salty ocean, USGS: over 96%'. The title and body use 'over 96%', and slide 3 gives about 96.5%. The 400,000x tile mixes a ratio and two scopes. The exec summary repeats numbers from the tiles in boxes 1 to 4 and gives no new insight. The title chains three claims across two lines.",
+   "fix": "Use one figure for ocean share everywhere. Cut the numbers from the box text and let each box state its so-what. Shorten the title to 'Fresh water is 2.5% of Earth's water and refills slowly; warming and land use shift where it arrives'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 5, title",
+   "issue": "The title 'The sun drives a loop in which rain that soaks in is drawn up by plants and returned to the air' describes a mechanism. The conclusion (shortage is location and timing, not loss) is only in the so-what box.",
+   "fix": "Retitle: 'Water is recycled, not used up, so shortage means the wrong place, form or season'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slide 2 and cover",
+   "issue": "I do not confirm the machine check that there is no thesis up front. Slide 2's title is the governing thought and the cover states the answer. The weakness is that slide 2 is a summary only in its title. It needs a line per argument, or it reads as one more content page.",
+   "fix": "Make slide 2 an explicit summary: four short rows (loop, thin slice, slow stores, shifting arrival and human use), each with its key number, ending in the ask that reappears on slide 7.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, table",
+   "issue": "The navy header row is tall and mostly empty. Row 2 is fully bold on a peach band while rows 1 and 3 are plain, so the emphasis lands on a whole sentence, not a number. Row 3 ('alter natural landscapes and the cycle') says nothing specific. The row label 'Clearing and pumping' conflates two causes.",
+   "fix": "Halve the header height. Bold only '69%' or 'groundwater' in row 2. Split row 3 into two short rows, or rewrite it with a concrete effect such as 'less water drawn up by plants'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "research",
+   "where": "slide 7, source line: 'Wikipedia, Groundwater depletion and Water cycle ... Wikipedia, Water issues in developing countries'",
+   "issue": "Wikipedia is cited three times for the page's main claim. An investment committee or sceptical reader would discount it. The 69/19/12 split is global, but one cited source is about developing countries.",
+   "fix": "Cite the primary source for the 69/19/12 split (FAO or UN Water) and one for irrigation and groundwater depletion. Drop the developing-countries page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, table versus chart",
+   "issue": "The table and chart sit side by side with no visual link. Only the 'Irrigation' row is highlighted, and only 'Agriculture' is orange, but nothing connects the two. There are no icons for the three land-use changes. The source line is tiny and lists three Wikipedia pages.",
+   "fix": "Add a small icon per row (pavement, irrigation, tree or pump). Add a callout from the Irrigation row to the Agriculture bar, or a shared accent colour with a one-line key. Enlarge the source line slightly and give each source a year.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "research",
+   "where": "slide 7, sources 'Wikipedia, Groundwater depletion and Water cycle; Wikipedia, Water issues in developing countries'",
+   "issue": "The load-bearing claims (69% of withdrawals, irrigation as a leading cause of depletion, the effects of paving) rest on encyclopedic secondary pages, with NOAA only for the cycle itself. A board or a client would not accept this for the closing slide.",
+   "fix": "Cite FAO/AQUASTAT or UN-Water for the withdrawal split, and USGS or NASA for groundwater depletion and for paving and runoff.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "Primary-source (FAO / UN Water) citation for the 69% agriculture, 19% industry and 12% households global withdrawal split, and the share of irrigation water drawn from groundwater.",
+   "why": "It lets slide 7 link farming to groundwater depletion with a number instead of an inference, and replaces Wikipedia as the source."
+  },
+  {
+   "question": "A quantified effect of paving on runoff or infiltration (for example, the share of rain that runs off from impervious surfaces versus natural ground).",
+   "why": "The paving row is the only part of the title with no figure behind it."
+  },
+  {
+   "question": "What share of global irrigation withdrawals comes from groundwater, and what is the global groundwater depletion rate (year and source)?",
+   "why": "It would show that agriculture's 69% of withdrawals draws on the slow store, and it would replace the current inference."
+  },
+  {
+   "question": "Is the 69/19/12 withdrawal split global or developing-countries only, and for which year (FAO AQUASTAT or UN-Water)?",
+   "why": "The chart is labelled global while the cited page is about developing countries."
+  },
+  {
+   "question": "What are the quantified effects of paving on infiltration and runoff (USGS or EPA), and of deforestation on local rainfall or runoff?",
+   "why": "The table rows are currently qualitative and need a number each."
+  }
+ ],
+ "scores": {
+  "partner": 6.42,
+  "md": 6.18
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

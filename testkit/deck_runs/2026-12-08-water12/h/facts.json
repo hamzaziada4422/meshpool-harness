@@ -1,0 +1,470 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "The water cycle is driven by solar energy and involves several stages including evaporation, transpiration, condensation, precipitation, infiltration, and runoff. (Source: apecwater.com, The Water Cycle Explained: 7 Steps of the Water Cycle and How it Affects You, 2024-02-03; https://www.apecwater.com/blogs/news/resource-water-cycle-student-guide)",
+  "passage": "S4.p2",
+  "source": "apecwater.com, The Water Cycle Explained: 7 Steps of the Water Cycle and How it Affects You, 2024-02-03",
+  "url": "https://www.apecwater.com/blogs/news/resource-water-cycle-student-guide",
+  "tier": 3,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) and what is the simplest accurate way to explain each?"
+ },
+ {
+  "id": "F4",
+  "text": "Precipitation results when tiny condensation particles, through collision and coalescence, grow too large for the rising air to support, and thus fall to the Earth. (Source: noaa.gov, The Hydrologic Cycle; https://www.noaa.gov/jetstream/atmosphere/hydro)",
+  "passage": "S2.p9",
+  "source": "noaa.gov, The Hydrologic Cycle",
+  "url": "https://www.noaa.gov/jetstream/atmosphere/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) and what is the simplest accurate way to explain each?"
+ },
+ {
+  "id": "F5",
+  "text": "Some of the water percolates into the soil and into the ground water only to be drawn into plants again for transpiration to take place. (Source: noaa.gov, The Hydrologic Cycle; https://www.noaa.gov/jetstream/atmosphere/hydro)",
+  "passage": "S2.p12",
+  "source": "noaa.gov, The Hydrologic Cycle",
+  "url": "https://www.noaa.gov/jetstream/atmosphere/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) and what is the simplest accurate way to explain each?"
+ },
+ {
+  "id": "F6",
+  "text": "Only 2.5% of all Earth's water is freshwater, which is what life needs to survive. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S19.p2",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater share) and how much moves through the cycle each year?"
+ },
+ {
+  "id": "F7",
+  "text": "Over 96% of all water is found in the oceans. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S19.p2",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater share) and how much moves through the cycle each year?"
+ },
+ {
+  "id": "F8",
+  "text": "On average, the world receives about 38\u00bd\" (980 mm) of precipitation each year over both the oceans and land masses. (Source: noaa.gov, The Hydrologic Cycle; https://www.noaa.gov/jetstream/atmosphere/hydro)",
+  "passage": "S2.p9",
+  "source": "noaa.gov, The Hydrologic Cycle",
+  "url": "https://www.noaa.gov/jetstream/atmosphere/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater share) and how much moves through the cycle each year?"
+ },
+ {
+  "id": "F9",
+  "text": "A new quantitative framework for characterizing on-land water cycle intensity (WCI) showed that changes in river discharge patterns across the lower United States over the past seven decades are linked to climate change processes driving faster rates of ocean evaporation, terrestrial evapotranspiration, and precipitation. (Source: science.nasa.gov, Climate change is speeding up the water cycle - NASA Science, 2018-12-05; https://science.nasa.gov/earth-science/programs/year-in-review-2018/climate-change-water-cycle/)",
+  "passage": "S14.p1",
+  "source": "science.nasa.gov, Climate change is speeding up the water cycle - NASA Science, 2018-12-05",
+  "url": "https://science.nasa.gov/earth-science/programs/year-in-review-2018/climate-change-water-cycle/",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle, such as changes in evaporation, rainfall patterns, droughts, floods and glacier melt, according to sources like the IPCC or NASA?"
+ },
+ {
+  "id": "F10",
+  "text": "The framework found that WCI increased over most of the U.S. between the time periods of 1945-1974 and 1985-2014, primarily due to increased precipitation. (Source: science.nasa.gov, Climate change is speeding up the water cycle - NASA Science, 2018-12-05; https://science.nasa.gov/earth-science/programs/year-in-review-2018/climate-change-water-cycle/)",
+  "passage": "S14.p1",
+  "source": "science.nasa.gov, Climate change is speeding up the water cycle - NASA Science, 2018-12-05",
+  "url": "https://science.nasa.gov/earth-science/programs/year-in-review-2018/climate-change-water-cycle/",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle, such as changes in evaporation, rainfall patterns, droughts, floods and glacier melt, according to sources like the IPCC or NASA?"
+ },
+ {
+  "id": "F11",
+  "text": "Increased glacier melt water has caused lakes on the Tibetan Plateau to increase in size, covering pasture areas and leading pastoralists to alter their patterns of seasonal movement (Nyima and Hopping, 20191002). (Source: ipcc.ch, Chapter 2: High Mountain Areas \u2014 Special Report on the Ocean and Cryosphere in a Changing ; https://www.ipcc.ch/srocc/chapter/chapter-2/)",
+  "passage": "S15.p188",
+  "source": "ipcc.ch, Chapter 2: High Mountain Areas \u2014 Special Report on the Ocean and Cryosphere in a Changing Climate",
+  "url": "https://www.ipcc.ch/srocc/chapter/chapter-2/",
+  "tier": 3,
+  "research": true,
+  "question": "How is climate change altering the water cycle, such as changes in evaporation, rainfall patterns, droughts, floods and glacier melt, according to sources like the IPCC or NASA?"
+ },
+ {
+  "id": "F12",
+  "text": "a) the oceans would be represented by 53 gallons, 1 quart, 1 pint and 12 ounces; b) the icecaps and glaciers would represent 1 gallon, and 12 ounces; c) the atmosphere would contribute 1 pint and 4.5 ounces; d) groundwater would add up to 1 quart, and 11.4 ounces; e) freshwater lakes would represent one half ounce; (Source: nwrfc.noaa.gov, Water Cycle; https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html)",
+  "passage": "S3.p26",
+  "source": "nwrfc.noaa.gov, Water Cycle",
+  "url": "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html",
+  "tier": 1,
+  "research": true,
+  "question": "What everyday examples or analogies help a non-expert grasp the scale and timing of the cycle, including how long water stays in the ocean, atmosphere, glaciers and groundwater?"
+ },
+ {
+  "id": "F13",
+  "text": "Water in the air stays for about 9 days before falling as precipitation. (Source: safekipedia.com, Water cycle \u2014 Safekipedia Adventurer; https://safekipedia.com/adventurer/wiki/Water_cycle)",
+  "passage": "S22.p10",
+  "source": "safekipedia.com, Water cycle \u2014 Safekipedia Adventurer",
+  "url": "https://safekipedia.com/adventurer/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What everyday examples or analogies help a non-expert grasp the scale and timing of the cycle, including how long water stays in the ocean, atmosphere, glaciers and groundwater?"
+ },
+ {
+  "id": "F14",
+  "text": "Groundwater can stay underground for over 10,000 years. (Source: safekipedia.com, Water cycle \u2014 Safekipedia Adventurer; https://safekipedia.com/adventurer/wiki/Water_cycle)",
+  "passage": "S22.p10",
+  "source": "safekipedia.com, Water cycle \u2014 Safekipedia Adventurer",
+  "url": "https://safekipedia.com/adventurer/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What everyday examples or analogies help a non-expert grasp the scale and timing of the cycle, including how long water stays in the ocean, atmosphere, glaciers and groundwater?"
+ },
+ {
+  "id": "F15",
+  "text": "Activities such as deforestation, urbanization, and the extraction of groundwater are altering natural landscapes (land use changes) all have an effect on the water cycle. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S6.p6",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "How do human activities (irrigation, groundwater extraction, dams, urbanization, deforestation) interact with the water cycle?"
+ },
+ {
+  "id": "F16",
+  "text": "One of the leading anthropogenic activities causing groundwater depletion is irrigation. (Source: en.wikipedia.org, Groundwater depletion - Wikipedia, 2006-10-10; https://en.wikipedia.org/wiki/Groundwater_depletion)",
+  "passage": "S5.p7",
+  "source": "en.wikipedia.org, Groundwater depletion - Wikipedia, 2006-10-10",
+  "url": "https://en.wikipedia.org/wiki/Groundwater_depletion",
+  "tier": 3,
+  "research": true,
+  "question": "How do human activities (irrigation, groundwater extraction, dams, urbanization, deforestation) interact with the water cycle?"
+ },
+ {
+  "id": "F17",
+  "text": "Urbanization changes the land cover and increases the amount of impermeable surfaces like asphalt and concrete, reducing the amount of water that infiltrates into the ground and increasing runoff. (Source: apecwater.com, The Water Cycle Explained: 7 Steps of the Water Cycle and How it Affects You, 2024-02-03; https://www.apecwater.com/blogs/news/resource-water-cycle-student-guide)",
+  "passage": "S4.p13",
+  "source": "apecwater.com, The Water Cycle Explained: 7 Steps of the Water Cycle and How it Affects You, 2024-02-03",
+  "url": "https://www.apecwater.com/blogs/news/resource-water-cycle-student-guide",
+  "tier": 3,
+  "research": true,
+  "question": "How do human activities (irrigation, groundwater extraction, dams, urbanization, deforestation) interact with the water cycle?"
+ },
+ {
+  "id": "F18",
+  "text": "About 71 percent of the Earth's surface is water-covered, and the oceans hold about 96.5 percent of all Earth's water. (Source: usgs.gov, The distribution of water on, in, and above the Earth; https://www.usgs.gov/media/images/distribution-water-and-above-earth)",
+  "passage": "S17.p2",
+  "source": "usgs.gov, The distribution of water on, in, and above the Earth",
+  "url": "https://www.usgs.gov/media/images/distribution-water-and-above-earth",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F19",
+  "text": "Notice how of the world's total water supply of about 332.5 million cubic miles of water, over 96 percent is saline. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S16.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F20",
+  "text": "Of the total freshwater, over 68 percent is locked up in ice and glaciers. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S16.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F21",
+  "text": "Another 30 percent of freshwater is in the ground. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S16.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F22",
+  "text": "Fresh surface-water sources, such as rivers and lakes, only constitute about 22,300 cubic miles (93,100 cubic kilometers), which is about 1/150th of one percent of total water. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S16.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F23",
+  "text": "Only 2.5% of all Earth's water is freshwater, and over 96% of all water is found in the oceans. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S19.p2",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?"
+ },
+ {
+  "id": "F24",
+  "text": "According to the United States Geological Survey (USGS), the atmosphere contains approximately 12,700 cubic kilometers of water vapor at any given time. With a global precipitation rate of about 505,000 km\u00b3/year, the average residence time is roughly 9 days. (Source: everycalculators.com, Calculate Residence Time of Water in Atmosphere; https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html)",
+  "passage": "S21.p4",
+  "source": "everycalculators.com, Calculate Residence Time of Water in Atmosphere",
+  "url": "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F25",
+  "text": "On average, water the atmosphere is renewed every 16 days. (Source: nwrfc.noaa.gov, Water Cycle; https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html)",
+  "passage": "S3.p23",
+  "source": "nwrfc.noaa.gov, Water Cycle",
+  "url": "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html",
+  "tier": 1,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F26",
+  "text": "Residence times of water in rivers are a few days, while in large lakes residence time ranges up to several decades. (Source: owiki.org, Residence time ::: Open WIKI; https://owiki.org/wiki/Residence_time)",
+  "passage": "S20.p42",
+  "source": "owiki.org, Residence time ::: Open WIKI",
+  "url": "https://owiki.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F27",
+  "text": "Soil moisture | 1 to 2 months (Source: safekipedia.com, Water cycle \u2014 Safekipedia Adventurer; https://safekipedia.com/adventurer/wiki/Water_cycle)",
+  "passage": "S22.p11",
+  "source": "safekipedia.com, Water cycle \u2014 Safekipedia Adventurer",
+  "url": "https://safekipedia.com/adventurer/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F28",
+  "text": "moisture is replaced about every year. (Source: nwrfc.noaa.gov, Water Cycle; https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html)",
+  "passage": "S3.p23",
+  "source": "nwrfc.noaa.gov, Water Cycle",
+  "url": "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html",
+  "tier": 1,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F29",
+  "text": "| Groundwater: deep | 10,000 years | Lakes (see lake retention time) | 50 to 100 years (Source: safekipedia.com, Water cycle \u2014 Safekipedia Adventurer; https://safekipedia.com/adventurer/wiki/Water_cycle)",
+  "passage": "S22.p12",
+  "source": "safekipedia.com, Water cycle \u2014 Safekipedia Adventurer",
+  "url": "https://safekipedia.com/adventurer/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F30",
+  "text": "The residence time of lake water is about 17 years. (Source: nwrfc.noaa.gov, Water Cycle; https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html)",
+  "passage": "S3.p23",
+  "source": "nwrfc.noaa.gov, Water Cycle",
+  "url": "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html",
+  "tier": 1,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F31",
+  "text": "Residence times of continental ice sheets is hundreds of thousands of years, of small glaciers a few decades. (Source: owiki.org, Residence time ::: Open WIKI; https://owiki.org/wiki/Residence_time)",
+  "passage": "S20.p42",
+  "source": "owiki.org, Residence time ::: Open WIKI",
+  "url": "https://owiki.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?"
+ },
+ {
+  "id": "F32",
+  "text": "The global average and combined land and ocean surface temperature, show a warming of 1.09 \u00b0C (range: 0.95 to 1.20 \u00b0C) from 1850\u20131900 to 2011\u20132020, based on multiple independently produced datasets. (Source: en.wikipedia.org, Global surface temperature - Wikipedia, 2012-11-23; https://en.wikipedia.org/wiki/Global_surface_temperature)",
+  "passage": "S43.p11",
+  "source": "en.wikipedia.org, Global surface temperature - Wikipedia, 2012-11-23",
+  "url": "https://en.wikipedia.org/wiki/Global_surface_temperature",
+  "tier": 3,
+  "research": true,
+  "question": "What is the global mean surface temperature rise in \u00b0C (2011-2020 vs 1850-1900) per IPCC AR6 WG1, and what is the Clausius-Clapeyron rate of increase in atmospheric water-vapour capacity in % per \u00b0C?"
+ },
+ {
+  "id": "F33",
+  "text": "Human activities, principally through emissions of greenhouse gases, have unequivocally caused global warming, with global surface temperature reaching 1.1\u00b0C above 1850\u20131900 in 2011\u20132020. (Source: en.wikipedia.org, IPCC Sixth Assessment Report - Wikipedia, 2020-12-05; https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report)",
+  "passage": "S33.p57",
+  "source": "en.wikipedia.org, IPCC Sixth Assessment Report - Wikipedia, 2020-12-05",
+  "url": "https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report",
+  "tier": 3,
+  "research": true,
+  "question": "What is the global mean surface temperature rise in \u00b0C (2011-2020 vs 1850-1900) per IPCC AR6 WG1, and what is the Clausius-Clapeyron rate of increase in atmospheric water-vapour capacity in % per \u00b0C?"
+ },
+ {
+  "id": "F34",
+  "text": "Agriculture (including irrigation, livestock, and aquaculture) is by far the largest water consumer, accounting for 69% of annual water withdrawals globally. (Source: en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26; https://en.wikipedia.org/wiki/Water_issues_in_developing_countries)",
+  "passage": "S60.p6",
+  "source": "en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26",
+  "url": "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+  "tier": 3,
+  "research": true,
+  "question": "What is the annual global total water withdrawal in km\u00b3 per year, and its split among agriculture, industry and municipal use in percent (FAO AQUASTAT, latest year)?"
+ },
+ {
+  "id": "F35",
+  "text": "Industry (including power generation) accounts for 19% and households for 12%. (Source: en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26; https://en.wikipedia.org/wiki/Water_issues_in_developing_countries)",
+  "passage": "S60.p6",
+  "source": "en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26",
+  "url": "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+  "tier": 3,
+  "research": true,
+  "question": "What is the annual global total water withdrawal in km\u00b3 per year, and its split among agriculture, industry and municipal use in percent (FAO AQUASTAT, latest year)?"
+ },
+ {
+  "id": "F36",
+  "text": "Half a billion people live in areas with severe water scarcity throughout the year, and around four billion people face severe water scarcity at least one month per year. (Source: en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26; https://en.wikipedia.org/wiki/Water_issues_in_developing_countries)",
+  "passage": "S60.p10",
+  "source": "en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26",
+  "url": "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+  "tier": 3,
+  "research": true,
+  "question": "What share of the global population faces severe water scarcity for at least one month per year (billions of people, Mekonnen and Hoekstra 2016 Science Advances), and how many people lack safely managed drinking water in millions (WHO/UNICEF JMP 2025 update)?"
+ },
+ {
+  "id": "F37",
+  "text": "The 2019 UN World Water Development report noted that about four billion people, representing nearly two-thirds of the world population, experience severe water scarcity during at least one month of the year. (Source: en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26; https://en.wikipedia.org/wiki/Water_issues_in_developing_countries)",
+  "passage": "S60.p4",
+  "source": "en.wikipedia.org, Water issues in developing countries - Wikipedia, 2012-03-26",
+  "url": "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+  "tier": 3,
+  "research": true,
+  "question": "What share of the global population faces severe water scarcity for at least one month per year (billions of people, Mekonnen and Hoekstra 2016 Science Advances), and how many people lack safely managed drinking water in millions (WHO/UNICEF JMP 2025 update)?"
+ },
+ {
+  "id": "F38",
+  "text": "Hoekstra, 2016: Four billion people facing severe water scarcity. (Source: ipcc.ch, Chapter 8: Water Cycle Changes; https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text)",
+  "passage": "S13.p538",
+  "source": "ipcc.ch, Chapter 8: Water Cycle Changes",
+  "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text",
+  "tier": 3,
+  "research": true,
+  "question": "What share of the global population faces severe water scarcity for at least one month per year (billions of people, Mekonnen and Hoekstra 2016 Science Advances), and how many people lack safely managed drinking water in millions (WHO/UNICEF JMP 2025 update)?"
+ },
+ {
+  "id": "F39",
+  "text": "According to the United States Geological Survey (USGS), the atmosphere contains approximately 12,700 cubic kilometers of water vapor at any given time. (Source: everycalculators.com, Calculate Residence Time of Water in Atmosphere; https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html)",
+  "passage": "S21.p4",
+  "source": "everycalculators.com, Calculate Residence Time of Water in Atmosphere",
+  "url": "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+  "tier": 3,
+  "research": true,
+  "question": "What is the typical atmospheric water-vapour content (precipitable water in mm, global mean) and the volume of the atmosphere's water in km\u00b3, per NASA or NOAA, and how does it compare with annual precipitation volume in km\u00b3?"
+ },
+ {
+  "id": "F40",
+  "text": "The global precipitation rate is estimated at 505,000 km\u00b3/year, which translates to approximately 16 million kg/s. (Source: everycalculators.com, Calculate Residence Time of Water in Atmosphere; https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html)",
+  "passage": "S21.p19",
+  "source": "everycalculators.com, Calculate Residence Time of Water in Atmosphere",
+  "url": "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+  "tier": 3,
+  "research": true,
+  "question": "What is the typical atmospheric water-vapour content (precipitable water in mm, global mean) and the volume of the atmosphere's water in km\u00b3, per NASA or NOAA, and how does it compare with annual precipitation volume in km\u00b3?"
+ },
+ {
+  "id": "F41",
+  "text": "With a global precipitation rate of about 505,000 km\u00b3/year (or ~16 million kg/s), the average residence time is roughly 9 days. (Source: everycalculators.com, Calculate Residence Time of Water in Atmosphere; https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html)",
+  "passage": "S21.p4",
+  "source": "everycalculators.com, Calculate Residence Time of Water in Atmosphere",
+  "url": "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+  "tier": 3,
+  "research": true,
+  "question": "What is the typical atmospheric water-vapour content (precipitable water in mm, global mean) and the volume of the atmosphere's water in km\u00b3, per NASA or NOAA, and how does it compare with annual precipitation volume in km\u00b3?"
+ },
+ {
+  "id": "F42",
+  "text": "On average, the world receives about 38\u00bd\" (980 mm) each year over both the oceans and land masses. (Source: noaa.gov, The Hydrologic Cycle; https://www.noaa.gov/jetstream/atmosphere/hydro)",
+  "passage": "S2.p9",
+  "source": "noaa.gov, The Hydrologic Cycle",
+  "url": "https://www.noaa.gov/jetstream/atmosphere/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "What is the typical atmospheric water-vapour content (precipitable water in mm, global mean) and the volume of the atmosphere's water in km\u00b3, per NASA or NOAA, and how does it compare with annual precipitation volume in km\u00b3?"
+ },
+ {
+  "id": "F43",
+  "text": "The average domestic water use per person in the U.S. was 98-US-gallon (370 L) per day in 2005, and 88-US-gallon (330 L) per day in 2010. (Source: en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States)",
+  "passage": "S72.p46",
+  "source": "en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ },
+ {
+  "id": "F44",
+  "text": "This is about 2.2 times as high as in England (150 L) and 2.6 times as high as in Germany (126 L). (Source: en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States)",
+  "passage": "S72.p46",
+  "source": "en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ },
+ {
+  "id": "F45",
+  "text": "According to a 1999 study, on average all over the U.S. 58% of domestic water use is outdoors for gardening, swimming pools etc. and 42% is used indoors. (Source: en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States)",
+  "passage": "S72.p47",
+  "source": "en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ },
+ {
+  "id": "F46",
+  "text": "Per capita domestic water use varied from 51-US-gallon (190 L) per day in Maine to 148-US-gallon (560 L) per day in Arizona and 167-US-gallon (630 L) per day in Utah. (Source: en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States)",
+  "passage": "S72.p47",
+  "source": "en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ },
+ {
+  "id": "F47",
+  "text": "According to one estimate, average domestic water consumption in Israel is 137 litres per person per day on average, about half of indoor water use in the United States. (Source: en.wikipedia.org, Water supply and sanitation in Israel - Wikipedia, 2008-09-16; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_Israel)",
+  "passage": "S58.p56",
+  "source": "en.wikipedia.org, Water supply and sanitation in Israel - Wikipedia, 2008-09-16",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_Israel",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ },
+ {
+  "id": "F48",
+  "text": "In 2006 the EPA launched its WaterSense program to encourage water efficiency beyond the standards set by the Energy Policy Act through the use of a special label on consumer products. (Source: en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02; https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States)",
+  "passage": "S72.p124",
+  "source": "en.wikipedia.org, Water supply and sanitation in the United States - Wikipedia, 2007-01-02",
+  "url": "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?"
+ }
+]
