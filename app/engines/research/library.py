@@ -27,6 +27,7 @@ import hashlib
 import json
 import math
 import re
+import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -304,6 +305,7 @@ class Corpus:
     def __init__(self, folder: str = ".", search_fn=None, fetch_fn=None, now: str | None = None):
         self.folder = Path(folder)
         self.path = self.folder / STORE
+        self._lock = threading.RLock()                         # questions are read in parallel: one writer at a time
         self.sources: dict[str, Source] = {}
         self.passages: dict[str, Passage] = {}
         self.queries: list[str] = []
@@ -356,9 +358,13 @@ class Corpus:
     def _next_id(self) -> str:
         return f"S{len(self.sources) + 1}"
 
-    def add_text(self, title: str, text: str, url: str | None = None, publisher: str | None = None,
-                 date: str | None = None, tier: int | None = None, kind: str | None = None,
-                 note: str | None = None) -> Source | None:
+    def add_text(self, *a, **k) -> Source | None:
+        with self._lock:
+            return self._add_text(*a, **k)
+
+    def _add_text(self, title: str, text: str, url: str | None = None, publisher: str | None = None,
+                  date: str | None = None, tier: int | None = None, kind: str | None = None,
+                  note: str | None = None) -> Source | None:
         """Add a document's text. Returns the Source (an existing one if the same URL or identical text was added)."""
         text = (text or "").strip()
         if len(text) < 80:
@@ -434,7 +440,8 @@ class Corpus:
         return self._read_rows(rows, max_new, workers)
 
     def _read_rows(self, rows: list[list[dict]], max_new: int = 30, workers: int = 6) -> list[Source]:
-        seen = {s.url for s in self.sources.values() if s.url}
+        with self._lock:
+            seen = {s.url for s in list(self.sources.values()) if s.url}
         order, keys = [], set()
         for i in range(max((len(r) for r in rows), default=0)):
             for r in rows:

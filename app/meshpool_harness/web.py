@@ -41,7 +41,8 @@ UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML
 HEAD = {"User-Agent": UA, "Accept-Language": "en-US,en;q=0.9", "Accept-Encoding": "gzip, deflate",
         "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,application/pdf,*/*;q=0.8"}
 RECENCY = {"day": ("d", 'ex1:"ez1"'), "week": ("w", 'ex1:"ez2"'), "month": ("m", 'ex1:"ez3"'), "year": ("y", "")}
-SKIP_HOSTS = ("facebook.com", "instagram.com", "pinterest.", "tiktok.com", "accounts.google.", "login.")
+SKIP_HOSTS = ("facebook.com", "instagram.com", "pinterest.", "tiktok.com", "accounts.google.", "login.",
+              "britannica.com", "sciencedirect.com", "researchgate.net")   # refuse every script (403): skipped up front
 DOC_EXT = (".pdf", ".docx", ".xlsx", ".xls", ".pptx", ".csv")
 _CACHE: dict[str, tuple[float, dict]] = {}
 _LOCK = threading.Lock()
@@ -216,8 +217,23 @@ def _inflate(body: bytes, wbits: int, limit: int) -> bytes:
     return d.decompress(body, limit)
 
 
+_RESET = re.compile(r"(?i)reset|peer closed|closed connection|remote end closed|incomplete|broken pipe|eof occurred")
+
+
 def _get(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
          limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
+    """One request; a connection the server dropped under parallel load (reset, peer closed) is tried once more."""
+    try:
+        return _get_once(url, data, headers, timeout, limit, public_only)
+    except WebError as e:
+        if data is not None or not _RESET.search(str(e)):
+            raise
+        time.sleep(0.6)
+        return _get_once(url, data, headers, timeout, limit, public_only)
+
+
+def _get_once(url: str, data: bytes | None = None, headers: dict | None = None, timeout: float = 20,
+              limit: int = 8_000_000, public_only: bool = False) -> tuple[int, dict, bytes, str]:
     from meshpool_harness import offline as _OFF
     _OFF.require()                                   # the internet is off: nothing is sent
     req = urllib.request.Request(url, data=data, headers={**HEAD, **(headers or {})})

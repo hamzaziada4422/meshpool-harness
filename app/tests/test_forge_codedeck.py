@@ -643,3 +643,28 @@ def test_bullets_become_an_icon_list_with_translucent_circles(tmp_path):
     K.bullets(sl2, 0.6, 1.5, 7.0, 1.0, ["one", "two", "three"])                        # no room for rows: plain bullets
     assert "a:alpha" not in sl2._element.xml
     prs.save(str(tmp_path / "x.pptx"))
+
+
+def test_tb_takes_anchor_words_and_corpus_survives_parallel_adds(tmp_path):
+    from engines.forge import kit as K
+    from engines.research.library import Corpus
+    from concurrent.futures import ThreadPoolExecutor
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(sl, 1, 1, 3, 1, "x", anchor="middle", align="center")
+    c = Corpus(str(tmp_path))
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(lambda i: c.add_text(f"t{i}", f"page {i} " + "water cycle evaporation precipitation " * 12, f"https://x.org/{i}"), range(60)))
+    assert len(c.sources) == 60
+
+
+def test_a_dropped_connection_is_tried_once_more(monkeypatch):
+    from meshpool_harness import web
+    calls = []
+
+    def once(*a, **k):
+        calls.append(1)
+        if len(calls) == 1:
+            raise web.WebError("could not reach x.gov: h2 peer closed connection")
+        return 200, {}, b"ok", "https://x.gov"
+    monkeypatch.setattr(web, "_get_once", once); monkeypatch.setattr(web.time, "sleep", lambda s: None)
+    assert web._get("https://x.gov")[0] == 200 and len(calls) == 2

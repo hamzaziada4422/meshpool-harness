@@ -28,8 +28,18 @@ def _runs(par, content, size, color, bold):
         c=item[2] if len(item)>2 else color
         r=par.add_run(); r.text=t; f=r.font; f.size=Pt(size); f.bold=b; f.name=FONT; f.color.rgb=c
 
+def _enum(cls, v, default):
+    """An enum member from itself, a name or a word ('middle' -> MIDDLE, 'center' -> CENTER); the default otherwise."""
+    if v is None or isinstance(v, cls):
+        return v if v is not None else default
+    k = str(getattr(v, "name", v)).strip().upper().replace(" ", "_")
+    k = {"CENTRE": "CENTER", "MID": "MIDDLE"}.get(k, k)
+    return getattr(cls, k, default)
+
+
 def tb(slide,x,y,w,h,paras,size=14,color=NAVY,bold=False,align=PP_ALIGN.LEFT,anchor=MSO_ANCHOR.TOP,
        fill=None,bullet=False,space=4,margin=0.05,line=None):
+    anchor=_enum(MSO_ANCHOR,anchor,MSO_ANCHOR.TOP); align=_enum(PP_ALIGN,align,PP_ALIGN.LEFT)   # 'middle', 'center' as words are fine
     s=slide.shapes.add_textbox(Inches(x),Inches(y),Inches(w),Inches(h))
     if fill is not None:
         s.fill.solid(); s.fill.fore_color.rgb=fill
