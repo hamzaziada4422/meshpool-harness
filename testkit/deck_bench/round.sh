@@ -7,8 +7,8 @@ set -u
 ROUND="${1:?round name}"
 BASE="$HOME/mh-deckbench-round"
 REPO="https://github.com/hamzaziada4422/meshpool-harness.git"
-INT=claude/project-thread-o5iqjy
-DECK=claude/project-thread-v0v8yd
+INT="${INT:-claude/project-thread-o5iqjy}"
+DECK="${DECK:-claude/project-thread-v0v8yd}"
 BUDGET="${BUDGET:-3}"
 unset MESHPOOL_API_KEY                       # the shell's copy is masked; the app's saved key is used instead
 APP=/Applications/Meshpool.app

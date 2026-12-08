@@ -1,0 +1,153 @@
+"""The comparison data a deck argues from: peers and their multiples, computed in code.
+
+Root cause found 8 Dec 2026 (docs: /mnt/project-files/deck-diagnosis/diagnosis.md): research gathered the subject's own
+filing and price only, so the synthesis had nothing to compare it with and every verdict was "own it, the cash is
+fine". The hand-written synthesis-v4 deck that beat it argued "24x FCF against 36-37x for peers": a peer comparison.
+
+peer_facts() proposes 4-5 listed peers (one model call; every ticker is then checked against the SEC ticker file, so an
+invented one is dropped), pulls each peer's filed figures and market price with the same functions as the subject,
+and computes per company price / free cash flow, free-cash-flow yield, operating margin and revenue growth, then the
+peer median and the subject's discount or premium to it. Every number is arithmetic on cited facts and says how; a
+model never writes one.
+"""
+from __future__ import annotations
+
+import datetime as _dt
+import re
+import statistics
+from typing import Callable
+
+PROMPT = """Name the 4 or 5 closest listed competitors or comparables of {subject} for a valuation comparison: same
+business model and end market, US-listed (a ticker the SEC knows), similar size where possible. Return JSON only:
+{{"peers": [{{"name": str, "ticker": str, "why": str}}]}}"""
+
+
+def propose(subject: str, ask: Callable[[str, str], dict], market: str = "") -> list[dict]:
+    try:
+        got = ask("You are an equity research associate choosing a comparable-company set.",
+                  PROMPT.format(subject=subject) + (f"\nMarket: {market}" if market else ""))
+    except Exception:  # noqa: BLE001 - no peers is a smaller deck, never a failed one
+        return []
+    out = []
+    for p in (got.get("peers") if isinstance(got, dict) else None) or []:
+        if isinstance(p, dict) and str(p.get("ticker") or "").strip():
+            out.append({"name": str(p.get("name") or "").strip(), "ticker": str(p["ticker"]).strip().upper(),
+                        "why": str(p.get("why") or "")[:160]})
+    return out[:5]
+
+
+def _by_company(facts: list[dict]) -> dict:
+    by: dict[str, dict] = {}
+    for f in facts:
+        if f.get("company") and f.get("label") and isinstance(f.get("value"), (int, float)):
+            slot = by.setdefault(f["company"], {})
+            if f["label"] not in slot or (f.get("annual") and not slot[f["label"]].get("annual")):
+                slot[f["label"]] = f
+    return by
+
+
+_PER = re.compile(r"for the period (\d{4}-\d\d-\d\d) to (\d{4}-\d\d-\d\d)")
+
+
+def _flow(f: dict | None) -> tuple[float, bool] | None:
+    """A flow's yearly value: as filed when it covers a year, else the filed period scaled to 365 days (True = scaled).
+    Nine months of a seasonal business is an estimate, so a scaled figure is said to be scaled."""
+    if not f or not isinstance(f.get("value"), (int, float)):
+        return None
+    if f.get("annual", True):
+        return float(f["value"]), False
+    m = _PER.search(f.get("text", ""))
+    if not m:
+        return None
+    try:
+        days = (_dt.date.fromisoformat(m.group(2)) - _dt.date.fromisoformat(m.group(1))).days
+    except ValueError:
+        return None
+    return (float(f["value"]) * 365 / days, True) if days >= 60 else None
+
+
+def metrics(facts: list[dict]) -> dict[str, dict]:
+    """Per company: price / FCF, FCF yield, operating margin, revenue growth, each with the facts it came from."""
+    out: dict[str, dict] = {}
+    for co, c in _by_company(facts).items():
+        fl = {k: _flow(c.get(k)) for k in ("operating cash flow", "capital expenditure", "revenue", "operating income")}
+        g = lambda k: fl[k][0] if fl[k] else None   # noqa: E731
+        sc = lambda *ks: " (nine-month figures scaled to a year)" if any(fl[k] and fl[k][1] for k in ks) else ""   # noqa: E731
+        price, shares = c.get("share price", {}).get("value"), c.get("shares outstanding", {}).get("value")
+        ocf, capex, rev, oi = g("operating cash flow"), g("capital expenditure"), g("revenue"), g("operating income")
+        m: dict = {}
+        if price and shares and ocf is not None and capex is not None and ocf - capex > 0:
+            fcf, cap = ocf - capex, price * shares
+            m["price / FCF"] = (cap / fcf, "x", f"market cap {cap / 1e9:,.1f}B / free cash flow {fcf / 1e9:,.2f}B"
+                                + sc("operating cash flow", "capital expenditure"),
+                                [c["share price"], c["shares outstanding"], c["operating cash flow"], c["capital expenditure"]])
+            m["FCF yield"] = (fcf / cap * 100, "%", f"free cash flow {fcf / 1e9:,.2f}B / market cap {cap / 1e9:,.1f}B"
+                              + sc("operating cash flow", "capital expenditure"), m["price / FCF"][3])
+        if rev and oi is not None and rev > 0:
+            m["operating margin"] = (oi / rev * 100, "%", f"operating income {oi / 1e9:,.2f}B / revenue {rev / 1e9:,.2f}B" + sc("operating income", "revenue"),
+                                     [c["operating income"], c["revenue"]])
+        gk = c.get("revenue 3-year growth")
+        if gk:
+            m["revenue growth"] = (gk["value"] * 100, "%", "3-year revenue CAGR, SEC XBRL", [gk])
+        if m:
+            out[co] = m
+    return out
+
+
+def comparison_facts(subject: str, facts: list[dict], no: int) -> list[dict]:
+    """Derived facts: each peer's metrics, the peer median, and the subject's gap to it. Needs the subject and >= 2 peers."""
+    mt = metrics(facts)
+    subj = next((c for c in mt if subject and c.lower().startswith(subject.lower().split()[0])), None)
+    if subj is None:
+        return []
+    peers = [c for c in mt if c != subj]
+    out: list[dict] = []
+
+    def add(co, label, text, srcs, value):
+        out.append({"id": f"F{no + len(out)}", "research": True, "derived": True, "company": co, "label": label,
+                    "value": value, "annual": True,
+                    "text": f"{text} (computed: " + "; ".join(sorted({s['id'] for s in srcs if s.get('id')})) + ")"})
+    for name in ("price / FCF", "FCF yield", "operating margin", "revenue growth"):
+        vals = {c: mt[c][name] for c in [subj] + peers if name in mt[c]}
+        for c, (v, unit, how, srcs) in vals.items():
+            fmt = f"{v:.1f}x" if unit == "x" else f"{v:.1f}%"
+            add(c, name, f"{c} {name} {fmt} = {how}", srcs, v)
+        pv = [vals[c][0] for c in peers if c in vals]
+        if subj in vals and len(pv) >= 2:
+            med = statistics.median(pv)
+            sv = vals[subj][0]
+            rel = (sv / med - 1) * 100 if unit == "x" and med else sv - med
+            word = "premium" if rel > 0 else "discount"
+            amt = f"{abs(rel):.0f}%" if unit == "x" else f"{abs(rel):.1f} points"
+            pf = f"{med:.1f}x" if unit == "x" else f"{med:.1f}%"
+            add(subj, f"{name} vs peer median",
+                f"{subj} {name} {sv:.1f}{'x' if unit == 'x' else '%'} against a peer median of {pf} "
+                f"({len(pv)} peers: {', '.join(p for p in peers if p in vals)}): a {amt} {word}",
+                [s for c in [subj] + peers if c in vals for s in vals[c][3]], rel)
+    return out
+
+
+def peer_facts(subject: str, facts: list[dict], ask: Callable[[str, str], dict], no: int, *, market: str = "",
+               xbrl=None, mkt=None, ticker_map: dict | None = None) -> tuple[list[dict], list[dict]]:
+    """(new facts, the peers used). xbrl/mkt default to the research module's functions (tests inject stubs)."""
+    from engines.forge import research as RS
+    xbrl = xbrl or RS.xbrl_facts
+    mkt = mkt or RS.market_facts
+    new: list[dict] = []
+    used: list[dict] = []
+    for p in propose(subject, ask, market):
+        if subject.lower() in (p["name"].lower(), p["ticker"].lower()):
+            continue
+        kw = {"ticker_map": ticker_map} if ticker_map else {}
+        got = xbrl([p["ticker"]], no + len(new), **kw)
+        if not got:                                      # not an SEC filer, or an invented ticker: not a peer
+            continue
+        new += got
+        co = got[0].get("company") or p["name"]
+        new += mkt([(co, p["ticker"])], no + len(new), rates=False)
+        used.append(dict(p, company=co))
+    for i, f in enumerate(new):
+        f["id"] = f"F{no + i}"
+    allf = facts + new
+    new += comparison_facts(subject, allf, no + len(new))
+    return new, used

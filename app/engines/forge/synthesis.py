@@ -58,6 +58,10 @@ Work it through:
 5. The tension: the strongest argument against your answer, and why it does or does not change it.
 6. The recommendation: what to do, the conditions it depends on, and 3-5 concrete next steps.
 
+When the facts hold a peer comparison ("vs peer median", price / FCF, FCF yield, margin, growth for peers), at least
+one argument MUST rest on it: is the subject cheap or dear against peers, and is the gap earned (margin, growth) or
+not? That comparison is what turns a company summary into a view. Quote its figures as written; never recompute.
+
 An insight states a cause, a consequence, a comparison that changes the decision, or an action. "Revenue grew 13% a
 year" is a fact. "Growth is not the problem: the 4-point margin gap to peers is what keeps the multiple low" is an
 insight. Never invent a number: every figure comes from the facts or is derived from them, and a derived figure
