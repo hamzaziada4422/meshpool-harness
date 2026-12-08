@@ -453,10 +453,12 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     spec = json.loads(SPEC.read_text())
     kw = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
               financials=spec, revenue_build=dict(SPEC_BUILD))
+    monkeypatch.setattr(O, "_STRIKES", {})          # the third refused call would build with the gaps flagged
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 1.1}, **kw)
     assert failed and "beta_unlevered_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_unlevered_source": "x" * 40}, **kw)
     assert failed and "between 0.2 and 3" in text
+    O._STRIKES.clear()
     text, failed = O._dcf_from_scanned_now(None, answers={"debt_m": 4703}, **kw)
     assert failed and "debt_m_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={

@@ -150,6 +150,9 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
             out[k] = v                            # underscore key is the caller's to set
             continue
+        if k == "_build_gaps" and isinstance(v, list):     # the call's own record of inputs left out (the engine sets it)
+            out[k] = [str(x)[:300] for x in v][:12]
+            continue
         if k.startswith("_"):
             continue
         if k.endswith("_source") and isinstance(v, str):      # where a figure came from: shown beside it on Inputs

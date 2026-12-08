@@ -3138,6 +3138,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
     for x in g["review"]:
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
+    gaps_ = [str(t) for t in (ans_.get("_build_gaps") or [])]
+    for i_, t_ in enumerate(gaps_):                # inputs the call left without a source were not used: say so, never hide it
+        aset.flags.append(Flag(f"build_gap_{i_}", Severity.REVIEW, "Open item, left out of the build: " + t_))
     # the gate's verdict at the top of the Checks tab, beside "All checks" (which proves the arithmetic), and on the
     # Cover: the file cannot read as ready while the gate says no (owner's choice: a banner, not a check row)
     from openpyxl.styles import Font as _Font
@@ -3146,6 +3149,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         ck["A2"] = "Release gate (economics): " + GT.headline(g).upper()
         ck["A2"].font = _Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
         ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
+        if gaps_:
+            ck["C2"] = "Open items (inputs left out of the build, built with the model's own estimate): " + " | ".join(gaps_)[:600]
+            ck["C2"].font = _Font(name=B.FONT, bold=True, color="B54708")
     if "Cover" in wb.sheetnames:
         from openpyxl.styles import Alignment, Font
         c = wb["Cover"]

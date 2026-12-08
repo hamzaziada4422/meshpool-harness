@@ -1140,7 +1140,15 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
             return f"Not built: the financials could not be read ({type(e).__name__}: {e}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
-            return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
+            a_ = dict(answers or {})
+            for k_, v_ in (_pack_handoff(company, ticker).get("answers") or {}).items():
+                if a_.get(k_) in (None, ""):
+                    a_[k_] = v_
+            a_["_user_given"] = _user_given(a_, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
+            _strike(company, ticker)
+            return ("Not built: the financials need fixing first: " + "; ".join(probs)
+                    + (". Also in this call: " + "; ".join(m for _, m in _answer_gaps(a_)) if _answer_gaps(a_) else "")
+                    + ". Fix all of these together and call again."), True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
         hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
         if hold:
@@ -1202,35 +1210,28 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
             ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
                                             + " (each peer's source and date on the Multiples tab)")
+        if given.get("shares_outstanding_m") is not None and "shares_outstanding_m" not in ans0["_user_given"] \
+                and ans0.get("shares_outstanding_m") in (None, ""):
+            ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
+        gaps_ = _answer_gaps(ans0)
+        if gaps_:                                  # every gap in one message; the third call builds with them flagged
+            if _strike(company, ticker) < _STRIKE_LIMIT:
+                return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again "
+                        "(a third call builds the workbook with these left out and flagged on the Checks tab).", True)
+            for k_, _m in gaps_:
+                ans0.pop(k_, None)
+                ans0.pop(k_ + "_source", None)
+            ans0["_build_gaps"] = [m for _, m in gaps_]
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
                 continue
-            try:
-                val_ = float(ans0.pop(key_))
-            except (TypeError, ValueError):
-                val_ = None
+            val_ = float(ans0.pop(key_))
             src_ = str(ans0.pop(key_ + "_source", "") or "").strip()
-            if val_ is None or not lo_ <= val_ <= hi_:
-                return f"Not built: {key_} must be a number between {lo_:g} and {hi_:g} ({what_}).", True
-            if len(src_) < 30:
-                return (f"Not built: give {key_}_source: where {key_} comes from, in a sentence (the named peer set or "
-                        "table, its date, and each peer's figure where there is one).", True)
             who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
             given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
         if why_a:
             given_a["_why"] = why_a
-        if given.get("shares_outstanding_m") is not None and "shares_outstanding_m" not in ans0["_user_given"] \
-                and ans0.get("shares_outstanding_m") in (None, ""):
-            ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
-        if ans0.get("local_yield") not in (None, "") and "local_yield" not in ans0["_user_given"] \
-                and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
-            return ("Not built: local_yield is the 10-year government yield you researched, so give local_yield_source: "
-                    "the page or table, its publisher and the date (the central bank or Treasury auction, not a guess).", True)
-        for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
-            if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
-                return (f"Not built: {key_} is a figure the statements do not give or you are replacing, so give {key_}_source: the filing "
-                        "note or page or study it comes from and its date (debt: which lines; shares: basic plus dilution and the date; ronic: the company's own ROIC history or the peer set's).", True)
         answers = ans0
 
         def _build(ans):
@@ -1403,6 +1404,42 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
+_STRIKE_LIMIT = 3                                # a build is refused for fixable gaps twice; the third call builds with them flagged
+_STRIKES: dict = {}
+
+
+def _answer_gaps(ans0: dict) -> list:
+    """Every problem with the researched answers in one pass: [(key, message)]. A key listed here is dropped from the build
+    (and flagged on the workbook) when the call is let through; nothing here stops at the first problem."""
+    out = []
+    for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():
+        if ans0.get(key_) in (None, ""):
+            continue
+        try:
+            val_ = float(ans0.get(key_))
+        except (TypeError, ValueError):
+            val_ = None
+        if val_ is None or not lo_ <= val_ <= hi_:
+            out.append((key_, f"{key_} must be a number between {lo_:g} and {hi_:g} ({what_})"))
+        elif len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
+            out.append((key_, f"give {key_}_source: where {key_} comes from, in a sentence (the named peer set or table, its date, "
+                              "and each peer's figure where there is one)"))
+    ug = ans0.get("_user_given") or ()
+    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug \
+            and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
+        out.append(("local_yield", "give local_yield_source: the page or table, its publisher and the date of the 10-year government yield"))
+    for key_ in _BRIDGE_ANSWERS:
+        if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
+            out.append((key_, f"give {key_}_source: the filing note, page or study it comes from and its date"))
+    return out
+
+
+def _strike(company, ticker) -> int:
+    key = (str(_project()), str(ticker or company or "").lower().split(".")[0])
+    _STRIKES[key] = _STRIKES.get(key, 0) + 1
+    return _STRIKES[key]
+
+
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
 
