@@ -1,0 +1,46 @@
+{
+ "build_usd": 0.87,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1512,
+   "state": "idle",
+   "error": null,
+   "build_usd": 0.867,
+   "workbook": "edita/Edita_EFID_DCF_Valuation.xlsx",
+   "deck": "edita/Edita_EFID_DCF_Valuation.pptx",
+   "rubric_score": 5.7,
+   "rubric_blocking": 9,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M8 wacc_build",
+    "M21 errors",
+    "M22 deck_ties",
+    "M25 shares_sourced",
+    "M26 terminal_reconcile",
+    "M27 exit_peers",
+    "M30 own_gates",
+    "M34 market_driven",
+    "M36 structure",
+    "M37 primary_method",
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": null,
+    "verdict": null,
+    "status": "not_run",
+    "error": "meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+    "blocking": []
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": "not_run",
+    "error": "meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+    "blocking": []
+   }
+  }
+ ]
+}
