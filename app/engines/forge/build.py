@@ -3416,10 +3416,19 @@ built by the engine: do not write them.""",
             os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
-            r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
-                {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
-                temperature=0.2, task_id=f"{task_id}-code", role="worker", **long_)
-            return r_["choices"][0]["message"].get("content") or ""
+            msgs_ = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+            got_ = ""
+            for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away
+                r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=msgs_, max_tokens=mt,
+                                 temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker", **long_)
+                ch_ = r_["choices"][0]
+                got_ += ch_["message"].get("content") or ""
+                if ch_.get("finish_reason") != "length":
+                    break
+                msgs_ = msgs_[:2] + [{"role": "assistant", "content": got_},
+                                     {"role": "user", "content": "The reply stopped at the length limit. Continue the script exactly where it stopped, "
+                                                                 "with no repetition and no commentary, and close the code block at the end."}]
+            return got_
         def _cd_review(pp):                       # the partner and MD read the rendered pages, as on every other path
             if not panel_on:
                 return None, []
