@@ -1,0 +1,688 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "target",
+  "title": "Initiate a 1.5% position in Autodesk at $237.82 on a 7.8% cash return, add to 3.0% on the billings bridge",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F20",
+   "F25",
+   "F3",
+   "F163",
+   "F10",
+   "F26",
+   "F158",
+   "F162",
+   "F24",
+   "F9",
+   "F7"
+  ],
+  "needs": "Cover with the sized motion, the entry price, the cash return, the add gate and the exit trigger, dated December 2026.",
+  "dashes": [
+   "Entry $237.82, market cap $49.47B on 208.0M shares (F20, F25, F3)",
+   "Cash return 7.8% = 5.3% FCF yield plus 2.5% net buyback, against a 5.00% 10-year Treasury (F163, F10, F25, F24)",
+   "Buybacks $1.25B, nine months to 2026-10-31; every $1B retires 4.20M shares, 2.02% of the count (F10, F26)",
+   "FCF $2.61B annualised from $1.99B operating cash flow less $44M capex, nine months to 2026-10-31 (F9, F7, F158)",
+   "Decision today: approve a 1.5% starter tranche at $237.82; the add to 3.0% is gated on the FY27 billings bridge"
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1",
+  "section": "The cash return is the thesis, not the re-rating",
+  "section_no": "1",
+  "section_icon": "coins",
+  "title": "Buy: a 5.3% FCF yield plus a 2.5% net buyback is a 7.8% cash return that needs no re-rating",
+  "archetype": "executive_summary",
+  "visual": "executive_summary",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F20",
+   "F25",
+   "F3",
+   "F163",
+   "F10",
+   "F26",
+   "F158",
+   "F9",
+   "F7",
+   "F6",
+   "F12",
+   "F18",
+   "F16",
+   "F36",
+   "F17",
+   "F19",
+   "F4",
+   "F8",
+   "F37",
+   "F27",
+   "F28",
+   "F29",
+   "F168",
+   "F173",
+   "F24",
+   "F11",
+   "F5"
+  ],
+  "needs": "The answer and the decision asked for, with one point per section and the numbers that size the decision, every figure labelled with its period.",
+  "dashes": [
+   "Cash return 7.8% = 5.3% FCF yield plus 2.5% net buyback ($1.25B, nine months to 2026-10-31, against a $49.47B market cap) (F163, F10, F25)",
+   "Cash backing: $1.99B operating cash flow less $44M capex, nine months to 2026-10-31, $2.61B annualised, 1.26x net income of $1.55B (F9, F7, F158, F6)",
+   "Balance sheet: $1.90B liquidity plus a $2B paper program and a $2B revolver cover $1B of paper at 4.30% and $3.50B of notes (F18, F16, F36, F17, F19)",
+   "The two comparability changes are disclosed and dated: the new transaction model (fiscal 2024, global indirect transition fiscal 2025-2026) and MaintainX (F27, F28, F29)",
+   "Risk: the bear case is AI and price-versus-seat durability, not valuation or balance sheet; margin is 27.5% against a 27.4% peer median (F168, F173)"
+  ],
+  "decision": "Decision today: approve a 1.5% starter tranche at $237.82 on the cash return; the add to 3.0% is gated on the FY27 billings bridge and covenant headroom.",
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "",
+  "title": "Agenda",
+  "archetype": "agenda",
+  "evidence": [],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "default",
+   "form": null,
+   "pattern": "agenda",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "agenda",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "2",
+  "section": "The cash return is the thesis, not the re-rating",
+  "section_no": "1",
+  "section_icon": "coins",
+  "title": "At $237.82 the 5.3% FCF yield plus a 2.5% net buyback is a 7.8% cash return that needs no re-rating",
+  "archetype": "grid",
+  "visual": "big numbers page",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F20",
+   "F25",
+   "F3",
+   "F163",
+   "F10",
+   "F26",
+   "F158",
+   "F9",
+   "F7",
+   "F24",
+   "F162"
+  ],
+  "needs": "Show the cash return built from its two parts, the buyback pace, and the re-rating as optional upside.",
+  "dashes": [
+   "FCF yield 5.3% = $2.61B annualised FCF / $49.47B market cap (F163, F158, F25)",
+   "Net buyback 2.5% = $1.25B of repurchases, nine months to 2026-10-31, / $49.47B market cap (F10, F25)",
+   "Combined cash return 7.8% against a 5.00% 10-year Treasury, a 2.8-point spread (F163, F10, F24)",
+   "Every $1B of buyback retires 4.20M shares, 2.02% of 208.0M, at $237.82 (F26, F3)"
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "halves",
+   "parts": [
+    "stats",
+    "text"
+   ]
+  }
+ },
+ {
+  "node": "3",
+  "section": "The cash return is the thesis, not the re-rating",
+  "section_no": "1",
+  "section_icon": "coins",
+  "title": "The cash flow is asset-light and cash-backed: $1.99B operating cash flow against $44M capex",
+  "archetype": "issue_tree",
+  "visual": "driver tree",
+  "intent": "structure",
+  "evidence": [
+   "F9",
+   "F7",
+   "F6",
+   "F12",
+   "F14",
+   "F5",
+   "F158",
+   "F163"
+  ],
+  "needs": "Show that FCF is not an accrual artifact: cash conversion against earnings and the asset-light base.",
+  "dashes": [
+   "Operating cash flow $1.99B less capex $44M gives $1.95B nine-month FCF, $2.61B annualised (F9, F7, F158)",
+   "FCF is 1.26x net income of $1.55B and 1.18x operating income of $1.69B (F6, F12)",
+   "Net PP&E is $127M against $6.14B of nine-month revenue (F14, F5)",
+   "The 5.3% yield rests on cash, not on an accrual (F163)"
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "4",
+  "section": "The balance sheet funds the return without an equity raise",
+  "section_no": "2",
+  "section_icon": "shield",
+  "title": "The balance sheet funds the return: $1.90B liquidity plus a $2B paper program and a $2B revolver",
+  "archetype": "table_focus",
+  "visual": "table with one row in focus",
+  "intent": "lookup",
+  "evidence": [
+   "F18",
+   "F16",
+   "F17",
+   "F19",
+   "F4",
+   "F8",
+   "F37",
+   "F36",
+   "F190",
+   "F191"
+  ],
+  "needs": "Show the sources and uses of liquidity, with the covenant headroom flagged as unquantified.",
+  "dashes": [
+   "Liquidity $1.90B plus a $2B commercial paper program and a $2B revolver (F18, F16, F36)",
+   "Uses: $1B of short-term paper at 4.30% and $3.50B of notes outstanding (F17, F19, F18)",
+   "The 3.50x leverage covenant is on Consolidated EBITDA, which the facts do not give, so headroom is unquantified (F37, F190)",
+   "Cash and cash equivalents $1.68B at 2026-10-31 (F8)"
+  ],
+  "_viz": {
+   "intent": "lookup",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "lookup fits table with one row in focus (0.95) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_heat",
+     "kind": null,
+     "annotations": [],
+     "label": "Heat-map grid",
+     "visual": "table_heat",
+     "pattern": "table:heat-grid",
+     "arch": "table_focus",
+     "why": "lookup fits heat-map grid (0.30) (the storyline's own choice)"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "lookup fits a bar (0.20), shown as chart with its takeaway beside it"
+    }
+   ]
+  }
+ },
+ {
+  "node": "5",
+  "section": "The balance sheet funds the return without an equity raise",
+  "section_no": "2",
+  "section_icon": "shield",
+  "title": "The FY27 billings transition and MaintainX are the two changes that move the cash return, and both are dated",
+  "archetype": "comparison",
+  "visual": "two columns of words",
+  "intent": "problem_list",
+  "evidence": [
+   "F27",
+   "F28",
+   "F29",
+   "F37",
+   "F35",
+   "F38",
+   "F39",
+   "F40"
+  ],
+  "needs": "Show the two known changes and the two risk factors, each with its evidence and its implication for the cash return.",
+  "dashes": [
+   "New transaction model introduced in fiscal 2024, global indirect transition in fiscal 2025-2026, so billings timing shifts between periods (F27, F28)",
+   "MaintainX expands the relationship into asset operations and maintenance, adding a new revenue line (F29)",
+   "Credit rating downgrade could increase interest rates under the 2025 Credit Agreement and Term Loan Agreement (F35)",
+   "FX and geopolitical risks affect revenue from the US, Germany, UK, Japan and Canada (F38, F39, F40)"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "twocol",
+   "pattern": "text:two-column",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "two columns of words",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits two columns of words (0.35)"
+   ],
+   "alternatives": [
+    {
+     "form": "text_points",
+     "kind": null,
+     "annotations": [],
+     "label": "Argument in words",
+     "visual": "text_points",
+     "pattern": "text:points",
+     "arch": "argument_only",
+     "why": "problem_list fits argument in words (0.30)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "problem_list fits built-in layout (matrix framework) (0.40)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "6",
+  "section": "The bear case is growth and AI, not valuation or balance sheet",
+  "section_no": "3",
+  "section_icon": "scale",
+  "title": "The bear case is AI and price-versus-seat durability, not valuation or balance sheet",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "risk",
+  "evidence": [
+   "F5",
+   "F6",
+   "F11",
+   "F12",
+   "F168",
+   "F173",
+   "F174",
+   "F56"
+  ],
+  "needs": "Show that the business is profitable and peer-level on margin, and name the open question.",
+  "dashes": [
+   "Operating margin 27.5% against a 27.4% peer median (F168, F173)",
+   "Nine-month revenue $6.14B, net income $1.55B, diluted EPS $7.33 (F5, F6, F11)",
+   "PTC grew revenue at 9.2% a year over three years, so Autodesk is not obviously the laggard (F174, F56)",
+   "The facts cannot answer how much of growth is price versus seat expansion, or how durable that is as AI changes design workflows"
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "7",
+  "section": "The bear case is growth and AI, not valuation or balance sheet",
+  "section_no": "3",
+  "section_icon": "scale",
+  "title": "Autodesk trades at 19.0x price/FCF against a 26.7x peer median, but the peer set is not comparable on growth",
+  "archetype": "benchmark",
+  "visual": "benchmark bars",
+  "intent": "multiples",
+  "evidence": [
+   "F158",
+   "F159",
+   "F160",
+   "F161",
+   "F162",
+   "F163",
+   "F164",
+   "F165",
+   "F166",
+   "F167",
+   "F168",
+   "F169",
+   "F170",
+   "F171",
+   "F172",
+   "F173"
+  ],
+  "needs": "Show the named peers, their price/FCF, FCF yield and operating margin, with Autodesk highlighted and the comparability limit stated on the page.",
+  "dashes": [
+   "Autodesk price/FCF 19.0x, PTC 24.4x, Cadence 47.4x, Synopsys 26.7x; median 26.7x (F158, F159, F160, F161, F162)",
+   "Autodesk FCF yield 5.3%, PTC 4.1%, Cadence 2.1%, Synopsys 3.8%; median 3.8% (F163, F164, F165, F166, F167)",
+   "Operating margin: Autodesk 27.5%, PTC 32.8%, Bentley 26.9%, Cadence 27.9%, Synopsys 9.5%; median 27.4% (F168, F169, F170, F171, F172, F173)",
+   "The 26.7x median is a reference, not an earned target: the facts do not establish comparability on growth, mix or capital structure, so we do not underwrite the 29% gap"
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "benchmark:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "benchmark",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "8",
+  "section": "The bear case is growth and AI, not valuation or balance sheet",
+  "section_no": "3",
+  "section_icon": "scale",
+  "title": "The cash return holds above 4.0% unless FCF falls more than 24%: the downside is a growth stall, not a balance-sheet event",
+  "archetype": "table_focus",
+  "visual": "table with one row in focus",
+  "intent": "risk",
+  "evidence": [
+   "F163",
+   "F158",
+   "F10",
+   "F9",
+   "F7",
+   "F6",
+   "F18",
+   "F16",
+   "F17",
+   "F19",
+   "F4",
+   "F8",
+   "F37",
+   "F25"
+  ],
+  "needs": "Show the FCF sensitivity and the yield at each level, with the break-even stated on the page.",
+  "dashes": [
+   "Base: FCF $2.61B annualised gives a 5.3% yield at $237.82 (F158, F163)",
+   "FCF down 10% to $2.35B gives a 4.7% yield; down 20% to $2.09B gives a 4.2% yield (F158, F163)",
+   "Break-even: the yield holds above 4.0% unless FCF falls more than 24%, to $1.98B (F158, F163)",
+   "The cash flow is asset-light: $1.99B operating cash flow against $44M capex, nine months to 2026-10-31 (F9, F7)",
+   "Liquidity of $1.90B plus a $2B paper program and a $2B revolver cover $1B of paper and $3.50B of notes (F18, F16, F36, F17, F19)"
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "9",
+  "section": "The decision: weigh the cash return against the transition risk",
+  "section_no": "4",
+  "section_icon": "scale",
+  "title": "A staged buy at $237.82 beats waiting or a full position on cash return, downside protection and transition exposure",
+  "archetype": "grid",
+  "visual": "options against criteria",
+  "intent": "options",
+  "evidence": [
+   "F20",
+   "F163",
+   "F10",
+   "F162",
+   "F27",
+   "F28",
+   "F29",
+   "F37",
+   "F18",
+   "F16",
+   "F17",
+   "F19",
+   "F158",
+   "F25"
+  ],
+  "needs": "Weigh the three entry options against the criteria that matter, and name the choice.",
+  "dashes": [
+   "Option A: buy the full 3.0% position now at $237.82 on the 7.8% cash return (F20, F163, F10)",
+   "Option B: buy a 1.5% starter now and gate the add to 3.0% on the FY27 billings bridge and covenant headroom (F27, F28, F29, F37)",
+   "Option C: wait for the transition to be proven, giving up the 5.3% FCF yield and the 2.5% net buyback (F163, F10)",
+   "Criteria: cash return today, downside protection, exposure to the transition, and re-rating optionality (F163, F10, F162, F37)"
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "options fits built-in layout (matrix framework) (0.60)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "options fits built-in layout (comparison) (0.60)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "harvey",
+    "callout"
+   ]
+  }
+ },
+ {
+  "node": "10",
+  "section": "The plan: size on the cash return, gate on the transition",
+  "section_no": "5",
+  "section_icon": "calendar",
+  "title": "Initiate a 1.5% position at $237.82, add to 3.0% on the billings bridge, exit below $X if FCF falls more than 24%",
+  "archetype": "closing",
+  "visual": "roadmap",
+  "intent": "plan",
+  "evidence": [
+   "F20",
+   "F25",
+   "F163",
+   "F10",
+   "F27",
+   "F28",
+   "F29",
+   "F37",
+   "F18",
+   "F16",
+   "F17",
+   "F19",
+   "F4",
+   "F8",
+   "F158"
+  ],
+  "needs": "The decision and next steps, with owners, dates and gates.",
+  "dashes": [
+   "Initiate a 1.5% position at $237.82 on the 7.8% cash return (F20, F163, F10)",
+   "Gate 1: the billings and deferred-revenue bridge for the new transaction model, owner CFO, by the next quarterly filing (F27, F28)",
+   "Gate 2: the MaintainX purchase accounting and revenue contribution, owner CFO, by the next quarterly filing (F29)",
+   "Gate 3: the Consolidated EBITDA and 3.50x covenant headroom, owner Treasurer, before the next board meeting (F37)",
+   "Add to 3.0% only if the billings bridge confirms the transition is on plan and covenant headroom is above 0.5x; exit below $X if FCF falls more than 24%"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ }
+]
