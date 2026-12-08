@@ -110,7 +110,17 @@ def describe(url: str, title: str = "", text: str = "") -> dict:
     return {"kind": kind, "year": max(years) if years else None, "language": lang, "scope": scope}
 
 
-def locate(company: str, ticker: str = "", country: str = "EG", year: int | None = None, arabic_name: str = "",
+TICKER_COUNTRY = {".CA": "EG", ".SR": "SA", ".AD": "AE", ".DU": "AE", ".KW": "KW", ".QA": "QA"}
+
+
+def ticker_country(ticker: str) -> str:
+    """The country an exchange suffix names (EFID.CA is Egypt), "" when the ticker has no suffix we know. A blank
+    country is never read as Egypt (audit M45: Microsoft was searched on the Egyptian exchange)."""
+    t = str(ticker or "").upper()
+    return next((c for suf, c in TICKER_COUNTRY.items() if t.endswith(suf)), "")
+
+
+def locate(company: str, ticker: str = "", country: str = "", year: int | None = None, arabic_name: str = "",
            website: str = "", search=None, fetch=None, max_pages: int = 3) -> Located:
     """Ranked statement candidates for the company. search(query, n) -> [{url, title, description}] and
     fetch(url) -> {url, text, links: [(text, url)] or [{url, text}]} default to meshpool_harness.web."""
@@ -122,7 +132,7 @@ def locate(company: str, ticker: str = "", country: str = "EG", year: int | None
     toks = _tokens(company) or _tokens(ticker)
     out = Located(company)
     seen: set = set()
-    cc = country_code(country) or "EG"
+    cc = country_code(country) or ticker_country(ticker)
 
     def add(url, title, via, source_id, tier, text=""):
         u = url.split("#")[0]
@@ -213,6 +223,8 @@ def locate(company: str, ticker: str = "", country: str = "EG", year: int | None
                     add(u, r.get("title", ""), q, "egx_disclosures", 1, r.get("description", ""))
     # 3. reliable alternates from the registry, for when the primary sources cannot be read
     prim, alt = reg.order("historical_financials", cc)
+    if cc not in ("EG", "SA", "AE", "KW", "QA"):      # the regional aggregators are for their own exchanges (audit M45)
+        alt = tuple(a for a in alt if a not in ("mubasher", "argaam", "enterprise_egypt"))
     for sid in alt:
         doms = reg.source(sid).domains
         if not doms:

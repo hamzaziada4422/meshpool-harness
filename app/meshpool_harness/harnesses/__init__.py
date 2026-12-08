@@ -240,8 +240,7 @@ def prepare_codex(model: str | None = None, chat: str = "") -> dict:
     home = _chat_dir(codex_home(), chat)
     home.mkdir(parents=True, exist_ok=True)
     base = PV.key_base()
-    prov, bare = PV.split(model or os.environ.get("MH_MODEL") or "")
-    model = bare if prov == "key" and bare else "deepseek-v4.1-flash"
+    model = PV.agent_model(model)
     q = lambda v: '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
     from meshpool_harness import fsio
     extra = ""
@@ -388,7 +387,7 @@ def prepare_hermes(model: str | None = None) -> dict:
     prov = PV.for_harness("hermes", model or os.environ.get("MH_MODEL")) or "key"
     base, key = PV.agent_endpoint(prov)         # the key endpoint, or the local relay when it needs more than Bearer
     p_, bare = PV.split(model or os.environ.get("MH_MODEL") or "")
-    env = {HERMES_ENV["base_url"]: base, HERMES_ENV["default"]: bare if p_ == prov and bare else "deepseek-v4.1-flash",
+    env = {HERMES_ENV["base_url"]: base, HERMES_ENV["default"]: PV.agent_model(model, prov),
            HERMES_ENV["api_key"]: key or "",
            # an Anthropic Messages endpoint (Hermes strips the /v1 itself), else chat completions
            HERMES_ENV["api_mode"]: "anthropic_messages" if prov == "key" and PV.key_wire() == "anthropic"

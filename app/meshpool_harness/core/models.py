@@ -21,7 +21,7 @@ def swallowed(exc, where):                 # one debug-log line for an error car
     _note(exc, where)
 
 
-DEFAULT_MODEL = "deepseek-v4.1-flash"
+from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (named once, in providers.py)
 # Request fields a 400 may name; anything else in an error text is not ours to drop.
 PARAMS = ("temperature", "top_p", "presence_penalty", "frequency_penalty", "seed", "stop", "logprobs", "top_logprobs",
           "parallel_tool_calls", "response_format", "reasoning_effort", "max_tokens", "stream_options",

@@ -160,7 +160,7 @@ def test_retention_settings_default_to_keep_everything_and_stay_out_of_advanced(
     s2 = JS["settings.js"]
     assert '[[0, "Keep everything"]' in s2 and '[[0, "No limit"]' in s2
     assert 'if (v > 0 && !await ask(msg(v)))' in s2 and 'await ask({title: "Delete these?"' in s2
-    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key)' in JS["app.js"]
+    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key)' in JS["app.js"]   # the limit moved to Plan and billing
 
 
 # ================================================================================================ in the app
@@ -175,6 +175,8 @@ def _mh(app) -> Path:
 
 def test_billing_about_and_model_names_in_the_app(page):
     page.evaluate("() => { window.__opened = []; window.openExternal = u => window.__opened.push(u); }")
+    # the button goes to a meshpool account, so it is there for a meshpool key (M34: a key for another host has none)
+    page.evaluate("() => { S.settings = Object.assign({}, S.settings, {provider: 'meshpool', fields: (S.settings.fields || []).filter(f => f.key !== 'MESHPOOL_BASE_URL')}); }")
     page.evaluate("() => openSettings('billing')")
     page.click("#bOpen")
     assert page.evaluate("() => window.__opened") == [SIGNIN]

@@ -328,3 +328,13 @@ need an account, a certificate or money stay in the lists above.
     endpoints (items 9 to 12): accounts or a native speaker are needed, so they stay open. Sign in with meshpool stays
     off (`MH_MESHPOOL_SIGNIN` unset) until the endpoints exist, so the first run asks for a key, with `meshpool shadow`
     as the no-key way to see costs.
+
+## Spend cap, pricing and personal data (audit M05 to M18, 8 December 2026)
+
+Decisions the coordinator made for you, and what is still yours:
+
+- **D2, default cap.** Done as $5 per task (each message you send is one task; `/grade` and helpers share it). Typing 0 still means no limit. An install whose config already holds `MH_BUDGET_USD=0` from the old shipped file keeps "no limit": the app cannot tell that from a deliberate 0. Goals (`MH_GOAL_USD`) inherit this number when it is set in the config. Say if the cap should also be per day or per install.
+- **D1, DeepSeek prices on the gateway.** Not changed. The app shows a signed difference against the lab list (a loss when the card is dearer) and no longer says "below provider list prices". Decide whether the card changes (items 9 to 11 above).
+- **D3, cache tokens on the gateway.** Counted at the card's input rate and labelled "unpublished" (`cache_rate` on each call record). Confirm what `llm.meshpool.ai` really bills for cache hits and publish a cache column; then add `cached` and `cache_write` to `hosts["llm.meshpool.ai"]` in `app/defaults/prices.json`.
+- **D6, personal data (decided for you).** Local scrub on by default for social security and card numbers in every request (`MH_SCRUB_PERSONAL` empty), all personal data with `1`, off with `0`. Emails and phones stay readable by default because a model told to write to an address needs it. Gateway-side masking per key needs your gateway account: confirm it and publish it. GPT-6 Astra cache prices stay out of the table until confirmed (C5).
+- **DeepSeek peak hours.** Costs are the off-peak list and are labelled so; a call in peak hours (01:00 to 04:00, 06:00 to 10:00 UTC, Monday to Friday) is marked `peak_hour` and costs twice as much on a DeepSeek key. Pricing by the hour was left out so recorded costs do not depend on when a test runs.

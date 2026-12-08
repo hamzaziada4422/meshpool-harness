@@ -156,8 +156,10 @@ def _check_model(custom: bool) -> str:
     m = (os.environ.get("MH_MODEL") or "").strip()
     head, sep, bare = m.partition(":")
     if sep and head in PV.PREFIXED:
-        return bare if custom and bare else "deepseek-v4.1-flash"
-    return m or "deepseek-v4.1-flash"
+        from meshpool_harness.providers import DEFAULT_MODEL as _DM
+        return bare if custom and bare else _DM
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    return m or _DM
 
 
 def _key_title(custom: bool) -> str:
@@ -363,7 +365,7 @@ def provider_step(st, n: int = 1) -> bool:
     from meshpool_harness import harnesses as HR
     from meshpool_harness import providers as PV
     cur = HR.provider()
-    opts = [("meshpool", "meshpool API key", "recommended: every model on one key, below provider list prices"),
+    opts = [("meshpool", "meshpool API key", "recommended: every model on one key, at the prices on meshpool.ai/pricing"),
             ("custom", "Another API key", "OpenAI or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]

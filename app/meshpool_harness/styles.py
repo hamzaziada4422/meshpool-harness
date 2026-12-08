@@ -212,7 +212,8 @@ def _ask(sample: str, client=None, model: str | None = None) -> str:
             if c is None:
                 from meshpool_harness.core.client import LiveClient
                 c = LiveClient("styles")                # LiveClient picks SimpleLedger when installed on its own
-            m = model or C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+            from meshpool_harness.providers import DEFAULT_MODEL as _DM
+            m = model or C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or _DM
             resp = c.chat(model=m, messages=[{"role": "user", "content": SAMPLE_PROMPT.format(sample=sample)}],
                           max_tokens=300, temperature=0.3, task_id="style_sample", role="router")
             box.append(((resp.get("choices") or [{}])[0].get("message") or {}).get("content") or "")

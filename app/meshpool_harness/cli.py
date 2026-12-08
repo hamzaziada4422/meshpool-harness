@@ -944,21 +944,24 @@ def ping(model: str | None = None, base: str = "", key: str = "", kind: str = ""
             led.base_url = base.rstrip("/")
         if key:
             led.api_key = key
-        m = (model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash").strip()
+        from meshpool_harness.providers import DEFAULT_MODEL as _DM
+        m = (model or os.environ.get("MH_MODEL") or _DM).strip()
         if m.partition(":")[0] == "chatgpt" and ":" in m:    # a ChatGPT model is not served by the key endpoint
             alt = (os.environ.get("MH_MODEL") or "").strip()
             from meshpool_harness import providers as PV
             if alt and not alt.startswith("chatgpt:"):
                 m = alt
             elif "meshpool" in PV.host(led.base_url):
-                m = "deepseek-v4.1-flash"
+                from meshpool_harness.providers import DEFAULT_MODEL as _DM
+                m = _DM
             else:
                 return {"ok": False, "detail": "Choose a model this endpoint serves first.", "model": "",
                         "seconds": 0.0, "endpoint": led.base_url}
         model = m
         led.kind, led.api_version = kind, api_version    # an Azure kind or api-version typed but not saved yet
         r = led.chat(model=model, messages=[{"role": "user", "content": "Reply with the single word: ok"}],
-                     max_tokens=16, retries=1, timeout=60, key_only=True)   # Responses endpoints need at least 16
+                     max_tokens=16, retries=1, timeout=60, key_only=True,   # Responses endpoints need at least 16
+                     side=True)   # a check is a probe: a dead endpoint fails at once, it never waits out the 30-minute recovery
         msg_ = ((r.get("choices") or [{}])[0].get("message"))
         if not isinstance(msg_, dict):
             raise RuntimeError("meshpool HTTP 200 but not a model reply: no message")
@@ -991,7 +994,8 @@ def _check(live: bool) -> int:
     usable = _safe(HR.ready)
     print(f"Settings file : {_config.config_path()}")
     print(f"Endpoint      : {base}")
-    print(f"Model         : {os.environ.get('MH_MODEL', 'deepseek-v4.1-flash')}")
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    print(f"Model         : {os.environ.get('MH_MODEL') or _DM}")
     kn = PV.key_name()
     for_ = "" if kn == "meshpool" else f" for {kn}"        # the key belongs to the endpoint above, not to meshpool
     print(f"API key       : {'set' + for_ + ' (ends ' + key[-4:] + ')' if key else 'not set' + for_}")

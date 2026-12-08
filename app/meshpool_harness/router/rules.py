@@ -165,6 +165,12 @@ def decide(request: str, files: list[str] | None = None, output_format: str | No
         chain = [top_e]
         if top_e == "data" and sc["code"] >= sc["data"] * 0.9 and re.search(CODE_INTENT_VERBS, t):
             chain = ["code"]
+    # a deck asked for from an attached workbook: the workbook is the input. Sheets goes in front only when a new
+    # workbook is asked for in words ("dcf" alone names the model being read, not one to build)
+    if "slides" in chain and "sheets" in chain and any(Path(f).suffix.lower() in EXT["sheets"] for f in files) \
+            and not re.search(r"\b(spreadsheet|excel|xlsx|workbook|google sheets?|financial model|three[- ]statement|"
+                              r"budget (model|template)|tracker|cap table|p&l model|pivot table)\b", t):
+        chain.remove("sheets")
     chain = sorted(dict.fromkeys(chain), key=ORDER.index)
 
     second = ranked[1][1]

@@ -203,13 +203,13 @@ function modelMenu(anchor) {
   const agent = {label: chatUi ? "Other agents" : "Harness", note: S.cur && !S.cur.auto ? harness(c.harness).name.replace(/^meshpool .*/i, "meshpool") : harnessShort(), sub: harnessMenuItems()};
   ctxMenu({type: "click", currentTarget: anchor}, [
     {head: S.cur ? T('composer.model_this_chat') : T('composer.model_new_chats')},
-    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Recommended" : "Auto (recommended)", desc: "meshpool picks the model and agent for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
+    ...(M.default ? [{label: S.mode !== "code" && !devOn() ? "Automatic" : "Auto (recommended)", desc: "meshpool picks the model for each request", checked: auto ? true : undefined, key: "a", fn: pickAuto}] : []),
     {head: T('composer.choose_a_model')},
     ...(rows.length ? rows : [{label: T('composer.no_models_yet'), desc: T('composer.add_a_key_in_settings'), fn: () => openSettings("general")}]),
     {label: T('composer.all_models'), more: true, fn: () => modelPop(anchor)},
     {sep: true},
     ...(chatUi ? [{label: "Access", note: MODE_NAME[c.mode] || MODE_NAME.ask, sub: [{head: "How much meshpool does without asking"}, ...Object.entries(MODES).map(([k, [lb, d]]) => ({label: lb, desc: d, checked: k === c.mode ? true : undefined, fn: () => setMode(k)}))]}] : []),
-    {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, agent]},
+    {label: "Advanced", sub: [{label: "Effort", note: EFFORT_NAME[c.effort || ""] || "Auto", sub: effortMenuItems(c)}, ...(devOn() ? [agent] : [])]},
   ], {cls: "modelmenu", up: true});
 }
 
@@ -241,8 +241,8 @@ function renderSel() {
   const auto = modelIsAuto(c);                       // Auto chosen: the chip says "Auto"; the model is in the tooltip
   const plainChat = !code && !devOn();             // chat for non-developers: "Recommended", never "Auto" next to model and effort words
   const tier = teamsModels() ? teamsTier(c) : "";
-  const label = tier ? T("composer.teams_" + tier) : auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
-  const mtip = tier ? T("composer.teams_" + tier + "_desc") : auto && !code && !devOn() ? `Recommended: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
+  const label = tier ? T("composer.teams_" + tier) : auto && mid && plainChat ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : auto ? (plainChat ? "Recommended" : "Auto") : mid ? modelName(mid) + (provOf(mid) === "chatgpt" ? " · ChatGPT" : "") : "Model";
+  const mtip = tier ? T("composer.teams_" + tier + "_desc") : auto && !code && !devOn() ? `${modelName(mid)} (recommended). Click to change the model.` : auto ? `Auto: meshpool uses ${modelName(mid)} and picks the agent that suits each request. Click to change.` : `${label}. Click to change the model or how hard it thinks.`;
   const eff = EFFORT_NAME[c.effort || ""] || "Auto", perm = MODE_NAME[c.mode] || MODE_NAME.ask;   // the muted word is the effort
   const pj = S.pj.find(p => p.id === S.draft.pid);
   const root = S.draft.project, mg = isMgd(root);
@@ -253,7 +253,7 @@ function renderSel() {
   // Work keeps one chip, the model: the access level is in its menu, and its own chip shows only when it is not the
   // default, so a riskier setting is always in sight (polish brief, Phase 3). Code keeps the access chip.
   const showPerm = code || !!teamsModels() || (c.mode || defaultMode()) !== defaultMode() || c.mode === "auto";   // the teams profile keeps its access chip
-  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${auto || plainChat || tier ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
+  const html = `<span class="sl">${left}</span><span class="sr2"><button class="sel mdl" id="mPill" aria-haspopup="menu" aria-label="Model: ${esc(mtip)}" data-tip="${esc(mtip)}" data-tip-pos="above"><span class="lbl">${esc(label)}</span>${tier ? "" : auto && mid && plainChat ? `<em class="rectag">${T("composer.recommended_tag")}</em>` : auto || plainChat ? "" : `<em>${esc(eff)}</em>`}${ICON.chev}</button>${showPerm ? `<button class="sel ${c.mode === "auto" ? "hot" : ""}" id="aPill" aria-haspopup="menu" aria-label="How much meshpool does without asking: ${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip="${esc(MODE_TIP[c.mode] || MODE_TIP.ask)}" data-tip-pos="above"><span>${esc(perm)}</span>${ICON.chev}</button>` : ""}</span>`;
   const rn = $("#riskNote");                       // S4: the home folder with Full access says so, with a way back to Ask
   if (rn) {
     const risk = homeFullRisk(); rn.hidden = !risk;
@@ -388,13 +388,67 @@ function renderHero() {
     return;
   }
   col.innerHTML = `<div class="hero"><h1><img class="mlogo-mark" src="/brand/mark.png" alt="" width="28" height="28">${esc(heroTitle())}</h1>${f ? `<p class="sub">${T('composer.working_in')}<button class="linkbtn" id="heroProj" data-tip="Change folder">${esc(projName(f))}</button>. <button class="linkbtn" id="heroNoProj">${T('composer.dont_use_a_folder')}</button></p>` : ""}
-    ${cardHTML}<div class="starters">${STARTERS.map(([a, b]) => `<button data-s="${esc(b)}">${esc(a)}</button>`).join("")}</div></div>`;
+    ${cardHTML}${dropZoneHTML()}<div class="starters">${STARTERS.map(([a, b]) => `<button data-s="${esc(b)}">${esc(a)}</button>`).join("")}</div></div>`;
   $("#heroProj")?.addEventListener("click", chooseDraftFolder);
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
+  bindDropZone();
+  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); if (missingFile(b.dataset.s)) fileHint(b.dataset.s); else clearFileHint(); });
 }
+/* The home drop zone: files or a company name start the right build with sensible defaults and no form. Dropping is the
+   user's own explicit act, so it runs at once; with files we cannot place, one short question and nothing is sent. */
+function dropZoneHTML() {
+  if (S.mode === "code") return "";
+  return `<div class="dropzone" id="homeDrop" role="button" tabindex="0" aria-label="${esc(T("drop.title"))}"><b>${T("drop.title")}</b><span>${T("drop.sub")}</span>
+    <input type="file" id="dzFile" multiple hidden><label class="dzname"><span class="sr">${T("drop.name_label")}</span><input id="dzName" placeholder="${esc(T("drop.name_ph"))}" autocomplete="off"></label></div>`;
+}
+function dropPrompt(files) {
+  const ext = f => (f.name.split(".").pop() || "").toLowerCase();
+  const has = (...x) => files.some(f => x.includes(ext(f)));
+  if (has("pptx", "potx", "ppt")) return T("drop.prompt_deck");
+  if (has("pdf", "xlsx", "xlsm", "xls", "csv")) return T("starter.dcf_prompt");
+  if (has("docx", "doc", "txt", "md")) return T("starter.summary_prompt");
+  return "";
+}
+function bindDropZone() {
+  const z = $("#homeDrop"); if (!z) return;
+  const go = async files => {
+    files = [...files]; if (!files.length) return;
+    const p = dropPrompt(files);
+    await addAttachments(files);
+    const inp = $("#input");
+    if (!p) { toast(T("drop.what_to_do"), 6000); inp.focus(); return; }       // the one short question
+    inp.value = p; inp.dispatchEvent(new Event("input")); clearFileHint?.();
+    await sendNow(false);
+  };
+  z.addEventListener("dragover", e => { e.preventDefault(); e.stopPropagation(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", e => { e.preventDefault(); e.stopPropagation(); z.classList.remove("over"); go(e.dataTransfer.files); });
+  const dz = $("#dzFile"), pick = () => dz.click();
+  dz.addEventListener("change", () => { const fs = [...dz.files]; dz.value = ""; go(fs); });
+  z.addEventListener("click", e => { if (e.target.closest(".dzname") || e.target.id === "dzFile") return; pick(); });
+  z.addEventListener("keydown", e => { if (e.target.id === "dzName") return; if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick(); } });
+  const nm = $("#dzName", z);
+  nm.addEventListener("keydown", e => {
+    if (e.key !== "Enter") return;
+    const v = nm.value.trim(); if (!v) return;
+    e.preventDefault(); const inp = $("#input");
+    inp.value = T("drop.prompt_company").replace("{company}", v); inp.dispatchEvent(new Event("input")); sendNow(false);
+  });
+}
+/* M31: a starter that says "I attach" must not go out with nothing attached. A chosen folder counts as the files. */
+function needsFile(text) { return /\b(I attach|I have attached|I've attached|attached (file|report|statements?))\b/i.test(text || ""); }
+function missingFile(text) { return needsFile(text) && !S.attachments.length && !S.draft.project; }
+function fileHint(text) {
+  const row = $("#attachRow"); if (!row) return;
+  const what = /annual report/i.test(text) ? T("composer.need_file_report") : /financial statements/i.test(text) ? T("composer.need_file_statements") : /report/i.test(text) ? T("composer.need_file_report") : T("composer.need_file_files");
+  let h = $("#attachHint");
+  if (!h) { h = document.createElement("div"); h.id = "attachHint"; h.className = "attach-hint"; h.setAttribute("role", "status"); row.before(h); }
+  h.innerHTML = `<span>${esc(what)}</span> <button class="linkbtn" id="attachHintBtn">${T("composer.need_file_add")}</button>`;
+  $("#attachHintBtn", h).onclick = () => $("#fileIn").click();
+}
+function clearFileHint() { $("#attachHint")?.remove(); }
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;

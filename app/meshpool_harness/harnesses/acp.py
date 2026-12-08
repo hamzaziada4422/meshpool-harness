@@ -1321,7 +1321,8 @@ class ACPAgent:
         if self.model:
             return self.model
         if self.manifest.get("models") == "meshpool":
-            return os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+            from meshpool_harness import providers as PV
+            return os.environ.get("MH_MODEL") or PV.DEFAULT_MODEL
         return self.agent_info.get("title") or self.agent_info.get("name") or self.manifest.get("name", "")
 
     def _descendants(self) -> set:

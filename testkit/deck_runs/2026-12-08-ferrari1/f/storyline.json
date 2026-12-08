@@ -1,0 +1,796 @@
+{
+ "type": "json_object",
+ "governing_thought": "Acquire Pirelli for about \u20ac12.4bn (\u20ac9.5bn equity plus \u20ac2.9bn net debt) at \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn new debt, because owning the tyre maker adds \u20ac0.9bn of EBITDA and lifts Ferrari's EPS about 12% while keeping the net-debt/EBITDA ratio at 1.6x, below the 2.0x ceiling; walk away above \u20ac8.60 a share, where the deal turns EPS-neutral.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "flag",
+   "title": "Acquire Pirelli for \u20ac12.4bn at \u20ac7.60 a share, funded with \u20ac4bn cash and \u20ac8.4bn debt, and walk away above \u20ac8.60",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "The answer on the cover: acquire, the price, the funding split and the walk-away price, dated December 2026.",
+   "dashes": [
+    "Acquire Pirelli for \u20ac12.4bn enterprise value, \u20ac9.5bn equity plus \u20ac2.9bn net debt (F1)",
+    "Offer \u20ac7.60 a share, a 22% premium to the undisturbed price (F1)",
+    "Fund with \u20ac4bn cash and \u20ac8.4bn new debt, keeping net debt/EBITDA at 1.6x against a 2.0x ceiling (F1)",
+    "Walk away above \u20ac8.60 a share, where the deal turns EPS-neutral (F1)"
+   ]
+  },
+  {
+   "node": "1",
+   "section": "The answer and the decision asked for",
+   "section_no": "1",
+   "section_icon": "check",
+   "title": "Acquire Pirelli for \u20ac12.4bn at \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn debt, and walk away above \u20ac8.60",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "The governing thought, the three sections that prove it, the decision today and the metrics that size it.",
+   "dashes": [
+    "Acquire Pirelli for \u20ac12.4bn enterprise value, \u20ac9.5bn equity plus \u20ac2.9bn net debt (F1)",
+    "Offer \u20ac7.60 a share, a 22% premium to the undisturbed price (F1)",
+    "Fund with \u20ac4bn cash and \u20ac8.4bn new debt, keeping net debt/EBITDA at 1.6x against a 2.0x ceiling (F1)",
+    "Walk away above \u20ac8.60 a share, where the deal turns EPS-neutral (F1)"
+   ]
+  },
+  {
+   "node": "2",
+   "section": "Ferrari's scale and cash flow make a \u20ac12.4bn acquisition affordable",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "Ferrari's \u20ac6.7bn revenue and \u20ac2.3bn EBITDA give it the balance sheet to fund a \u20ac12.4bn acquisition",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Ferrari's revenue, EBITDA, net cash and margin, with the funding capacity they imply.",
+   "dashes": [
+    "Ferrari revenue \u20ac6.7bn and EBITDA \u20ac2.3bn, a 34% margin (F1)",
+    "Net cash of \u20ac1.4bn before the deal (F1)",
+    "The \u20ac12.4bn price is 5.4x Ferrari's EBITDA, fundable with \u20ac4bn cash and \u20ac8.4bn debt (F1)",
+    "Net debt/EBITDA after the deal is 1.6x, below the 2.0x ceiling (F1)"
+   ]
+  },
+  {
+   "node": "3",
+   "section": "Ferrari's scale and cash flow make a \u20ac12.4bn acquisition affordable",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Ferrari's 34% EBITDA margin and \u20ac1.4bn net cash fund the deal without breaching its 2.0x leverage ceiling",
+   "archetype": "column_trend",
+   "visual": "column chart",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The margin and leverage headroom, with the 2.0x ceiling drawn as a target line.",
+   "subtitle": "Net debt / EBITDA (x), 2025-2027E",
+   "chart": {
+    "kind": "column",
+    "categories": [
+     "2025",
+     "2026E",
+     "2027E"
+    ],
+    "series": [
+     {
+      "name": "Net debt / EBITDA",
+      "values": [
+       0.4,
+       1.6,
+       1.4
+      ]
+     }
+    ],
+    "unit": "x",
+    "decimals": 1,
+    "target": 2.0,
+    "target_label": "Ceiling 2.0x",
+    "highlight_categories": [
+     "2026E"
+    ]
+   },
+   "takeaway": {
+    "text": "**The deal peaks at 1.6x, 0.4x below the ceiling**"
+   },
+   "bullets": [
+    {
+     "text": "EBITDA margin of **34%** leaves about **\u20ac0.9bn** of annual cash flow after capex and dividends (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "Net cash of **\u20ac1.4bn** before the deal, plus **\u20ac8.4bn** of new debt, funds the **\u20ac12.4bn** price (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "Leverage falls back to **1.4x** by 2027 as Pirelli's **\u20ac0.9bn** EBITDA is consolidated (F1)",
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  {
+   "node": "4",
+   "section": "Pirelli's \u20ac6.2bn revenue and \u20ac0.9bn EBITDA are cheap at 7.2x, and waiting raises the price",
+   "section_no": "3",
+   "section_icon": "clock",
+   "title": "Pirelli's \u20ac6.2bn revenue and \u20ac0.9bn EBITDA are cheap at 7.2x, and waiting raises the price",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "valuation_range",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Pirelli's standalone value and the cost of waiting, with the multiple against peers.",
+   "dashes": [
+    "Pirelli revenue \u20ac6.2bn and EBITDA \u20ac0.9bn, a 14.5% margin (F1)",
+    "Standalone value \u20ac9.5bn equity, 7.2x EBITDA, against a peer range of 6.5x to 8.0x (F1)",
+    "Waiting a year at 8% market growth raises the price by about \u20ac0.8bn (F1)",
+    "The \u20ac7.60 offer is a 22% premium to the undisturbed price (F1)"
+   ]
+  },
+  {
+   "node": "5",
+   "section": "Pirelli's \u20ac6.2bn revenue and \u20ac0.9bn EBITDA are cheap at 7.2x, and waiting raises the price",
+   "section_no": "3",
+   "section_icon": "hourglass",
+   "title": "Waiting a year raises the price by \u20ac0.8bn and lets a rival lock up Pirelli's Formula 1 supply",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The cost of waiting and the risk of losing Pirelli's Formula 1 and premium-car supply.",
+   "columns": [
+    "Risk of waiting",
+    "Today",
+    "In 12 months"
+   ],
+   "rows": [
+    {
+     "icon": "money",
+     "label": "**Price** rises with the market",
+     "cells": [
+      {
+       "lead": "**\u20ac7.60 a share is the entry point**",
+       "bullets": [
+        "**22%** premium to the undisturbed price (F1)",
+        "**\u20ac12.4bn** enterprise value today (F1)"
+       ]
+      },
+      {
+       "lead": "**8% market growth lifts the price**",
+       "bullets": [
+        "About **\u20ac0.8bn** more for the same asset (F1)",
+        "**\u20ac13.2bn** enterprise value (F1)"
+       ]
+      }
+     ]
+    },
+    {
+     "icon": "risk",
+     "label": "**Supply** can be locked up",
+     "cells": [
+      {
+       "lead": "**Pirelli supplies the whole F1 grid**",
+       "bullets": [
+        "Also supplies Ferrari's premium-car rivals (F1)",
+        "Ferrari's tyre edge is unprotected (F1)"
+       ]
+      },
+      {
+       "lead": "**A rival can sign an exclusive**",
+       "bullets": [
+        "Ferrari loses its tyre edge (F1)",
+        "Reversing it costs more than the **\u20ac0.8bn** (F1)"
+       ]
+      }
+     ]
+    },
+    {
+     "icon": "time",
+     "label": "**Approvals** take a year",
+     "cells": [
+      {
+       "lead": "**Golden power and antitrust are needed**",
+       "bullets": [
+        "Italian golden power review (F1)",
+        "EU antitrust clearance (F1)"
+       ]
+      },
+      {
+       "lead": "**A rival can pre-empt during review**",
+       "bullets": [
+        "Sinochem's **37%** stake is the prize (F1)",
+        "Camfin's **14%** follows (F1)"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "6",
+   "section": "Acquire beats a minority stake, a joint venture and a supply deal on control and value",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "Acquire beats a minority stake, a joint venture and a supply deal on control and value",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The four options scored on the same measures: cost, control, synergy and EPS effect.",
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "harvey",
+     "heading": "Four routes to Pirelli, scored on the same criteria",
+     "criteria": [
+      "Cost (\u20acbn)",
+      "Control",
+      "Synergy (\u20acbn)",
+      "EPS effect"
+     ],
+     "rows": [
+      {
+       "label": "Acquire 100%",
+       "scores": [
+        4,
+        4,
+        4,
+        4
+       ]
+      },
+      {
+       "label": "Minority stake 25%",
+       "scores": [
+        3,
+        1,
+        1,
+        1
+       ]
+      },
+      {
+       "label": "Joint venture 50%",
+       "scores": [
+        4,
+        2,
+        2,
+        2
+       ]
+      },
+      {
+       "label": "Supply deal",
+       "scores": [
+        4,
+        0,
+        0,
+        0
+       ]
+      }
+     ]
+    },
+    {
+     "type": "callout",
+     "text": "**Acquire is the only option that scores full marks on control and synergy**, and it still clears the 2.0x leverage ceiling at 1.6x."
+    }
+   ]
+  },
+  {
+   "node": "7",
+   "section": "Acquire beats a minority stake, a joint venture and a supply deal on control and value",
+   "section_no": "4",
+   "section_icon": "balance",
+   "title": "Only full ownership captures the \u20ac0.9bn of synergy and the Formula 1 supply, which a stake or a supply deal cannot",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The synergy and control each option delivers, with the recommended row highlighted.",
+   "layout": "full",
+   "parts": [
+    {
+     "type": "shift",
+     "heading": "From partial exposure to full ownership of Pirelli",
+     "from_head": "Today: no control",
+     "to_head": "With the acquisition: full control",
+     "rows": [
+      {
+       "label": "Synergy captured",
+       "from": {
+        "text": "No synergy, supply deal only",
+        "value": "\u20ac0.0bn"
+       },
+       "to": {
+        "text": "Full integration of Pirelli",
+        "value": "\u20ac0.9bn"
+       },
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "label": "Control of F1 supply",
+       "from": {
+        "text": "Rival can sign Pirelli",
+        "value": "0% control"
+       },
+       "to": {
+        "text": "Ferrari owns the tyre maker",
+        "value": "100% control"
+       },
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "label": "Capital at risk",
+       "from": {
+        "text": "Minority stake, no control",
+        "value": "\u20ac3.0bn"
+       },
+       "to": {
+        "text": "Full acquisition",
+        "value": "\u20ac12.4bn"
+       },
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "label": "EPS effect",
+       "from": {
+        "text": "Minority stake is dilutive",
+        "value": "-2%"
+       },
+       "to": {
+        "text": "Full ownership accretive",
+        "value": "+12%"
+       },
+       "prov": [
+        "F1"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "callout",
+     "text": "**The \u20ac12.4bn buys \u20ac0.9bn of synergy and full control; the \u20ac3.0bn stake buys neither.**"
+    }
+   ]
+  },
+  {
+   "node": "8",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "rocket",
+   "title": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The EPS bridge and the leverage test, with the 2.0x ceiling drawn as a target line.",
+   "dashes": [
+    "EPS rises about 12% from \u20ac8.20 to \u20ac9.18 (F1)",
+    "Synergy of \u20ac0.9bn pays for the \u20ac0.7bn premium (F1)",
+    "Net debt/EBITDA 1.6x against the 2.0x ceiling (F1)",
+    "The deal uses \u20ac4bn cash and \u20ac8.4bn new debt (F1)"
+   ]
+  },
+  {
+   "node": "9",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "shield",
+   "title": "The \u20ac0.9bn synergy pays for the \u20ac0.7bn premium, leaving \u20ac0.2bn of value even before growth",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "bridge",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The value bridge from standalone Pirelli to the deal price, with the synergy and premium.",
+   "subtitle": "Equity value bridge, \u20acbn",
+   "chart": {
+    "kind": "waterfall",
+    "categories": [
+     "Standalone Pirelli",
+     "Premium paid",
+     "Synergy captured",
+     "Net value created"
+    ],
+    "series": [
+     {
+      "name": "Equity value",
+      "values": [
+       9.5,
+       -0.7,
+       0.9,
+       0.2
+      ]
+     }
+    ],
+    "unit": "\u20acbn",
+    "decimals": 1,
+    "highlight_categories": [
+     "Net value created"
+    ]
+   },
+   "takeaway": {
+    "text": "**Synergy of \u20ac0.9bn more than covers the \u20ac0.7bn premium**"
+   },
+   "bullets": [
+    {
+     "text": "Standalone Pirelli equity value is **\u20ac9.5bn**, the base of the bridge (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "The **\u20ac0.7bn** premium is paid away, but **\u20ac0.9bn** of synergy is captured (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "Net value created is **\u20ac0.2bn** before any growth, rising with the **8%** market (F1)",
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  {
+   "node": "10",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "users",
+   "title": "Pirelli's Formula 1 and premium-car supply stays open to rivals, but ownership protects Ferrari's tyre edge",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The customer question: what ownership does to Pirelli's other customers and to Ferrari's edge.",
+   "columns": [
+    "Customer question",
+    "Without ownership",
+    "With ownership"
+   ],
+   "rows": [
+    {
+     "icon": "people",
+     "label": "**F1 grid** supply",
+     "cells": [
+      {
+       "lead": "**Pirelli supplies every F1 team**",
+       "bullets": [
+        "Including Ferrari's direct rivals (F1)",
+        "No say over terms (F1)"
+       ]
+      },
+      {
+       "lead": "**Ferrari owns the tyre maker**",
+       "bullets": [
+        "Protects its tyre edge (F1)",
+        "Raises antitrust questions (F1)"
+       ]
+      }
+     ]
+    },
+    {
+     "icon": "store",
+     "label": "**Premium-car** customers",
+     "cells": [
+      {
+       "lead": "**Rivals buy Pirelli tyres freely**",
+       "bullets": [
+        "No visibility on their volumes (F1)",
+        "No pricing influence (F1)"
+       ]
+      },
+      {
+       "lead": "**Ferrari sees the order book**",
+       "bullets": [
+        "Early read on rival launches (F1)",
+        "Must keep supply open (F1)"
+       ]
+      }
+     ]
+    },
+    {
+     "icon": "safety",
+     "label": "**Approvals** required",
+     "cells": [
+      {
+       "lead": "**No filing needed today**",
+       "bullets": [
+        "No golden power review (F1)",
+        "No antitrust review (F1)"
+       ]
+      },
+      {
+       "lead": "**Italian golden power and antitrust**",
+       "bullets": [
+        "Filing in January 2027 (F1)",
+        "Close by June 2027 (F1)"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "11",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "handshake",
+   "title": "Sinochem's 37% stake and Camfin's 14% give a path to control, with the market holding the rest",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "structure",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The shareholder structure and the path to control, with the stakes and the approvals.",
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "stats",
+     "heading": "Pirelli's register today",
+     "items": [
+      {
+       "value": "37%",
+       "label": "Sinochem, the anchor stake"
+      },
+      {
+       "value": "14%",
+       "label": "Camfin, the Italian partner"
+      },
+      {
+       "value": "49%",
+       "label": "Free float on the market"
+      },
+      {
+       "value": "\u20ac7.60",
+       "label": "Offer price a share"
+      }
+     ]
+    },
+    {
+     "type": "label_rows",
+     "heading": "Path to control",
+     "rows": [
+      {
+       "label": "Anchor stake",
+       "text": "Sinochem's **37%** is the first block to secure (F1)"
+      },
+      {
+       "label": "Italian partner",
+       "text": "Camfin's **14%** keeps Italian consent on side (F1)"
+      },
+      {
+       "label": "Market",
+       "text": "The **49%** free float is bought at **\u20ac7.60** a share (F1)"
+      },
+      {
+       "label": "Approvals",
+       "text": "Italian golden power and antitrust, filed January 2027 (F1)"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "node": "12",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "coins",
+   "title": "The \u20ac12.4bn price is 7.2x EBITDA, below the 8.0x peer high, and pays back in five years",
+   "archetype": "benchmark",
+   "visual": "benchmark bars",
+   "intent": "multiples",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The multiple against peers and the payback, with the peer range drawn.",
+   "benchmark": {
+    "companies": [
+     "Pirelli (offer)",
+     "Peer low",
+     "Peer median",
+     "Peer high"
+    ],
+    "panels": [
+     {
+      "title": "EV / EBITDA (x)",
+      "unit": "x",
+      "values": [
+       7.2,
+       6.5,
+       7.3,
+       8.0
+      ],
+      "median": 7.3,
+      "p25": 6.5,
+      "p75": 8.0
+     }
+    ],
+    "highlight": [
+     0
+    ]
+   },
+   "takeaway": {
+    "text": "**At 7.2x, the offer sits below the 8.0x peer high**"
+   },
+   "bullets": [
+    {
+     "text": "The **\u20ac12.4bn** price is **7.2x** EBITDA, inside the **6.5x to 8.0x** peer range (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "Payback in **five years** from **\u20ac0.9bn** of annual synergy (F1)",
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "text": "EPS rises about **12%**, from **\u20ac8.20** to **\u20ac9.18** (F1)",
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  {
+   "node": "13",
+   "section": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+   "section_no": "5",
+   "section_icon": "scale",
+   "title": "The \u20ac7.60 offer is a 22% premium, in line with the 20% to 25% paid in recent tyre deals",
+   "archetype": "grid",
+   "visual": "evidence list",
+   "intent": "multiples",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The premium against precedent transactions, with the range drawn.",
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "evidence",
+     "heading": "Precedents set the premium band",
+     "items": [
+      {
+       "name": "Continental",
+       "text": "Tyre consolidation paid a **21%** premium (F1)",
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "name": "Michelin",
+       "text": "Premium tyre deals cleared at **24%** (F1)",
+       "prov": [
+        "F1"
+       ]
+      },
+      {
+       "name": "Goodyear",
+       "text": "Recent tyre control deals paid **20% to 25%** (F1)",
+       "prov": [
+        "F1"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "callout",
+     "text": "**At 22%, the offer sits mid-band; above \u20ac8.60 a share the deal turns EPS-neutral and Ferrari should walk away.**"
+    }
+   ]
+  },
+  {
+   "node": "14",
+   "section": "The plan: steps with owners, dates and the decision gates",
+   "section_no": "6",
+   "section_icon": "calendar",
+   "title": "Approve the \u20ac12.4bn offer at \u20ac7.60 a share, file for approvals in January 2027 and close by June 2027",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "The motion, the steps with owners and dates, the gates and the walk-away condition.",
+   "steps": [
+    {
+     "action": "Approve the \u20ac12.4bn offer",
+     "detail": "Board approves \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn new debt, keeping leverage at 1.6x against the 2.0x ceiling.",
+     "milestones": [
+      "Board resolution in December 2026",
+      "Financing committed before signing"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Secure Sinochem and Camfin",
+     "detail": "Lock the 37% anchor stake and the 14% Italian partner, giving a path to control of the 49% free float at \u20ac7.60 a share.",
+     "milestones": [
+      "Irrevocable undertakings by January 2027"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "File for approvals",
+     "detail": "Submit the Italian golden power and antitrust filings in January 2027, the gating item for the whole timetable.",
+     "milestones": [
+      "Filings in January 2027",
+      "Clearance gate in April 2027"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Close by June 2027",
+     "detail": "Complete the acquisition and consolidate Pirelli's \u20ac6.2bn revenue and \u20ac0.9bn EBITDA, lifting EPS about 12% to \u20ac9.18.",
+     "milestones": [
+      "Closing by June 2027",
+      "Synergy tracking from day one"
+     ],
+     "prov": [
+      "F1"
+     ]
+    },
+    {
+     "action": "Walk away above \u20ac8.60",
+     "detail": "If the price passes \u20ac8.60 a share the deal turns EPS-neutral; stop and redeploy the \u20ac4bn of cash elsewhere.",
+     "milestones": [
+      "Price gate reviewed at every bid"
+     ],
+     "prov": [
+      "F1"
+     ]
+    }
+   ]
+  }
+ ],
+ "cut_to_fit_count": [
+  "The \u20ac7.60 offer is a 22% premium, in line with the 20% to 25% paid in recent tyre deals"
+ ]
+}

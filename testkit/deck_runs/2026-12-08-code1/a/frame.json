@@ -1,0 +1,21 @@
+{
+ "kind": "decision",
+ "audience": "",
+ "question": "deck on autodesk for our IC, should we own it Brief: audience: Leadership or board; density: read; 12 slides.",
+ "options": [],
+ "no_cover": false,
+ "slides": 12,
+ "skeleton": [
+  "Executive summary: the answer and the decision asked for",
+  "Where we stand: the situation, sized with the key numbers",
+  "Where we stand: the situation, sized with the key numbers (continued: a second angle with new evidence)",
+  "Why it matters now: the complication or the cost of waiting",
+  "Why it matters now: the complication or the cost of waiting (continued: a second angle with new evidence)",
+  "The options compared on the same measures",
+  "The options compared on the same measures (continued: a second angle with new evidence)",
+  "Why the recommended option wins: its economics and its risks",
+  "Further evidence for the recommendation (a new angle, not a repeat)",
+  "Further evidence for the recommendation (a new angle, not a repeat)",
+  "The plan: steps with owners, dates and the decision gates"
+ ]
+}

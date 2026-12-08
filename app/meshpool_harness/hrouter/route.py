@@ -198,7 +198,8 @@ def route(text: str, files: list[str] | None = None, workdir: str | None = None,
     else:
         r = _decide(text, files, workdir, kind)
         if r.confidence < CONFIDENT and client is not None:
-            got = _ask_model(text, files, client, model or S.env_fast_model() or "deepseek-v4.1-flash")
+            from meshpool_harness import providers as PV
+            got = _ask_model(text, files, client, model or S.env_fast_model() or PV.DEFAULT_MODEL)
             r.used_model_call = True
             if got and got[1] >= 0.5:
                 sid, c = got

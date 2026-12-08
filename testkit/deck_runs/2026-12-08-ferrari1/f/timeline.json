@@ -1,0 +1,338 @@
+{
+ "total_s": 520.64,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "steps": [
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 0.05,
+   "secs": 48.96
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 49.01,
+   "secs": 121.7
+  },
+  {
+   "stage": "writing 15 slides",
+   "kind": "writing N slides",
+   "at": 170.71,
+   "secs": 10.22
+  },
+  {
+   "stage": "checking that every line reads clearly",
+   "kind": "checking that every line reads clearly",
+   "at": 180.94,
+   "secs": 2.79
+  },
+  {
+   "stage": "fixing 1 flagged slide",
+   "kind": "fixing N flagged slide",
+   "at": 183.73,
+   "secs": 3.87
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 187.61,
+   "secs": 25.79
+  },
+  {
+   "stage": "fixing 14 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 213.39,
+   "secs": 11.71
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 225.1,
+   "secs": 11.19
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 236.29,
+   "secs": 9.1
+  },
+  {
+   "stage": "fixing 13 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 245.39,
+   "secs": 11.86
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 257.25,
+   "secs": 10.92
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 268.17,
+   "secs": 10.44
+  },
+  {
+   "stage": "fixing 13 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 278.61,
+   "secs": 12.53
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 291.14,
+   "secs": 10.6
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 301.74,
+   "secs": 13.36
+  },
+  {
+   "stage": "fixing 12 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 315.1,
+   "secs": 10.75
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 325.85,
+   "secs": 8.13
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 333.97,
+   "secs": 7.23
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 341.2,
+   "secs": 6.28
+  },
+  {
+   "stage": "moving labels and lines that overlap",
+   "kind": "moving labels and lines that overlap",
+   "at": 347.49,
+   "secs": 0.0
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 347.49,
+   "secs": 1.83
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 349.32,
+   "secs": 1.86
+  },
+  {
+   "stage": "fixing 5 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 351.18,
+   "secs": 8.68
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 359.86,
+   "secs": 7.45
+  },
+  {
+   "stage": "fixing 2 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 367.31,
+   "secs": 6.19
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 373.5,
+   "secs": 9.48
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 382.99,
+   "secs": 7.28
+  },
+  {
+   "stage": "revising 10 slides as asked",
+   "kind": "revising N slides as asked",
+   "at": 390.27,
+   "secs": 31.14
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 421.42,
+   "secs": 3.35
+  },
+  {
+   "stage": "revising 4 slides as asked",
+   "kind": "revising N slides as asked",
+   "at": 424.77,
+   "secs": 12.39
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 437.16,
+   "secs": 2.76
+  },
+  {
+   "stage": "revising 3 slides as asked",
+   "kind": "revising N slides as asked",
+   "at": 439.92,
+   "secs": 12.36
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 452.29,
+   "secs": 2.96
+  },
+  {
+   "stage": "fixing 10 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 455.25,
+   "secs": 9.76
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 465.01,
+   "secs": 3.24
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 468.25,
+   "secs": 1.57
+  },
+  {
+   "stage": "fixing 10 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 469.82,
+   "secs": 10.89
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 480.71,
+   "secs": 5.77
+  },
+  {
+   "stage": "fixing 2 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 486.48,
+   "secs": 9.7
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 496.19,
+   "secs": 3.22
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 499.4,
+   "secs": 2.46
+  },
+  {
+   "stage": "fixing 2 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 501.86,
+   "secs": 5.52
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 507.38,
+   "secs": 2.8
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 510.19,
+   "secs": 1.66
+  },
+  {
+   "stage": "fixing 1 flagged slide",
+   "kind": "fixing N flagged slide",
+   "at": 511.85,
+   "secs": 4.35
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 516.2,
+   "secs": 1.66
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 517.85,
+   "secs": 1.53
+  },
+  {
+   "stage": "fitting the text to the slides",
+   "kind": "fitting the text to the slides",
+   "at": 519.39,
+   "secs": 1.26
+  }
+ ],
+ "by_kind": {
+  "planning the storyline": {
+   "count": 1,
+   "secs": 48.96
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 121.7
+  },
+  "writing N slides": {
+   "count": 1,
+   "secs": 10.22
+  },
+  "checking that every line reads clearly": {
+   "count": 1,
+   "secs": 2.79
+  },
+  "fixing N flagged slide": {
+   "count": 2,
+   "secs": 8.22
+  },
+  "drawing and checking the slides": {
+   "count": 27,
+   "secs": 173.92
+  },
+  "fixing N flagged slides": {
+   "count": 10,
+   "secs": 97.59
+  },
+  "moving labels and lines that overlap": {
+   "count": 1,
+   "secs": 0.0
+  },
+  "revising N slides as asked": {
+   "count": 3,
+   "secs": 55.89
+  },
+  "fitting the text to the slides": {
+   "count": 1,
+   "secs": 1.26
+  }
+ }
+}

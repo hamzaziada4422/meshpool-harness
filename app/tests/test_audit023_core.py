@@ -183,7 +183,9 @@ def test_saved_vs_list_only_where_the_list_price_is_known():
     assert U.saved_vs_list("meshpool-fast", _n(1000, 10), GW_BASE) is None
     assert U.saved_vs_list("gpt-6.1-terra", _n(1000, 10), GW_BASE) is None   # no published list price: none guessed
     assert U.saved_vs_list("deepseek-v4.1-flash", _n(1000, 10), GW_BASE) < 0
-    assert U.saved_vs_list("claude-sonnet-5.5", _n(1000, 10, cached=1000), GW_BASE) == pytest.approx(10 * 1e-6)
+    # M11: the same buckets on both sides. List: 1000 cached at $0.10 + 10 out at $10 = 2e-4. Gateway: its card has no
+    # cache price, so the 1000 cached tokens count at its $1.80 input rate: 1.8e-3 + 10 out at $9 = 1.89e-3.
+    assert U.saved_vs_list("claude-sonnet-5.5", _n(1000, 10, cached=1000), GW_BASE) == pytest.approx(2e-4 - 1.89e-3)
     assert U.saved_vs_list("claude-sonnet-5.5", _n(1000, 10)) == 0              # billed at list: nothing saved
 
 

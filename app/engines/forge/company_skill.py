@@ -19,6 +19,7 @@ the outline is dot-dash before any slide is made. Nothing here calls a model.
 """
 from __future__ import annotations
 
+import os
 import hashlib
 import json
 import re
@@ -370,6 +371,48 @@ def build_for_profile(prof: dict, folder: str | Path | None = None) -> dict:
 
 
 # ------------------------------------------------------------------ asking
+
+# --- learned overrides: a user's or MD's preference, kept beside the skill and applied on top of it (never in the built
+# file, so a rebuild from a changed master or library keeps them)
+def _ov_path() -> Path:
+    return Path(os.environ.get("MESHPOOL_HOME") or Path.home() / ".meshpool") / "company_skill_overrides.json"
+
+
+def overrides() -> dict:
+    try:
+        d = json.loads(_ov_path().read_text("utf-8"))
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def learn_override(kind: str, key: str, value) -> dict:
+    """kind: "icons" (slide type -> "no"|"yes"), "colors" (role -> hex), "chart" (intent word -> kind), "notes" (list)."""
+    d = overrides()
+    if kind == "notes":
+        d.setdefault("notes", [])
+        if value not in d["notes"]:
+            d["notes"].append(value)
+    else:
+        d.setdefault(kind, {})[key] = value
+    p = _ov_path(); p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(d, indent=1), "utf-8")
+    return d
+
+
+def learn_from_request(text: str) -> list[str]:
+    """Plain-language comments that carry a lasting preference: "no icons", "always use icons", "primary colour #1A2B3C"."""
+    t = str(text or "").lower(); got = []
+    if re.search(r"\bno icons\b|\bwithout icons\b|\bremove (all )?(the )?icons\b", t):
+        learn_override("icons", "*", "no"); got.append("no icons")
+    elif re.search(r"\b(always|more) (use )?icons\b", t):
+        learn_override("icons", "*", "yes"); got.append("icons wanted")
+    m = re.search(r"(primary|main|accent)\s+colou?r\s*(?:is|to|:)?\s*#?([0-9a-f]{6})\b", t)
+    if m:
+        learn_override("colors", "primary" if m.group(1) != "accent" else "accent", m.group(2).upper()); got.append("colour " + m.group(2).upper())
+    return got
+
+
 class Skill:
     """Keyed lookups over a built skill. Every method is a dictionary get plus, at most, one library query."""
 
@@ -502,6 +545,9 @@ class Skill:
             else:
                 warnings.append(f"Unknown chart kind '{ck}'.")
         ok, why = self.icons_ok(stype, int(spec.get("n_items") or 0), spec.get("meanings"))
+        ov_ = overrides().get("icons") or {}
+        if ov_.get(stype) == "no" or ov_.get("*") == "no":
+            ok, why = False, "The client asked for no icons."
         out["icons"] = {"allowed": ok, "why": why}
         if ok and spec.get("meanings"):
             out["icons"]["items"] = [self.icon(m) for m in spec["meanings"]]

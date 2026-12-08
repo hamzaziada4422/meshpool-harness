@@ -1,0 +1,301 @@
+"""Code-mode deck writer (engines/forge/codedeck.py + kit.py): the model's python-pptx script is run, a script error
+and the lint's findings go back for repair, and a file always comes out."""
+import json
+
+import pytest
+
+import test_forge_panel as FP
+from test_forge_panel import live  # noqa: F401  (the fixture)
+from engines.forge import build as B
+from engines.forge import codedeck as CD
+
+GOOD = '''
+import os, sys
+sys.path.insert(0, os.environ["KITDIR"])
+import kit as K
+fig = {"rev": 5.5, "growth": 12}
+prs = K.new_prs()
+K.cover(prs, "Autodesk: a buy on durable subscription growth", "Initiation", "Source: filings")
+sl = K.frame(prs, "Subscription revenue of $%.1fB growing %d%% a year funds the premium valuation the market pays today" % (fig["rev"], fig["growth"]), "Source: Autodesk 10-K FY25", 2, 2)
+K.chart(sl, 0.55, 1.5, 6, 3.6, ["FY23", "FY24", "FY25"], [("Revenue", [4.4, 5.0, 5.5])])
+K.bullets(sl, 6.9, 1.5, 5.8, 3.6, ["Revenue grew twelve percent a year across the three years shown in the chart on the left side",
+  "Free cash flow margin held above thirty percent in each of the three years reported in the filings",
+  "Net revenue retention stayed within the range the company discloses in its annual report each year",
+  "Operating margin expanded as the mix moved to subscription and away from the legacy perpetual licences"], size=13)
+K.sowhat(sl, "the growth is contracted, so the valuation rests on retention rather than new logos")
+#EXTRA
+prs.save(os.environ["DECK_OUT"])
+'''
+
+
+class CodeStub(FP.Stub):
+    def __init__(self, *a, replies=(), **k):
+        super().__init__(*a, **k)
+        self.replies, self.seen = list(replies), []
+
+    def chat(self, *, model, messages, **kw):
+        if kw.get("task_id", "").endswith("-code"):
+            self.seen.append(messages[-1]["content"])
+            return {"choices": [{"message": {"content": "```python\n" + self.replies.pop(0) + "\n```"}}]}
+        return super().chat(model=model, messages=messages, **kw)
+
+
+def test_the_kit_lints_what_an_md_objects_to():
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    K.frame(prs, "Short", "no", 1, 1)
+    K.frame(prs, "A real action title that says what this page proves about the business today", "Source: x", 2, 2)
+    got = [t for _, t in K.lint(prs)]
+    assert any("only" in t for t in got) and all(n != 1 for n, _ in K.lint(prs))  # cover (slide 1) is exempt
+
+
+def test_a_script_runs_and_a_failed_one_is_sent_back(live, tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+    stub = CodeStub(lambda who, target, text, n: FP._signoff(who, target, text, n),
+                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", "")])
+    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
+    assert res["mode"] == "code" and (tmp_path / "deck.pptx").exists()
+    assert len(stub.seen) == 2 and "boom" in stub.seen[1]
+    from pptx import Presentation
+    assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 2
+
+
+def test_lint_findings_go_back_and_the_deck_still_ships(tmp_path):
+    bad = GOOD.replace("#EXTRA", "K.frame(prs, 'Too short', 'x', 3, 3)")
+    seen = []
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + bad + "\n```"
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[{"title": "t"}], facts=[{"id": "F1", "text": "x"}],
+                   out_dir=tmp_path, rounds=1)
+    assert res and res["issues"] and len(seen) == 2 and "reviewer found" in seen[1]
+    assert (tmp_path / "deck.pptx").exists()
+
+
+def test_no_working_script_returns_none(tmp_path):
+    assert CD.write(lambda s, u, m: "```python\nraise SystemExit(1)\n```", "m", brief="b", analysis="", outline=[],
+                    facts=[], out_dir=tmp_path, rounds=1) is None
+
+
+def test_a_follow_up_edits_the_script_and_keeps_the_other_pages(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "deck_best.py").write_text(GOOD.replace("#EXTRA", ""))
+    seen = []
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD.replace("#EXTRA", "").replace("Initiation", "Initiation, revised") + "\n```"
+    out = tmp_path / "new.pptx"
+    res = CD.revise(chat, run, "change the cover subtitle", out)
+    assert res and out.exists() and "change the cover subtitle" in seen[0] and "CURRENT SCRIPT" in seen[0]
+    from pptx import Presentation
+    assert "revised" in " ".join(s.text_frame.text for s in Presentation(str(out)).slides[0].shapes if s.has_text_frame)
+
+
+def test_the_review_panel_scores_each_round_and_its_issues_go_back(tmp_path):
+    seen, scores = [], iter([5.0, 7.5])
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+
+    def review(p):
+        return next(scores), [(2, "(md, blocking) the chart has no axis label -> label it")]
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
+                   rounds=1, review=review)
+    assert res["score"] == 7.5 and len(seen) == 2 and "no axis label" in seen[1]
+
+
+def test_a_review_that_cannot_run_is_reported_in_the_findings(tmp_path):
+    def boom(p):
+        raise RuntimeError("no vision model")
+    res = CD.write(lambda s, u, m: "```python\n" + GOOD.replace("#EXTRA", "") + "\n```", "m", brief="b", analysis="",
+                   outline=[], facts=[], out_dir=tmp_path, rounds=0, review=boom)
+    assert any("review panel could not run" in t for _, t in res["issues"])
+
+
+def test_lint_catches_duplicate_titles_and_invisible_bars():
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "T", "s")
+    for n in (2, 3):
+        s = K.frame(prs, "Same action title that states what this page proves about cash", "Source: x", n, 3)
+        K.chart(s, 1, 1.5, 6, 3, ["a", "b"], [("s", [100, 2])])
+    got = " ".join(t for _, t in K.lint(prs))
+    assert "same title as slide 2" in got and "nearly invisible" in got
+
+
+def test_the_research_pack_becomes_sourced_facts():
+    from engines.forge import packfacts as PK
+
+    class F:
+        def __init__(self, text, date, url, tier=1):
+            self.text, self.date, self.url, self.publisher, self.tier = text, date, url, "SEC", tier
+
+    class Pk:
+        gaps = [{"section": "news", "reason": "rate limited"}]
+
+        def get(self, sec):
+            return [F("FY27 revenue guidance 7.0-7.1B", "2026-11-25", "https://sec.gov/x")] if sec == "guidance" else []
+
+        def analyst_targets(self):
+            return {"n": 12, "low": 250, "median": 300, "high": 360, "currency": "USD"}
+    out, info = PK.facts({"name": "Autodesk", "ticker": "ADSK", "country": "US"}, 40, build=lambda *a, **k: Pk())
+    assert out[0]["id"] == "F40" and "2026-11-25" in out[0]["text"] and "sec.gov" in out[0]["text"]
+    assert "median 300" in out[-1]["text"] and info["gaps"][0]["section"] == "news"
+    assert PK.facts({"name": "X"}, 1, build=lambda *a, **k: 1 / 0)[1]["error"].startswith("ZeroDivisionError")
+
+
+def _deck(pages):
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    for i, rows in enumerate(pages, 1):
+        sl = K.frame(prs, "A real action title that says what this page proves about the business today", "Source: filing", i, len(pages))
+        K.table(sl, 0.5, 1.5, 8, [3, 2, 2], rows)
+    return prs
+
+
+def test_gates_catch_the_ceo_s_rejection_points():
+    from engines.forge import gates as G
+    ask = "Should Ferrari acquire Pirelli?"
+    prs = _deck([[["Measure", "Ferrari", "Pirelli"], ["EBITDA margin 2024A", "26.3% to 27.2%", "26.3% to 27.2%"]],
+                 [["a", "b", "c"], ["BUY Pirelli at 5.94 watch-list", "x", "–"], ["c", "d", "–"]]])
+    got = " ".join(m for _, m in G.check(prs, ask))
+    for needle in ("does not answer the question", "identical for every company", "minority stake", "path to control",
+                   "different question"):
+        assert needle in got, needle
+    assert G.decision_frame(ask)["target"] == "Pirelli"
+    assert G.decision_frame("make a deck on tyres") is None
+
+
+def test_weak_sources_and_split_conflicts_are_caught():
+    from engines.forge import gates as G
+    pages = ["Source: bingx.com, Ferrari Q2 earnings overview", "explicit 365 of enterprise value", "the explicit years sum to 3,076"]
+    assert G.weak_sources(pages)[0][0] == 1
+    assert "365" in G.split_conflict(pages)[0][1] and "3,076" in G.split_conflict(pages)[0][1]
+    assert not G.split_conflict(["terminal value 5,612 in 2024-2029", "5,612 of terminal value"])
+
+
+def test_a_decision_in_the_brief_leads_the_build(live, tmp_path):
+    class Seen(FP.Stub):
+        text = ""
+
+        def chat(self, *, model, messages, **kw):
+            Seen.text += " ".join(str(m["content"]) for m in messages)
+            return super().chat(model=model, messages=messages, **kw)
+    stub = Seen(lambda who, target, text, n: FP._signoff(who, target, text, n))
+    B.build("Should Ferrari acquire Pirelli? Board paper.", str(tmp_path), slides_wanted=3, client=stub, rules=live,
+            task_id="t", density="read")
+    assert "THE DECISION (answer exactly this, on page one" in Seen.text and "never as a fund's position" in Seen.text
+
+
+def test_a_dropped_model_call_is_retried_once(tmp_path):
+    calls = []
+
+    def chat(system, user, mt):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("timed out")
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[], out_dir=tmp_path, rounds=0)
+    assert res and len(calls) == 2
+
+
+def test_a_failed_code_writer_falls_back_loudly(live, tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+
+    class Dead(FP.Stub):
+        def chat(self, *, model, messages, **kw):
+            if kw.get("task_id", "").endswith("-code"):
+                raise RuntimeError("timed out")
+            return super().chat(model=model, messages=messages, **kw)
+    stub = Dead(lambda who, target, text, n: FP._signoff(who, target, text, n))
+    B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
+    fb = json.loads((tmp_path / "fallback.json").read_text())
+    assert fb["from"] == "code" and fb["to"] == "structured"
+    tl = json.loads((tmp_path / "timeline.json").read_text())
+    assert tl["fallbacks"][0]["what"] == "code-mode deck writer" and "structured" in tl["fallbacks"][0]["why"]
+    assert (tmp_path / "deck.pptx").exists()      # and the deck still comes out
+
+
+def test_the_guard_lets_a_long_call_run_past_its_short_limit():
+    from engines.forge import timeline as T
+
+    class Slow:
+        def chat(self, **kw):
+            import time
+            time.sleep(0.3)
+            return {"ok": kw}
+    assert T.GuardedClient(Slow(), call_s=0.05).chat(_call_s=5, x=1) == {"ok": {"x": 1}}
+
+
+def test_cycle_diagram_and_empty_box_lint(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    sl = K.frame(prs, "The Sun lifts water and gravity returns it in four stages, one closed circuit", "Source: Hydrosphere, Wikipedia", 2, 3)
+    K.cycle(sl, 0.4, 1.45, 8.0, 4.6, [("Evaporation", "Sun heats the ocean"), ("Condensation", "Vapour cools"),
+                                       ("Precipitation", "Rain and snow fall"), ("Collection", "Runoff and soil")], center="One loop")
+    n = len(sl.shapes)
+    assert n >= 13                                     # 4 nodes, 4 arrows, centre label and the frame
+    K.rect(sl, 8.8, 1.5, 4.0, 3.0, K.LG)               # a box with nothing on it
+    found = [t for _, t in K.lint(prs) if "empty box" in t]
+    assert found
+
+
+def test_company_skill_notes_pick_a_cycle_for_a_loop():
+    out = [{"title": "The Sun lifts water and gravity returns it in four stages, one closed loop", "dashes": ["evaporation", "rain"]},
+           {"title": "Revenue grew 14% a year to 41% of the group over five years", "dashes": ["10-K"]}]
+    notes = CD.skill_notes(out)
+    assert "COMPANY SKILL" in notes and "K.cycle" in notes.split("page 2")[0]
+
+
+def test_deckedit_changes_only_the_named_slide(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    from engines.forge import deckedit as DE
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    for t in ("The Sun lifts water and gravity returns it in four stages, one closed circuit",
+              "Most fresh water is frozen or underground so only 0.3% sits within reach"):
+        sl = K.frame(prs, t, "Source: Wikipedia", 2, 3)
+        K.tb(sl, 0.6, 1.6, 6, 1, "Ocean holds 97.5% of water")
+    p = tmp_path / "d.pptx"; prs.save(str(p))
+    d = DE.Deck(p)
+    before = [[s["text"] for s in m["shapes"]] for m in d.slide_map()]
+    assert d.find_slide("frozen or underground") == 3
+    assert d.replace_text(3, "97.5%", "97.4%") == 1
+    d.save()
+    after = [[s["text"] for s in m["shapes"]] for m in DE.Deck(p).slide_map()]
+    assert after[0] == before[0] and after[1] == before[1] and after[2] != before[2]
+    assert (tmp_path / "slide_map.json").exists()
+
+
+def test_simple_edit_in_place_and_learned_overrides(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    from engines.forge import deckedit as DE, company_skill as CS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    sl = K.frame(prs, "The ocean holds 97.5% of Earth's water and drives the whole loop", "Source: Wikipedia", 2, 2)
+    K.tb(sl, 0.6, 1.6, 6, 1, "Ocean holds 97.5% of water")
+    run = tmp_path / "run"; run.mkdir()
+    prs.save(str(run / "deck.pptx"))
+    (run / "deck_best.py").write_text("T = 'Ocean holds 97.5% of water'\nT2 = 'The ocean holds 97.5% of Earth'\n")
+    got = DE.simple_edit("replace '97.5%' with '97.4%'", run, tmp_path / "out.pptx")
+    assert got and got["changed"] >= 1 and "97.4%" in (run / "deck_best.py").read_text()
+    assert DE.simple_edit("make slide 2 punchier", run, tmp_path / "o2.pptx") is None
+    assert CS.learn_from_request("no icons please, and primary colour #1A2B3C") == ["no icons", "colour 1A2B3C"]
+    assert CS.overrides()["colors"]["primary"] == "1A2B3C"
+    notes = CD.skill_notes([{"title": "A cycle of four stages that repeats forever in the closed loop", "dashes": ["a", "b", "c"]}])
+    assert "1A2B3C" in notes and "icons none" in notes

@@ -90,6 +90,9 @@ ITEMS = [
     ("M37", "primary_method", "The conclusion names a primary method and says why, not an unexplained average of methods", "major"),
     ("M38", "football_complete", "The football field covers the DCF, trading comps, precedents, the 52-week range and the broker "
      "target range", "major"),
+    ("M39", "wacc_build", "The WACC build is arithmetically sound: after-tax cost of debt is the pre-tax rate times one minus the tax "
+     "rate (tax counted once), the cost of debt sits above the risk-free rate, and the WACC lies between the cost of debt and the "
+     "cost of equity", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -383,7 +386,8 @@ def _beta_source(bk):
                     src_col = c.column
             lab = row[0].value
             if src_col and isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
-                s = str(ws.cell(row=row[0].row, column=src_col).value or "")
+                s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
+                    ws.cell(row=row[0].row, column=src_col + 1).value or "")      # the source, and the reasoning beside it
                 if re.search(r"peer|damodaran|bloomberg|capital iq|factset|refinitiv|regression|barra|industry|"
                              r"yahoo|median", s, re.I):
                     return _item("beta_source", "pass", s[:120], f"{ws.title}!A{row[0].row}")
@@ -595,7 +599,7 @@ def _errors(bk):
 _DECK_FIGS = [
     ("per_share", r"(?:\$|US\$|[A-Z]{3}\s?)?\s?(\d[\d,]*\.?\d*)\s*(?:per share|/\s?share|a share)", ("dcf_per_share",
                                                                                                "dcf_per_share_exit")),
-    ("wacc", r"(\d+(?:\.\d+)?)\s?%\s*WACC|WACC(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%", ("dcf_wacc", "dcf_wacc_t")),
+    ("wacc", r"(\d+(?:\.\d+)?)[ \t]?%[ \t]*WACC|WACC(?: of| at|:|=)?[ \t]*(\d+(?:\.\d+)?)[ \t]?%", ("dcf_wacc", "dcf_wacc_t")),
     ("growth", r"terminal growth(?: rate)?(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%|(\d+(?:\.\d+)?)\s?% terminal growth",
      ("dcf_g", "terminal_growth")),
     ("tv_share", r"terminal value (?:is |at |makes up |accounts for )?(\d+(?:\.\d+)?)\s?% of (?:enterprise value|EV)",
@@ -704,8 +708,11 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
     if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
         score = round(min(score, 7.5 - 0.2 * blocking), 1)
         score = max(score, 0.0)
-    return {"applicable": True, "items": items, "score": score, "blocking": blocking,
-            "passed": blocking == 0 and (score or 0) >= 8.5, "recalculated": bk.recalculated}
+    # two terminal values more than half apart is the reviewer's first objection (M19): never a pass (audit M47: 9.2 and 9.7
+    # passed while the cover said "Not ready to send")
+    split = any(it["key"] == "sanity" and it["status"] == "fail" for it in items)
+    return {"applicable": True, "items": items, "score": score, "blocking": blocking, "terminal_split": split,
+            "passed": blocking == 0 and (score or 0) >= 8.5 and not split, "recalculated": bk.recalculated}
 
 
 def report(res: dict) -> str:
@@ -753,6 +760,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
+                  "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
+                  "debt and the cost of equity",
     "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
                          "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
                          "source); research_pack supplies the broker range.",
@@ -785,7 +795,9 @@ def tool_note(res: dict, fixes: dict | None = None) -> str:
         return ""
     bad = [it for it in res["items"] if it["status"] in ("fail", "review")]
     head = (f"MD rubric for the DCF: {res['score']}/10, "
-            + ("passes." if res.get("passed") else f"{res['blocking']} blocking item(s) to fix before it goes out."))
+            + ("passes." if res.get("passed") else
+               (f"{res['blocking']} blocking item(s) to fix before it goes out." if res["blocking"] else
+                "does not pass yet: the two terminal values disagree by more than half, so there is no single answer.")))
     if not bad:
         return head
     parts = []

@@ -198,15 +198,22 @@ async function pagePlugins() {
       ...(tab !== "connectors" ? skills.filter(s => s.enabled).map(s => ({kind: "skill", id: s.id, name: skillTitle(s.name), by: "On this computer", on: true, desc: s.description, slug: s.name})) : []),
       ...(tab === "all" ? plugins.map(p => ({kind: "plugin", id: p.name, name: p.name, by: p.version ? "v" + p.version : "Installed", on: p.enabled, desc: p.description || ""})) : []),
     ].filter(x => !q || (x.name + x.desc + (x.slug || "")).toLowerCase().includes(q));
-    const more = conns.filter(c => !c.connected && (tab !== "skills") && (!q || (c.name + c.description).toLowerCase().includes(q)));
-    const row = x => `<li class="prow" data-k="${x.kind}:${esc(x.id)}"><span class="plogo">${esc(x.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(x.name)}${x.on ? `<i class="vchk" title="Active">${ICON.check}</i>` : ""}</b><small>${PLUGIN_SUB[x.kind]} · ${esc(x.by)}</small></span><button class="iconbtn more" data-pm="${x.kind}:${esc(x.id)}" aria-label="Options for ${esc(x.name)}">${ICON.more}</button></li>`;
+    // M39: the first view leads with the tools a finance user knows (files, sheets, mail, calendar); the rest, developer
+    // tools included, are one click or one search away.
+    const FIRST = /drive|gmail|mail|outlook|calendar|sheets?|excel|onedrive|sharepoint|dropbox|notion|slack/i;
+    const moreAll = conns.filter(c => !c.connected && (tab !== "skills") && (!q || (c.name + c.description).toLowerCase().includes(q)))
+      .sort((a, b) => (FIRST.test(b.name) ? 1 : 0) - (FIRST.test(a.name) ? 1 : 0));
+    const more = q || G.plgMoreAll ? moreAll : moreAll.filter(c => FIRST.test(c.name)).slice(0, 6);
+    const hiddenMore = moreAll.length - more.length;
+    const row = x => `<li class="prow" data-k="${x.kind}:${esc(x.id)}"><span class="plogo">${esc(x.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(x.name)}${x.on ? `<i class="vchk" title="Active">${ICON.check}</i>` : ""}</b><small>${x.kind === "skill" && x.desc ? esc(clip(x.desc, 80)) : `${PLUGIN_SUB[x.kind]} · ${esc(x.by)}`}</small></span><button class="iconbtn more" data-pm="${x.kind}:${esc(x.id)}" aria-label="Options for ${esc(x.name)}">${ICON.more}</button></li>`;
     const shown = G.plgAll ? mine : mine.slice(0, 6);
     shell0(`<header class="gh"><h1>Plugins</h1><button class="iconbtn" id="plMore" aria-label="More" aria-haspopup="menu">${ICON.more}</button></header>
       <div class="gbar"><label class="gsearch">${ICON.search}<input id="gq" placeholder="Search plugins" value="${esc(G.q.plugins || "")}" aria-label="Search plugins" autocomplete="off"></label><div class="gtabs pills" role="tablist">${[["all", "All"], ["connectors", "Connectors"], ["skills", "Skills"]].map(([k, l]) => `<button role="tab" data-gtab="${k}" aria-selected="${tab === k}">${l}</button>`).join("")}</div><button class="btn split" id="plAdd">Add<span class="sd">${ICON.chev}</span></button></div>
       <div class="gline"><h2 class="gsub">Your plugins</h2>${mine.length > 6 ? `<button class="linkbtn" id="plAll">${G.plgAll ? "Show fewer" : "Show all"} ${ICON.chevR}</button>` : ""}</div>
       ${tab !== "connectors" && (G.plg.problems || []).length ? `<div class="res bad" id="plSkBad" role="status">${skillProblemsHtml(G.plg.problems)}</div>` : ""}
       ${mine.length ? `<ul class="plist">${shown.map(row).join("")}${mine.length > 6 && !G.plgAll ? `<li class="prow sum"><span class="pt"><small>${esc(mine.slice(0, 3).map(x => x.name).join(", "))} and ${mine.length - 3} more</small></span></li>` : ""}</ul>` : `<div class="gempty"><b>Nothing turned on yet.</b><span>Connect a service or add a skill to give meshpool more to work with.</span></div>`}
-      ${more.length ? `<div class="gline"><h2 class="gsub">Available to connect</h2></div><ul class="pcols">${more.slice(0, 12).map(c => `<li class="pcard" data-conn="${esc(c.id)}"><span class="plogo">${esc(c.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span></li>`).join("")}</ul>` : ""}`);
+      ${more.length ? `<div class="gline"><h2 class="gsub">Available to connect</h2></div><ul class="pcols">${more.slice(0, 24).map(c => `<li class="pcard" data-conn="${esc(c.id)}"><span class="plogo">${esc(c.name.slice(0, 1).toUpperCase())}</span><span class="pt"><b>${esc(c.name)}</b><small>${esc(clip(c.description || "", 90))}</small></span></li>`).join("")}</ul>${hiddenMore > 0 ? `<button class="linkbtn" id="plMoreAll">${T("plugins.show_more").replace("{n}", hiddenMore)}</button>` : ""}` : ""}`);
+    $("#plMoreAll")?.addEventListener("click", () => { G.plgMoreAll = true; draw(); });
     $$("[data-gtab]").forEach(b => b.onclick = () => { G.tab.plugins = b.dataset.gtab; draw(); });
     $("#gq").oninput = e => { const pos = e.target.selectionStart; G.q.plugins = e.target.value; clearTimeout(G.qT); G.qT = setTimeout(() => { draw(); const i = $("#gq"); i.focus(); i.setSelectionRange(pos, pos); }, 150); };
     $("#plAll")?.addEventListener("click", () => { G.plgAll = !G.plgAll; draw(); });

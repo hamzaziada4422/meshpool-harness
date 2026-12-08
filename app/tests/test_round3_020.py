@@ -318,14 +318,33 @@ def test_chat_mode_puts_the_agent_choice_under_advanced_as_other_agents(app, pag
     assert "Advanced" in txt and "Other agents" not in txt and "Harness" not in txt, txt
     page.click("#ctx .mi:has-text('Advanced')")
     txt = page.inner_text("#ctx")
-    assert "Other agents" in txt and "Harness" not in txt, txt
+    assert "Effort" in txt and "Other agents" not in txt and "Harness" not in txt, txt     # 0.0.30: one agent for people
+    page.keyboard.press("Escape")
+    page.evaluate("() => localStorage.setItem('mp_dev', '1')")                              # developer mode brings the choice back
+    try:
+        page.click("#mPill")
+        page.wait_for_selector("#ctx")
+        page.click("#ctx .mi:has-text('Advanced')")
+        txt = page.inner_text("#ctx")
+        assert "Other agents" in txt or "Harness" in txt, txt
+    finally:
+        page.evaluate("() => localStorage.removeItem('mp_dev')")
     page.keyboard.press("Escape")
     page.evaluate("() => { S.mode = 'code'; newThread(); }")
     page.wait_for_timeout(300)
     page.click("#mPill")
     page.wait_for_selector("#ctx")
     page.click("#ctx .mi:has-text('Advanced')")
-    assert "Harness" in page.inner_text("#ctx")                                # Code mode keeps its word
+    assert "Harness" not in page.inner_text("#ctx")                            # 0.0.30: one agent for people, in Code too
+    page.keyboard.press("Escape")
+    page.evaluate("() => localStorage.setItem('mp_dev', '1')")
+    try:
+        page.click("#mPill")
+        page.wait_for_selector("#ctx")
+        page.click("#ctx .mi:has-text('Advanced')")
+        assert "Harness" in page.inner_text("#ctx")                            # developer mode: Code mode keeps its word
+    finally:
+        page.evaluate("() => localStorage.removeItem('mp_dev')")
     page.keyboard.press("Escape")
     page.evaluate("() => { S.mode = 'chat'; newThread(); }")
 

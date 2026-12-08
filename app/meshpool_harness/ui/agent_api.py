@@ -15,6 +15,7 @@ from pathlib import Path
 
 from meshpool_harness import config as C
 from meshpool_harness import session_store as SS
+from meshpool_harness import incidents as INC
 from meshpool_harness.agent.history_repair import repair_tool_pairs
 from meshpool_harness.agent import mcp as M
 from meshpool_harness.agent.core import SESSIONS, Agent
@@ -931,10 +932,6 @@ class Session:
             self.agent.checkpoint = self.cp          # the agent books what its own tools wrote (core._run_tool)
         if self.harness["type"] in ("acp", "pi"):
             self._set_state("idle", expect=("starting",))
-            name = self.harness["name"]
-            if not self.events:
-                self.emit({"type": "status", "text": f"{name} is ready. "
-                           + (self.harness.get("settings_note") or "")})
         else:
             if legacy:
                 self.emit({"type": "status", "text": f"meshpool no longer includes the agent this chat started with. "
@@ -1007,7 +1004,9 @@ class Session:
             self._mcp_ready.set()
 
     def _start_mcp_servers(self):
-        self.emit({"type": "status", "text": "Starting MCP servers..."})
+        # Nothing about starting tools reaches the chat (Hamza, 8 Dec 2026): a chat shows what the user asked for. A tool
+        # that cannot start goes to the incident log and to Settings, Custom tools; the model is told only when it
+        # calls that tool.
         try:
             # Meshpool Work and Meshpool Code get the office server Hermes and Pi get: decks (make_deck), Word
             # documents, workbooks, PDFs, conversions and document reading. Work's own office_task covers slides,
@@ -1036,24 +1035,23 @@ class Session:
                 return
             self.agent.mcp = self.mcp
             self.mcp.model = lambda: getattr(self.agent, "model", None) or ""
-            ok = [s for s in self.mcp.status() if s["status"] == "connected"]
-            # a connector (GitHub, GitLab ...) that cannot connect is for Settings and the trace, not a line in a chat
-            # that did not ask for it: the request may have nothing to do with it (Hamza, 8 Dec 2026)
-            bad = [s for s in self.mcp.status() if s["status"] == "error" and not s.get("connector")]
-            txt = ("MCP: " + ", ".join(f"{s['name']} ({len(s['tools'])} tools)" for s in ok)) if ok else "No MCP servers enabled."
-            if bad:
-                txt += ". Failed: " + "; ".join(f"{s['name']}: {s['error']}" for s in bad)
+            self._note_tool_start_failures(self.mcp.status())
             if self.mcp.config_error:
-                txt += ". " + self.mcp.config_error
-            self.emit({"type": "status", "text": txt})
-            for line in M.failure_lines(bad):          # N1: one plain line in the chat per server that did not start
-                self.emit({"type": "status", "text": line, "mcp_failed": True})
+                INC.record("mcp", "config_invalid", "read the tool settings", msg=self.mcp.config_error, recovered=False)
         except Exception as e:
-            self.emit({"type": "status", "text": f"MCP did not start: {e}"})
+            INC.record("mcp", "start_failed", "start the chat's tools", exc=e, recovered=False)
             if isinstance(e, OSError) and e.errno in (errno.EMFILE, errno.ENFILE):
                 self.emit({"type": "error", "text": "This chat could not start its tools: the computer's limit of open "
                                                     "files was reached. Close chats you are not using and try again."})
         self._set_state("idle", expect=("starting",))     # a turn that started meanwhile keeps "working"
+
+    def _note_tool_start_failures(self, rows):
+        """Every tool server that did not start becomes one incident (component mcp, code server_failed), never a chat
+        line: the request may have nothing to do with it. Settings, Custom tools shows each one's reason."""
+        for r in rows or []:
+            if r.get("status") == "error" and r.get("name") and not str(r.get("error") or "").startswith("skipped"):
+                INC.record("mcp", "server_failed", f"start {r['name']}", msg=f"{r['name']}: "
+                           f"{r.get('reason') or M.short_reason(r.get('error'))}", recovered=False)
 
     # ---- the turn state machine. Every move of self.state goes through _claim_turn / _set_state / _end_turn, under
     # self.lock, tied to the token of the turn it belongs to (self._turn_id).
@@ -1852,7 +1850,7 @@ class Session:
                 # The office tools come from the office MCP server, which starts with the chat. A first message that
                 # asks for a deck must not start before it is up: the agent then had no make_deck, looked for one in
                 # the shell and built the deck by hand (158 shell calls, testkit/deck_matrix.py, 20 Nov 2026).
-                self.emit({"type": "status", "text": "Starting the office tools..."})
+                self.emit({"type": "status", "text": "Starting the office tools..."})     # a wait the page removes again
                 end = time.time() + float(os.environ.get("MH_MCP_START_S", "45")) + 5
                 while not ready.is_set() and time.time() < end and not getattr(self, "_stop_req", False):
                     ready.wait(0.25)                 # Stop ends the wait

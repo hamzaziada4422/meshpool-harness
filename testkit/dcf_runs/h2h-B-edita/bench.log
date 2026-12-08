@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 1305, "state": "working", "error": null, "build_usd": 0.802, "workbook": "edita/Edita_DCF_Valuation.xlsx", "deck": null, "rubric_score": 3.3, "rubric_blocking": 18, "rubric_passed": false, "rubric_failed": ["M1 revenue_build", "M3 margins", "M4 da", "M5 capex", "M6 nwc", "M7 ufcf", "M8 wacc_build", "M10 tv_gordon", "M11 tv_exit", "M12 tv_crosscheck", "M13 mid_year", "M14 bridge", "M15 per_share", "M16 sens_wacc_g", "M17 sens_wacc_exit", "M20 scenarios", "M25 shares_sourced", "M26 terminal_reconcile", "M27 exit_peers", "M28 rf
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | 3.3 | M1 revenue_build, M3 margins, M4 da, M5 capex, M6 nwc, M7 ufcf, M8 wacc_build, M10 tv_gordon, M11 tv_exit, M12 tv_crosscheck, M13 mid_year, M14 bridge, M15 per_share, M16 sens_wacc_g, M17 sens_wacc_exit, M20 scenarios, M25 shares_sourced, M26 terminal_reconcile, M27 exit_peers, M28 rf_consistent, M36 structure | 2.15 revise | None  | 1305s | $0.802 |
+
+Build spend (app usage): $0.80; reviewer calls not included.
