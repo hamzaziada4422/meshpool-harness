@@ -25,6 +25,7 @@ K.sowhat(sl, text, y=6.12) orange-marked takeaway bar ; K.kpi_cards(sl,x,y,w,[(b
 K.table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl={row idx},fmt={(r,c):dict(fill,bold,color)},align_right_from=col)  rows[0] is the header
 K.chart(sl,x,y,w,h,cats,[(name,[vals])],colors,fmt='0.0',stacked,horizontal,legend,point_colors,labels)  bar/column
 K.line_chart(sl,x,y,w,h,cats,[(name,[vals])],fmt='0.0',minv,maxv)  K.waterfall(sl,x,y,w,h,[(label,value,'start'|'delta'|'end')])
+K.library(sl,kind,[(head,detail)...],box=(x,y,w,h))  draw a LIBRARY layout (kind: cycle, process_flow, pyramid_funnel, venn_overlap, timeline_roadmap, matrix_framework, text_layout) as editable native shapes in the deck's colours; returns the library item id or None when none fits (then use the helpers below). TRY THIS FIRST for every cycle, process, funnel, pyramid, venn, roadmap or 2x2 page
 K.cycle(sl,x,y,w,h,[(head,detail)...],center='label')  a CIRCLE of numbered stages with arrows, last back to first: use for ANY loop or cycle (never chevrons or a list for a cycle)
 K.icon(sl,'meaning',x,y,d)  library icon in the deck colour; False when none fits (then place none)
 K.football_field(sl,x,y,w,h,[(method,low,high)],mark=current_price)  ; colours: K.NAVY K.ACC K.GREY K.LG K.MG K.WHITE K.BLUEG
@@ -32,6 +33,13 @@ prs.save(os.environ['DECK_OUT']) at the end. Call K.lint(prs) before saving and 
 
 SYSTEM = """You write a consulting deck as a python-pptx script. You are the author of every page: choose the exhibit that proves
 each title (chart, table, waterfall, football field, KPI cards, process, two-column evidence with a so-what bar). Rules:
+- DESIGN (consultant-powerpoint): one message per page; the accent colour marks the one series, bar or number that carries the
+  message and everything else is muted grey or navy; label values on the marks, a legend only when direct labels do not
+  fit; every data page has an action title, a chart subtitle with its unit, a visible so-what and a source line; body text
+  at least 14 pt, notes and sources at least 10 pt; the same title position, margins and footer on every content page,
+  gaps all 0.3 in; no shadows, no gradients, no accent lines, no clip art, no decoration that carries no information; a
+  page with no chart, diagram, icon or table is a failed page; use an icon (K.icon) for every step or card that stands
+  for a thing, or for none; use library layouts (K.library) and the kit's charts before drawing anything from scratch.
 - Slides are READ documents, dense with evidence: each carries a chart or table plus 3-5 supporting points with numbers
   and a "So what" bar. Never a slide of bullets alone, never a half-empty slide.
 - Each title is a full-sentence action title stating what the page proves; titles read in order tell the whole story.
@@ -211,6 +219,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
     calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
+    best_usage = {}
     budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
     t0 = time.monotonic()
     last = 0.0
@@ -233,10 +242,20 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             break
         script.write_text(code)
         ok, err = _run(script, pptx)
+        usage = {}
+        try:
+            usage = json.loads(Path(str(pptx) + ".usage.json").read_text())
+        except Exception:  # noqa: BLE001
+            pass
         if not ok:
             log(f"code deck round {k}: script failed: {err[-200:]}")
             msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")
             continue
+        try:
+            from engines.forge import deckedit as _DE
+            _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
+        except Exception as e:  # noqa: BLE001
+            log(f"code deck: could not strip effects: {e}")
         issues = lint_file(pptx, brief)
         score = None
         if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
@@ -249,6 +268,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         better = best is None or (score or 0) > (best_score or 0) or (score == best_score and len(issues) <= len(best_issues))
         if better:
             best, best_issues, best_score = pptx.read_bytes(), issues, score
+            best_usage = {"library_layouts": usage.get("library", []), "icons": usage.get("icons", []), "charts": usage.get("charts", [])}
             (out_dir / "deck_best.py").write_text(code)
         last = time.monotonic() - t_round
         log(f"code deck round {k}: {len(issues)} findings in {last:.0f} s")
@@ -274,7 +294,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         return None
     pptx.write_bytes(best)
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
-            "score": best_score}
+            "score": best_score, "usage": {**best_usage, "skill_asks": skill.count("- page ")}}
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

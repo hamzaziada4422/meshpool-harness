@@ -58,15 +58,13 @@ def rect(slide,x,y,w,h,fill,line=None):
 def frame(prs,title,source,page,total):
     sl=prs.slides.add_slide(prs.slide_layouts[6])
     tb(sl,0.5,0.28,12.33,1.0,title,size=22,bold=True,anchor=MSO_ANCHOR.MIDDLE)
-    rect(sl,0.55,1.32,12.23,0.04,ACC)
     tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
     tb(sl,12.1,6.95,0.8,0.3,f"{page}",size=10,color=GREY,align=PP_ALIGN.RIGHT)
     return sl
 
 def sowhat(sl,text,y=6.12,h=0.68):
     text = re.sub(r"(?i)^\s*so what\s*[:\-]?\s*", "", str(text))      # the bar prints the label itself
-    rect(sl,0.55,y,0.08,h,ACC)
-    tb(sl,0.7,y,12.05,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
+    tb(sl,0.55,y,12.2,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
 
 def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align_right_from=None):
     """rows: list of lists of str. hl: set of row indexes highlighted. fmt: {(r,c):dict(fill,bold,color)}"""
@@ -97,7 +95,7 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
             _runs(par,val,size,col,b)
     return gs
 
-def chart(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
+def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
           legend=False,maxv=None,point_colors=None,gap=60,fsize=12,labels=True):
     cd=CategoryChartData(); cd.categories=cats
     for n,v in series: cd.add_series(n,v)
@@ -174,6 +172,9 @@ def _pal(n):
 
 
 # ------------------------------------------------------------------ more charts
+def chart(*a, **k):
+    USAGE["charts"].append("bar/column"); return _chart_impl(*a, **k)
+
 def line_chart(sl, x, y, w, h, cats, series, colors=None, fmt='0.0', title=None, legend=True, fsize=12, labels=True,
                minv=None, maxv=None):
     """Lines with markers; series = [(name, [values])]. Last point of each line is labelled."""
@@ -319,6 +320,52 @@ def chevrons(sl, x, y, w, steps, h=0.85, size=12):
             tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
 
 
+import atexit as _atexit, json as _json, os as _os
+def _page_of(sl):
+    try:
+        return list(sl.part.package.presentation_part.presentation.slides).index(sl) + 1
+    except Exception:
+        return 0
+
+
+USAGE = {"library": [], "icons": [], "charts": [], "skill_asks": []}
+
+
+class _Ctx:
+    """The little the library placer needs from a render context: counters for text it had to cut."""
+    def miss(self, *a, **k): pass
+    def track(self, *a, **k): pass
+    notes_top = None
+
+
+def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
+    """Draw a LIBRARY layout of this kind as native editable shapes, in the deck's colours: kind is a library category
+    (cycle, process_flow, funnel, pyramid, venn, timeline, matrix, text ...), items = [(heading, detail)], box = (x, y, w, h)
+    in inches. Walks the library's candidates for the kind and uses the first whose slots take these items; returns the
+    library item id, or None when nothing fits (then draw it with the other helpers). Each use is counted in USAGE."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import kb, library_pick as LP, component as CP
+        units = [{"head": str(h), "value": "", "body": str(b or ""), "prov": None} for h, b in items]
+        for row in kb.search(category=kind, scope="full_slide", limit=tries):
+            got = LP.fit(row["id"], units, box)
+            if not got:
+                continue
+            slots = {str(k): v["text"] for k, v in got["slots"].items()}
+            before = len(sl.shapes)
+            if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1):
+                USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
+                return row["id"]
+            for sh in list(sl.shapes)[before:]:
+                sh._element.getparent().remove(sh._element)
+    except Exception:
+        pass
+    return None
+
+
 def cycle(sl, x, y, w, h, steps, center=None, size=12):
     """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
     last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
@@ -365,6 +412,7 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         if not png:
             return False
         sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
+        USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:
         return False
@@ -468,3 +516,15 @@ def lint(prs, min_words=45, max_title_words=30):
         fill = sum(map(sum, grid)) / 240.0
         if fill < 0.55: bad.append((i, f"the body is only {fill:.0%} filled: enlarge the exhibit or add evidence so no area sits empty"))
     return bad
+
+
+def _dump_usage():
+    out = _os.environ.get("DECK_OUT")
+    if out:
+        try:
+            open(out + ".usage.json", "w").write(_json.dumps(USAGE))
+        except Exception:
+            pass
+
+
+_atexit.register(_dump_usage)

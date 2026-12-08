@@ -242,7 +242,7 @@ def test_cycle_diagram_and_empty_box_lint(tmp_path):
     K.cycle(sl, 0.4, 1.45, 8.0, 4.6, [("Evaporation", "Sun heats the ocean"), ("Condensation", "Vapour cools"),
                                        ("Precipitation", "Rain and snow fall"), ("Collection", "Runoff and soil")], center="One loop")
     n = len(sl.shapes)
-    assert n >= 13                                     # 4 nodes, 4 arrows, centre label and the frame
+    assert n >= 12                                     # 4 nodes, 4 arrows, centre label and the frame
     K.rect(sl, 8.8, 1.5, 4.0, 3.0, K.LG)               # a box with nothing on it
     found = [t for _, t in K.lint(prs) if "empty box" in t]
     assert found
@@ -342,3 +342,20 @@ def test_lessons_reach_the_code_writer_and_page_repair_is_targeted(live, monkeyp
     CD.write(chat, "m", brief="b", analysis="", outline=[{"title": "A title with enough words to be a sentence here", "dashes": ["x"]}],
              facts=[{"text": "fact", "source": "s"}], out_dir=tmp_path, skill="Learned rule: never use grey text.", rounds=0)
     assert "never use grey text" in seen[0]
+
+
+def test_library_layout_is_drawn_natively_and_counted(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    sl = K.frame(prs, "The Sun lifts water and gravity returns it in four stages, one closed circuit", "Source: x", 2, 2)
+    got = K.library(sl, "cycle", [("Evaporation", "Sun heats"), ("Condensation", "Vapour cools"),
+                                  ("Precipitation", "Rain falls"), ("Collection", "Runoff")], box=(0.6, 1.5, 12.1, 4.5))
+    assert got, "the built-in slide library must hold a cycle layout that takes four stages"
+    assert K.USAGE["library"][-1]["item"] == got
+    from engines.forge import deckedit as DE
+    p = tmp_path / "l.pptx"; prs.save(str(p))
+    assert DE.strip_effects(str(p)) >= 1
