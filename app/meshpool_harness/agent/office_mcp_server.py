@@ -1214,13 +1214,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                 and ans0.get("shares_outstanding_m") in (None, ""):
             ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
         gaps_ = _answer_gaps(ans0)
+        # 0 lets a DCF build without the playbook's stages (how revenue grows, margins, cost of capital, peers) being cleared first
+        if financials is not None and not sec_auto and os.environ.get("MH_NO_INTERNET") != "1" \
+                and os.environ.get("MH_DCF_STAGES", "1") != "0":
+            gaps_ = gaps_ + _stage_gaps(revenue_build, ans0)
         if gaps_:                                  # every gap in one message; the third call builds with them flagged
             if _strike(company, ticker) < _STRIKE_LIMIT:
                 return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again "
-                        "(a third call builds the workbook with these left out and flagged on the Checks tab).", True)
+                        "(the next call builds the workbook with these left out and flagged on the Checks tab).", True)
             for k_, _m in gaps_:
-                ans0.pop(k_, None)
-                ans0.pop(k_ + "_source", None)
+                if k_:
+                    ans0.pop(k_, None)
+                    ans0.pop(k_ + "_source", None)
             ans0["_build_gaps"] = [m for _, m in gaps_]
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
@@ -1404,7 +1409,7 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
-_STRIKE_LIMIT = 3                                # a build is refused for fixable gaps twice; the third call builds with them flagged
+_STRIKE_LIMIT = 2                                # a build is refused once for fixable gaps; the next call builds with them flagged
 _STRIKES: dict = {}
 
 
@@ -1438,6 +1443,42 @@ def _answer_gaps(ans0: dict) -> list:
     return out
 
 
+def _stage_gaps(revenue_build, ans0: dict, sec: bool = False) -> list:
+    """The playbook's stages as a checklist the build must clear, in order (a stage is a result the engine checks, not advice):
+    1 how revenue grows (per segment: volume and price drivers with sources, a bridge from the last actual year to the forecast,
+    a market view), 2 margins and reinvestment, 3 cost of capital, 4 peers. [(key or "", message)]; "" keys drop nothing."""
+    out = []
+    rb = revenue_build if isinstance(revenue_build, dict) else {}
+    segs = rb.get("segments") if isinstance(rb.get("segments"), list) and rb.get("segments") else [rb] if rb else []
+    if not segs:
+        out.append(("", "Stage 1, how revenue grows: give revenue_build, per reported segment its volume and price drivers (volume x price, "
+                        "capacity x utilisation, customers x ARPU), never one growth rate"))
+    for sg in segs:
+        nm = str(sg.get("name") or sg.get("volume_label") or "the business")
+        miss = [k for k in ("volume_growth", "price_growth") if not isinstance(sg.get(k), (int, float, str)) or sg.get(k) in ("", None)]
+        if miss or len(str(sg.get("source") or sg.get("volume_source") or "").strip()) < 20:
+            out.append(("", f"Stage 1, how revenue grows, {nm}: needs {', '.join(miss + (['a source (document, page, date)'] if len(str(sg.get('source') or sg.get('volume_source') or '').strip()) < 20 else []))}"))
+    bridged = (ans0.get("year1_revenue_m") not in (None, "") and len(str(ans0.get("year1_revenue_m_source", "")).strip()) >= 30) or \
+              (ans0.get("market_cagr") not in (None, "") and len(str(ans0.get("market_cagr_source", "")).strip()) >= 30)
+    if not bridged:
+        out.append(("", "Stage 1, bridge from the last actual year to the forecast: year1_revenue_m + year1_revenue_m_source (guidance or "
+                        "the current-year run-rate with its release) or market_cagr + market_cagr_source (market size and growth, consensus)"))
+    if len(str(ans0.get("revenue_method", "")).strip()) < 20:
+        out.append(("", "Stage 1, revenue_method: one or two sentences on why this build fits this business (and market_triangulation: "
+                        "top-down vs bottom-up vs consensus)"))
+    if ans0.get("ebitda_margin_end") in (None, "") or len(str(ans0.get("ebitda_margin_end_source", "")).strip()) < 30:
+        out.append(("", "Stage 2, margins and reinvestment: ebitda_margin_end + ebitda_margin_end_source (the steady-state margin: peers' "
+                        "or the company's own best years), and capex_end / nwc_long_run with sources where the history is not the answer"))
+    if ans0.get("beta_unlevered") in (None, "") or len(str(ans0.get("beta_unlevered_source", "")).strip()) < 30:
+        out.append(("", "Stage 3, cost of capital: beta_unlevered + beta_unlevered_source (named peer betas or Damodaran industry, date), "
+                        "cost_of_debt + cost_of_debt_source"))
+    pm = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and x.get("name")]
+    if len(pm) < 3 and ans0.get("exit_multiple") in (None, ""):
+        out.append(("", "Stage 4, peers: peer_multiples with 3 to 8 named listed comparables (EV/EBITDA, source, date) so the exit multiple, "
+                        "comps and football field have a basis"))
+    return out
+
+
 def _strike(company, ticker) -> int:
     key = (str(_project()), str(ticker or company or "").lower().split(".")[0])
     _STRIKES[key] = _STRIKES.get(key, 0) + 1
@@ -1454,6 +1495,9 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"year1_revenue_m\": 25800, \"year1_revenue_m_source\": \"<guidance midpoint or year-to-date run rate, document, date>\", "
                "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
                "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
+               "\"ebitda_margin_end\": 0.2, \"ebitda_margin_end_source\": \"<steady-state margin: peers or best years, date>\", "
+               "\"beta_unlevered\": 0.9, \"beta_unlevered_source\": \"<named peer betas or Damodaran industry, date>\", "
+               "\"cost_of_debt\": 0.06, \"cost_of_debt_source\": \"<loan notes or bond yield, date>\", "
                "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "
                "\"peer_multiples\": [{\"name\": \"Peer A\", \"ev_ebitda\": 9.1, \"pe\": 14, \"source\": \"<page, date>\"}], "
                "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
