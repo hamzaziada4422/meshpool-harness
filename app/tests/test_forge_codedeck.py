@@ -754,3 +754,23 @@ def test_cache_known_sources_and_wikipedia_as_a_pointer(tmp_path, monkeypatch):
     c = L.Corpus(str(tmp_path / "c"), fetch_fn=lambda u: pages[u])
     new = c._read_rows([[{"url": "https://en.wikipedia.org/wiki/Water_cycle"}]], 5, 2)
     assert any("usgs.gov" in (s.url or "") for s in new)
+
+
+def test_publishers_and_company_ir_for_any_topic(tmp_path, monkeypatch):
+    import json as _j
+    from engines.forge import research as R
+    from engines.research import library as L
+    monkeypatch.setenv("MH_RESEARCH_CACHE_DIR", str(tmp_path / "rc"))
+
+    class Client:
+        def chat(self, **k):
+            return {"choices": [{"message": {"content": _j.dumps({"domain": "energy and transport", "publishers": [
+                {"name": "IEA", "domain": "iea.org", "urls": ["https://www.iea.org/reports/global-ev-outlook-2025"]}]})}}]}
+    got = R._sources_model(["Global EV battery demand, GWh, 2025"], Client(), ["m"], "t")
+    assert got["publishers"][0]["domain"] == "iea.org"
+    c = L.Corpus(str(tmp_path / "c"), search_fn=lambda q, n=8, recency="", region="", site="": [
+        {"url": "https://www.ferrari.com/en-EN/corporate/investors"}, {"url": "https://blog.example.com/ferrari"}], fetch_fn=lambda u: {})
+    reg = tmp_path / "ir.json"
+    assert R.resolve_ir(c, "Ferrari", reg) == ["https://www.ferrari.com/en-EN/corporate/investors"]
+    assert "ferrari" in _j.loads(reg.read_text())
+    assert R.resolve_ir(L.Corpus(str(tmp_path / "d"), search_fn=lambda *a, **k: 1 / 0), "Ferrari", reg)

@@ -164,6 +164,55 @@ def _queries_model(questions: list[str], client, models, task_id, dead) -> list[
     return None
 
 
+def _sources_model(questions: list[str], client, models, task_id) -> dict | None:
+    """The topic's domain and the publishers that hold its figures, from one call: the same step for water, EV batteries,
+    a sales deck or a bank. {"domain": "...", "publishers": [{"name", "domain", "urls": [pages that exist]}]}."""
+    if client is None or not models or not questions:
+        return None
+    sys_ = ("You know where figures come from. Classify the research topic's domain (for example hydrology, energy and "
+            "transport, listed-company finance, labour markets, marketing and sales benchmarks, health, trade) and name up to 6 "
+            "authoritative PUBLISHERS of its figures, best first: national statistics or science agencies, intergovernmental "
+            "bodies, regulators, the issuer's own investor pages and filings, standards bodies, peer-reviewed or industry-body "
+            "sources. For each give its web domain and up to 2 page URLs you are sure exist (omit if unsure). Never Wikipedia, "
+            'blogs or news aggregators. ONLY JSON: {"domain":"...","publishers":[{"name":"...","domain":"example.org","urls":[]}]}.')
+    user = "\n".join(f"- {q}" for q in questions[:30])
+    for m in models:
+        try:
+            r = client.chat(model=m, messages=[{"role": "system", "content": sys_}, {"role": "user", "content": user}],
+                            max_tokens=900, task_id=f"{task_id}-sources")
+            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            js = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+            pubs = [p for p in js.get("publishers") or [] if isinstance(p, dict) and p.get("domain")]
+            if pubs:
+                return {"domain": str(js.get("domain") or ""), "publishers": pubs[:6]}
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def resolve_ir(corpus, name: str, reg_path=None) -> list[str]:
+    """A listed company's own investor pages and annual report: one search, then remembered per company."""
+    from engines.research import cache as _C, known_sources as _KS
+    reg = Path(reg_path) if reg_path else _C.folder() / "ir_registry.json"
+    got = _KS.ir_registry(reg).get(name.lower())
+    if got:
+        return got
+    tok = [t for t in re.findall(r"[a-z0-9]{3,}", name.lower())][:2]
+    urls = []
+    for q in (f"{name} investor relations annual report", f"{name} investors financial results presentation"):
+        for r in corpus.search(q, 8):
+            u = r.get("url") or ""
+            host = re.sub(r"^https?://(www\.)?", "", u).split("/")[0].lower()
+            if tok and any(t in host for t in tok) and re.search(r"(?i)invest|ir\.|annual|results|financ|report|\.pdf", u):
+                urls.append(u)
+        if len(urls) >= 3:
+            break
+    urls = list(dict.fromkeys(urls))[:4]
+    if urls:
+        _KS.remember_ir(reg, name, urls)
+    return urls
+
+
 def _query(q: str) -> str:
     """A search query from a reviewer's question: the question without filler, at most 14 words."""
     q = re.sub(r"(?i)^(what|which|how much|how many|is|are|does|do|find|get|source|confirm|verify)\b\s*", "", q)
@@ -662,9 +711,21 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     if search_fn is None and fetch_fn is None:          # known primary pages first, read directly: no search to be limited
         try:
             from engines.research import known_sources as _KS
-            _urls = _KS.urls_for(" ".join(q["question"] for q in qs))
+            _urls = _KS.urls_for(" ".join(q["question"] for q in qs))            # a seed list, not the method
+            _pub = _sources_model([q["question"] for q in qs], client, models, task_id)
+            for p_ in (_pub or {}).get("publishers") or []:                      # the model's publishers for any topic
+                _urls += [u for u in p_.get("urls") or [] if str(u).startswith("https://") and u not in _urls]
+            for n_ in (names or [])[:3]:                                         # a listed company: its own investor pages
+                _urls += [u for u in resolve_ir(corpus, n_) if u not in _urls]
             if _urls:
-                corpus.read_known(_urls)
+                corpus.read_known(_urls[:14], max_new=14)
+            if _pub:
+                (Path(out_dir or ".") / ".research").mkdir(parents=True, exist_ok=True)
+                (Path(out_dir or ".") / ".research" / "publishers.json").write_text(json.dumps(
+                    {"domain": _pub.get("domain"), "publishers": _pub.get("publishers"), "read": _urls[:14]}, indent=1))
+                for q in qs:                                                     # bias searches toward the issuers' domains
+                    doms = [p_["domain"] for p_ in _pub["publishers"][:2]]
+                    q["queries"] = (q["queries"] + [f"{_keywords(q['question'], 6)} {d_}" for d_ in doms[:1]])[:4]
         except Exception:  # noqa: BLE001 - search is still the fallback
             pass
     def gather(q):                                     # search + read in parallel across questions
