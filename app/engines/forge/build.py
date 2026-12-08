@@ -3383,7 +3383,7 @@ built by the engine: do not write them.""",
             (out / "figures.json").write_text(json.dumps(got["figures"], indent=1))
         return out_
 
-    if not start and os.environ.get("MH_DECK_MODE") == "code":
+    if not start and os.environ.get("MH_DECK_MODE", "code" if SY.on(client) else "slide") == "code":
         # CODE MODE: the model writes a python-pptx script against engines/forge/kit.py (engines/forge/codedeck.py); a
         # file always comes out, its lint findings go back for repair rounds and are reported, never block.
         from engines.forge import codedeck as CDK
@@ -3433,7 +3433,7 @@ built by the engine: do not write them.""",
     else:
         _stage(f"writing {len(plan)} slides")
         free = None
-        if os.environ.get("MH_DECK_MODE", "free" if SY.on(client) else "slide") == "free":
+        if os.environ.get("MH_DECK_MODE", "slide") == "free":
             free = write_whole_deck()
         if free is not None:
             content = {"slides": free}

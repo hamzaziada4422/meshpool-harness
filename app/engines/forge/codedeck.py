@@ -6,6 +6,7 @@ colours, a lint of what an MD objects to, and a file that always comes out. Find
 never used to refuse the deck."""
 from __future__ import annotations
 
+import time
 import json
 import os
 import re
@@ -114,7 +115,14 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
     calls, best, best_issues, best_score, msgs = 0, None, None, None, user
+    budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
+    t0 = time.monotonic()
+    last = 0.0
     for k in range(rounds + 1):
+        if best is not None and budget and (time.monotonic() - t0) + last > budget:
+            log(f"code deck: stopping repair after round {k - 1}: the {budget:.0f} s time budget would be exceeded")
+            break
+        t_round = time.monotonic()
         calls += 1
         code = ""
         for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
@@ -144,7 +152,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         if better:
             best, best_issues, best_score = pptx.read_bytes(), issues, score
             (out_dir / "deck_best.py").write_text(code)
-        log(f"code deck round {k}: {len(issues)} findings")
+        last = time.monotonic() - t_round
+        log(f"code deck round {k}: {len(issues)} findings in {last:.0f} s")
         if not issues or k == rounds:
             break
         msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
