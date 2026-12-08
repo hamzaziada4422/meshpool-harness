@@ -822,17 +822,17 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
             if not pe or pe > today.isoformat():
                 continue
             c = _kind_class(f)
-            row = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90]}
-            if newest is None or pe > newest["end"]:
+            row = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
+            if newest is None or (pe, -f.tier) > (newest["end"], -newest["tier"]):      # same period: the primary document wins
                 newest = row
-            if c == "annual" and (ann is None or pe > ann["end"]):
+            if c == "annual" and (ann is None or (pe, -f.tier) > (ann["end"], -ann["tier"])):
                 ann = row
     if ann:
         for sec in ("filings", "earnings_releases"):
             for f in pack.get(sec):
                 pe = f.period if re.fullmatch(r"20\d\d-\d\d-\d\d", f.period or "") else ""
-                if pe and ann["end"] < pe <= today.isoformat() and (inter is None or pe > inter["end"]):
-                    inter = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90]}
+                if pe and ann["end"] < pe <= today.isoformat() and (inter is None or (pe, -f.tier) > (inter["end"], -inter["tier"])):
+                    inter = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
     out = {"today": today.isoformat(), "latest_annual": None, "latest_interim": None, "newest_actual": newest,
            "months_old": None, "stale": True, "annual_behind": True, "labels": {}, "message": ""}
     cut = (today - dt.timedelta(days=int(max_months * 30.44))).isoformat()
@@ -1061,8 +1061,11 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
     best = freshness(pack, today)["newest_actual"]
     floor = best["end"] if best else ""
     found = 0
-    for q in qs:
-        for r in _try(pack, f"chase:{q[:34]}", src.search, q, 8) or []:
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(lambda q: _try(pack, f"chase:{q[:34]}", src.search, q, 8) or [], qs))
+    for q, rows in zip(qs, results):
+        for r in rows:
             u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
             blob = f"{title} {desc} {urllib.parse.unquote(u)}"
             who = f"{title} {urllib.parse.unquote(u)}".lower()
@@ -1071,7 +1074,7 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
             if not re.search(r"(?i)results|earnings|release|financial|annual report|statements?|presentation|quarter", blob) or \
                     re.search(r"(?i)wikipedia\.org|wikimedia", u):
                 continue
-            pe = period_end(title) or period_end(urllib.parse.unquote(u)) or period_end(desc)
+            pe = period_end(title) or period_end(urllib.parse.unquote(u))      # not the snippet: its dates are publication dates
             if not pe or pe <= floor or pe > today.isoformat():
                 continue
             seen.add(u)
