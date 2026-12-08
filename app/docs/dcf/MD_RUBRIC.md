@@ -69,3 +69,21 @@ bar (overall 8.0, no dimension below 7, no blocking issue).
   item's cell.
 - Proof runs: `testkit/dcf_md_bench.py` runs the app on several companies, grades each workbook and deck with the
   rubric and an independent MD reviewer, and writes the scores.
+
+## Substance checks (M24-M32)
+
+The mechanical items above ask whether a bridge, a WACC build or a grid exists. An MD asks whether the numbers in them are
+right. These items read the workbook's values and reject what an MD rejected on real-app DCFs. Each blocking miss caps the
+score at 7.5 less 0.2 for each one, so a model with several cannot average its way to a pass.
+
+- M24 Bridge debt and cash tie to the balance sheet, or the difference carries a written source.
+- M25 The diluted share count is sourced (filing, date) or ties to the statements.
+- M26 Gordon and exit-multiple terminal values agree within half, or one is chosen and the other rejected in writing.
+- M27 The exit multiple is a named peer set with each peer's multiple and a date.
+- M28 One dated risk-free rate, the same on Inputs and the research tab.
+- M29 The research tab shows a source for every headline assumption.
+- M30 The model's own release gate has no BLOCK.
+- M31 D&A and capex tie to the historical base; a terminal year set by a solve is a plug and fails.
+- M32 A large gap to the market price is decomposed, not left as a review flag.
+
+Any workbook, not only a DCF: every typed input needs a source and no cell may show an error (sheets finish gate).

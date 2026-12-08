@@ -67,6 +67,17 @@ ITEMS = [
      "the workbook's", "blocking"),
     ("M23", "units", "Units and scale: value per share is positive and enterprise value is a sane multiple of revenue "
      "(a statement read in the wrong unit is off by a million)", "blocking"),
+    ("M24", "bridge_ties", "Bridge debt and cash tie to the balance sheet, or the difference is sourced", "blocking"),
+    ("M25", "shares_sourced", "The diluted share count is sourced or ties to the statements", "blocking"),
+    ("M26", "terminal_reconcile", "Gordon and exit-multiple terminal values agree within half, or one is chosen and "
+     "the other rejected in writing", "blocking"),
+    ("M27", "exit_peers", "The exit multiple is a named peer set with each peer's multiple and date", "blocking"),
+    ("M28", "rf_consistent", "One dated risk-free rate, the same on every tab", "blocking"),
+    ("M29", "research_sourced", "The research tab shows a source for every headline assumption", "blocking"),
+    ("M30", "own_gates", "The model's own release gates are clear (no BLOCK, few open REVIEW)", "blocking"),
+    ("M31", "history_tie", "D&A and capex tie to the historical base; the terminal year is not a solved plug",
+     "blocking"),
+    ("M32", "gap_explained", "A large gap to the market price is decomposed, not left as a review flag", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -661,6 +672,12 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
              _schedule(bk, "nwc", r"working capital|\bnwc\b", exclude=r"/ revenue|%|days", what="working capital"),
              _ufcf(bk), _wacc(bk), _beta_source(bk), *_tv(bk), _mid_year(bk), _bridge(bk), _per_share(bk),
              *_grids(bk), _live(bk), _sanity(bk), _scenarios(bk), _errors(bk), _deck(bk, deck), _units(bk)]
+    from .dcf_substance import CHECKS as _SUBSTANCE
+    for fn in _SUBSTANCE:
+        try:
+            items.append(fn(bk))
+        except Exception as e:                    # noqa: BLE001 - a check that cannot read the file says so, never passes
+            items.append(_item(fn.__name__.lstrip("_"), "review", f"could not be checked: {e}"[:160]))
     order = {i[0]: n for n, i in enumerate(ITEMS)}
     items.sort(key=lambda x: order[x["id"]])
     got = tot = 0.0
@@ -672,6 +689,9 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
         got += w * {"pass": 1.0, "review": 0.5, "fail": 0.0}[it["status"]]
     blocking = sum(1 for it in items if it["status"] == "fail" and it["severity"] == "blocking")
     score = round(10 * got / tot, 1) if tot else None
+    if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
+        score = round(min(score, 7.5 - 0.2 * blocking), 1)
+        score = max(score, 0.0)
     return {"applicable": True, "items": items, "score": score, "blocking": blocking,
             "passed": blocking == 0 and (score or 0) >= 8.5, "recalculated": bk.recalculated}
 
