@@ -1,0 +1,189 @@
+{
+ "analysis": {
+  "question": "Should Ferrari acquire Pirelli (full purchase, minority stake, joint venture or expanded supply and development agreement), or walk away, given what it would cost, whom it would upset and whether any synergy pays for it?",
+  "audience": "Ferrari's CEO and board, who must decide whether to open a Pirelli approach. They want to protect the exclusivity, margin and multiple of a luxury brand. They fear overpaying for a low-margin, cyclical tyre asset that also supplies their rivals.",
+  "governing_thought": "Do not acquire Pirelli: partner instead through a long-term supply and development agreement, because control adds little to Ferrari's moat, dilutes its premium margin and alienates the customers Pirelli serves.",
+  "arguments": [
+   {
+    "claim": "Ferrari's value rests on scarcity and margin, not on scale or component control, so a tyre maker adds little to what shareholders pay for.",
+    "evidence": [
+     "F8",
+     "F12",
+     "F16",
+     "F23",
+     "F24",
+     "F10"
+    ],
+    "reasoning": "Ferrari guides 2026 adjusted EBITDA of at least \u20ac3.00bn at a margin of at least 39.2% (F12), and deliberately keeps deliveries below its exclusivity cap (F24). Growth comes from mix and personalization (F18, F43), not volume or vertical integration. Pirelli's financials are not in the facts, but a tyre maker would sit far below that margin; this is flagged as research needed.",
+    "implication": "Any acquisition should be tested for margin and multiple dilution first. Without a Pirelli margin figure it cannot be shown to pass, so the burden of proof sits with the deal."
+   },
+   {
+    "claim": "Ferrari can afford a deal but not without using up its cash and its flexibility, and the price is unknown.",
+    "evidence": [
+     "F3",
+     "F14",
+     "F44",
+     "F19",
+     "F20"
+    ],
+    "reasoning": "Net industrial cash was only \u20ac219m at 30 September 2026, after swinging from net debt of \u20ac131m in June (F44). Guided industrial free cash flow is up to \u20ac1.65bn (F14). Pirelli's share price is $6.26 against a 52-week range of $5.55 to $6.98 (F19, F20), but the facts give no share count, net debt or earnings. Pirelli's equity value, a control premium and the walk-away price therefore cannot be set from the facts. A full purchase would need new debt or Ferrari shares, and Ferrari's own financing since 2024 is research needed.",
+    "implication": "Full acquisition cannot be priced or financed from the evidence available. Do not open talks until Pirelli's filings give a reconciled standalone value and a walk-away price."
+   },
+   {
+    "claim": "The Pirelli stake is political, not purchasable on commercial terms, and a Ferrari bid would draw golden power scrutiny and a possible counterbid.",
+    "evidence": [
+     "F38",
+     "F39",
+     "F40",
+     "F41",
+     "F42"
+    ],
+    "reasoning": "Italy investigated Sinochem in November 2024 (F39), wants it passive (F40), and was reviewing Pirelli again in January 2026 as Sinochem and Camfin prepared to end their governance pact (F41, F42). Sinochem's control was declared ended in April 2025 (F38). Who sells, the lock-up and pre-emption terms are research needed. The state's interest means an Italian champion buyer may be welcome, but the timetable and terms would be set by Rome, not by Ferrari.",
+    "implication": "Ferrari does not control the timing. Maintain a relationship with the stakeholders, but do not commit capital on a timetable set by government."
+   },
+   {
+    "claim": "Owning Pirelli would turn the whole F1 grid and Ferrari's road-car rivals into customers of a competitor.",
+    "evidence": [
+     "F45",
+     "F46",
+     "F47"
+    ],
+    "reasoning": "Pirelli has been sole F1 tyre supplier since 2011 (F45) and its deal ends after the 2027 season (F46). A Ferrari-owned supplier would face rival teams' doubts about neutrality in the sport's rule-making and tender, and the same distrust among automakers that buy Pirelli tyres. Supply-share figures for other customers are research needed.",
+    "implication": "The 2027 tender is a window for a development partnership, not a reason to own. Ownership risks both the F1 contract and rivals' volumes."
+   },
+   {
+    "claim": "A supply and development agreement captures most of the performance benefit at a fraction of the cost and risk.",
+    "evidence": [
+     "F45",
+     "F46",
+     "F44",
+     "F12"
+    ],
+    "reasoning": "Ferrari's interest is tyre performance and co-development for its cars and racing programme, which a long-term contract with exclusivity on specified products delivers without buying the whole company. The agreement keeps the balance sheet intact (F44) and leaves the margin profile unchanged (F12). A minority stake adds cost without control, and a joint venture is simpler but still exposes Ferrari to political risk.",
+    "implication": "Pursue a multi-year development and supply agreement, with a small stake or board seat only if the agreement requires it."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Ferrari's profit is driven by mix, pricing and personalization on restrained volume, not by cost control of components.",
+     "evidence": [
+      "F18",
+      "F43",
+      "F10"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Ferrari's guided EBITDA margin of at least 39.2% (F12) is the benchmark any acquired asset must not dilute. Pirelli's margin, and peer multiples such as price to FCF or FCF yield, are absent from the facts and cannot be compared; research needed.",
+     "evidence": [
+      "F12"
+     ]
+    },
+    {
+     "point": "The Goodyear Dunlop brand sale gave $735m gross cash, a $105m transition fee and inventory purchase by SRI (F48, F49, F50). This is a brand carve-out, so it is a loose precedent and not a control-deal multiple. It shows tyre assets trade as brands and contracts, not as luxury franchises.",
+     "evidence": [
+      "F48",
+      "F49",
+      "F50"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Italy's concern about a Chinese state holder, with US sales as the cited risk, is what has put Pirelli's ownership in play.",
+     "evidence": [
+      "F39",
+      "F40",
+      "F41"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Rival bidders or the government could shape the outcome, leaving Ferrari either to overpay or to be left out. Antitrust and golden power approval timing cannot be sourced from the facts.",
+     "evidence": [
+      "F41",
+      "F42"
+     ]
+    },
+    {
+     "point": "Ferrari's 2026 sales have been scrutinised, with a Seeking Alpha downgrade in September (F36) and a CEO comment on a launch colour error (F22). The shares trade at $410.25 within a 52-week range of $314.63 to $436.54 (F3, F4), so a stock-funded deal would carry volatility.",
+     "evidence": [
+      "F3",
+      "F4",
+      "F36",
+      "F22"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Partner: a development and supply deal signed around the 2027 F1 tender. Costs are small and the balance sheet is unchanged, but Ferrari has no control over Pirelli's strategy.",
+     "evidence": [
+      "F46"
+     ]
+    },
+    {
+     "point": "Acquire: a full bid would need regulatory clearance, a premium and financing, and would test rivals' loyalty. Value creation is unproven without synergy and price data.",
+     "evidence": [
+      "F44",
+      "F41"
+     ]
+    },
+    {
+     "point": "Walk away: leaves Pirelli to a state-brokered shareholder reshuffle. Ferrari keeps its cash and exclusivity but has no say.",
+     "evidence": [
+      "F40"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The Pirelli share price is quoted in dollars on a Milan listing, so it is not directly usable against euro figures; a euro price from Pirelli's own filings is needed.",
+     "evidence": [
+      "F19"
+     ]
+    },
+    {
+     "point": "Several fact items are irrelevant or unreliable (a Palantir page cited for street revenue, F21, and a quantum-stocks article, F28) and were not used.",
+     "evidence": [
+      "F21",
+      "F28"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Pirelli is Ferrari's most visible technical partner, Italian politics may welcome a national champion, and a supplier agreement can be undone when the F1 contract ends in 2027, so owning would secure the position.",
+   "answer": "The argument for security is real but unpriced. Without Pirelli's valuation, a premium and synergy figures, the cost of that security cannot be shown to be justified. The neutrality risk with F1 and rival customers remains. The recommendation stays at partner, and it would change only if the filings showed a low price and accretion."
+  },
+  "recommendation": {
+   "action": "Partner: negotiate a long-term supply and development agreement with Pirelli, timed to the 2027 F1 tender, and do not launch a bid.",
+   "conditions": "Holds unless Pirelli's filings show a standalone value and walk-away price that make a deal accretive to EPS and margin, rival customers can be kept, and the Italian government and Pirelli's holders actively invite Ferrari in.",
+   "next_steps": [
+    "Source Pirelli's latest annual and interim filings: revenue, EBITDA margin, net debt, share count and customer split, to complete the standalone valuation.",
+    "Obtain the Sinochem\u2013Camfin pact terms, lock-up and pre-emption rights from Pirelli's public filings and counsel.",
+    "Build peer and precedent comparables from filings: listed tyre makers' multiples and control deals, not the Dunlop brand sale alone.",
+    "Model EPS, net cash and margin effect of a full purchase and a minority stake, against Ferrari's 2026 guidance of EPS of at least \u20ac9.85 (F13).",
+    "Open talks on a development and supply agreement ahead of the 2027 F1 tender, with antitrust and golden power counsel engaged."
+   ]
+  }
+ },
+ "log": {
+  "calls": 3,
+  "issues": [],
+  "repaired": false,
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought does not answer with a number. 'Do not acquire Pirelli: partner instead... because control adds little' is a direction with no price, premium, walk-away level, EPS effect or margin effect. The MD asked 'should we buy it, and at what price', and the paper never says what it would cost.",
+    "Argument 2 admits the core valuation is missing: 'Pirelli's equity value, a control premium and the walk-away price therefore cannot be set from the facts.' The request demanded a reconciled standalone value, a premium, a walk-away price and EPS and balance sheet effects. None are given, so the 'don't buy' recommendation rests on an unquantified cost.",
+    "Argument 1 asserts that 'a tyre maker would sit far below that margin' with no Pirelli margin in the facts. This is a claim the facts do not support, and it is the main basis for the margin dilution conclusion. The paper then says 'research needed' and shifts the burden to the deal. That is an assertion presented as analysis.",
+    "Argument 4 is speculation without evidence. 'Rival teams' doubts about neutrality' and 'distrust among automakers' are not supported by F45-F47, which give only the sole-supplier status since 2011 and the 2027 contract end. The customer question has no supply-share figures, and the paper says so itself."
+   ],
+   "change": "Before building slides, get Pirelli's latest filed accounts (share count, net debt, EBITDA and margin, customer mix) and build a reconciled standalone equity value, a 25-35% premium range, a walk-away price and the EPS and leverage effect on Ferrari. Then restate the governing thought with those numbers, for example 'Do not pay above \u20acX per share, which would cost \u20acY bn, cut margin by Z points and dilute EPS by W%; partner instead.' Rebuild each argument on filed figures and remove claims the facts do not support, including the aggregator source."
+  }
+ }
+}

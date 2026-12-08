@@ -1,0 +1,497 @@
+[
+ {
+  "node": "0",
+  "title": "Ferrari should partner with Pirelli, not buy it: a supply and development agreement keeps the 39.2% margin and the balance sheet intact",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Partner with Pirelli through a supply and development agreement; do not acquire, because control adds little to a 39.2%-margin franchise",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "Agenda",
+  "intent": "argument",
+  "intent_from": "default",
+  "form": null,
+  "pattern": "agenda",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "agenda",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "Ferrari keeps raising guidance on restrained volume: 39.2% EBITDA margin and EUR 9.85 EPS leave a tyre maker little to add",
+  "intent": "from_to",
+  "intent_from": "storyline",
+  "form": "shift",
+  "pattern": "shift:from-to",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "from-to rows with the size of the shift",
+  "confidence": 0.7,
+  "why": [
+   "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "from_to fits table with one row in focus (0.30)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "from_to fits built-in layout (comparison) (0.40)"
+   }
+  ]
+ },
+ {
+  "node": "1.2",
+  "title": "Profit comes from mix, pricing and personalisation on restrained volume, so owning a tyre supplier does not touch the drivers",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Italy has reviewed Pirelli's Chinese shareholder three times since November 2024, so golden power, not Ferrari, sets the timetable",
+  "intent": "plan",
+  "intent_from": "storyline",
+  "form": "roadmap",
+  "pattern": "timeline:roadmap",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "roadmap",
+  "confidence": 0.7,
+  "why": [
+   "plan fits roadmap (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "gantt",
+    "kind": null,
+    "annotations": [],
+    "label": "Gantt",
+    "visual": "gantt",
+    "pattern": "diagram:gantt",
+    "arch": "gantt",
+    "why": "plan fits gantt (0.75)"
+   },
+   {
+    "form": "process",
+    "kind": null,
+    "annotations": [],
+    "label": "Process steps",
+    "visual": "process",
+    "pattern": "process:steps",
+    "arch": "grid",
+    "why": "plan fits process steps (0.50) (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "Ferrari's EUR 219m of net industrial cash cannot fund a control bid: any full purchase needs new debt or shares",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "An expanded supply and development agreement scores highest of four routes: it alone adds no capital, rival-customer or political exposure",
+  "intent": "options",
+  "intent_from": "storyline",
+  "form": "harvey",
+  "pattern": "grid:harvey",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "options against criteria",
+  "confidence": 0.7,
+  "why": [
+   "options fits options against criteria (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "options fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "layout:comparison",
+    "kind": null,
+    "annotations": [],
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison",
+    "pattern": "layout:comparison",
+    "arch": "layout",
+    "why": "options fits built-in layout (comparison) (0.60)"
+   }
+  ]
+ },
+ {
+  "node": "3.2",
+  "title": "The walk-away price is standalone value plus a share of proven synergies, and synergy has not yet been sized, so no premium is authorised",
+  "intent": "valuation_range",
+  "intent_from": "storyline",
+  "form": "football",
+  "pattern": "range:football",
+  "kind": "range",
+  "annotations": [
+   "marker"
+  ],
+  "layout": null,
+  "label": "football field",
+  "confidence": 0.7,
+  "why": [
+   "valuation_range fits a range (0.98), shown as football field"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "valuation_range fits a bar (0.20), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "valuation_range fits a bar (0.20), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "3.3",
+  "title": "A bid carries four risks the agreement avoids; the agreement's own main risk is Pirelli refusing exclusive terms",
+  "intent": "risk",
+  "intent_from": "storyline",
+  "form": "table_panel",
+  "pattern": "table:panel",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "table with one row in focus",
+  "confidence": 0.7,
+  "why": [
+   "risk fits table with one row in focus (0.30)"
+  ],
+  "alternatives": [
+   {
+    "form": "icon_rows",
+    "kind": null,
+    "annotations": [],
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows",
+    "pattern": "rows:icons",
+    "arch": "challenge_matrix",
+    "why": "risk fits rows of issues with evidence (0.30)"
+   }
+  ]
+ },
+ {
+  "node": "3.5",
+  "title": "Control would run through three gatekeepers, Sinochem, Camfin and Rome, none of whom Ferrari can time",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "3.6",
+  "title": "A share-funded bid would price Ferrari stock inside a 39% trading range, so shareholder dilution swings with the day",
+  "intent": "deviation",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "deviation fits a bar (0.60), shown as chart with its takeaway beside it (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_numbers",
+    "kind": "column",
+    "annotations": [
+     "value_line",
+     "deltas"
+    ],
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+   }
+  ]
+ },
+ {
+  "node": "3.7",
+  "title": "The agreement can lock in tyre performance and product exclusivity without touching the margin or the balance sheet",
+  "intent": "structure",
+  "intent_from": "storyline",
+  "form": "issue_tree",
+  "pattern": "diagram:tree",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "driver tree",
+  "confidence": 0.7,
+  "why": [
+   "structure fits driver tree (0.80)"
+  ],
+  "alternatives": [
+   {
+    "form": "icon_rows",
+    "kind": null,
+    "annotations": [],
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows",
+    "pattern": "rows:icons",
+    "arch": "challenge_matrix",
+    "why": "structure fits rows of issues with evidence (0.40)"
+   },
+   {
+    "form": "layout:hub_spoke",
+    "kind": null,
+    "annotations": [],
+    "label": "Hub and spokes",
+    "visual": "layout:hub_spoke",
+    "pattern": "layout:hub_spoke",
+    "arch": "layout",
+    "why": "structure fits built-in layout (hub spoke) (0.50)"
+   }
+  ]
+ },
+ {
+  "node": "3.8",
+  "title": "Control is worth revisiting only if three tests pass: no margin dilution below 39.2%, priced synergy above the premium, neutral customers",
+  "intent": "driver_sensitivity",
+  "intent_from": "storyline",
+  "form": "chart_numbers",
+  "pattern": "chart+big-numbers",
+  "kind": "bar",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with 2-3 big figures",
+  "confidence": 0.7,
+  "why": [
+   "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "tornado",
+    "annotations": [],
+    "label": "Tornado chart with its takeaway beside it",
+    "visual": "chart_panel/tornado",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar",
+    "pattern": "chart:2/3+panel",
+    "arch": "bar_takeaway",
+    "why": "driver_sensitivity fits a bar (0.40), shown as chart with its takeaway beside it"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "Open agreement talks before the 2027 F1 tender, with a default of no bid unless all three gates pass",
+  "intent": "plan",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "closing",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "closing",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ }
+]
