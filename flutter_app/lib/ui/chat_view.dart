@@ -51,6 +51,11 @@ class _ChatViewState extends State<ChatView> {
           ),
         ),
       ),
+      if (app.reconnecting || st.status.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(app.reconnecting ? t('chat.reconnecting', null, 'Reconnecting') : st.status, style: Theme.of(context).textTheme.bodySmall),
+        ),
       Padding(
         padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
         child: ConstrainedBox(

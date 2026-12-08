@@ -64,6 +64,8 @@ class ChatState {
   String state;
   int total = 0; // events seen: the `since` for the next read
   final List<Item> items = [];
+  /// The working line: what the agent is doing now, or the server's connection status. Not an error.
+  String status = '';
 
   bool get busy => state == 'working' || state == 'starting' || state == 'waiting';
 
@@ -150,7 +152,10 @@ class ChatState {
       case 'interrupted':
         _endLive();
         items.add(const Notice('Stopped.'));
+      case 'status':
+        status = (e['text'] ?? '').toString();
       case 'turn_end':
+        status = '';
         _endLive();
     }
   }

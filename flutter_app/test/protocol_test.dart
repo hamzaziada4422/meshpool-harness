@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:meshpool_ui/api/client.dart';
+import 'package:meshpool_ui/app_controller.dart';
 import 'package:meshpool_ui/api/handshake.dart';
 import 'package:meshpool_ui/chat/chat_model.dart';
 import 'package:meshpool_ui/strings.dart';
@@ -52,5 +53,21 @@ void main() {
     expect(t('b'), 'B');
     expect(t('zzz'), 'zzz');
     expect(t.rtl, isTrue);
+  });
+
+  test('reconnect backoff follows the contract', () {
+    expect(AppController.sseBackoff(2), const Duration(milliseconds: 1200));
+    expect(AppController.pollBackoff(0), const Duration(milliseconds: 500));
+    expect(AppController.pollBackoff(3), const Duration(milliseconds: 4000));
+    expect(AppController.pollBackoff(30), const Duration(seconds: 15));
+  });
+
+  test('status events set the working line and the turn end clears it', () {
+    final c = ChatState();
+    c.applyEvent({'type': 'status', 'text': 'Connection lost. Waiting for it to come back...'});
+    expect(c.status, startsWith('Connection lost'));
+    expect(c.items, isEmpty);
+    c.applyEvent({'type': 'turn_end'});
+    expect(c.status, '');
   });
 }
