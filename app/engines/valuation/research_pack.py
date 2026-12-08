@@ -795,7 +795,9 @@ class Sources:
         try:
             from meshpool_harness import browser_fetch
             got = browser_fetch.render(url)
-            if not got or got[2] >= 400:
+            if got is None:
+                raise RuntimeError("page renderer unavailable (Playwright or its Chromium missing, MH_BROWSER_FETCH=0, offline, or the page failed to load)")
+            if got[2] >= 400:
                 return None
             from lxml import html as LH
             root = LH.fromstring(got[1])
@@ -808,7 +810,9 @@ class Sources:
             links = [(" ".join(a.text_content().split()), urllib.parse.urljoin(got[0], a.get("href"))) for a in root.xpath("//a[@href]")]
             text = "\n".join(x.strip() for x in root.text_content().splitlines() if x.strip())
             return {"text": text, "links": links}
-        except Exception:                                  # noqa: BLE001 - no browser or an unparsable page: plain result stands
+        except RuntimeError:
+            raise                                          # logged by the caller: never a silent skip
+        except Exception:                                  # noqa: BLE001 - an unparsable page: the plain result stands
             return None
 
     def news(self, q: str, n: int = 12) -> list:
@@ -1110,6 +1114,9 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
         if d and not _link_pairs(d) and len(d.get("text", "") if isinstance(d, dict) else "") >= 150 and rendered[0] < 4:        # a results page that fills its lists with script
             rendered[0] += 1
             r = _try(pack, f"ir-render:{_host(u)}", src.render, u)
+            if r is None and any(t[0] == f"ir-render:{_host(u)}" and "renderer unavailable" in t[2] for t in pack.tried):
+                rendered[0] = 99                                # no renderer: stop asking, say so once
+                pack.gap("filings", f"{_host(u)} lists its documents by script and the page renderer is unavailable; links not read")
             if r and _link_pairs(r):
                 d = r
                 pack.tried.append(("ir:rendered", u, f"{len(_link_pairs(r))} links after scripts ran"))

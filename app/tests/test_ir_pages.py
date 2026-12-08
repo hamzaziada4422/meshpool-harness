@@ -148,3 +148,25 @@ def test_interim_label_counts_from_the_fiscal_year_end_even_when_the_annual_is_o
     p.add(RP.Fact(section="earnings_releases", text="3Q 2026 Earnings Release", url="u2", date="2026-11-01", period="2026-09-30", kind="presentation", tier=1, quote="q"))
     fr = p.freshness()
     assert fr["labels"]["interim"].startswith("9M FY2026") and fr["annual_behind"]
+
+
+def test_missing_renderer_is_logged_not_skipped():
+    """Mac probe: ir.te.eg statements page = 320 chars of text ('Loading..'), 0 links, so without a renderer nothing is read."""
+    long = "Financial Statements Loading.. Q1 2026 EAS Consolidated Statement " * 6
+
+    def fetch(url):
+        if url == "https://ir.te.eg/en/":
+            return {"text": long, "links": [("Financial Statements", "https://ir.te.eg/en/FinancialInformation/FinancialStatements")]}
+        if url == "https://ir.te.eg/en/FinancialInformation/FinancialStatements":
+            return {"text": long, "links": []}
+        if "stockanalysis" in url:
+            return {"text": "Website | [te.eg](https://www.te.eg/)", "links": []}
+        return {"text": ""}
+
+    def no_render(url):
+        raise RuntimeError("page renderer unavailable (Playwright or its Chromium missing)")
+    boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("down"))  # noqa: E731
+    src = RP.Sources(search=boom, fetch=fetch, news=boom, sec_json=boom, locate=boom, render=no_render)
+    p = RP.build("Telecom Egypt", ticker="ETEL.CA", country="EG", currency="EGP", sources=src, today=TODAY)
+    assert any(t[0].startswith("ir-render") and "renderer unavailable" in t[2] for t in p.tried)
+    assert any("renderer is unavailable" in g["reason"] for g in p.gaps)
