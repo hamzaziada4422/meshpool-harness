@@ -93,6 +93,8 @@ ITEMS = [
     ("M39", "wacc_build", "The WACC build is arithmetically sound: after-tax cost of debt is the pre-tax rate times one minus the tax "
      "rate (tax counted once), the cost of debt sits above the risk-free rate, and the WACC lies between the cost of debt and the "
      "cost of equity", "blocking"),
+    ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
+     "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -760,6 +762,8 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "reference_depth": "the review line names each sheet and the blocks its reference sheet carries that it lacks (for example "
+                       "the DCF lacks discount factor and present value rows): add them from research, then call again.",
     "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
                   "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
                   "debt and the cost of equity",
@@ -783,7 +787,8 @@ SCANNED_FIX = {
     "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
                       "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
                       "investor presentation, then call dcf_from_scanned again with the same arguments and "
-                      "revenue_build={\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
+                      "revenue_build={\"segments\": [{\"name\": ..., \"revenue_m\": <last actual>, \"volume_growth\": 0.05, \"price_growth\": 0.03, "
+                      "\"source\": \"<note, page, date>\"}, ...] (the reported segments, adding up to total revenue) or {\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
                       "\"volume_growth\": 0.06, \"price_label\": \"Revenue per subscriber\", \"price_growth\": "
                       "0.03, \"source\": \"<document, page, date>\", \"rationale\": \"<why these rates>\"}"),
 }

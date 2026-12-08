@@ -832,7 +832,18 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                          "income statement page")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
-    rbuild, rbuild_why = _revenue_build_spec(market.pop("revenue_build", None))   # volume x price (MD rubric M1)
+    rb_in = market.pop("revenue_build", None)
+    segs_ = None
+    if isinstance(rb_in, dict) and rb_in.get("segments"):          # the reported segments, each with its own growth (M1)
+        from engines.sheets import revenue_segments as _RS
+        segs_, why_s = _RS.spec(rb_in["segments"])
+        if segs_ and not _RS.reconciles(segs_, abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6):
+            segs_, why_s = None, ("the segments' revenue does not add up to the reported revenue within 3%: use the "
+                                  "segment note of the same year")
+        rb_in = _RS.aggregate(segs_) if segs_ else {"_segments_why": why_s}
+    rbuild, rbuild_why = _revenue_build_spec(rb_in)   # volume x price (MD rubric M1)
+    if segs_ is None and isinstance(rb_in, dict) and rb_in.get("_segments_why"):
+        rbuild, rbuild_why = None, rb_in["_segments_why"]
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
         market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
@@ -1159,6 +1170,20 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                        + "Reported history is a sanity check on this rate, not its source.")
         rg_a._source_label = _ans_label("market_cagr", answers)
         rg_a.status = _DV.Status.USER
+    y1_ = answers.get("year1_revenue_m")           # the current year's evidence: guidance midpoint or year-to-date run rate
+    rv0_ = fin.value("revenue", fin.years[-1]) if fin.years else None
+    if (isinstance(y1_, (int, float)) and rv0_ and aset.get("revenue_growth") is not None
+            and aset.get("terminal_growth") is not None and len(str(answers.get("year1_revenue_m_source") or "").strip()) >= 30):
+        g1_ = float(y1_) / (abs(rv0_) * fin.scale / 1e6) - 1
+        if -0.5 < g1_ < 2.0:
+            rg1 = aset["revenue_growth"]            # year 1 sits on the evidence for it; the fade to terminal growth follows
+            rg1.value = _DV._fade(g1_, aset["terminal_growth"].at(0), forecast_years)
+            rg1.low, rg1.high = min(rg1.value), max(rg1.value)
+            rg1.reason = (f"Year 1 revenue is anchored on {float(y1_):,.0f} m ({g1_:.1%} growth): "
+                          f"{str(answers['year1_revenue_m_source']).strip()[:300]}. It fades to terminal growth by year "
+                          f"{forecast_years}. " + (f"Market view for the years after: {mc_:.1%}. " if isinstance(mc_, float) else ""))
+            rg1._source_label = _ans_label("year1_revenue_m", answers)
+            rg1.status = _DV.Status.USER
     ronic_ = _ronic_for(fin, answers, aset)
     if ronic_ and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}):
         from engines.valuation import rules as _RU0
@@ -1634,6 +1659,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         aset.checks["fcff_vs_excess_return"] = {"fcff": fcff, "excess_return": eva, "gap": abs(eva - fcff) / abs(fcff)}
     aset.checks["tv_share"] = MC.tv_share_of(p)
     write_research_tab(wb, aset)
+    if rbuild and rbuild.get("segments"):
+        try:
+            from engines.sheets import revenue_segments as _RS2
+            _RS2.write_sheet(wb, rbuild["segments"], last, forecast_years, fin.currency or "")
+        except Exception as _e:  # noqa: BLE001 - the tab is the evidence; the DCF stands on its chain without it
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "engines.sheets.scanned.revenue_segments")
     try:
         from engines.sheets import multiples as _MU
         _MU.write_multiples_tabs(wb, A.get("_answers") or {})
@@ -1713,7 +1745,8 @@ def _revenue_build_spec(spec) -> tuple[dict | None, str]:
     return {"volume": vol, "volume_growth": gv, "price_growth": gp,
             "volume_label": str(spec.get("volume_label") or "Volume (units)")[:60],
             "price_label": str(spec.get("price_label") or "Revenue per unit")[:60],
-            "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400]}, ""
+            "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400],
+            **({"segments": spec["segments"]} if spec.get("segments") else {})}, ""
 
 
 def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:

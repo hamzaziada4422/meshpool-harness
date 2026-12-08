@@ -73,3 +73,108 @@ def test_the_research_hold_is_once_per_company_however_its_name_is_spelled(tmp_p
     assert S._pack_hold("Edita Food Industries", "", "Egypt")
     assert S._pack_hold("Edita Food Industries S.A.E.", "", "Egypt") == ""
     assert "reason_market" in S.ANSWER_PACK
+
+
+def test_what_the_research_found_reaches_the_dcf_call_without_the_model_retyping_it(tmp_path, monkeypatch):
+    import json
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    d = tmp_path / "research" / "EFID.CA"
+    d.mkdir(parents=True)
+    (d / "handoff.json").write_text(json.dumps({
+        "dcf_args": {"consensus_target": 26.05, "consensus_date": "2026-11-20", "consensus_source": "median of 5 brokers"},
+        "answers": {"market_cagr": 0.12, "market_cagr_source": "blended third-party market growth, weights shown here"},
+        "football_rows": [{"label": "Analyst targets (n=5)", "low": 21.0, "mid": 26.05, "high": 31.0, "sources": ["https://x"]}]}))
+    h = S._pack_handoff("Edita", "EFID.CA")
+    assert h["args"]["consensus_target"] == 26.05 and h["answers"]["market_cagr"] == 0.12
+    assert h["answers"]["broker_targets"]["high"] == 31.0 and "Analyst targets" in h["answers"]["broker_targets"]["source"]
+    assert not S._pack_handoff("Nobody", "").get("answers")
+
+
+def test_year_one_revenue_sits_on_the_evidence_the_model_gives(tmp_path, monkeypatch):
+    import test_dcf_md as TD
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    from openpyxl import load_workbook
+
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    fin = TV._egp()
+    rev = abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6
+    ans = {"year1_revenue_m": rev * 1.30, "year1_revenue_m_source": "FY2026 guidance midpoint, results release, 11 Mar 2026"}
+    res = SN.build_dcf(fin, tmp_path / "y1.xlsx", market={"country": "Egypt", "industry": "Apparel", "answers": ans})
+    ws = load_workbook(res["path"], data_only=False)["Inputs"]
+    r = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value).startswith("Revenue growth, first forecast"))
+    assert abs(float(ws.cell(r, 2).value) - 0.30) < 0.005
+
+
+def test_revenue_from_reported_segments_gets_its_own_tab_and_ties_to_the_dcf(tmp_path, monkeypatch):
+    import test_dcf_md as TD
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    from openpyxl import load_workbook
+
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    fin = TV._egp()
+    rev = abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6
+    segs = [{"name": "Domestic", "revenue_m": rev * 0.7, "volume_growth": 0.05, "price_growth": 0.08, "source": "Segment note p.31, FY2025 annual report"},
+            {"name": "Export", "revenue_m": rev * 0.3, "volume_growth": 0.10, "price_growth": 0.12, "source": "Segment note p.31, FY2025 annual report"}]
+    res = SN.build_dcf(fin, tmp_path / "seg.xlsx", market={"country": "Egypt", "industry": "Apparel", "revenue_build": {"segments": segs}})
+    assert res["revenue_build"]["used"], res["revenue_build"]
+    wb = load_workbook(res["path"])
+    assert "Revenue build" in wb.sheetnames
+    labs = [str(c.value) for c in wb["Revenue build"]["A"] if c.value]
+    assert "Domestic: revenue" in labs and "Largest gap over the forecast" in labs
+    bad = SN.build_dcf(TV._egp(), tmp_path / "bad.xlsx", market={"country": "Egypt", "industry": "Apparel", "revenue_build": {
+        "segments": [dict(segs[0], revenue_m=rev * 0.2), dict(segs[1], revenue_m=rev * 0.2)]}})
+    assert not bad["revenue_build"]["used"] and "add up" in bad["revenue_build"]["why"]
+
+
+def test_three_named_peers_set_the_exit_multiple_as_their_median(tmp_path, monkeypatch):
+    """M27 fixed in the system: a researched peer table is the exit multiple's source, not a sentence the model must write."""
+    import json
+    import test_dcf_md as TD
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(TD.SPEC.read_text())
+    peers = [{"name": n, "ev_ebitda": m, "source": "Company filings and closing prices, 20 Nov 2026"}
+             for n, m in (("Deere", 12.1), ("Caterpillar", 11.8), ("CNH", 9.4))]
+    ans = {"beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US machinery unlevered beta corrected for cash, 1.10, January 2026, 10-K peers",
+           "debt_weight": 0.1, "debt_weight_source": "Net debt over market capitalisation, 10-K and closing price, November 2026, Example Industrial",
+           "peer_multiples": peers}
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(TD.SPEC_BUILD), answers=ans)
+    assert not failed, text
+    g = dcf_md.grade(str(proj / "ex.xlsx"))
+    item = next(x for x in g["items"] if x["key"] == "exit_peers")
+    assert item["status"] == "ok" or item["status"] == "pass", item
+    assert "peers named" in item["detail"], item
+
+
+def test_reference_index_names_the_blocks_a_sheet_lacks(tmp_path):
+    from openpyxl import Workbook
+    from engines.valuation import reference_index as RI
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DCF"
+    for i, lab in enumerate(["Revenue", "EBITDA", "Depreciation", "EBIT", "Tax", "Capex", "Free cash flow", "Terminal value"], 1):
+        ws.cell(i, 1, lab)
+    got = {t: (role, miss) for t, role, miss in RI.gaps(wb)}
+    role, miss = got["DCF"]
+    assert role == "dcf" and "discount factor" in miss and "present value" in miss and "revenue" not in miss
+    assert "terminal value" not in miss
+
+
+def test_the_rubric_carries_the_reference_depth_item(tmp_path):
+    import test_sheets_statements as TS
+    from engines.valuation import dcf_md
+    p = tmp_path / "m.xlsx"
+    TS.build_model(p)
+    items = {i["key"] if "key" in i else i["id"]: i for i in dcf_md.grade(str(p))["items"]}
+    assert any(k == "reference_depth" or v.get("id") == "M40" for k, v in items.items())

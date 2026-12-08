@@ -1188,6 +1188,20 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
         ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
+        ho_ = _pack_handoff(company, ticker)
+        for k_, v_ in (ho_.get("answers") or {}).items():           # the research feeds the build itself (M32, M34, M38)
+            if ans0.get(k_) in (None, ""):
+                ans0[k_] = v_
+        for k_, v_ in (ho_.get("args") or {}).items():
+            if given.get(k_) in (None, ""):
+                given[k_] = v_
+        pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
+               and x.get("name")]
+        if len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the named peer set's median
+            import statistics as _ST
+            ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
+            ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
+                                            + " (each peer's source and date on the Multiples tab)")
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
@@ -1396,6 +1410,7 @@ _MASTER_SEEN: set = set()
 _PACK_HELD: set = set()
 ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-year government yield: publisher, page, date>\", "
                "\"shares_outstanding_m\": 1400, \"shares_outstanding_m_source\": \"<filing, date, basic plus dilution>\", "
+               "\"year1_revenue_m\": 25800, \"year1_revenue_m_source\": \"<guidance midpoint or year-to-date run rate, document, date>\", "
                "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
                "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
                "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "
@@ -1405,6 +1420,23 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
                "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
                "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
+
+
+def _pack_handoff(company, ticker) -> dict:
+    """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
+    market growth view and the broker range. The model's own figures always win; this fills what it left out."""
+    try:
+        f = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
+        d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {"args": dict(d.get("dcf_args") or {}), "answers": dict(d.get("answers") or {})}
+    rows = d.get("football_rows") or []
+    if rows and isinstance(rows[0].get("low"), (int, float)) and isinstance(rows[0].get("high"), (int, float)):
+        r0 = rows[0]
+        out["answers"].setdefault("broker_targets", {"low": r0["low"], "median": r0.get("mid"), "high": r0["high"],
+                                                      "source": f"{r0['label']}; " + ", ".join(r0.get("sources") or [])[:300]})
+    return out
 
 
 def _pack_hold(company, ticker, country, sec: bool = False) -> str:
@@ -1423,8 +1455,9 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
             + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
                "for the filings, guidance, broker targets and the market growth it finds. ")
             + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
-               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (volume x price from the reported "
-            "segments or units) plus the research as answers, every figure with its source: " + ANSWER_PACK
+               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (the reported segments: {\"segments\": [{\"name\", \"revenue_m\" (last actual, adding up to total "
+            "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
+            "plus the research as answers, every figure with its source: " + ANSWER_PACK
             + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
             "operating_income, da and capex for every year, not only the last.")
 
@@ -1630,6 +1663,11 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
     out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
+        (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
+                                                      "football_rows": r.get("football_rows") or []}), encoding="utf-8")
+    except OSError as e:
+        swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
     if r["dcf_args"]:
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
