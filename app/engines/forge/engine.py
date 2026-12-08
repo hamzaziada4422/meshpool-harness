@@ -400,6 +400,17 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
             return r_["choices"][0]["message"].get("content") or ""
         out, _why = deck_target(user_deck, task, root)
         part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+        try:                                       # a lasting preference in the comment updates the company skill
+            from engines.forge import company_skill as _CS
+            _CS.learn_from_request(task)
+        except Exception:  # noqa: BLE001
+            pass
+        from engines.forge import deckedit as _DE  # an exact swap is done in place with python-pptx, no model call
+        sim = _DE.simple_edit(task, run, part)
+        if sim:
+            os.replace(part, out)
+            return {"ok": True, "answer": f"Changed {out.name}: {sim['changed']} place(s) edited in place, every other page untouched.",
+                    "artifacts": [str(out)], "evidence": [], "turns": 0, "reason": "done"}
         got = CDK.revise(_chat, run, task, part)
         if got:
             os.replace(part, out)

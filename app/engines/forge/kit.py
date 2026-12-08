@@ -350,6 +350,25 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
         tb(sl, cx - 1.3, cy - 0.5, 2.6, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
 
 
+def icon(sl, meaning, x, y, d=0.5, color=None):
+    """Place the library icon for a meaning (the app's icon library, coloured like the deck) and return True; False when no
+    icon honestly fits (then place none). Works only inside the app (the kit finds engines/forge/render from its folder)."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import render as R
+        name = R.icon_concept(meaning)
+        png = R._icon_png(name, str(color or NAVY).lstrip('#')) if name else None
+        if not png:
+            return False
+        sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
+        return True
+    except Exception:
+        return False
+
+
 def cover(prs, title, subtitle, footer="", logo=None):
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)

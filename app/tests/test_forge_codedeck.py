@@ -276,3 +276,26 @@ def test_deckedit_changes_only_the_named_slide(tmp_path):
     after = [[s["text"] for s in m["shapes"]] for m in DE.Deck(p).slide_map()]
     assert after[0] == before[0] and after[1] == before[1] and after[2] != before[2]
     assert (tmp_path / "slide_map.json").exists()
+
+
+def test_simple_edit_in_place_and_learned_overrides(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    from engines.forge import deckedit as DE, company_skill as CS
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    sl = K.frame(prs, "The ocean holds 97.5% of Earth's water and drives the whole loop", "Source: Wikipedia", 2, 2)
+    K.tb(sl, 0.6, 1.6, 6, 1, "Ocean holds 97.5% of water")
+    run = tmp_path / "run"; run.mkdir()
+    prs.save(str(run / "deck.pptx"))
+    (run / "deck_best.py").write_text("T = 'Ocean holds 97.5% of water'\nT2 = 'The ocean holds 97.5% of Earth'\n")
+    got = DE.simple_edit("replace '97.5%' with '97.4%'", run, tmp_path / "out.pptx")
+    assert got and got["changed"] >= 1 and "97.4%" in (run / "deck_best.py").read_text()
+    assert DE.simple_edit("make slide 2 punchier", run, tmp_path / "o2.pptx") is None
+    assert CS.learn_from_request("no icons please, and primary colour #1A2B3C") == ["no icons", "colour 1A2B3C"]
+    assert CS.overrides()["colors"]["primary"] == "1A2B3C"
+    notes = CD.skill_notes([{"title": "A cycle of four stages that repeats forever in the closed loop", "dashes": ["a", "b", "c"]}])
+    assert "1A2B3C" in notes and "icons none" in notes

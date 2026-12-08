@@ -99,3 +99,41 @@ class Deck:
         self.prs.save(str(p))
         (p.parent / "slide_map.json").write_text(json.dumps(self.slide_map(), indent=1))
         return p
+
+
+import re as _re
+import shutil as _sh
+
+
+def simple_edit(task: str, run: Path, out_pptx: Path) -> dict | None:
+    """Follow-ups that are exact text or colour swaps ("replace 'Q3' with 'Q4'", "change colour 1B2A4A to D96B00") are
+    applied IN PLACE to a copy of the deck and, so the two never drift apart, to the saved build script. Returns None for
+    anything else (the model edits the script then) or when the old text is not found literally in both."""
+    m = _re.search(r"""replace\s+["'\u2018\u201c](.+?)["'\u2019\u201d]\s+with\s+["'\u2018\u201c](.+?)["'\u2019\u201d]""", task, _re.I)
+    c = _re.search(r"colou?r\s+#?([0-9a-f]{6})\s+(?:to|with)\s+#?([0-9a-f]{6})", task, _re.I)
+    script = Path(run) / "deck_best.py"
+    if not (m or c) or not script.is_file():
+        return None
+    src = Path(run) / "deck.pptx"
+    if not src.is_file():
+        return None
+    code = script.read_text()
+    if m and m.group(1) not in code:
+        return None                               # the script builds that text some other way: let the model edit it
+    _sh.copyfile(src, out_pptx)
+    d = Deck(out_pptx); n = 0
+    for i in range(1, len(d.prs.slides) + 1):
+        if m:
+            n += d.replace_text(i, m.group(1), m.group(2))
+        else:
+            n += d.recolor(i, c.group(1), c.group(2))
+    if not n:
+        out_pptx.unlink(missing_ok=True)
+        return None
+    d.save()
+    if m:
+        script.write_text(code.replace(m.group(1), m.group(2)))
+    else:
+        script.write_text(_re.sub(c.group(1), c.group(2), code, flags=_re.I))
+    _sh.copyfile(out_pptx, Path(run) / "deck.pptx")
+    return {"pptx": str(out_pptx), "changed": n, "issues": d.verify()}

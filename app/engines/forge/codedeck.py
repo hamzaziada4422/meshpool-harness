@@ -26,6 +26,7 @@ K.table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl={row idx},fmt={(r,c):dict(fill,bo
 K.chart(sl,x,y,w,h,cats,[(name,[vals])],colors,fmt='0.0',stacked,horizontal,legend,point_colors,labels)  bar/column
 K.line_chart(sl,x,y,w,h,cats,[(name,[vals])],fmt='0.0',minv,maxv)  K.waterfall(sl,x,y,w,h,[(label,value,'start'|'delta'|'end')])
 K.cycle(sl,x,y,w,h,[(head,detail)...],center='label')  a CIRCLE of numbered stages with arrows, last back to first: use for ANY loop or cycle (never chevrons or a list for a cycle)
+K.icon(sl,'meaning',x,y,d)  library icon in the deck colour; False when none fits (then place none)
 K.football_field(sl,x,y,w,h,[(method,low,high)],mark=current_price)  ; colours: K.NAVY K.ACC K.GREY K.LG K.MG K.WHITE K.BLUEG
 prs.save(os.environ['DECK_OUT']) at the end. Call K.lint(prs) before saving and fix what it lists."""
 
@@ -131,7 +132,15 @@ def skill_notes(outline: list[dict]) -> str:
         sk = CS.active() or CS.Skill(CS.build(None))
     except Exception:  # noqa: BLE001 - no skill: no notes, said in the log by the caller
         return ""
+    ovr = CS.overrides()
+    roles = sk.d["colors"]["roles"]
+    prim = (ovr.get("colors") or {}).get("primary") or roles.get("dk2") or roles.get("accent1")
+    acc = (ovr.get("colors") or {}).get("accent") or roles.get("accent2")
     lines = ["COMPANY SKILL (ask-and-answer; follow it, do not guess). Series colours: " + ", ".join(sk.series_colors(4))]
+    if prim:
+        lines.append(f"Start the script with K.set_theme(primary='{str(prim).lstrip('#')}'" + (f", accent='{str(acc).lstrip('#')}'" if acc else "") + ") so the deck wears the client's colours.")
+    lines.append("Icons: K.icon(sl, 'meaning', x, y, d) places a library icon or returns False when none fits honestly; use icons on a page only when the page's note says allowed, and give EVERY item an icon or none.")
+    lines += [f"Learned preference: {n}" for n in ovr.get("notes") or []]
     for i, x in enumerate((o for o in outline if o.get("archetype") not in ("agenda", "section_divider")), 1):
         text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
         st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
