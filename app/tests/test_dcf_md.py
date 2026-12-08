@@ -285,7 +285,7 @@ def test_a_spec_with_gaps_is_sent_back_before_anything_is_built(tmp_path):
     bad["years"] = {"2025": {k: v for k, v in spec["years"]["2025"].items() if k != "da"} | {"ebitdaa": 1}}
     fin, probs = SN.financials_from_spec(bad, tmp_path / "s.json")
     text = " ".join(probs)
-    assert fin is None and "source" in text and "two fiscal years" in text and "ebitdaa" in text and "'da'" in text
+    assert fin is None and "'da'" in text          # an unknown line and a missing source no longer refuse; a missing core line does
 
 
 @lo
