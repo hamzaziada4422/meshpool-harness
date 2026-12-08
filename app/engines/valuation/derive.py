@@ -656,8 +656,11 @@ def da_pct_revenue(ctx: Context):
     if not hist:
         return None
     v = _median(hist)
+    last = max(hist, key=lambda h: str(h.source.as_of)).value
+    step = (f" Last year was {_pc(last)}: D&A steps down because the amortisation of acquired intangibles rolls off while "
+            "capex stays at its own level." if v and abs(last - v) / abs(v) > 0.35 else "")
     return _A("da_pct_revenue", round(v, 6), "pct", "history_median",
-              f"D&A as a share of revenue: the median of the last {len(hist)} year(s) ({_pc(v)}).", hist)
+              f"D&A as a share of revenue: the median of the last {len(hist)} year(s) ({_pc(v)})." + step, hist)
 
 
 @register("capex_pct_revenue")
@@ -683,11 +686,11 @@ def capex_pct_revenue(ctx: Context):
         end = da.at(0) * ratio
         ev += ind[:1]
         how = f"D&A times the industry capex to D&A ratio ({ratio:.2f}x, bounded to 1 to 2)"
-    end = max(end, da.at(0))
+    end = min(max(end, da.at(0)), 1.3 * da.at(0))     # a steady state reinvests D&A plus growth; beyond 1.3x it is a plug
     path = _ramp(start, end, n)
     return _A("capex_pct_revenue", path, "pct", "maintenance_plus_growth",
               f"Starts at the median capex share of the last {len(hist)} year(s) ({_pc(start)}) and moves to a steady "
-              f"state of {_pc(end)} by year {n}: {how}. Capex never ends below D&A.", ev,
+              f"state of {_pc(end)} by year {n}: {how}. Capex never ends below D&A or above 1.3 times it.", ev,
               low=min(path), high=max(path))
 
 

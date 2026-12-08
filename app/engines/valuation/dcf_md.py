@@ -715,6 +715,25 @@ def issues(res: dict) -> list[str]:
 
 
 SCANNED_FIX = {
+    "bridge_ties": "read the debt and cash lines of the latest balance sheet (borrowings, bonds, overdrafts; cash and "
+                   "equivalents) and call dcf_from_scanned again with answers debt_m / cash_m equal to them, or keep your "
+                   "figure and add debt_m_source / cash_m_source naming the filing note, page and date.",
+    "shares_sourced": "call dcf_from_scanned again with answers shares_outstanding_m and shares_outstanding_m_source: the "
+                      "filing, its date, basic shares plus the dilution (options, RSUs, converts) you added.",
+    "terminal_reconcile": "one terminal method is wrong: re-source the exit multiple from named peers, or revisit terminal "
+                          "growth and reinvestment, then call dcf_from_scanned again; say which method the value rests on.",
+    "exit_peers": "research 4 to 6 listed peers' EV/EBITDA (web search, the peers' filings or a market data page), take "
+                  "the median, and call dcf_from_scanned again with answers exit_multiple and exit_multiple_source "
+                  "(\"Peer median EV/EBITDA NTM, Adobe 22.0x, Intuit 21.0x ..., Nov 2026, <where>\").",
+    "rf_consistent": "use one dated 10-year yield: pass answers local_yield (the 10-year yield, with its date in the reply) once; the engine uses it everywhere.",
+    "research_sourced": "give each missing assumption a named source through its *_source answer (beta_unlevered, "
+                        "exit_multiple, cost_of_debt) and a filing page for the operating ones.",
+    "own_gates": "the engine's own release gate blocked the model: read the BLOCK line on the Assumption research tab "
+                 "and fix what it names before anything else.",
+    "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
+                   "terminal-year capex that is a multiple of history.",
+    "gap_explained": "add a line saying how much of the gap to the market price comes from share count, net debt, "
+                     "growth and WACC.",
     "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
               "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
               "change terminal growth, and say in the reply which value you stand behind and why.",
@@ -738,9 +757,9 @@ def tool_note(res: dict, fixes: dict | None = None) -> str:
     if not bad:
         return head
     parts = []
-    for it in bad[:6]:
+    for it in bad[:10]:
         fx = (fixes or {}).get(it["key"])
-        parts.append(f"{it['id']} {it['key']}: {fx or it['detail']}")
+        parts.append(f"{it['id']} {it['key']}: {it['detail']}" + (f" Fix: {fx}" if fx and fx != it["detail"] else ""))
     return head + " " + " ".join(p.rstrip(".") + "." for p in parts)
 
 
@@ -761,7 +780,7 @@ if __name__ == "__main__":
 BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
          "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
          "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
-         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
+         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: answers keys the engine reads: local_yield, debt_m, cash_m, leases_m, nci_m, shares_outstanding_m (each needs <key>_source), beta_unlevered, exit_multiple, cost_of_debt, terminal_growth, capex_end, ebitda_margin_end (others are ignored). For a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
 
 
 HOUSE_RULES = (

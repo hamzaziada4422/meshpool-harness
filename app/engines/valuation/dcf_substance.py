@@ -201,10 +201,13 @@ def _history_tie(bk):
     da, dh = _inp(bk, r"^depreciation and amortisation / revenue$"), _inp(bk, r"^depreciation and amortisation / revenue, last")
     if da and dh and da[0] and dh[0] and abs(da[0] - dh[0]) / dh[0] > 0.35 and not re.search(r"step.?down|because|as the|rolls? off", da[2], re.I):
         out.append(f"D&A {da[0]:.1%} of revenue against {dh[0]:.1%} last year, unexplained ({da[3]})")
-    ce, ch = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^capital expenditure / revenue, last hist")
-    if ce and ch and ce[0] and ch[0] and ce[0] > 5 * ch[0] and re.search(r"solve|plug|steady", ce[1], re.I):
-        out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}, set by a "
-                   f"solve, not an assumption ({ce[3]})")
+    ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
+    ch = _inp(bk, r"^capital expenditure / revenue, last hist")
+    if ce and dd and ce[0] and dd[0] and re.search(r"solve|plug|steady", ce[1], re.I) and (
+            ce[0] > 2 * dd[0] or (ce[0] > 1.5 * dd[0] and ch and ch[0] and ce[0] > 10 * ch[0])):
+        out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
+                   + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
+                   + f", set by a solve: show maintenance plus growth capex and why history does not carry ({ce[3]})")
     if out:
         return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base")
     return _item("history_tie", "pass", "D&A and capex tie to the historical base")
