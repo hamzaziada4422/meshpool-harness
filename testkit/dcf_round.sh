@@ -12,6 +12,13 @@ git clone -q --branch "$BRANCH" https://github.com/hamzaziada4422/meshpool-harne
 cd "$DIR/app" || exit 1
 OUT="$DIR/testkit/dcf_runs/$ROUND"; mkdir -p "$OUT"
 PORT=8796; lsof -i :$PORT >/dev/null 2>&1 && PORT=8797
+# Isolated data home: never the real app folder (its chats, office server and settings stay untouched). Only the
+# settings file is copied in, read-only, so the run keeps the saved model key.
+BENCH_HOME="$(mktemp -d "${TMPDIR:-/tmp}/meshpool-bench-XXXXXX")"
+for REAL in "$HOME/Library/Application Support/meshpool" "$HOME/Library/Application Support/Meshpool"; do
+  [ -f "$REAL/meshpool.config" ] && cp "$REAL/meshpool.config" "$BENCH_HOME/meshpool.config" && break
+done
+export MESHPOOL_HOME="$BENCH_HOME"
 env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
   MH_SOFFICE="$APP/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice" \
   "$APP/python/bin/python3.12" ../testkit/dcf_md_bench.py --out "$OUT" --only "$ONLY" --budget "$TOTAL" \
@@ -21,4 +28,5 @@ rm -f "$OUT/app.log"; find "$OUT" -name .venv -prune -exec rm -rf {} + 2>/dev/nu
 grep -rIl "/Users/" "$OUT" 2>/dev/null | xargs -r sed -i '' -E 's#/Users/[A-Za-z0-9._-]+#/Users/user#g'
 git add testkit/dcf_runs && git commit -q -m "DCF bench $ROUND results [skip ci]" && \
   (git pull -q --no-rebase origin "$BRANCH"; git push -q origin "$BRANCH")
+rm -rf "$BENCH_HOME"
 echo "DONE $DIR"; tail -30 "$OUT/results.md" 2>/dev/null
