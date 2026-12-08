@@ -1,0 +1,14 @@
+{
+ "kind": "explainer",
+ "audience": "",
+ "question": "Make a short explainer deck on the water cycle for a general audience.",
+ "options": [],
+ "no_cover": false,
+ "slides": 5,
+ "skeleton": [
+  "The point in one line",
+  "The context the reader needs",
+  "The evidence",
+  "What it means for the reader"
+ ]
+}
