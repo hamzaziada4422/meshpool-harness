@@ -3391,7 +3391,7 @@ built by the engine: do not write them.""",
         def _cd_chat(system, user, mt):
             # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the
             # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
-            os.environ.setdefault("MH_STREAM_FIRST_S", "420")
+            os.environ.setdefault("MH_STREAM_FIRST_S", "90")      # one retry in codedeck.write; a simple deck must not stall
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
