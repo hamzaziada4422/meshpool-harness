@@ -116,3 +116,14 @@ def test_digest_keeps_user_words_and_flags_tool_problems():
     msgs = MSGS + [{"role": "tool", "content": "Traceback: boom"}]
     d = SL.digest(msgs)
     assert "USER: Build me a DCF" in d and "tool result (problem)" in d
+
+
+def test_learned_tab_api_lists_and_undoes():
+    from urllib.parse import urlparse
+    from meshpool_harness.ui import memory_api as MA
+    SL.review("c13", MSGS, client=_c(facts=[], skills=[_skill()]), model="m")
+    st, d = MA.handle("GET", urlparse("/api/memory/learned"))[:2]
+    assert st == 200 and [s["id"] for s in d["skills"]] == ["build-dcf-workbook"] and d["skills"][0]["can_undo"]
+    st, r = MA.handle("POST", urlparse("/api/memory/learned/undo"), b'{"skill": "build-dcf-workbook"}')[:2]
+    assert st == 200 and r["result"] == "removed" and SK.get("build-dcf-workbook") is None
+    assert MA.handle("POST", urlparse("/api/memory/learned/undo"), b'{"skill": "nope"}')[0] == 400

@@ -344,3 +344,21 @@ def undo(sid: str) -> str:
     SK.remove(sid)
     _log({"action": "undo", "skill": sid, "before": None})
     return "removed"
+
+
+def learned_view() -> dict:
+    """For the Memory page's Learned tab: the skills the loop wrote (with what it last changed and why) and its log."""
+    log = learned_log(200)
+    last: dict[str, dict] = {}
+    for r in log:
+        if r.get("skill"):
+            last[r["skill"]] = r
+    skills = []
+    for k in _learned_skills():
+        r = last.get(k["id"], {})
+        skills.append({"id": k["id"], "description": k["description"], "preview": k["body"][:600],
+                       "at": r.get("at"), "why": r.get("why", ""), "can_undo": r.get("action") in ("create", "update")})
+    skills.sort(key=lambda x: -(x["at"] or 0))
+    return {"skills": skills, "on": _on(),
+            "log": [{"at": r.get("at"), "action": r.get("action"), "skill": r.get("skill"), "why": r.get("why", "")}
+                    for r in reversed(log)][:50]}
