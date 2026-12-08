@@ -1,7 +1,6 @@
 """WS04 WP3a: the usage ledger wired into the chat agent, the engines' loop and the office jobs (S-02, X-10, W-14,
 M04-02, M35-02, M28-07, M28-02 agent part). Mock servers only; nothing reaches a real model."""
 import json
-import os
 import sys
 import threading
 import time
@@ -326,7 +325,7 @@ def test_stop_before_connect_keeps_the_slot_and_sends_nothing(serve, monkeypatch
 def test_reviewer_calls_obey_the_cap(serve, monkeypatch, tmp_path):
     monkeypatch.setenv("MH_MAX_INFLIGHT", "2")
     GW._CFG["t"] = 0
-    srv = serve(delay=0.4)
+    srv = serve(delay=1.5)               # long enough that all four starts overlap even on a loaded worker
     a = _agent(tmp_path)
     errs = []
 
