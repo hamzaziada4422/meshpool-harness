@@ -318,6 +318,38 @@ def chevrons(sl, x, y, w, steps, h=0.85, size=12):
             tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
 
 
+def cycle(sl, x, y, w, h, steps, center=None, size=12):
+    """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
+    last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
+    import math
+    n = len(steps); cx, cy = x + w / 2, y + h / 2
+    rx, ry = w / 2 - 1.55, h / 2 - 0.62
+    nw, nh = 2.7, 0.95
+    pts = []
+    for i in range(n):
+        a = -math.pi / 2 + 2 * math.pi * i / n
+        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
+    for i in range(n):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
+        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        d = math.hypot(x2 - x1, y2 - y1) or 1
+        ux, uy = (x2 - x1) / d, (y2 - y1) / d
+        ln = sl.shapes.add_connector(1, Inches(mx - ux * 0.35), Inches(my - uy * 0.35), Inches(mx + ux * 0.35), Inches(my + uy * 0.35))
+        ln.line.color.rgb = ACC; ln.line.width = Pt(2.5)
+        etree.SubElement(ln.line._get_or_add_ln(), qn('a:tailEnd'), type='triangle')
+    for i, st in enumerate(steps):
+        px, py = pts[i]
+        b = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(px - nw / 2), Inches(py - nh / 2), Inches(nw), Inches(nh))
+        b.fill.solid(); b.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; b.line.fill.background(); b.shadow.inherit = False
+        tf = b.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf.margin_left = tf.margin_right = Inches(0.12)
+        _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+        if len(st) > 1 and st[1]:
+            p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
+    if center:
+        tb(sl, cx - 1.3, cy - 0.5, 2.6, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+
+
 def cover(prs, title, subtitle, footer="", logo=None):
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
@@ -341,6 +373,19 @@ def lint(prs, min_words=45, max_title_words=30):
     bad = []
     W, H = prs.slide_width, prs.slide_height
     for i, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:                      # an empty box: a filled shape with no text that no text sits on
+            if i > 1 and sh.shape_type == 1 and not (sh.has_text_frame and sh.text_frame.text.strip()) \
+                    and sh.width * sh.height > 914400 * 914400 * 0.6 and sh.height > 914400 * 0.3 and sh.width > 914400 * 0.3:
+                L, T, R, B = sh.left, sh.top, sh.left + sh.width, sh.top + sh.height
+                if not any(o is not sh and o.has_text_frame and o.text_frame.text.strip() and o.left is not None
+                           and o.left >= L - 20000 and o.top >= T - 20000 and o.left + o.width <= R + 20000 and o.top + o.height <= B + 20000
+                           for o in sl.shapes):
+                    bad.append((i, "an empty box: a filled shape with no text or exhibit on it"))
+            if sh.has_text_frame:
+                for para in sh.text_frame.paragraphs:
+                    for r_ in para.runs:
+                        if r_.font.name and r_.font.name != FONT:
+                            bad.append((i, f"font {r_.font.name} differs from the deck font {FONT}")); break
         txts = []
         for sh in sl.shapes:
             if sh.left is not None and (sh.left < -10 or sh.top < -10 or sh.left + sh.width > W + 20000 or sh.top + sh.height > H + 20000):

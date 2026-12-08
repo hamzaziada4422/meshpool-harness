@@ -25,6 +25,7 @@ K.sowhat(sl, text, y=6.12) orange-marked takeaway bar ; K.kpi_cards(sl,x,y,w,[(b
 K.table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl={row idx},fmt={(r,c):dict(fill,bold,color)},align_right_from=col)  rows[0] is the header
 K.chart(sl,x,y,w,h,cats,[(name,[vals])],colors,fmt='0.0',stacked,horizontal,legend,point_colors,labels)  bar/column
 K.line_chart(sl,x,y,w,h,cats,[(name,[vals])],fmt='0.0',minv,maxv)  K.waterfall(sl,x,y,w,h,[(label,value,'start'|'delta'|'end')])
+K.cycle(sl,x,y,w,h,[(head,detail)...],center='label')  a CIRCLE of numbered stages with arrows, last back to first: use for ANY loop or cycle (never chevrons or a list for a cycle)
 K.football_field(sl,x,y,w,h,[(method,low,high)],mark=current_price)  ; colours: K.NAVY K.ACC K.GREY K.LG K.MG K.WHITE K.BLUEG
 prs.save(os.environ['DECK_OUT']) at the end. Call K.lint(prs) before saving and fix what it lists."""
 
@@ -61,6 +62,8 @@ WORKED PAGE (the shape every content page takes; real values come from the facts
   K.chart(sl, 0.4, 1.45, 7.4, 4.5, ["FY22","FY23","FY24","FY25"], [("Services",[F['s22'],F['s23'],F['s24'],F['s25']]),("Hardware",[...])], stacked=True)
   K.bullets(sl, 8.0, 1.45, 4.9, 4.5, ["Services revenue rose from $X bn to $Y bn (FY22-FY25), a 14% CAGR, against 2% for hardware", "Gross margin on services is 71% against 36% on hardware (10-K p.40)", "..."], size=13, head="What the numbers say")
   K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
+- When the content is a cycle or loop (water cycle, flywheel, feedback loop), draw it with K.cycle, one stage per node with its fact
+  beside or under it. No shape may be empty: every box carries text or an exhibit. One font family only (the kit's).
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
 - Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.

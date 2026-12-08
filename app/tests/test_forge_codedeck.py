@@ -229,3 +229,19 @@ def test_the_guard_lets_a_long_call_run_past_its_short_limit():
             time.sleep(0.3)
             return {"ok": kw}
     assert T.GuardedClient(Slow(), call_s=0.05).chat(_call_s=5, x=1) == {"ok": {"x": 1}}
+
+
+def test_cycle_diagram_and_empty_box_lint(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    sl = K.frame(prs, "The Sun lifts water and gravity returns it in four stages, one closed circuit", "Source: Hydrosphere, Wikipedia", 2, 3)
+    K.cycle(sl, 0.4, 1.45, 8.0, 4.6, [("Evaporation", "Sun heats the ocean"), ("Condensation", "Vapour cools"),
+                                       ("Precipitation", "Rain and snow fall"), ("Collection", "Runoff and soil")], center="One loop")
+    n = len(sl.shapes)
+    assert n >= 13                                     # 4 nodes, 4 arrows, centre label and the frame
+    K.rect(sl, 8.8, 1.5, 4.0, 3.0, K.LG)               # a box with nothing on it
+    found = [t for _, t in K.lint(prs) if "empty box" in t]
+    assert found
