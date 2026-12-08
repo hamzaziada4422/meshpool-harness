@@ -471,8 +471,9 @@ class Skill:
                     from . import kb
                     for cat in t["cats"]:
                         ids += [i["id"] for i in kb.search(category=cat, scope="full_slide", limit=limit)]
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as e:  # noqa: BLE001
+                    from meshpool_harness.core.swallowed import swallowed
+                    swallowed(e, "company_skill.library_ids")
         return ids[:limit]
 
     # --- one slide

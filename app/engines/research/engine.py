@@ -182,8 +182,9 @@ def solve(task: str, *, workdir: str, task_id: str, files: list[str] | None = No
         from meshpool_harness import marketdata
         if marketdata.guidance():
             task += "\n\n" + marketdata.guidance()
-    except Exception:  # noqa: BLE001 - licensed data is a bonus: research runs without it
-        pass
+    except Exception as e:  # noqa: BLE001 - licensed data is a bonus: research runs without it
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(e, "research.marketdata_guidance")
     client = client or LiveClient(phase)
     ctx = {"task_id": task_id, "model": model, "profile": "deepseek", "role": "worker"}
     r = run(task, client=client, model=model, profile=None, ws=ws, ctx=ctx, system_text=SYSTEM,
