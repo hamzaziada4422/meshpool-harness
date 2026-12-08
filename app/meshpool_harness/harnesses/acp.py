@@ -351,6 +351,11 @@ def office_server(roots: list[str], edit_only: bool = False) -> dict:
            "MESHPOOL_HOME": str(C.home()), "MESHPOOL_CONFIG": str(C.config_path()), "PYTHONUTF8": "1",
            "PYTHONIOENCODING": "utf-8"}
     env = {**passthrough_env(), **env}                 # proxies, CA bundles, MH_* and MESHPOOL_* settings
+    # An outside harness gives an MCP tool call about 60 s (OpenCode ignores a longer per-server timeout). A build
+    # call that waits the server's usual 100 s was cut off every time, and the deck was never delivered (Dec 2026):
+    # waiting 40 s then returns "still running" with a job id, and office_job_status polls the same way.
+    # MH_HARNESS_TOOL_WAIT_S: seconds an office tool call waits under an outside harness (default 40)
+    env.setdefault("OFFICE_WAIT_S", os.environ.get("MH_HARNESS_TOOL_WAIT_S") or "40")
     for k in ("MH_MODEL", "PYTHONPYCACHEPREFIX", "PATH"):
         if os.environ.get(k):
             env[k] = os.environ[k]
@@ -372,7 +377,7 @@ def office_extra(workdir: str) -> dict:
     `meshpool acp --profile work`, so they cannot drift. The engines may run 280 s; this client waits 330 s."""
     spec = office_server([workdir])
     env_ = {e["name"]: e["value"] for e in spec["env"]}
-    env_.setdefault("OFFICE_WAIT_S", "280")
+    env_["OFFICE_WAIT_S"] = "280"                      # meshpool's own client waits 330 s (outside harnesses get 40)
     # per_call_project: one office process for the whole app; each call carries its own chat's folder
     return {spec["name"]: {"command": spec["command"], "args": spec["args"], "env": env_, "timeout": 330,
                            "per_call_project": True}}
@@ -1291,11 +1296,14 @@ class ACPAgent:
                 return
             want = pick
         else:
-            if bare == now or now.startswith((bare + "[", bare + "/")):
+            if bare == now or now.startswith((bare + "[", bare + "/")) or now.endswith("/" + bare):
                 return                         # already on it; switching anyway makes Hermes rebuild its agent
             # Codex names its models "<model>[<effort>]" (deepseek-v4.1-flash[medium]) and refuses a bare id
-            want = bare if bare in ids or not ids else next((i for i in ids if i.startswith((bare + "[", bare + "/"))),
-                                                            bare)
+            # OpenCode names them "<provider>/<model>" (meshpool/deepseek-v4.1-flash): a bare id is read as a provider
+            # and refused ("model not found"), so the thread kept OpenCode's own model (Dec 2026, water cycle deck)
+            want = bare if bare in ids or not ids else next(
+                (i for i in ids if i.startswith((bare + "[", bare + "/")) or i.endswith("/" + bare)
+                 or ("/" in i and i.split("/", 1)[1].startswith(bare + "["))), bare)
         try:
             self._request("session/set_model", {"sessionId": self.acp_session, "modelId": want}, timeout=60)
             self.model_now = want
