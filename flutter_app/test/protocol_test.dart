@@ -70,4 +70,15 @@ void main() {
     c.applyEvent({'type': 'turn_end'});
     expect(c.status, '');
   });
+
+  test('an error with again offers retry and earlier messages stay; an epoch change rebuilds', () {
+    final c = ChatState();
+    expect(c.applyView({'epoch': 0, 'total': 2, 'events': [{'type': 'user', 'text': 'a'}, {'type': 'error', 'text': 'Connection lost', 'again': true}]}), isTrue);
+    expect((c.items[1] as Notice).again, isTrue);
+    expect(c.applyView({'epoch': 0, 'total': 3, 'events': [{'type': 'assistant', 'text': 'resumed'}]}), isTrue);
+    expect(c.items.length, 3);
+    expect(c.applyView({'epoch': 1, 'events': []}), isFalse);
+    c.reset();
+    expect(c.items, isEmpty);
+  });
 }

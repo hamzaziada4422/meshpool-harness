@@ -52,9 +52,11 @@ class Question extends Item {
 }
 
 class Notice extends Item {
-  const Notice(this.text, {this.error = false});
+  const Notice(this.text, {this.error = false, this.again = false});
   final String text;
   final bool error;
+  /// The server says Try again / Resume can continue this turn (POST /retry).
+  final bool again;
 }
 
 class ChatState {
@@ -62,6 +64,7 @@ class ChatState {
   String id;
   String title;
   String state;
+  int? epoch; // changes only on Undo or Rewind: then the list is rebuilt
   int total = 0; // events seen: the `since` for the next read
   final List<Item> items = [];
   /// The working line: what the agent is doing now, or the server's connection status. Not an error.
@@ -70,7 +73,13 @@ class ChatState {
   bool get busy => state == 'working' || state == 'starting' || state == 'waiting';
 
   /// Folds a chat view (`/api/agent/<id>?since=` or one SSE message) into the transcript.
-  void applyView(Map<String, dynamic> v) {
+  /// Returns false when the server's epoch changed (Undo or Rewind): the caller must [reset] and read from 0.
+  bool applyView(Map<String, dynamic> v) {
+    final ep = v['epoch'];
+    if (ep is int) {
+      if (epoch != null && epoch != ep) return false;
+      epoch = ep;
+    }
     id = (v['id'] as String?) ?? id;
     title = (v['title'] as String?) ?? title;
     state = (v['state'] as String?) ?? state;
@@ -79,6 +88,14 @@ class ChatState {
     }
     final t = v['total'];
     if (t is int) total = t;
+    return true;
+  }
+
+  void reset() {
+    items.clear();
+    total = 0;
+    epoch = null;
+    status = '';
   }
 
   void _endLive() {
@@ -148,7 +165,7 @@ class ChatState {
         }
       case 'error':
         _endLive();
-        items.add(Notice((e['text'] ?? 'Something went wrong.').toString(), error: true));
+        items.add(Notice((e['text'] ?? 'Something went wrong.').toString(), error: true, again: e['again'] == true));
       case 'interrupted':
         _endLive();
         items.add(const Notice('Stopped.'));

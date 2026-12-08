@@ -72,9 +72,8 @@ class _ChatViewState extends State<ChatView> {
               ),
             ),
             const SizedBox(width: 8),
-            st.busy
-                ? IconButton.filledTonal(onPressed: app.stopTurn, icon: const Icon(Icons.stop), tooltip: t('chat.stop', null, 'Stop'))
-                : IconButton.filled(onPressed: _submit, icon: const Icon(Icons.arrow_upward), tooltip: t('chat.send', null, 'Send')),
+            if (st.busy) IconButton.filledTonal(onPressed: app.stopTurn, icon: const Icon(Icons.stop), tooltip: t('chat.stop', null, 'Stop')),
+            IconButton.filled(onPressed: _submit, icon: const Icon(Icons.arrow_upward), tooltip: t('chat.send', null, 'Send')),
           ]),
         ),
       ),
@@ -139,7 +138,13 @@ class _ItemView extends StatelessWidget {
       case Question q:
         return Card(margin: const EdgeInsets.symmetric(vertical: 8), child: Padding(padding: const EdgeInsets.all(14), child: Text(q.text)));
       case Notice n:
-        return Padding(padding: const EdgeInsets.symmetric(vertical: 6), child: Text(n.text, style: TextStyle(color: n.error ? cs.error : null)));
+        return Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(children: [
+            Expanded(child: Text(n.text, style: TextStyle(color: n.error ? cs.error : null))),
+            if (n.again) TextButton(onPressed: app.retry, child: Text(app.t('chat.try_again', null, 'Try again'))),
+          ]),
+        );
     }
   }
 }

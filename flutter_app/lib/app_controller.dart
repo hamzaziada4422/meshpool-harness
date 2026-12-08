@@ -44,7 +44,7 @@ class AppController extends ChangeNotifier {
     current = st;
     notifyListeners();
     try {
-      st.applyView(await client.chatView(id));
+      await _apply(st, await client.chatView(id));
     } on Object catch (e) {
       st.items.add(Notice('$e', error: true));
     }
@@ -84,6 +84,14 @@ class AppController extends ChangeNotifier {
     await client.answer(st.id, {'id': a.id, 'decision': o.id, 'note': ''});
   }
 
+  /// Folds a view in. If the epoch changed (Undo or Rewind) the list is rebuilt from the start; otherwise earlier
+  /// messages are never dropped, whatever errors or resumes happened.
+  Future<void> _apply(ChatState st, Map<String, dynamic> v) async {
+    if (st.applyView(v)) return;
+    st.reset();
+    st.applyView(await client.chatView(st.id));
+  }
+
   bool reconnecting = false;
   int _sseFails = 0;
   int _pollFails = 0;
@@ -109,7 +117,7 @@ class AppController extends ChangeNotifier {
       if (current != st) return;
       _sseFails = 0;
       _setReconnecting(false);
-      st.applyView(v);
+      _apply(st, v);
       notifyListeners();
     }, onError: (_) async {
       if (current != st) return;
@@ -130,7 +138,7 @@ class AppController extends ChangeNotifier {
 
   Future<bool> _pollOnce(ChatState st) async {
     try {
-      st.applyView(await client.chatView(st.id, since: st.total));
+      await _apply(st, await client.chatView(st.id, since: st.total));
       _pollFails = 0;
       _setReconnecting(false);
       notifyListeners();
@@ -175,7 +183,7 @@ class AppController extends ChangeNotifier {
 
   Future<void> _finish(ChatState st) async {
     try {
-      st.applyView(await client.chatView(st.id, since: st.total));
+      await _apply(st, await client.chatView(st.id, since: st.total));
     } on Object {
       // the next refresh shows it
     }
