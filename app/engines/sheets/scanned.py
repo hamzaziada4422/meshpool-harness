@@ -345,7 +345,8 @@ _LINE_ALIASES = {"operating_profit": "operating_income", "ebit": "operating_inco
                  "trade_receivables": "receivables", "inventories": "inventory", "trade_payables": "payables",
                  "cash_and_equivalents": "cash", "net_profit": "net_income", "profit": "net_income",
                  "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs"}
-_DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "notes", "note", "comment", "comments"}
+_DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "total_debt", "tax_rate", "effective_tax_rate",
+                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth"}
 
 
 def _tidy_spec(spec: dict) -> dict:
@@ -419,9 +420,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
                 probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has: the filing or results release shows the prior year "
                              "beside the current one; read them there (or leave FY" + str(y) + " out)")
         debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
-        if debt and not isinstance(last.get("interest_expense"), (int, float)):
-            probs.append(f"FY{ys[-1]} has debt ({debt:,.0f}) but no interest_expense (the finance cost): the cost of debt "
-                         "is built from it; read it from the income statement or the debt note")
+        # no interest line: the cost of debt then comes from the researched rate (answers cost_of_debt), not an error
     if probs:
         return None, probs
     lsrc = spec.get("line_sources") or {}

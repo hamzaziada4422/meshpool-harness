@@ -1114,6 +1114,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     statements_url = src_url = ""
     from engines.sheets import scanned as _SN
     sec_auto = False
+    path_given = bool((path or "").strip())
     if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
         got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
         if got is None:
@@ -1123,7 +1124,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
         src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if (company or "").strip() and not sec_auto:           # a US filer builds at once: a file always comes out
+        if (company or "").strip() and not sec_auto and len(answers or {}) < 3:   # a US filer builds at once: a file always comes out
             hold_ = _pack_hold(company, ticker, country)
             if hold_:
                 return hold_, True
@@ -1156,6 +1157,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         path = str(found)
         src_url = statements_url.split(" ")[0]
     if financials is None:
+        if path_given and (company or "").strip() and len(answers or {}) < 3 and not (revenue_build or revenue_mix):
+            hold_ = _pack_hold(company, ticker, country)          # a scanned report builds only after the research too
+            if hold_:
+                return hold_, True
         p = _resolve(path)
         if not p.exists():
             return f"File not found: {p}", True
@@ -1398,15 +1403,19 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
                "\"price_range_52w\": {\"low\": 1, \"high\": 2, \"source\": \"<exchange page, date>\"}, "
                "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
-               "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\"}")
+               "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
+               "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
 
 
 def _pack_hold(company, ticker, country, sec: bool = False) -> str:
     """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
     research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
-    key = (str(_project()), str(company or "").strip().lower())
+    words = re.findall(r"[a-z0-9]+", str(ticker or company or "").lower().split(".")[0] if ticker else str(company or "").lower())
+    key = (str(_project()), words[0] if ticker else " ".join(words[:2]))
     if key in _PACK_HELD or os.environ.get("MH_NO_INTERNET") == "1" or os.environ.get("MH_DCF_PACK_HOLD", "1") == "0":
         return ""
+    if any(k[0] == key[0] and k[1] and (k[1].startswith(words[0]) if words else False) for k in _ENGINE_OUT):
+        return ""                                 # this company already has an engine build: rebuilds are not held
     _PACK_HELD.add(key)
     folder = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
     ran = folder.exists()

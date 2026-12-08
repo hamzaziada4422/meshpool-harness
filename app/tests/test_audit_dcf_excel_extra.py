@@ -63,3 +63,13 @@ def test_the_first_financials_call_is_held_once_for_the_research(tmp_path, monke
     first = S._pack_hold("Edita", "EFID.CA", "Egypt")
     assert "research_pack" in first and "peer_multiples" in first and "local_yield_source" in first
     assert S._pack_hold("Edita", "EFID.CA", "Egypt") == ""
+
+
+def test_the_research_hold_is_once_per_company_however_its_name_is_spelled(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setattr(S, "_PACK_HELD", set())
+    assert S._pack_hold("Edita Food Industries", "", "Egypt")
+    assert S._pack_hold("Edita Food Industries S.A.E.", "", "Egypt") == ""
+    assert "reason_market" in S.ANSWER_PACK
