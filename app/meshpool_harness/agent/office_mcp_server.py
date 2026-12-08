@@ -411,9 +411,23 @@ def _three_statement_scaffold(request: str, files: list | None):
         company, ticker = three_statement_target(request)
     if not company:
         return None
+    dcf = None
+    if R.wants_dcf(asked) or R.wants_dcf(request):    # "three-statement model and DCF": the model names the industry and two drivers
+        try:
+            from engines.sheets import pipeline as PL
+            from engines.sheets import scanned as _SN
+            from meshpool_harness.core.models import reviewer_models
+            client = _SN._review_client()
+            if not client:
+                return None                           # no model to pick them: the valuation path takes the request
+            got = PL.ask_target(asked or request, client, reviewer_models()[0], "ts-dcf")
+            dcf = {k: got.get(k) for k in ("industry", "terminal_growth", "exit_multiple")}
+        except Exception as e:  # noqa: BLE001 - the valuation path takes the request
+            swallowed(e, "office_mcp_server.three_statement_dcf")
+            return None
     try:
         out = _free(_project() / _safe_name(f"{company} three-statement model", "model", ".xlsx"))
-        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"))
+        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"), dcf=dcf)
     except Exception as e:  # noqa: BLE001 - the free build still goes ahead
         swallowed(e, "office_mcp_server.three_statement")
         return None
@@ -506,7 +520,27 @@ def make_spreadsheet(request: str, files: list | None = None, save_as: str | Non
     if held:
         return held, False
     request = _valuation_plan(request)
+    # MH_ALLOW_UNKEYED_BUILD=1: start a free-built model even when no model is connected (tests, local servers)
+    if not files and os.environ.get("MH_ALLOW_UNKEYED_BUILD") != "1":
+        no_model = _no_model_sentence(request)
+        if no_model:
+            return no_model, True
     return _engine("sheets", request, files, save_as)
+
+
+def _no_model_sentence(request: str) -> str:
+    """A model with no recipe is written by a model (a script it runs). With none connected it cannot be built: one plain
+    sentence, never a settings-file path (audit F5). Recipes (three-statement, capital allocation, LBO, comps) and the
+    DCF engine need no model for the filings and are tried first."""
+    try:
+        from meshpool_harness import cli as _cli
+        if _cli._endpoint_ready():
+            return ""
+    except Exception as e:  # noqa: BLE001 - when the key cannot be read the build goes ahead and reports its own error
+        swallowed(e, "office_mcp_server.no_model_sentence")
+        return ""
+    return ("I can't build that kind of model yet without a model connected: add a key under Settings, Keys and ask again. "
+            "Three-statement models and DCFs of a named company can be built from its filings without one.")
 
 
 _VAL_BUILDS: dict = {}

@@ -204,15 +204,6 @@ class _Cmp:
                 f"{_money(want, kind)}. Rebuild the cell as a formula that reads the inputs."))
 
 
-def _rows_by_label(ws) -> dict[str, list[int]]:
-    out: dict[str, list[int]] = {}
-    for r in range(1, min(_mr(ws), 400) + 1):
-        lab = _label(ws, r)
-        if lab:
-            out.setdefault(lab.lower(), []).append(r)
-    return out
-
-
 def _find_row(ws, pattern: str, after: int = 0) -> int | None:
     rx = re.compile(pattern, re.I)
     for r in range(after + 1, min(_mr(ws), 400) + 1):
