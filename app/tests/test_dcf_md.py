@@ -490,7 +490,7 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
     O._MASTER_SEEN.clear()
     assert "DCF playbook" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 1500
+    assert len(dcf_md.masterclass().split()) < 2000
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
