@@ -17,8 +17,10 @@ import traceback
 
 from meshpool_harness.core.swallowed import swallowed
 
-# Exceptions whose own message is the whole story (bad input, a missing file); everything else shows where it came from.
-_PLAIN = (ValueError, OSError, FileNotFoundError, PermissionError, TimeoutError)
+# Exceptions whose own message is the whole story (a value the model got wrong); everything else names its type, and an
+# unexpected one its place.
+_PLAIN = (ValueError,)
+_EXPECTED = (OSError, TimeoutError)             # the machine, not a bug: the type and message, no code location
 
 
 def location(exc: BaseException) -> str:
@@ -61,7 +63,7 @@ def describe(exc: BaseException, tool: str = "", prefix: str = "") -> str:
     msg = str(exc).strip()
     name = type(exc).__name__
     body = msg if (isinstance(exc, _PLAIN) and msg) else (f"{name}: {msg}" if msg else name)
-    if not isinstance(exc, _PLAIN):
+    if not isinstance(exc, _PLAIN + _EXPECTED):
         loc = location(exc)
         if loc:
             body += f" (at {loc})"
