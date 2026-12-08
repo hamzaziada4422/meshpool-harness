@@ -1,0 +1,56 @@
+{
+ "build_usd": 0.0,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "workbook": "edita/Edita_EFID_DCF_Valuation.xlsx",
+   "deck": "edita/Edita_EFID_DCF_Valuation.pptx",
+   "rubric_score": 5.7,
+   "rubric_blocking": 9,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M8 wacc_build",
+    "M21 errors",
+    "M22 deck_ties",
+    "M25 shares_sourced",
+    "M26 terminal_reconcile",
+    "M27 exit_peers",
+    "M30 own_gates",
+    "M34 market_driven",
+    "M36 structure",
+    "M37 primary_method",
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": 3.05,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The Gordon value is #N/A: the formula tests dcf_wacc_t<=B38 and returns NA(). Terminal growth is 22.7% (Inputs B50) and the terminal WACC is 18.8% (DCF!B35), so 18.8% - 22.7% is negative and the perpetuity is undefined. Every downstream figure is #N/A: Summary!B4 (value per share), Summary!B15 (EV), Summary!B14 (TV share), DCF!B48, DCF!B67, DCF!B72, and 43 error cells in total.",
+     "A 27.7% WACC on explicit years and 18.8% from year 10 gives two different costs of the same EGP currency in one DCF. The workbook states this is deliberate ('both are shown explicitly'), but the gap is 8.9 points, unexplained as an economic bridge. The terminal value is then discounted at a rate ~9 points lower than the cash flows feeding it.",
+     "Cost of debt 25.5% is below the risk-free rate 28.1%: no credit spread, which is impossible for a levered borrower. The 'synthetic rating: statements, 2025-12-31' note does not reconcile a 25.5% coupon with a 28.1% sovereign.",
+     "Revenue is last year's (20,915.1) grown at one rate, 22.0%, fading to terminal: no volume, price, customer or segment drivers. Rubric M1 and M34. A food company's revenue turns on categories (cakes, rusks, wafers, candy) and price/volume mix, and the market view is not used - Inputs!B14 comes from the company's own history.",
+     "2,080.0m diluted shares, source 'Given by the user', against the statements' 1,400m (Historicals!B10, C10). The model values per share on 2,080m and the market cap on 2,080m x 20.8 = 43,264 (Market check!B50), so either the share count or the market cap is wrong by 48%.",
+     "The exit multiple of 4.30x ('industry multiple, risk-adjusted: A. Damodaran') is not the peer set's 9.57x median shown two rows below on the same Inputs tab, and the two terminal values cannot be reconciled (DCF!B54, B56 are #N/A; the rubric's M26 fails and the deck's slide 2 says '8.0x exit' against workbook 4.30). Three different exit multiples for one page."
+    ]
+   },
+   "md_deck": {
+    "overall": 4.7,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Slide 2's headline says 'Edita at EGP 6.99-7.82, 62-66% below the EGP 20.80 market price', but the page shows a single figure 'EGP 6.99 Exit multiple value per share' and no second value. Where does 7.82 come from and which method produces it? As presented, the headline's range cannot be reconciled to any number on the page.",
+     "Slide 2 says 'our 8.0x exit multiple', the workbook's exit multiple is 4.30. The deck and the model disagree by nearly a factor of two on the single most important terminal-value input.",
+     "43 error cells on the Summary tab, including #N/A at B4 (value per share), B14, B15 and the B23:D23 row. The client-facing output tab is broken.",
+     "The cost of debt is 25.5%, below the 28.1% risk-free rate (Inputs!B44). A cost of debt below the sovereign risk-free rate means the model claims Edita borrows cheaper than the Egyptian government, which is not credible and is not explained.",
+     "The page's central claim is a 62-66% discount to market, but the workbook's own text on the same slide says 'Model fails the market-check limit; five release-gate inputs open (WACC, terminal growth, exit multiple, revenue build granularity, funding source). The values are indicative until those are fixed.' The deck headlines the answer and footnotes that the answer is not yet valid. Those are contradictory instructions to the reader.",
+     "The diluted share count of 2,080.0m is sourced 'Given by the user' and conflicts with the statements' count of 1,400m. The per-share value on slide 2 is therefore built on an unsourced, disputed number."
+    ]
+   }
+  }
+ ]
+}
