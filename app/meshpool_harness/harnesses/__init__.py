@@ -44,8 +44,7 @@ AUTO = {"id": "meshpool-auto", "name": "meshpool auto", "mode": "any", "type": "
 # The official Codex agent, over the Agent Client Protocol. It is a harness (which agent runs); the provider of the
 # thread's model decides the credentials it runs on (see credentials() below).
 CODEX_ACP = "@agentclientprotocol/codex-acp@2.6.0"
-NODE_NOTE = ("It installs on first use and needs Node.js: install it first (the meshpool app brings its own "
-             "Node.js).")
+NODE_NOTE = "It needs Node.js, which was not found on this computer. Install it from nodejs.org and pick this again."
 # Codex: the same official agent on the Meshpool key, another API key (its own config in the Meshpool data folder
 # points it at that endpoint) or the user's ChatGPT sign-in (Codex's own login in ~/.codex).
 CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models": "meshpool", "login": "codex",
@@ -74,7 +73,7 @@ OPENCODE = {"id": "opencode", "name": "OpenCode", "mode": "code", "type": "acp",
             "command": "npx", "args": ["-y", OPENCODE_PKG, "acp"], "share_mcp": True, "install": NODE_NOTE,
             "tagline": "The open-source coding agent, with its own tools and plans",
             "description": ("OpenCode, the popular open-source coding agent, on your meshpool key, another API key or "
-                            "your ChatGPT sign-in. Uses your connected apps and skills.")}
+                            "your ChatGPT sign-in.")}
 # Claude Code, over ACP through the Claude agent adapter. It runs on what Claude Code itself is signed in with on this
 # computer: an Anthropic key in the environment, or the user's own Claude plan (`claude auth login --claudeai`, on
 # Anthropic's page). Meshpool never reads that sign-in (core/claude_signin.py asks the CLI), only starts the agent.

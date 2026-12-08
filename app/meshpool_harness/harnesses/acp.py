@@ -534,8 +534,8 @@ class ACPAgent:
         else:
             exe = shutil.which(cmd) or (cmd if Path(cmd).exists() else None)
         if not exe:
-            raise ACPError(f"{m.get('name', 'This harness')} is not installed (command '{cmd}' not found). "
-                           + (m.get("install") or ""))
+            raise ACPError(f"{m.get('name', 'This harness')} could not start. "
+                           + (m.get("install") or f"It needs '{cmd}', which was not found on this computer."))
         env = dict(os.environ)
         env.update({k: str(v) for k, v in (m.get("env") or {}).items()})
         env.update(extra)

@@ -1205,7 +1205,8 @@ def _cache_key(name: str, spec: dict) -> str:
         stamp = str(int(max(f.stat().st_mtime for f in Path(__file__).parent.glob("*_mcp_server.py"))))
     except (OSError, ValueError):
         pass
-    sig = json.dumps([name, _pool_key(spec, []), stamp, _VERSION, sys.executable], sort_keys=True, default=str)
+    sig = json.dumps([name, _pool_key(spec, []), stamp, _VERSION, sys.executable] + ([spec["url"]] if spec.get("url") else []),
+                     sort_keys=True, default=str)
     return _short_hash(sig)
 
 
@@ -1353,6 +1354,7 @@ class Server:
         self.get_model = None                  # () -> the chat's model; sent with calls of a per-call-project server
         self._inflight: dict[int, object] = {}   # request id -> transport, for Stop (notifications/cancelled)
         self.timed_out = False                 # the start only ran out of time: not a verdict on the server
+        self._deferred = False                 # a web server shown from its saved tool list, not connected yet
         self.offline = False                   # a package runner could not download the server (P4)
 
     def _stateful(self) -> bool:
@@ -1425,6 +1427,8 @@ class Server:
             e.last = time.time()
 
     def _rpc(self, method, params, timeout):
+        if self._deferred and method != "initialize":
+            self._wake(timeout)
         retried = set()
         e = self._entry
         if e is not None:
@@ -1567,26 +1571,39 @@ class Server:
             self.spec["headers"] = dict(self.t.headers)
             return True
 
+    def _open_url(self, timeout: float):
+        """Connect to a web server: the transport and the initialize handshake."""
+        if _sse_spec(self.spec):
+            self.t = _Sse(self.name, self.spec, min(timeout, 30))
+            self._handshake(timeout)
+            return
+        self.t = _Http(self.name, self.spec)
+        try:
+            self._handshake(timeout)
+        except MCPError as e:
+            # An older server: POST is refused, so try the HTTP+SSE transport at the same address.
+            if not re.match(r"HTTP (400|404|405)\b", str(e)):
+                raise
+            try:
+                self.t = _Sse(self.name, self.spec, min(timeout, 30))
+                self._handshake(timeout)
+            except MCPError:
+                raise e from None              # not an SSE server either: report what the POST said
+
+    def _wake(self, timeout: float):
+        """A web server connected from its saved tool list opens its connection on the first call that needs it."""
+        with self._conn:
+            if not self._deferred:
+                return
+            self._open_url(min(float(timeout), 60))
+            self._deferred = False
+
     def start(self, timeout: float = 90):
         try:
             if self.closed:
                 raise MCPError("closed")
-            if self.spec.get("url") and _sse_spec(self.spec):
-                self.t = _Sse(self.name, self.spec, min(timeout, 30))
-                self._handshake(timeout)
-            elif self.spec.get("url"):
-                self.t = _Http(self.name, self.spec)
-                try:
-                    self._handshake(timeout)
-                except MCPError as e:
-                    # An older server: POST is refused, so try the HTTP+SSE transport at the same address.
-                    if not re.match(r"HTTP (400|404|405)\b", str(e)):
-                        raise
-                    try:
-                        self.t = _Sse(self.name, self.spec, min(timeout, 30))
-                        self._handshake(timeout)
-                    except MCPError:
-                        raise e from None              # not an SSE server either: report what the POST said
+            if self.spec.get("url"):
+                self._open_url(timeout)
             elif self.spec.get("command"):
                 if self._poolable():
                     if self._entry is None:
@@ -1624,7 +1641,7 @@ class Server:
             # the server's whole list is saved, and the settings are applied to it each time (_offered): a list saved
             # after the settings had narrowed it kept a tool hidden for a day after the user turned it back on, and a
             # server switched to read only afterwards was offered its write tools again from the saved list
-            if self.spec.get("command") and every:   # a private one too: a chat's browser then starts lazily
+            if (self.spec.get("command") or self.spec.get("url")) and every:   # a private one too: a chat's browser then starts lazily
                 save_tools(self.name, self.spec, every, self.info)
         except Exception as e:
             t = self.t or (self._entry.t if self._entry is not None else None)
@@ -1663,12 +1680,16 @@ class Server:
     def start_lazy(self) -> bool:
         """Connected from the saved tool list, without starting the process: it starts on the first tool call.
         False when this server is not shared, or its tool list was never saved (it then starts as usual)."""
-        if not self._poolable():
+        web = bool(self.spec.get("url")) and not self.spec.get("command")
+        if not web and not self._poolable():
             return False
         hit = cached_tools(self.name, self.spec)
         if not hit:
             return False
-        self._join_pool()
+        if web:
+            self._deferred = True                  # no connection until a tool is called (a connector costs a round trip)
+        else:
+            self._join_pool()
         self.tools = self._offered([t for t in hit[0] if isinstance(t, dict) and isinstance(t.get("name"), str)])
         self.info = hit[1]
         self.status = "connected"
