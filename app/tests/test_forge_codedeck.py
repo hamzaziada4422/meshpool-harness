@@ -722,3 +722,18 @@ def test_peer_industry_is_classified_not_tabled():
     ok = lambda sy, us, mt: '{"subject":"P","subject_industry":"Rubber& Tires","peers":[{"name":"M","industry":"Rubber& Tires"}]}'  # noqa: E731
     assert peers.industry_findings(pages, "x", ok) == {}
     assert peers.industry_findings(pages, "x", lambda *a: 1 / 0) == {}
+
+
+def test_a_rate_limited_search_waits_and_asks_again(tmp_path, monkeypatch):
+    from engines.research import library as L
+    monkeypatch.setattr(L.time, "sleep", lambda s: None)
+    c = L.Corpus(str(tmp_path))
+    calls = []
+
+    def web_search(q, n=8, recency="", region="", site=""):
+        calls.append(1)
+        if len(calls) < 3:
+            raise RuntimeError("Tavily is resting after a rate limit; The free search engines are limiting this computer")
+        return [{"url": "https://usgs.gov/x", "title": "t"}]
+    monkeypatch.setattr(L, "_web", lambda: type("W", (), {"search": staticmethod(web_search)}))
+    assert c.search("water cycle") and len(calls) == 3 and not c.failures

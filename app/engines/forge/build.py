@@ -3401,6 +3401,9 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                                   "that ARE in the facts; never print that a figure is missing and never invent one."})
         except Exception as _pe2:  # noqa: BLE001 - thinner facts, never a failed build
             swallowed(_pe2, "forge.build.plan_research")
+    if not (out / "page_coverage.json").exists():                 # say why there is no per-page coverage, never leave it silent
+        (out / "page_coverage.json").write_text(json.dumps({"covered": {}, "uncovered": [], "skipped": {
+            "author_md": bool(author_md), "research_ok": bool(rs_ok), "slides": len(story.get("slides") or [])}}))
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
     nodes = [{"id": s.get("node"), "title": s.get("title")} for s in story.get("slides", [])]
 

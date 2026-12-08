@@ -299,6 +299,10 @@ def same_number(a: Number, b: Number, rel: float = 0.006) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the corpus
+_SEARCH_SLOTS = threading.Semaphore(3)
+_LIMITED = re.compile(r"(?i)rate limit|resting|too many|busy|limiting this computer|try again in a minute")
+
+
 class Corpus:
     """Sources and passages for one research task, persisted as sources.json in the working folder."""
 
@@ -425,11 +429,20 @@ class Corpus:
     def search(self, query: str, n: int = 8, recency: str = "", site: str = "") -> list[dict]:
         search = self._search or _web().search
         self.queries.append(query + (f" site:{site}" if site else ""))
-        try:
-            return search(query, n, recency, "", site)
-        except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": f"search: {query}", "why": str(e)[:700]})
-            return []
+        err = None
+        for attempt in range(3):                                 # every free engine "resting": wait for the cool-down, then ask again
+            try:
+                with _SEARCH_SLOTS:                              # a few searches at a time: dozens at once get all engines limited
+                    got = search(query, n, recency, "", site)
+                return got
+            except Exception as e:                               # noqa: BLE001
+                err = e
+                if attempt < 2 and _LIMITED.search(str(e)) and not self._search:
+                    time.sleep(12 * (attempt + 1))
+                    continue
+                break
+        self.failures.append({"what": f"search: {query}", "why": str(err)[:700]})
+        return []
 
     def search_and_read(self, queries: list[str], per_query: int = 6, recency: str = "", site: str = "",
                         max_new: int = 30, workers: int = 6) -> list[Source]:
