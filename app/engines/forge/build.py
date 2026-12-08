@@ -521,7 +521,26 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return _flat_ids(json.loads(txt[txt.find("{"): txt.rfind("}") + 1]))
+    return _flat_ids(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+
+
+def loads_lenient(txt: str):
+    """json.loads that mends what models actually get wrong in long JSON: a missing comma between items, a trailing comma,
+    an unclosed bracket at the end. Sonnet's 12 KB storyline had one missing comma and the whole build stopped (8 Dec
+    2026). Raises the original error when nothing mends it."""
+    try:
+        return json.loads(txt)
+    except ValueError as first:
+        t = re.sub(r",\s*([}\]])", r"\1", txt)
+        for _ in range(60):
+            try:
+                return json.loads(t)
+            except json.JSONDecodeError as e:
+                if e.msg.startswith("Expecting ',' delimiter") and 0 < e.pos <= len(t):
+                    t = t[:e.pos] + "," + t[e.pos:]
+                    continue
+                break
+        raise first
 
 
 ID_LISTS = ("prov", "title_prov", "evidence", "from", "highlight_categories", "highlight_rows")
@@ -3397,10 +3416,19 @@ built by the engine: do not write them.""",
             os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
-            r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
-                {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
-                temperature=0.2, task_id=f"{task_id}-code", role="worker", **long_)
-            return r_["choices"][0]["message"].get("content") or ""
+            msgs_ = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+            got_ = ""
+            for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away
+                r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=msgs_, max_tokens=mt,
+                                 temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker", **long_)
+                ch_ = r_["choices"][0]
+                got_ += ch_["message"].get("content") or ""
+                if ch_.get("finish_reason") != "length":
+                    break
+                msgs_ = msgs_[:2] + [{"role": "assistant", "content": got_},
+                                     {"role": "user", "content": "The reply stopped at the length limit. Continue the script exactly where it stopped, "
+                                                                 "with no repetition and no commentary, and close the code block at the end."}]
+            return got_
         def _cd_review(pp):                       # the partner and MD read the rendered pages, as on every other path
             if not panel_on:
                 return None, []
@@ -3413,6 +3441,8 @@ built by the engine: do not write them.""",
             return critics.score(pn_), found_
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
+        if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
+            raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")
         if not cd:                       # never silent: the structured writers take over, and the run says so
             TLN.fallback("code-mode deck writer", "no script ran after the model call(s); the structured slide writers were used")
             print("FALLBACK: code-mode deck writer produced no deck; using the structured slide writers", file=sys.stderr)

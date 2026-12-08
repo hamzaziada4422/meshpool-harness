@@ -65,6 +65,7 @@ WORKED PAGE (the shape every content page takes; real values come from the facts
   K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
 - When the content is a cycle or loop (water cycle, flywheel, feedback loop), draw it with K.cycle, one stage per node with its fact
   beside or under it. No shape may be empty: every box carries text or an exhibit. One font family only (the kit's).
+- Keep the script compact (under about 700 lines): helper functions and loops for repeated page shapes, short strings.
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
 - Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.
@@ -191,7 +192,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         code = ""
         for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
             try:
-                code = _code(chat(system, msgs, 24000))
+                code = _code(chat(system, msgs, 40000))
                 break
             except Exception as e:  # noqa: BLE001
                 log(f"code deck: model call failed (attempt {attempt + 1}): {e}")
@@ -244,7 +245,7 @@ def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=p
     for k in range(rounds + 1):
         calls += 1
         try:
-            code = _code(chat(system, msgs, 24000))
+            code = _code(chat(system, msgs, 40000))
         except Exception as e:  # noqa: BLE001
             log(f"code revise: model call failed: {e}")
             break

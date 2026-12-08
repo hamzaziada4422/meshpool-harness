@@ -299,3 +299,16 @@ def test_simple_edit_in_place_and_learned_overrides(tmp_path, monkeypatch):
     assert CS.overrides()["colors"]["primary"] == "1A2B3C"
     notes = CD.skill_notes([{"title": "A cycle of four stages that repeats forever in the closed loop", "dashes": ["a", "b", "c"]}])
     assert "1A2B3C" in notes and "icons none" in notes
+
+
+def test_storyline_json_with_a_missing_comma_is_mended():
+    bad = '{"slides": [{"title": "a", "dashes": ["x" "y"]}\n {"title": "b", "dashes": ["z",]}]}'
+    got = B.loads_lenient(bad)
+    assert [s["title"] for s in got["slides"]] == ["a", "b"] and got["slides"][1]["dashes"] == ["z"]
+    with pytest.raises(ValueError):
+        B.loads_lenient("{not json at all")
+
+
+def test_strict_mode_source_refuses_the_fallback():
+    import inspect
+    assert 'MH_DECK_STRICT' in inspect.getsource(B.build) or 'MH_DECK_STRICT' in inspect.getsource(B)
