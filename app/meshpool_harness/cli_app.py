@@ -77,6 +77,11 @@ HELP = {
     "office": "Usage: meshpool office install | status | uninstall | manifest\nSet up the meshpool panel in Excel, "
               "PowerPoint and Word.",
     "completion": "Usage: meshpool completion bash|zsh|fish\nPrint a shell completion script.",
+    "shadow": "Usage: meshpool shadow [PATH] [--sample] [--json]\nPrice token usage offline: no key, no network, no model call. "
+              "PATH is a JSONL file of calls (model, in, out, cached, cache_write) or a usage ledger folder; with none "
+              "it reads your own ledger. --sample shows an example, labelled as one. Counts are never invented.",
+    "uninstall": "Usage: meshpool uninstall\nRemove the terminal install: the meshpool command, its private Python and "
+                 "packages. Your settings, key, chats and usage stay where they are.",
     "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "
               "MCP server lists, skills and sub-agents. --failures lists the failures meshpool recorded on this "
               "computer (LibreOffice, MCP servers, harnesses, engines, the app), grouped, most important first.",

@@ -252,6 +252,13 @@ WINDOW: list = [None]
 
 def _native_window(url: str) -> bool:
     """Show the app in a native window and block until it closes. False if no native window could open."""
+    if sys.platform.startswith("linux"):
+        import importlib.util
+        if not any(importlib.util.find_spec(m) for m in ("gi", "qtpy")):
+            # Linux needs GTK or Qt bindings for a native window, and the download carries neither. Say so in one line
+            # and use the app's own Chromium window (titled meshpool); the server keeps running while it is open.
+            print("This Linux download has no GTK or Qt window library, so meshpool opens in its own browser window.")
+            return False
     try:
         import webview
     except Exception as e:  # noqa: BLE001

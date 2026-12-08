@@ -4100,7 +4100,7 @@ function showOnboarding() {
     setTimeout(tick, 3000);
   };
   let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o, {toFolders: true, keyOk: true, spend, noCredit}); };   // step 2: where meshpool can work
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o, {toFolders: true}); keyNote(prov === "meshpool", spend, noCredit); };   // step 2: where meshpool can work
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = T('onb.sign_in_first'); return; }
@@ -4421,6 +4421,13 @@ function permStep(host, opts = {}) {
   $("#oBack", card)?.addEventListener("click", () => { card.hidden = true; $("#onbKey", o).hidden = false; $("#oKey")?.focus(); });
   $("#oImp", card).onclick = () => setupStep(o, card);
   draw();
+}
+
+/* After the key step: what the key check said, once, as a toast with the way to add credit. */
+function keyNote(mine, spend, noCredit) {
+  if (!mine) return toast("Connected. Ask for anything below.", 3500);
+  if (noCredit || keyEmpty(spend)) return toast("Your key works, but your account has no credit left.", 8000, {label: "Add credit", fn: () => window.open(MP_SIGNIN, "_blank", "noopener")});
+  toast(keySpendLine(spend) + " Ask for anything below.", 4500);
 }
 
 /* The end of onboarding, from the last step or from the import page. */

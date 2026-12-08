@@ -305,7 +305,7 @@ def test_readme_has_the_linux_unpack_steps_and_a_keyless_command():
 def test_the_two_docs_do_not_both_present_an_office_7_headline_as_current():
     cost = (ROOT / "docs" / "COST.md").read_text("utf-8")
     assert "are not mixed" in cost
-    assert "0.0.16 route" in (ROOT / "README.md").read_text("utf-8")
+    assert "Office-7 is the 0.0.16 route" in (ROOT / "README.md").read_text("utf-8")
 
 
 def test_setup_doc_agrees_with_the_product():

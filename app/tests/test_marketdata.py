@@ -259,7 +259,7 @@ def test_a_failing_vendor_is_skipped_with_its_reason_and_the_next_answers(monkey
     from meshpool_harness.marketdata.base import Result
     monkeypatch.setattr(R, "_mcp", lambda v, k, t: Result(k, t, v.id, "", text="Revenue FY2025 6,130"))
     r = marketdata.fetch("fundamentals", "ADSK")
-    assert r.vendor == "capiq" and r.source.startswith("S&P Capital IQ (Meshpool connector)")
+    assert r.vendor == "capiq" and r.source.startswith("S&P Capital IQ (meshpool connector)")
     assert "No Bloomberg Terminal" in marketdata.last_errors()["bloomberg"]
 
 

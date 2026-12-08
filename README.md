@@ -46,11 +46,10 @@ It builds on open-source agents: the memory layer of Hermes Agent, the long-task
 
 meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once: the [setup guide](docs/SETUP.md) shows each step with pictures. On first launch, paste a key: a meshpool API key ([meshpool.ai](https://meshpool.ai)) or any OpenAI-compatible key you already have ("Another API key").
 
-**Linux app.** Unpack the download and set it up (menu entry and the `meshpool` command, for your user only):
+**Linux app.** Unpack the download, then run `~/.local/share/Meshpool/install.sh` to add the menu entry and the `meshpool` command (for your user only):
 
 ```sh
 tar -xzf ~/Downloads/Meshpool-Linux-x64.tar.gz -C ~/.local/share
-~/.local/share/Meshpool/install.sh
 ```
 
 **Command line** (macOS, Linux, Windows): install, then type `meshpool` in any project folder.
@@ -103,12 +102,13 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 | Coding | Coding tasks, dev set | 39 vs 38 of 42 | **0.79x** | 0.99x |
 | Coding | Coding tasks, eval set | 144 vs 145 of 156 | **0.71x** | 1.03x |
 | Data | Data analysis (DABench) | 45 vs 44 of 54 | **0.51x** | 0.81x |
-| Office | Office-7: Word, Excel, PowerPoint, PDF (0.0.16 route; the later route is in [docs/COST.md](docs/COST.md)) | 42 vs 41 of 42 | **0.94x** | 0.76x |
+| Office | Office-7: Word, Excel, PowerPoint, PDF | 42 vs 41 of 42 | **0.94x** | 0.76x |
 | Office | Decks: read, edit, add, reorder | 13 vs 11 of 15 | **0.77x** | 1.31x |
 | Office | SpreadsheetBench (public sample) | 10 vs 9 of 12 | **0.76x** | 0.98x |
 | Office | OfficeBench (public sample) | 11 vs 12 of 12 | **0.84x** | 1.20x |
 
 - **Where Codex is ahead.** Codex solved one more OfficeBench task (12 vs 11) and one more eval-set coding task (145 vs 144), and was faster on decks (1.31x), OfficeBench (1.20x) and the eval set (1.03x).
+- **Office-7 is the 0.0.16 route.** The later office route is measured separately in [docs/COST.md](docs/COST.md); the two are not mixed here, and both wait for a remeasure before this headline changes.
 - **Scope.** These results come from one model (DeepSeek V4.1 Flash) and, for some suites, public samples. They show how the two harnesses compare on that model, not on every model.
 - **Raw data** and method: [docs/results](docs/results) and [docs/BENCHMARKS.md](docs/BENCHMARKS.md).
 
