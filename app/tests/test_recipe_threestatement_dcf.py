@@ -110,3 +110,15 @@ def test_a_model_with_no_recipe_and_no_key_gets_one_plain_sentence(tmp_path, mon
     text, failed = OM.make_spreadsheet("Build a merger accretion dilution model for Acme buying Beta")
     assert failed is True and "yet" in text and "config" not in text.lower() and "/" not in text.replace("and/or", "")
     assert text.count(".") <= 3 and "—" not in text
+
+
+def test_a_recipe_question_reaches_the_agent_as_a_question_not_a_failure():
+    from meshpool_harness.agent import office_jobs as J
+    J.JOBS["t-ask"] = {"done": True, "out": Path("/tmp/t-ask-out"), "delivered": [], "engine": "sheets", "files": [],
+                       "result": {"ok": False, "steps": [{"ok": False, "reason": "needs an answer",
+                                                          "answer": "Which exchange is Acme on?"}]}}
+    try:
+        text, failed = J.report("t-ask")
+    finally:
+        J.JOBS.pop("t-ask", None)
+    assert failed is False and "Which exchange is Acme on?" in text and "ask_user" in text
