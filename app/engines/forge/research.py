@@ -820,7 +820,7 @@ def deep_rules(rules: dict | None, n: int = 24) -> dict:
     """The rules with research widened for a deep pass: more questions, more facts and sources each, more time."""
     r = dict(rules or {})
     rv = dict(r.get("review") or {})
-    rv["research"] = dict(((rules or {}).get("review") or {}).get("research") or {}, max_questions=n, facts_per_question=5,
-                          max_sources_per_question=4, time_budget_s=480, enabled=True)
+    rv["research"] = dict(((rules or {}).get("review") or {}).get("research") or {}, max_questions=n, facts_per_question=8,
+                          max_sources_per_question=5, time_budget_s=540, enabled=True)
     r["review"] = rv
     return r

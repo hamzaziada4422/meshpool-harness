@@ -565,7 +565,7 @@ def test_deep_questions_and_widened_rules():
     assert [q["question"][:6] for q in got] == ["Global", "Reside"]
     r = RS.deep_rules({"review": {"research": {"enabled": False}}}, 20)
     c = RS.caps(r)
-    assert c["max_questions"] == 20 and c["enabled"] is True and c["facts_per_question"] == 5
+    assert c["max_questions"] == 20 and c["enabled"] is True and c["facts_per_question"] == 8
 
 
 def test_a_short_deck_is_seven_slides():
