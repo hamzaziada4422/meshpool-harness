@@ -945,7 +945,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if not (revenue_build or revenue_mix):
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
-                    + _masterclass_once(_MD) + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
+                    + _masterclass_once(_MD, f"{brief or ''} {company or ''}") + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
                                                                "call dcf_from_scanned with financials and"), True)
         name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
         p = _project() / name
@@ -964,7 +964,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             return "Give the report's path, or the company's name so its financial statements can be found.", True
         if not _local_filings(country, ticker):
             from engines.valuation import dcf_md as _MDB
-            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT) + " " + _masterclass_once(_MDB), True
+            return SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT) + " " + _masterclass_once(_MDB, f"{brief or ''} {company or ''}"), True
         found, statements_url, why = _find_filing(company, ticker, country, year)
         if found is None:
             return why + " " + SPEC_ASK.format(company=company, fmt=_SN.SPEC_FORMAT), True
@@ -1184,7 +1184,7 @@ _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
 
 
-def _masterclass_once(MD) -> str:
+def _masterclass_once(MD, ask: str = "") -> str:
     """The MD's masterclass in full the first time in a project (a DCF builder reads it before it researches), the short
     brief with the house rules after that, so the prompt budget is spent once. MH_DCF_MASTERCLASS=0 sends the brief only."""
     key = str(_project())
@@ -1192,7 +1192,7 @@ def _masterclass_once(MD) -> str:
     if os.environ.get("MH_DCF_MASTERCLASS", "1") == "0" or key in _MASTER_SEEN:
         return MD.brief()
     _MASTER_SEEN.add(key)
-    return (MD.masterclass() or MD.brief()) + "\n\n" + MD.brief()
+    return (MD.masterclass(ask) or MD.brief()) + "\n\n" + MD.brief()
 _ENGINE_OUT: dict = {}                           # (project, company) -> the workbook the DCF engine last built for it
 
 

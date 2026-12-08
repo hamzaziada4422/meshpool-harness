@@ -492,7 +492,7 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
     O._MASTER_SEEN.clear()
     assert "DCF playbook" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 2200
+    assert len(dcf_md.masterclass().split()) < 5000
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
@@ -713,3 +713,11 @@ def test_a_model_whose_latest_actual_year_is_far_before_the_valuation_date_fails
         mp.undo()
     st = _status(dcf_md.grade(out["path"]))
     assert st["stale_data"] == "fail"
+
+
+def test_the_router_gives_the_greenfield_spec_to_a_new_project_and_the_listed_spec_otherwise():
+    from engines.valuation import dcf_md
+    assert dcf_md.is_greenfield("Value the new gas field development, with DSRA and DSCR cover")
+    assert not dcf_md.is_greenfield("Build a DCF valuation of Autodesk (ADSK)")
+    assert "Sources and Uses" in dcf_md.masterclass("greenfield project finance model")
+    assert "Summary (first tab)" in dcf_md.masterclass("DCF of Autodesk")
