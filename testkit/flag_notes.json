@@ -298,5 +298,6 @@
  "MH_VERIFY_FINISH": "0: a code task that changed source may end without a check. By default it ends only after a check ran after the last edit and passed, or its failure was explained.",
  "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
  "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
- "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks."
+ "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
+ "MH_DCF_MD_AUTHOR": "0 stops the managing director writing the DCF blueprint (revenue drivers, peer set, scenarios, market-gap story) before the analyst researches and builds; the analyst then chooses the structure."
 }

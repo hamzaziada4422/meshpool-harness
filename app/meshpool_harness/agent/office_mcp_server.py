@@ -1476,6 +1476,24 @@ def _pack_handoff(company, ticker) -> dict:
     return out
 
 
+def _md_blueprint(company, ticker, country) -> str:
+    """The MD writes the model plan first (engines/valuation/md_author.py); the analyst researches and fills it.
+    MH_DCF_MD_AUTHOR=0 leaves the structure to the analyst (the A/B baseline)."""
+    # 0 stops the managing director writing the DCF blueprint (drivers, peers, scenarios) before the analyst builds
+    if os.environ.get("MH_DCF_MD_AUTHOR", "1") == "0":
+        return ""
+    try:
+        from engines.sheets import scanned as _SN
+        from engines.valuation import md_author as _MA
+        from meshpool_harness.core.models import reviewer_models
+        d = _MA.load_or_author(_project(), _SN._review_client(), reviewer_models()[0], str(company or ""), str(ticker or ""),
+                               str(country or ""), "", str(getattr(_CALL, "asked", "") or ""))
+        t = _MA.render(d)
+        return t + "\n\n" if t else ""
+    except Exception:  # noqa: BLE001 - direction, never a reason to stop the build
+        return ""
+
+
 def _pack_hold(company, ticker, country, sec: bool = False) -> str:
     """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
     research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
@@ -1488,7 +1506,7 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
     _PACK_HELD.add(key)
     folder = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
     ran = folder.exists()
-    return ("Not built yet: research first, then build once. "
+    return (_md_blueprint(company, ticker, country) + "Not built yet: research first, then build once. "
             + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
                "for the filings, guidance, broker targets and the market growth it finds. ")
             + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec

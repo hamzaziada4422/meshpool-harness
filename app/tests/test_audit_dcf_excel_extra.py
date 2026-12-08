@@ -214,3 +214,36 @@ def test_every_gap_comes_back_in_one_message_and_the_third_call_builds_with_them
     assert not failed, text
     ws = load_workbook(proj / "ex.xlsx")["Checks"]
     assert "Open items" in str(ws["C2"].value) and "beta_unlevered_source" in str(ws["C2"].value)
+
+
+def test_the_md_writes_the_blueprint_once_and_the_hold_carries_it(tmp_path, monkeypatch):
+    """The MD persona authors the model plan (drivers, peers, scenarios); a rebuild reads the stored plan, and the flag turns it off."""
+    import json
+    from engines.valuation import md_author as MA
+    from meshpool_harness.agent import office_mcp_server as S
+
+    class Client:
+        calls = 0
+
+        def chat(self, **kw):
+            Client.calls += 1
+            d = {"conclusion_first": "Worth more than the price", "revenue_drivers": [{"segment": "Bakery", "volume_driver": "stores x sales"}],
+                 "peer_set": ["Britannia", "Grupo Bimbo"], "scenarios": {"bull": "x", "base": "y", "bear": "z"}}
+            return {"choices": [{"message": {"content": json.dumps(d)}}]}
+    c = Client()
+    d = MA.load_or_author(tmp_path, c, "m", "Edita", "EFID.CA", "Egypt")
+    assert d["peer_set"] == ["Britannia", "Grupo Bimbo"] and Client.calls == 1
+    assert MA.load_or_author(tmp_path, c, "m", "Edita", "EFID.CA", "Egypt") == d and Client.calls == 1
+    assert "Britannia" in MA.render(d) and "BUILDING A 10" in MA.render(d)
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setenv("MH_DCF_MD_AUTHOR", "0")
+    assert S._md_blueprint("Edita", "EFID.CA", "Egypt") == ""
+
+
+def test_the_md_playbook_is_shipped_ranked_and_loaded_with_the_masterclass():
+    from engines.valuation import dcf_md
+    from pathlib import Path
+    book = Path(dcf_md.__file__).resolve().parents[2] / "docs" / "dcf" / "MD_PLAYBOOK.md"
+    t = book.read_text(encoding="utf-8")
+    assert t.splitlines()[0].startswith("# What the MD always demands") and "\n1. " in t and "raised in" in t
+    assert "What the MD always demands" in dcf_md.masterclass("a DCF of a listed company")

@@ -858,7 +858,9 @@ def masterclass(ask: str = "") -> str:
         from pathlib import Path
         here = Path(__file__).parent
         spec = "structure_greenfield.md" if is_greenfield(ask) else "structure_reference.md"
-        return (here / "masterclass_dcf.md").read_text(encoding="utf-8") + "\n\n" + (here / spec).read_text(encoding="utf-8")
+        book = here.parents[1] / "docs" / "dcf" / "MD_PLAYBOOK.md"      # what every review so far demanded, ranked
+        pb = ("\n\n" + book.read_text(encoding="utf-8")) if book.exists() else ""
+        return (here / "masterclass_dcf.md").read_text(encoding="utf-8") + pb + "\n\n" + (here / spec).read_text(encoding="utf-8")
     except OSError:
         return ""
 
