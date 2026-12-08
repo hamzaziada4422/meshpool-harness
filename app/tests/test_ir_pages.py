@@ -81,3 +81,36 @@ def test_orwe_and_juhayna_resolve_without_search():
     fr = j.freshness()
     assert fr["labels"]["annual"].startswith("FY2025") and fr["labels"]["interim"].startswith("9M FY2026") and not fr["stale"]
     assert any("upload month" in f.text for f in j.get("filings")) or any(f.period == "2026-09-30" for f in j.get("filings"))
+
+
+def _unseen(ticker, name):
+    """No SEEDS entry, no search, no locator: only the ticker's profile page and the company's own site."""
+    pages = json.loads((FX / "unseen_names.json").read_text())["pages"]
+    asked = []
+
+    def fetch(url):
+        asked.append(url)
+        pg = pages.get(url)
+        return {"text": pg["text"], "links": pg["links"]} if pg else {"text": ""}
+    boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("search is down"))  # noqa: E731
+    src = RP.Sources(search=boom, fetch=fetch, news=boom, sec_json=boom, locate=boom)
+    assert IR.seed_urls(ticker) == [] or ticker.split(".")[0] not in IR.SEEDS
+    return RP.build(name, ticker=ticker, country="EG", currency="EGP", sources=src, today=TODAY), asked
+
+
+def test_telecom_egypt_found_from_ticker_via_profile_website_and_ir_subdomain():
+    p, asked = _unseen("ETEL.CA", "Telecom Egypt")
+    assert asked[0].startswith("https://stockanalysis.com/quote/egx/ETEL")
+    assert any(u.startswith("https://ir.te.eg/") for u in asked)
+    fr = p.freshness()
+    assert fr["newest_actual"]["end"] == "2026-09-30" and not fr["stale"]
+    assert any("ir.te.eg" in f.url for f in p.get("filings") + p.get("earnings_releases"))
+    assert not any("Transcript" in f.url or "Fact_Book" in f.url for f in p.get("filings") + p.get("earnings_releases"))
+
+
+def test_talaat_moustafa_found_from_ticker_via_company_site_investor_link():
+    p, asked = _unseen("TMGH.CA", "Talaat Moustafa Group")
+    assert any(u.startswith("https://talaatmoustafa.com/") for u in asked)
+    docs = p.get("filings") + p.get("earnings_releases")
+    assert docs and all("talaatmoustafa.com/" in f.url for f in docs)
+    assert p.freshness()["newest_actual"] is not None

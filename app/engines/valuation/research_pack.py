@@ -748,7 +748,7 @@ def period_end(text: str) -> str:
             d, mo = mo, d
         if 1 <= mo <= 12 and d in (28, 29, 30, 31):
             best = max(best, _eom(y, mo).isoformat())
-    for m in re.finditer(r"(?i)(?<!\d)(\d{1,2})[-_ ]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-_, ]*(20[12]\d)", t):
+    for m in re.finditer(r"(?i)(?<!\d)(\d{1,2})[-_ ]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-_,. ]*(20[12]\d)", t):
         best = max(best, _eom(int(m.group(3)), MONTHS[m.group(2).lower()]).isoformat())
     for m in re.finditer(r"(?i)(?:(?<![A-Za-z0-9])([1-4])[-_ ]?Q[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])Q([1-4])[-_ ]?(?:FY)?[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])([369]|12)M[-_ ]?(?:FY)?(20[12]\d)|(?<![A-Za-z0-9])H([12])[-_ ]?(20[12]\d))", t):
         g = m.groups()
@@ -1062,29 +1062,77 @@ def _link_pairs(d) -> list:
     return out
 
 
-def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take) -> bool:
-    """The company's own results page (verified addresses in ir_pages.SEEDS), read directly: no search engine involved.
-    Each page is tried twice; every document gets the period it covers and how that was read (title, file, upload month)."""
+def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str = "") -> bool:
+    """The company's own results page, read directly (no search engine). Start from a verified address when there is
+    one (ir_pages.SEEDS); otherwise ticker -> website (profile page) -> investor sub-domain, usual paths and the
+    homepage's own investor links -> the results page it leads to (two hops at most). A page counts when it lists
+    dated documents; each document gets its period and how that was read (title, file, upload month, page heading)."""
     from . import ir_pages
-    ok = False
-    for u in ir_pages.seed_urls(pack.ticker):
+    visited: set = set()
+    fetched = [0]
+
+    def read(u):
+        if u in visited or fetched[0] >= 14:
+            return None, []
+        visited.add(u)
+        fetched[0] += 1
         d = None
         for _ in range(2):
             d = _try(pack, f"ir:{_host(u)}", src.fetch, u)
             if d and _link_pairs(d):
                 break
-        pairs = _link_pairs(d) if d else []
-        docs = ir_pages.parse_links(pairs, today, base=u)
-        if not docs:
-            pack.gap("filings", f"results page {u} gave no dated documents (page unreadable or empty); other sources used")
-            continue
+        if not d:
+            return None, []
+        pairs = ir_pages.label_by_sequence(d.get("text", "") if isinstance(d, dict) else "", _link_pairs(d))
+        return pairs, ir_pages.parse_links(pairs, today, base=u)
+
+    def accept(u, docs, how):
         keep = []
         for kind, n in (("annual", 3), ("interim", 6), ("release", 6)):
-            keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated"][:n]
+            keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated" and x["lang"] == "en"][:n]
         take([{"url": x["url"], "title": x["title"] + ("" if x["period_how"] == "title" else f" [period from {x['period_how']}]"),
                "kind": "presentation" if x["kind"] == "release" else x["kind"], "period": x["period"]} for x in keep])
-        ok = True
-    return ok
+        pack.tried.append(("ir:found", u, f"{len(docs)} dated documents via {how}"))
+
+    for u in ir_pages.seed_urls(pack.ticker):
+        _, docs = read(u)
+        if docs:
+            accept(u, docs, "verified address")
+            return True
+    web = website
+    if not web and pack.ticker:
+        d = _try(pack, "ir:profile", src.fetch, ir_pages.profile_url(pack.ticker))
+        web = ir_pages.website_from_profile(d.get("text", "") if isinstance(d, dict) else "")
+        if web:
+            pack.tried.append(("ir:website", ir_pages.profile_url(pack.ticker), web))
+    if not web:
+        pack.gap("filings", "company website unknown (no profile page for the ticker); results-page discovery skipped")
+        return False
+    queue = ir_pages.candidate_pages(web)
+    home = f"https://{urllib.parse.urlparse(web if '://' in web else 'https://' + web).netloc}/"
+    hp, _ = read(home)
+    if hp:
+        queue = ir_pages.ir_links(hp, home) + queue
+    found = annual = False
+    for hop in range(2):
+        nxt = []
+        for u in list(dict.fromkeys(queue)):
+            if annual:
+                break
+            pairs, docs = read(u)
+            if docs:
+                accept(u, docs, f"{web} -> {'results page' if hop else 'investor page'}")
+                found = True
+                annual = annual or any(x["kind"] == "annual" and x["scope"] == "consolidated" for x in docs)
+            elif pairs:
+                nxt += ir_pages.ir_links(pairs, u, words=ir_pages.RESULT_WORDS)
+        queue = nxt
+        if not queue or annual:
+            break
+    if found:
+        return True
+    pack.gap("filings", f"no results page with dated documents found from {web} (tried {fetched[0]} pages)")
+    return False
 
 
 def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
