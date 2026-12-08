@@ -1,0 +1,53 @@
+{
+ "currency": "EGP",
+ "line_sources": {
+  "capex": "3Q2026 earnings call: FY2026 capex budget EGP 4.0bn; 9M2026 capex 1.1bn",
+  "cash": "FY2025 release p10: cash 4,741.1 at 31 Dec 2025",
+  "da": "FY2025 release and 3Q2026 release: D&A in cost of sales 1.4% of revenue plus D&A in SG&A",
+  "income_tax": "22.5% Egyptian corporate income tax rate applied to pretax profit",
+  "inventory": "FY2025 release p10: inventories 2,315.1",
+  "long_debt": "FY2025 release p10: loans and borrowings 4,474.6 at 31 Dec 2025",
+  "operating_income": "FY2025 release: gross profit 7,085.6 less SG&A of 3,365 (16.1% of sales)",
+  "payables": "FY2025 release p10: trade and notes payable",
+  "receivables": "FY2025 release p10: trade and notes receivable 243.5",
+  "revenue": "FY2025 Earnings Release 11 Mar 2026 p1 and p8 segment table",
+  "shares": "1,400mn pre-split; 2,080mn after the 1.5-for-1 forward split on 29 Sep 2026",
+  "short_debt": "FY2025 release p10: bank overdrafts 771.4 at 31 Dec 2025"
+ },
+ "source": "Edita Food Industries FY2025 Earnings Release (11 Mar 2026) https://irfiles.technologyverse.com/efid/Edita-4Q2025-Earnings-Release-E-FINAL.pdf and 3Q2026 Earnings Release (15 Nov 2026) https://irfiles.technologyverse.com/efid/Edita-3Q2026-Earnings-Release-E-v2.pdf",
+ "unit": "m",
+ "years": {
+  "2024": {
+   "capex": 2100.0,
+   "cash": 1324.2,
+   "da": 640.0,
+   "income_tax": 554.6,
+   "interest_expense": 640.0,
+   "inventory": 3034.0,
+   "long_debt": 3468.2,
+   "operating_income": 2488.0,
+   "payables": 2200.0,
+   "pretax_income": 1970.0,
+   "receivables": 174.8,
+   "revenue": 16146.5,
+   "shares": 1400.0,
+   "short_debt": 808.4
+  },
+  "2025": {
+   "capex": 2600.0,
+   "cash": 4741.1,
+   "da": 742.1,
+   "income_tax": 792.7,
+   "interest_expense": 700.0,
+   "inventory": 2315.1,
+   "long_debt": 4474.6,
+   "operating_income": 3269.0,
+   "payables": 2300.0,
+   "pretax_income": 3235.0,
+   "receivables": 243.5,
+   "revenue": 20915.1,
+   "shares": 1400.0,
+   "short_debt": 771.4
+  }
+ }
+}

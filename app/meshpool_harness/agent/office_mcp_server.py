@@ -378,6 +378,56 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
         return None
 
 
+_SENS_ASK = re.compile(r"(?i)\bsensitivit(?:y|ies)\b.{0,40}\b(?:table|grid|analysis|matrix)\b|\b(?:table|grid|matrix)\b.{0,30}"
+                      r"\bsensitivit")
+
+
+def _sensitivity_scaffold(request: str, files: list | None):
+    """"Add a sensitivity table to this DCF" (audit M51): the grid is written into the workbook by edit_office_file's
+    add_sensitivity (live formulas, centre checked), never by sending the sentence to the model-driven builder."""
+    xl = [f for f in (files or []) if str(f).lower().endswith((".xlsx", ".xlsm"))]
+    asked = str(getattr(_CALL, "asked", None) or "") or request
+    if len(xl) != 1 or not _SENS_ASK.search(asked) or os.environ.get("MH_DCF_SCAFFOLD", "1") == "0":
+        return None
+    msg, failed = edit_office_file(xl[0], [{"op": "add_sensitivity", "name": "Sensitivity"}])
+    if failed:                                  # no DCF it can read: the normal build explains and asks
+        return None
+    return msg + "\nThe grid is on its own sheet and its centre equals the DCF value per share; say so, do not rebuild.", False
+
+
+def _three_statement_scaffold(request: str, files: list | None):
+    """"A three-statement model for <US company>" is built in code from the SEC's company facts: statements linked, balance
+    sheet and cash checks live, drivers from the company's own ratios (audit M48). Anything else, or a company the SEC does
+    not list, goes on to the free build. MH_DCF_SCAFFOLD=0 turns it off."""
+    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
+        return None
+    from engines.sheets import recipe_threestatement as R
+    from meshpool_harness.office_intent import three_statement_target
+    asked = str(getattr(_CALL, "asked", None) or "") or request
+    if not (R.applies(asked) or R.applies(request)):
+        return None
+    company, ticker = three_statement_target(asked)
+    if not company:
+        company, ticker = three_statement_target(request)
+    if not company:
+        return None
+    try:
+        out = _free(_project() / _safe_name(f"{company} three-statement model", "model", ".xlsx"))
+        res = R.build(company, ticker, str(out), cache_dir=str(_project() / "sec"))
+    except Exception as e:  # noqa: BLE001 - the free build still goes ahead
+        swallowed(e, "office_mcp_server.three_statement")
+        return None
+    if res.get("question"):
+        return res["question"], False
+    ok = res.get("checks_ok")
+    return (f"Built {Path(res['path']).name}: income statement, balance sheet and cash flow linked, five forecast years, "
+            "base, bull and bear cases. " + " ".join(res["notes"])
+            + (" Recalculated: the balance sheet balances, cash ties and net income ties." if ok else
+               " The checks run when the file opens in Excel." if ok is None else
+               " A check FAILED after recalculation: open the Checks tab before sending it.")
+            + " Tell the user which inputs are assumptions to replace; do not rebuild it by hand."), False
+
+
 def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
     """The MD's build brief for this request ({"status": "not_run"} with no model, offline, or MH_MD_SUPERVISE=0)."""
     if os.environ.get("MH_NO_INTERNET") == "1":
@@ -440,6 +490,12 @@ def make_spreadsheet(request: str, files: list | None = None, save_as: str | Non
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
+    built = _sensitivity_scaffold(request, files)
+    if built is not None:
+        return built
+    built = _three_statement_scaffold(request, files)
+    if built is not None:
+        return built
     built, pack = _valuation_scaffold(request, files)
     if built is not None:
         return built
@@ -1965,36 +2021,84 @@ def _sens_row(wb, pattern, sheet=None):
     return None
 
 
+_SENS_LABELS = {   # what a DCF names its drivers and values when no defined name marks them
+    "wacc": r"^(wacc\b|weighted average cost of capital|discount rate)",
+    "growth": r"^(terminal|perpetuity|long[- ]?term) growth|^growth rate in perpetuity",
+    "shares": r"^(diluted|fully diluted) (weighted )?(average )?shares|^shares outstanding|^diluted shares",
+    "per_share": r"^(dcf )?(equity )?(value|price|intrinsic value) per share|^implied (share|value per share)|^value per share",
+    "ev": r"^(total )?enterprise value|^ev\b",
+    "equity": r"^(total )?equity value|^implied equity value",
+}
+
+
+def _sens_cell(wb, key: str, home: str | None):
+    """(sheet, cell) of the value cell next to the first label that names `key`: a number or a formula, in the first
+    column to the right of the label, searching the DCF sheet first."""
+    sheets = ([wb[home]] if home else []) + [w for w in wb.worksheets if not home or w.title != home]
+    for ws in sheets:
+        for r in range(1, ws.max_row + 1):
+            lab = ws.cell(row=r, column=1).value
+            if isinstance(lab, str) and re.search(_SENS_LABELS[key], re.sub(r"\s*\(.*?\)\s*$", "", lab).strip(), re.I):
+                for c in (2, 3):
+                    v = ws.cell(row=r, column=c).value
+                    if isinstance(v, (int, float)) or _is_formula(v):
+                        return ws.title, ws.cell(row=r, column=c).coordinate
+    return None
+
+
 def _add_sensitivity(wb, o: dict) -> str:
-    """A WACC x terminal growth grid of value per share, written on its own sheet from a DCF already in the workbook
-    (defined names dcf_wacc, dcf_per_share, dcf_ev, dcf_equity, terminal_growth, diluted_shares; a free cash flow row
-    and a discount period row). Every cell is a live formula; the centre is checked against dcf_per_share."""
+    """A WACC x terminal growth grid of value per share, written on its own sheet from a DCF already in the workbook.
+    The drivers are found by defined name (dcf_wacc, terminal_growth, diluted_shares, dcf_per_share, dcf_ev, dcf_equity) or,
+    when the workbook has none, by the label next to each value; the free cash flow row and the discount period row are
+    found by label. Every grid cell is a live formula and the centre is checked against the DCF's own value per share."""
     from openpyxl.styles import Font
     from openpyxl.utils import get_column_letter
-    names = set(wb.defined_names)
-    nm = {k: o.get(k) or d for k, d in (("wacc", "dcf_wacc"), ("growth", "terminal_growth"), ("shares", "diluted_shares"),
-                                         ("per_share", "dcf_per_share"), ("ev", "dcf_ev"), ("equity", "dcf_equity"))}
-    missing = [v for v in nm.values() if v not in names]
+    names = {n.lower(): n for n in wb.defined_names}
+    default = {"wacc": "dcf_wacc", "growth": "terminal_growth", "shares": "diluted_shares", "per_share": "dcf_per_share",
+               "ev": "dcf_ev", "equity": "dcf_equity"}
+    home = o.get("fcf_sheet")
+    if not home and "dcf_wacc" in names:
+        h = str(wb.defined_names[names["dcf_wacc"]].attr_text).rpartition("!")[0].strip("'")
+        home = h if h in wb.sheetnames else None
+    if not home:
+        home = next((w.title for w in wb.worksheets if re.search(r"dcf|valuation", w.title, re.I)), None)
+    nm, missing = {}, []
+    for k, d in default.items():
+        given = o.get(k) or d
+        if given.lower() in names:
+            nm[k] = names[given.lower()]
+            continue
+        hit = _sens_cell(wb, k, home)
+        if hit:
+            col_, row_ = re.match(r"([A-Z]+)(\d+)", hit[1]).groups()
+            nm[k] = f"'{hit[0]}'!${col_}${row_}"
+        else:
+            missing.append(k)
     if missing:
-        raise ValueError("this workbook has no DCF to read: define the names " + ", ".join(missing)
-                         + " (or pass them as wacc, growth, shares, per_share, ev, equity)")
+        raise ValueError("could not find the DCF's " + ", ".join(missing) + ": name those cells (define the names "
+                         + ", ".join(default[k] for k in missing) + ") or pass them as " + ", ".join(missing))
     if "equity_vd" in names or "dcf_equity_vd" in names:
         raise ValueError("this DCF rolls its equity value forward to a valuation date; a grid cannot reproduce it here")
-    home = o.get("fcf_sheet") or str(wb.defined_names[nm["wacc"]].attr_text).rpartition("!")[0].strip("'")
-    home = home if home in wb.sheetnames else None
-    fcf = (_sens_row(wb, r"^unlevered free cash flow", home) or _sens_row(wb, r"^(unlevered )?free cash flow", home))
-    per = _sens_row(wb, r"^discount period", home)
-    if not fcf or not per or fcf[0] != per[0]:
-        raise ValueError("could not find the free cash flow row and the discount period row on one sheet")
+    fcf = (_sens_row(wb, r"^unlevered free cash flow", home) or _sens_row(wb, r"^(unlevered )?free cash flow", home)
+           or _sens_row(wb, r"^(ufcf|fcff|fcf)\b", home))
+    per = _sens_row(wb, r"^discount period|^period|^year (number|index)|^t\b", home)
+    if not fcf:
+        raise ValueError("could not find the free cash flow row (label it 'Unlevered free cash flow')")
     fws = wb[fcf[0]]
-    cols = [c for c in range(2, fws.max_column + 1) if isinstance(fws.cell(row=fcf[1], column=c).value, str)
-            and str(fws.cell(row=fcf[1], column=c).value).startswith("=")]
+    cols = [c for c in range(2, fws.max_column + 1)
+            if isinstance(fws.cell(row=fcf[1], column=c).value, (int, float))
+            or _is_formula(fws.cell(row=fcf[1], column=c).value)]
     if len(cols) < 3:
         raise ValueError("the free cash flow row needs at least three forecast years")
     a, z = get_column_letter(cols[0]), get_column_letter(cols[-1])
     q = f"'{fws.title}'!"
-    frow, prow = f"{q}${a}${fcf[1]}:${z}${fcf[1]}", f"{q}${a}${per[1]}:${z}${per[1]}"
-    flast, plast = f"{q}${z}${fcf[1]}", f"{q}${z}${per[1]}"
+    frow, flast = f"{q}${a}${fcf[1]}:${z}${fcf[1]}", f"{q}${z}${fcf[1]}"
+    note_t = ""
+    if per and per[0] == fcf[0]:
+        prow, plast = f"{q}${a}${per[1]}:${z}${per[1]}", f"{q}${z}${per[1]}"
+    else:                                          # no period row: year-end discounting, 1 .. N, said on the sheet
+        prow, plast = f"COLUMN({q}${a}${fcf[1]}:${z}${fcf[1]})-COLUMN({q}${a}${fcf[1]})+1", f"{len(cols)}"
+        note_t = " No discount period row was found, so year-end periods 1 to N were used; the check below shows whether that matches."
     title = o.get("name") or "Sensitivity"
     if title in wb.sheetnames:
         raise ValueError(f"a sheet named {title!r} already exists")
@@ -2019,16 +2123,18 @@ def _add_sensitivity(wb, o: dict) -> str:
         ws[f"A{r}"].number_format = "0.0%"
         for c in gcols:
             w, g = f"$A{r}", f"{c}$6"
-            ev = (f"SUMPRODUCT({frow}/(1+{w})^{prow})+{flast}*(1+{g})/({w}-{g})/(1+{w})^{plast}")
+            ev = f"SUMPRODUCT({frow}/(1+{w})^{prow})+{flast}*(1+{g})/({w}-{g})/(1+{w})^{plast}"
             ws[f"{c}{r}"] = f'=IF({w}<={g},"NM",IF({nm["shares"]}=0,0,({ev}+{adj})/{nm["shares"]}))'
             ws[f"{c}{r}"].number_format = "#,##0.00"
     ws["A13"], ws["B13"] = "Centre of the grid less the DCF value per share (must be 0)", f"=ROUND(D9-{nm['per_share']},6)"
-    ws["A14"] = "Rows read the free cash flow and discount periods on " + fws.title + "; the base case's debt, cash and claims are carried unchanged."
+    ws["A14"] = ("Rows read the free cash flow and discount periods on " + fws.title
+                 + "; the base case's debt, cash and claims are carried unchanged." + note_t)
     ws.column_dimensions["A"].width = 52
     if "Checks" in wb.sheetnames:
         ck = wb["Checks"]
         ck.append([f"{title}: grid centre equals the DCF value per share", f"='{title}'!B13", '=IF(B%d=0,"OK","CHECK")' % (ck.max_row + 1)])
-    return f"added sheet {title!r}: a 5 x 5 live grid; its centre is checked against {nm['per_share']}"
+    return (f"added sheet {title!r}: a 5 x 5 live grid; its centre is checked against the DCF value per share"
+            + (" (cell B13 on that sheet)" if True else ""))
 
 
 def _is_formula(v) -> bool:

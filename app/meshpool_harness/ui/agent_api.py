@@ -550,7 +550,7 @@ def work_title(paths: list) -> str:
     return (" ".join(common) + ": " + tail)[:80]
 
 
-def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> str:
+def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False, asked: str = "") -> str:
     """Title a chat after the work: once a turn makes a file, the chat is named for the newest deliverable, not for the
     first sentence the user typed. Never over a name the user gave (rename), never from a message ("go ahead", a retry):
     only a file's name is used. Returns the new title, or "" when nothing changed. `reset` (after Undo): with no
@@ -568,6 +568,9 @@ def retitle_from_work(sid: str, root: Path, made: list, reset: bool = False) -> 
                 except OSError:
                     continue
         files.sort()
+        from meshpool_harness.office_intent import lacks_workbook
+        if lacks_workbook(asked, [p for _, p in files]):
+            return ""                                  # a DCF ask that made only a memo: the memo does not name the chat
         title = work_title([p for _, p in files])
         if title and title != meta.get("title"):
             write_meta(sid, title=title, auto_title=True)
@@ -2357,6 +2360,7 @@ class Session:
                             swallowed(_e, "ui.agent_api.Session._post_turn")
                 self._title_after_reply()
                 self._retitle(None, evs)
+                self._missing_workbook(made)
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "ui.agent_api.Session._post_turn")
         try:
@@ -2831,6 +2835,18 @@ class Session:
         except Exception:  # noqa: BLE001 - a title is never worth breaking the turn
             return ""
 
+    def _missing_workbook(self, made: list):
+        """An Excel model was asked for and the turn wrote no workbook: say so on the result line, once."""
+        from meshpool_harness.office_intent import lacks_workbook
+        with self.lock:
+            first = next((str(e.get("text") or "") for e in self.events if e.get("type") == "user"), "")
+            said = any(e.get("type") == "checks_line" and e.get("missing_workbook") for e in self.events)
+        if made and not said and lacks_workbook(first, [o["path"] for o in made]):
+            self.emit({"type": "checks_line", "text": "No spreadsheet was made yet, so there is no model to check.",
+                       "summary": "You asked for an Excel model. This reply did not produce one; the file above is "
+                                  "not the result.", "items": [], "details": [], "warn": True,
+                       "missing_workbook": True})
+
     def _retitle(self, turns: list | None = None, evs: list | None = None, reset: bool = False) -> str:
         """Name the chat after what it made, from every turn's checkpoint (the files really added) and this turn's
         events. Daniel, 0.0.18: the chat kept "This is the Northfield bench...": the event scan missed "Saved as: X"
@@ -2859,7 +2875,9 @@ class Session:
                     FR.note_first_file()
                 except Exception as _e:  # noqa: BLE001
                     swallowed(_e, "ui.agent_api.Session._retitle")
-            return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset)
+            first = next(iter(said), "")
+            return retitle_from_work(self.id, root, [o for k, o in made.items() if k not in attached], reset=reset,
+                                     asked=first)
         except Exception:  # noqa: BLE001
             return ""
 

@@ -39,8 +39,8 @@ def ticker_for_name(company: str, user_agent: str | None = None) -> str:
     return str(hits[0]["ticker"]) if hits else ""
 
 
-def statements_spec(company: str, ticker: str = "", cache_dir: str | None = None, years: int = 3):
-    """(financials spec, "") or (None, one short question for the user)."""
+def sec_spread(company: str, ticker: str = "", cache_dir: str | None = None, years: int = 3):
+    """(Spread, "") for a US filer read from SEC company facts, or (None, one short question)."""
     from . import spreading as S
     name = company or ticker
     if os.environ.get("MH_NO_INTERNET") == "1":
@@ -51,13 +51,20 @@ def statements_spec(company: str, ticker: str = "", cache_dir: str | None = None
         if not tk:
             return None, f"I could not find {name} among SEC filers. What is its ticker, or which country and exchange is it listed on?"
         facts = S.fetch_companyfacts(S.cik_for_ticker(tk), cache_dir=cache_dir)
-        sp = S.spread(facts, years=years)
+        return S.spread(facts, years=years), ""
     except KeyError:
         return None, f"{tk} is not a US-listed ticker I can find at the SEC. Which exchange and country is {name} listed on?"
     except Exception as e:  # noqa: BLE001 - one plain sentence, never a traceback
         return None, (f"I could not read {name}'s SEC filings just now ({type(e).__name__}). Attach its latest annual report "
                       "(10-K) and I will build from that.")
-    return spec_from_spread(sp, name)
+
+
+def statements_spec(company: str, ticker: str = "", cache_dir: str | None = None, years: int = 3):
+    """(financials spec, "") or (None, one short question for the user)."""
+    sp, question = sec_spread(company, ticker, cache_dir, years)
+    if sp is None:
+        return None, question
+    return spec_from_spread(sp, company or ticker)
 
 
 def spec_from_spread(sp, name: str = ""):

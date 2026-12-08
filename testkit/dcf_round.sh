@@ -2,6 +2,7 @@
 # One command for a DCF bench round on the Mac: fresh clone of the DCF branch, bench run (hard spend caps, DeepSeek from
 # the app's saved settings), scrub personal paths, commit and push the results with [skip ci].
 #   bash dcf_round.sh <round-name> <companies, e.g. adsk,orwe> <total-usd> <per-run-usd> [raw] [builder-model]
+#   BENCH_ANTHROPIC=1 bash dcf_round.sh ...   builder on Anthropic with ANTHROPIC_API_KEY from ~/.meshpool-bench.env (default claude-sonnet-5-5)
 # Needs: the installed Meshpool app (its python and LibreOffice) and git push rights. Never commits app.log or .venv.
 set -u
 ROUND="${1:?round name}"; ONLY="${2:-adsk,orwe}"; TOTAL="${3:-4}"; PER="${4:-2}"; RAW="${5:-}"; MODEL="${6:-}"     # MODEL: the builder model for this run only, e.g. a strong one (the deck bench: Sonnet 7 vs flash 4)
@@ -23,7 +24,20 @@ if [ -n "$MODEL" ]; then            # the builder model, in the isolated setting
   grep -v '^MH_MODEL=' "$BENCH_HOME/meshpool.config" > "$BENCH_HOME/cfg.tmp"; echo "MH_MODEL=$MODEL" >> "$BENCH_HOME/cfg.tmp"
   mv "$BENCH_HOME/cfg.tmp" "$BENCH_HOME/meshpool.config"
 fi
+if [ -n "${BENCH_ANTHROPIC:-}" ]; then   # builder on Anthropic directly: the key is read from the bench env file, written only to
+  # this run's temp config (deleted at the end) and never printed
+  KEYFILE="$HOME/.meshpool-bench.env"
+  [ -f "$KEYFILE" ] || { echo "no $KEYFILE"; exit 1; }
+  AKEY="$(grep -E '^(export )?ANTHROPIC_API_KEY=' "$KEYFILE" | head -1 | sed -E 's/^(export )?ANTHROPIC_API_KEY=//; s/^["'"'"']//; s/["'"'"']$//')"
+  [ -n "$AKEY" ] || { echo "no ANTHROPIC_API_KEY in $KEYFILE"; exit 1; }
+  touch "$BENCH_HOME/meshpool.config"
+  grep -vE '^(MESHPOOL_API_KEY|MESHPOOL_BASE_URL|MH_API_KIND|MH_API_WIRE|MH_MODEL)=' "$BENCH_HOME/meshpool.config" > "$BENCH_HOME/cfg.tmp"
+  { echo "MESHPOOL_BASE_URL=https://api.anthropic.com/v1"; echo "MESHPOOL_API_KEY=$AKEY"; echo "MH_API_KIND=anthropic"
+    echo "MH_API_WIRE=anthropic"; echo "MH_MODEL=${MODEL:-claude-sonnet-5-5}"; } >> "$BENCH_HOME/cfg.tmp"
+  mv "$BENCH_HOME/cfg.tmp" "$BENCH_HOME/meshpool.config"; chmod 600 "$BENCH_HOME/meshpool.config"; unset AKEY
+fi
 export MESHPOOL_HOME="$BENCH_HOME"
+export MH_SLOTS_DIR="$BENCH_HOME/slots"; mkdir -p "$MH_SLOTS_DIR"   # its own slot locks: never Hamza's model slots
 env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
   MH_SOFFICE="$APP/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice" \
   "$APP/python/bin/python3.12" ../testkit/dcf_md_bench.py --out "$OUT" --only "$ONLY" --budget "$TOTAL" \

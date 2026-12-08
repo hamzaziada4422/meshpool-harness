@@ -136,6 +136,21 @@ def valuation_job(text: str) -> bool:
     return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
 
 
+_SHEET_ASK = re.compile(r"\b(?:dcf|valuation model|three[- ]statement|spreadsheet|workbook|excel|xlsx)\b", re.I)
+
+
+def wants_workbook(text: str) -> bool:
+    """The request is for an Excel model: a DCF or valuation, a three-statement model, or a spreadsheet by name. The
+    first message of a chat decides it (UI-13: a DCF ask that ended on a Word file named "spend")."""
+    t = str(text or "").split(SEP)[0]
+    return valuation_job(t) or statements_job(t) or bool(_SHEET_ASK.search(t) and _OFFICE_ASK.search(t))
+
+
+def lacks_workbook(text: str, paths) -> bool:
+    """An Excel model was asked for and no workbook was made: whatever else the turn wrote is not the result."""
+    return wants_workbook(text) and not any(str(p).lower().endswith((".xlsx", ".xlsm", ".xls")) for p in paths or [])
+
+
 _TARGET = re.compile(
     r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
     r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
@@ -157,6 +172,21 @@ def valuation_target(text: str) -> tuple[str, str, str]:
     tick = (m.group(2) or "").upper()
     country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
     return name, tick, country
+
+
+_TS_TARGET = re.compile(
+    r"\b(?i:three|3)[- ](?i:statement)(?:s)?\s+(?i:model|forecast|financial model)?\s*(?i:of|for|on)\s+"
+    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&)){0,4})"
+    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+
+
+def three_statement_target(text: str) -> tuple[str, str]:
+    """(company, ticker) named in "build a three-statement model for Autodesk (ADSK)", else ("", "")."""
+    m = _TS_TARGET.search(str(text or "").split(SEP)[0])
+    if not m:
+        return "", ""
+    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
+    return (name, (m.group(2) or "").upper()) if len(name) >= 3 else ("", "")
 
 
 def statements_job(text: str) -> bool:
