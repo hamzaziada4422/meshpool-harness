@@ -3023,7 +3023,7 @@ before any slide exists. Return JSON: {{"governing_thought": str, "structure": "
 "archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show",
 "dashes": ["a supporting fact or number that proves the title, with its fact id, e.g. 'FCF margin 36% (F12)'"]}}]}}.
 This is a DOT-DASH: each title is a dot (the key message) and its dashes are the supporting facts under it. Make the logic tight here, before any slide is written: read the dots alone as the story, and check every dot is proved by its dashes. At least 2 dashes on every content slide.
-Section names are 2-5 plain words in sentence case ("Where the market is going"); they label the agenda. Do NOT
+Section names are one-line CLAIMS of at most 14 words, each stating what that section proves ("Peers pay 30% less for the same cash flow"), never bare topic labels; they become the agenda lines. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
 Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closing} Use the archetypes below.{fixed_txt}

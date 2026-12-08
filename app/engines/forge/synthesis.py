@@ -290,6 +290,46 @@ def _is_closer(s: dict) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the stage
+_FIG = re.compile(r"(?<![\w.])\$?(\d[\d,]*(?:\.\d+)?)\s?(%|x\b|bn\b|bp\b|[BMK]\b|m\b)?", re.I)
+
+
+def _figures(text: str) -> list[tuple[float, str, str]]:
+    """(value, unit, as written) for each figure in a text; years and small bare counts are not figures."""
+    out = []
+    for m in _FIG.finditer(str(text or "")):
+        raw, unit = m.group(1).replace(",", ""), (m.group(2) or "").lower()
+        try:
+            v = float(raw)
+        except ValueError:
+            continue
+        if not unit and ("." not in raw) and (v < 13 or 1900 <= v <= 2100):
+            continue
+        out.append((v, unit, m.group(0).strip()))
+    return out
+
+
+def unsupported_figures(syn: dict, facts: list[dict]) -> list[str]:
+    """Figures the headline of the analysis states that no fact and no argument's reasoning carries. A model that does
+    its own arithmetic in a headline ("a 2% drawdown") while its reasoning gets 0.35% put the same event at two sizes
+    on the cover and three pages (8 Dec 2026 bench). A figure in the governing thought, a claim or an implication must
+    be one the facts state, or one an argument's reasoning shows the working for."""
+    have = {round(v, 4) for f in facts or [] if isinstance(f, dict) for v, _, _ in _figures(f.get("text", ""))}
+    have |= {round(v / 100, 4) for v in have} | {round(v * 100, 4) for v in have}
+    args = [a for a in (syn.get("arguments") or []) if isinstance(a, dict)]
+    worked = {round(v, 4) for a in args for v, _, _ in _figures(a.get("reasoning", ""))}
+    heads = [("the governing thought", syn.get("governing_thought"))]
+    for k, a in enumerate(args, 1):
+        heads += [(f"argument {k}'s claim", a.get("claim")), (f"argument {k}'s implication", a.get("implication"))]
+    out, seen = [], set()
+    for where, txt in heads:
+        for v, _, raw in _figures(txt):
+            if round(v, 4) not in have and round(v, 4) not in worked and raw not in seen:
+                seen.add(raw)
+                out.append(f"{where} states {raw}, which no fact states and no argument's reasoning works out: use a "
+                           "figure from the facts, or show the arithmetic in the reasoning and use that exact figure")
+    return out
+
+
 def check(syn: dict, facts: list[dict]) -> list[str]:
     """What is missing or weak in an analysis, in plain words for one repair call. [] when it holds."""
     if not isinstance(syn, dict):
@@ -332,6 +372,7 @@ def check(syn: dict, facts: list[dict]) -> list[str]:
     ten = syn.get("tension") if isinstance(syn.get("tension"), dict) else {}
     if not str(ten.get("counter") or "").strip():
         issues.append("there is no counter-argument tested against the answer")
+    issues += unsupported_figures(syn, facts)
     return issues
 
 
