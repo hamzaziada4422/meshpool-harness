@@ -216,14 +216,14 @@ def test_a_worse_round_is_reverted_to_the_best_slides(live, tmp_path):
     stub = Stub(reviewer, fix=lambda s: dict(s, title="A worse title nobody asked for"))
     B.build(BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t")
     rv = json.loads((tmp_path / "review.json").read_text())
-    assert [r["score"] for r in rv["rounds"]] == [7.5, 6.0, 6.0, 6.0]   # three rounds without a gain end the loop (max_stall)
+    assert [r["score"] for r in rv["rounds"]] == [7.5, 6.0]   # one round without a gain ends the loop (max_stall 1): later rounds only resample
     assert rv["rounds"][1]["reverted_to"] == 1 and rv["kept_round"] == 1
     slides = json.loads((tmp_path / "slides.json").read_text())
     assert slides[1]["title"] == "North revenue reached $120m in 2025"    # the best version, not the last
     assert "[REVIEW] Senior partner and MD (major, content): so-what missing Fix: add the implication" in \
         slides[1]["_qa"] and "[REVIEW]" not in slides[1].get("notes", "")   # qa.json, never the notes (0.0.19)
     qa = json.loads((tmp_path / "qa.json").read_text())
-    assert qa["panel"]["status"] == "revise" and [r["score"] for r in qa["panel"]["deck"]["rounds"]] == [7.5, 6.0, 6.0, 6.0]
+    assert qa["panel"]["status"] == "revise" and [r["score"] for r in qa["panel"]["deck"]["rounds"]] == [7.5, 6.0]
 
 
 def test_reviewers_that_cannot_run_are_reported_not_scored(live, tmp_path):

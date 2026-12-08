@@ -2760,8 +2760,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
           design_images=None, data_expectations: list | None = None, revise: dict | None = None,
-          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None) -> dict:
-    """strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
+          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None,
+          project: str | None = None) -> dict:
+    """project: the folder whose engagement record names the DCF workbook the deck quotes (default: the output folder).
+    strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
     research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
@@ -2900,6 +2902,36 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
                            or [] if isinstance(c, dict) and sec_filer(c)]
+        # peers and their multiples, computed in code: without a comparison the synthesis can only say "own it, the
+        # cash is fine" (engines/forge/peers.py; MH_PEERS=0 off). One model call names the peers, the SEC file checks them.
+        if len(subjects) == 1 and os.environ.get("MH_PEERS", "1") != "0":
+            from engines.forge import peers as _PE
+            from engines.forge.research import next_fact_no as _nf
+            try:
+                pf, pused = _PE.peer_facts(
+                    subjects[0], facts,
+                    lambda sy, us: _call(client, MODEL, sy, us, f"{task_id}-peers", 1500), _nf(facts),
+                    market=str(((dossier.get("identity") or {}).get("market") or {}).get("name") or ""))
+                if pf:
+                    facts.extend(pf)
+                    dossier["facts"] = list(dossier.get("facts") or []) + pf
+                    dossier["peers"] = pused
+            except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
+                swallowed(_pe, "forge.build.peers")
+    # the DCF this engagement built: its headline figures enter as facts read from the workbook's named cells, so the deck
+    # quotes the model and never a number a writer typed (engines/review/engagement.py, forge/peers.workbook_facts)
+    if not insert and not start:
+        try:
+            from engines.review import engagement as _EG
+            from engines.forge import peers as _PE2
+            from engines.forge.research import next_fact_no as _nf2
+            _wb = _EG.workbook(project or out)
+            if _wb:
+                facts.extend(_PE2.workbook_facts(_wb, _nf2(facts)))
+        except ImportError:                            # the engagement record is not in this build
+            pass
+        except Exception as _we:  # noqa: BLE001
+            swallowed(_we, "forge.build.workbook_facts")
     calls = 0
     findings = ""
     if dossier:
@@ -3786,8 +3818,8 @@ slide JSON.
             rt = critics.route(pn, slides, is_fixed)
             act: dict = {"content": sorted(rt["content"]), "layout": sorted(rt["layout"]), "unplaced": len(rt["unplaced"])}
             asks: dict[int, list[str]] = {}
-            if rt["storyline"]:
-                act["storyline"], remap, extra = replan_deck(rt["storyline"], tag)
+            if rt["storyline"] and tag == "panel1":           # later rounds never re-plan: 12 bench runs showed every
+                act["storyline"], remap, extra = replan_deck(rt["storyline"], tag)   # round after the first re-sampled the deck
                 if remap is not None:                         # issues follow their slide to its new place
                     rt["content"] = {remap[n]: m for n, m in rt["content"].items() if n in remap}
                     rt["layout"] = {remap[n]: m for n, m in rt["layout"].items() if n in remap}
@@ -3827,7 +3859,7 @@ slide JSON.
                 asks.setdefault(n, []).extend(msgs)
             for n in asks:                                     # with the slide's open rule failures, fixed together
                 asks[n] += [m for m in fails.get(n, []) if m not in asks[n]]
-            for r in pn.get("reviews") or []:                  # the reviewers' coaching: their path to an 8 goes in
+            for r in (pn.get("reviews") or []) if tag == "panel1" else []:   # the reviewers' coaching: their path to an 8 goes in
                 who = critics.NAMES.get(r.get("persona"), r.get("persona"))   # as asks, what works is protected
                 for t in r.get("to_8") or []:
                     n = critics.P.slide_of(t) or 1
@@ -3839,7 +3871,7 @@ slide JSON.
                     if n and n in asks:
                         asks[n].append(f"[keep] {who} says this works, keep it: {x.get('what')}")
             act["to_writer"] = sorted(asks)
-            whole = revise_deck(asks, tag) if asks and os.environ.get("MH_DECK_REVISE", "1") != "0" else None
+            whole = revise_deck(asks, tag) if asks and tag == "panel1" and os.environ.get("MH_DECK_REVISE", "1") != "0" else None
             if whole is not None:                         # one pass over the whole deck keeps numbers and story tied
                 act["rewritten"], act["revision"] = whole, "whole deck"
             else:
