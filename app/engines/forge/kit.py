@@ -366,6 +366,21 @@ def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
     return None
 
 
+def _all_have_icons(meanings) -> bool:
+    """True when the company skill's own concept table has an icon for EVERY meaning (the curated answers, not a fuzzy
+    search), so a diagram's icons are all there and all fit."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+        return all((sk.icon(m) or {}).get("source") == "concepts" for m in meanings)
+    except Exception:
+        return False
+
+
 def cycle(sl, x, y, w, h, steps, center=None, size=12):
     """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
     last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
@@ -376,6 +391,7 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
     n = len(steps); cx, cy = x + w / 2, y + h / 2
     rx, ry = w / 2 - 1.55, h / 2 - 0.62
     nw, nh = min(2.7, max(1.6, w / 2 - 1.5)), 0.95
+    with_icons = _all_have_icons([st[0] for st in steps])        # all or none: a mixed set reads as an error
     pts = []
     for i in range(n):
         a = -math.pi / 2 + 2 * math.pi * i / n
@@ -394,6 +410,8 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
         b.fill.solid(); b.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; b.line.fill.background(); b.shadow.inherit = False
         tf = b.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf.margin_left = tf.margin_right = Inches(0.12)
+        if with_icons and icon(sl, st[0], px - nw / 2 + 0.1, py - 0.22, 0.44, color=WHITE):
+            tf.margin_left = Inches(0.62)
         _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         if len(st) > 1 and st[1]:
             p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
