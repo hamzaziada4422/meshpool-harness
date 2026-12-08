@@ -456,3 +456,13 @@ def test_gate_is_exempt_for_stub_clients_and_blocks_live_ones_without_figures(mo
     assert RS.gate(live, [], "decision") == (False, 0, 8)
     got = [{"text": f"Figure {i}: {i} units", "source": "10-K"} for i in range(8)]
     assert RS.gate(live, got, "decision")[0] is True
+
+
+def test_the_deadline_wrapper_still_counts_as_the_live_client():
+    """Root cause of three 4/10 decks: GuardedClient hid LiveClient from isinstance, so research was skipped."""
+    from engines.forge import research as RS, timeline as TLN
+    from meshpool_harness.core.client import LiveClient
+    live = TLN.GuardedClient(LiveClient.__new__(LiveClient))
+    assert isinstance(live, LiveClient)
+    assert RS.gate(live, [], "decision")[0] is False
+    assert not isinstance(TLN.GuardedClient(object()), LiveClient)

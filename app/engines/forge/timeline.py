@@ -99,6 +99,10 @@ class GuardedClient:
     def __getattr__(self, name):
         return getattr(self._inner, name)
 
+    @property
+    def __class__(self):                      # isinstance(client, LiveClient) must see through the deadline wrapper: it did
+        return self._inner.__class__          # not, so research, synthesis and the dossier were silently off in every live build
+
     def chat(self, **kw):
         import contextvars
         import threading
