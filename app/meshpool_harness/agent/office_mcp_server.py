@@ -670,6 +670,9 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
     from docx import Document
     from docx.shared import Mm, Pt
     markdown, title = _clean_md(markdown), _clean(title) or None
+    if not markdown.strip():                               # golden flows: an empty call wrote a blank .docx and the chat called it done
+        return ("Not made: the call had no text, so no document was written. Call make_document again with the whole "
+                "text as Markdown in `markdown` (headings, paragraphs, tables).", True)
     markdown = _drop_title_heading(markdown, title)
     doc = Document()
     doc.styles["Normal"].font.name = "Calibri"
@@ -806,7 +809,7 @@ def _read_financials_now(path: str, pages: str | None = None):
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
     except Exception as e:  # noqa: BLE001
-        return f"Could not read the statements in {p.name}: {e}", True
+        return _err(e, "read_financials", f"Could not read the statements in {p.name}: "), True
     notes = "\n".join(n for n in fin.notes if n)
     return (fin.markdown() + ("\n\n" + notes if notes else "") +
             "\n\nA number marked unsure was hard to read: tell the user, and never pick one of its readings yourself. "
@@ -834,7 +837,7 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
         dest = _dest(filename, "spread.xlsx", ".xlsx")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
-        return f"Could not build the spread from {p.name}: {e}", True
+        return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
     out = (f"Saved the spread: {res['path']}. Each number read from the pages is a blue input with its page in a cell note; "
            "subtotals and totals, margins, growth and the balance check are formulas, and the Checks tab compares every total "
            "with the printed one.")
@@ -878,7 +881,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
     try:
         res = FL.locate(company, ticker=ticker or "", country=country or "EG", year=year)
     except Exception as e:  # noqa: BLE001
-        return None, None, f"Could not search for {company}'s financial statements: {e}"
+        return None, None, _err(e, "find_filing", f"Could not search for {company}'s financial statements: ")
     tried = []
     for f in [x for x in res.filings if x.kind == "annual"] + [x for x in res.filings if x.kind != "annual"]:
         if not f.url.lower().split("?")[0].endswith(".pdf") and "/documents/" not in f.url:
@@ -952,7 +955,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         try:
             fin_spec, probs = _SN.financials_from_spec(financials, p)
         except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
-            return f"Not built: the financials could not be read ({type(e).__name__}: {e}). Format: " + _SN.SPEC_FORMAT, True
+            return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
@@ -1047,7 +1050,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
         # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
-            return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
+            return _err(e, "build_dcf", f"Could not build the DCF from {p.name}: "), True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
@@ -1059,7 +1062,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                     "and treat every assumption flagged on the Assumption research tab as unresearched.")
             res["_retry_note"] = note
         except Exception as e2:  # noqa: BLE001
-            return f"Could not build the DCF from {p.name}: {type(e2).__name__}: {e2} (first error: {e}{where})", True
+            return _err(e2, "build_dcf", f"Could not build the DCF from {p.name} (first error {type(e).__name__}: {e}{where}): "), True
         finally:
             _SAFE_RETRY["on"] = False
             for k, v in saved.items():
@@ -1300,7 +1303,7 @@ def _slow(tool: str, fn, path: str, **kw):
                     with _U.bind_chat(ctx.get("chat")):
                         j["result"] = fn(path, **kw)
                 except Exception as e:  # noqa: BLE001
-                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                    j["result"] = (_err(e, tool, f"Could not finish {tool}: "), True)
                 finally:
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()
@@ -1659,7 +1662,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
             part.unlink()
         except OSError:
             pass
-        return f"Could not edit {p.name}: {e}", True
+        return _err(e, "edit_office_file", f"Could not edit {p.name}: "), True
     what = ", ".join(lost)
     if busy:
         msg = (f"Did not change {busy_name}: it is open in {busy} (its lock file {lock} is next to it). Saved a copy "
@@ -2010,6 +2013,9 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
     from reportlab.platypus import ListFlowable, ListItem, Paragraph, Preformatted, SimpleDocTemplate, Spacer, Table, TableStyle
     name = _safe_name(filename, "document.pdf", ".pdf")
     markdown, title = _clean_md(markdown), _clean(title) or None
+    if not markdown.strip():
+        return ("Not made: the call had no text, so no PDF was written. Call make_pdf again with the whole text as "
+                "Markdown in `markdown`.", True)
     markdown = _drop_title_heading(markdown, title)
     page = LETTER if page_size(paper) == "Letter" else A4
     st = getSampleStyleSheet()
@@ -2040,7 +2046,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
                 try:
                     flow += [_pdf_chart("\n".join(block), reg), Spacer(1, 8)]
                 except (ValueError, KeyError, TypeError) as e:
-                    return f"Could not draw the chart: {e}. Nothing was saved.", True
+                    return _err(e, "add_chart", "Could not draw the chart: ") + ". Nothing was saved.", True
             else:
                 flow.append(Preformatted("\n".join(block), st["Code"]))
         elif s.startswith("|") and i + 1 < len(lines) and re.match(r"^\s*\|?\s*:?-{3,}", lines[i + 1]):
@@ -2064,7 +2070,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
             try:
                 flow += [_pdf_image(src, page[0] - 4 * cm), Spacer(1, 8)]
             except ValueError as e:
-                return f"Could not add the image: {e}. Nothing was saved.", True
+                return _err(e, "add_image", "Could not add the image: ") + ". Nothing was saved.", True
         elif re.match(r"^#{1,6}\s", s):
             flush()
             lvl = len(s) - len(s.lstrip("#"))
@@ -2248,7 +2254,7 @@ def find_icon(query: str = "", set: str | None = None, limit: int = 8, style: st
                     "here and as icon_set for a deck:\n" + "\n".join(lines)), False
         rows = IC.search(query, set=set or None, limit=max(1, min(int(limit or 8), 40)), style=style or None)
     except ValueError as e:
-        return str(e), True
+        return _err(e, "office"), True
     if not rows:
         return f"No icon matches {query!r}. Try a simpler word (money, growth, risk, people, time).", False
     lines = [f"{r['set']}:{r['name']}  score {r['score']}  {r['style']}, {r['license']}  {r['path']}"
@@ -2299,10 +2305,10 @@ def _edit_in_place(path: str, exts: tuple, fn, create: bool = False):
         os.replace(part, out)
     except (ValueError, KeyError, TypeError) as e:
         part.unlink(missing_ok=True)
-        return f"Did not change {p.name}: {e}", True
+        return _err(e, "change_file", f"Did not change {p.name}: "), True
     except Exception as e:  # noqa: BLE001
         part.unlink(missing_ok=True)
-        return f"Could not change {p.name}: {e}", True
+        return _err(e, "change_file", f"Could not change {p.name}: "), True
     head = (f"Did not change {p.name} in place: {why}. Saved a copy as {out}; the original is unchanged."
             if out != p else f"Changed {out}. Undo in meshpool takes this change back.")
     return head, res
@@ -2314,7 +2320,7 @@ def fit_text(text: str, width_in: float, height_in: float, font: str = "Calibri"
         r = _edits().fit_text(text, float(width_in), float(height_in), font or "Calibri", bool(bold),
                               float(max_pt or 28), title=bool(title))
     except (ValueError, TypeError) as e:
-        return str(e), True
+        return _err(e, "office"), True
     if r["fits"]:
         return (f"{r['size_pt']:g} pt fits: {r['lines']} line(s), {r['height_in']:g} in of {float(height_in):g} in "
                 f"(measured with {font or 'Calibri'}'s own metrics)."), False
@@ -2333,7 +2339,7 @@ def place_on_grid(col: int = 1, span: int = 24, deck: str | None = None):
         g = E.grid(str(_resolve(deck)) if deck else None)
         r = E.place_on_grid(int(col), int(span), g=g)
     except (ValueError, TypeError) as e:
-        return str(e), True
+        return _err(e, "office"), True
     return (f"left_in {r['left_in']:g}, width_in {r['width_in']:g} (columns {int(col)} to {int(col) + int(span) - 1} "
             f"of {g['columns']}; column {g['column_in']:g} in, gutter {g['gutter_in']:g} in, content area "
             f"{g['left']:g} to {g['right']:g} in)."), False
@@ -2354,7 +2360,7 @@ def add_chart(deck: str, slide: int, kind: str, categories: list | None = None, 
     try:
         left, width = _grid_box(deck, col, span, left_in, width_in)
     except (ValueError, TypeError, OSError) as e:
-        return str(e), True
+        return _err(e, "office"), True
     E = _edits()
     head, res = _edit_in_place(deck, (".pptx",), lambda f: E.add_chart(
         f, slide, kind, list(categories or []), dict(series or {}), left, float(top_in), width, float(height_in),
@@ -2371,7 +2377,7 @@ def add_table(deck: str, slide: int, rows: list, top_in: float = 1.5, height_in:
     try:
         left, width = _grid_box(deck, col, span, left_in, width_in)
     except (ValueError, TypeError, OSError) as e:
-        return str(e), True
+        return _err(e, "office"), True
     E = _edits()
     head, res = _edit_in_place(deck, (".pptx",), lambda f: E.add_table(
         f, slide, rows, left, float(top_in), width, float(height_in), header=header is not False))
@@ -2402,7 +2408,7 @@ def recalc_values(path: str, refs: list):
     try:
         r = _edits().recalc_and_read(str(p), [str(x) for x in (refs or [])])
     except (ValueError, KeyError) as e:
-        return str(e), True
+        return _err(e, "office"), True
     if not r["checked"]:
         return f"Values not checked: {r['why']}.", False
     lines = [f"{k} = {v!r}" for k, v in r["values"].items()]
@@ -2575,6 +2581,12 @@ try:                                        # forge checks and measurement (engi
         TOOLS[_k] = (_forge_tool(_k), _d, _p, _r)
 except Exception as _e:
     swallowed(_e, "agent.office_mcp_server.<module>")
+
+
+def _err(e: BaseException, tool: str, prefix: str = "") -> str:
+    """A tool's failure as text, with the full traceback in the incident log (core/toolerr.py)."""
+    from meshpool_harness.core.toolerr import describe
+    return describe(e, tool, prefix)
 
 
 def _as_mcp(fn, props: dict):

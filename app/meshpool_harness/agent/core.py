@@ -4680,7 +4680,8 @@ class Agent(GuardsMixin):
                                        parent={"model": self.current_model() or "", "mode": self.mode,
                                                "root": str(self.root)}, trusted=True, cancelled=stopped), False
             except (ValueError, KeyError, TypeError) as e:
-                return str(e), True
+                from meshpool_harness.core.toolerr import describe
+                return describe(e, "run_subtasks"), True
         return self._wait(run)
 
     def _exists(self, path: str) -> bool:
@@ -9570,7 +9571,8 @@ class Agent(GuardsMixin):
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:
-            out, ok = f"ERROR: {type(e).__name__}: {e}", False
+            from meshpool_harness.core.toolerr import describe
+            out, ok = "ERROR: " + describe(e, name), False       # the full traceback goes to the incident log
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)

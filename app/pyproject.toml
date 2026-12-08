@@ -62,5 +62,6 @@ select = ["S110"]
 [tool.pytest.ini_options]
 markers = [
     "fast: quick tests (under 3 seconds a file) that need no LibreOffice or Chromium; listed in tests/fast_tests.txt and run on every pull request",
+    "golden: golden flows (tests/golden, tests/test_tool_boundaries_keep_tracebacks.py): the real agent loop and tools against a replay model, each ending in a real file; a release gate (docs/dev/GOLDEN_FLOWS.md)",
     "needs_kb: needs the private slide knowledge base (MESHPOOL_KB); skipped when absent",
 ]
