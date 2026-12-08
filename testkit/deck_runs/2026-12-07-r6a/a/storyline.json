@@ -1,0 +1,235 @@
+{
+ "type": "json_object",
+ "governing_thought": "Own Autodesk at $237.82 for the 5.3% FCF yield and about 2% a year of buyback compounding; the 19.0x price/FCF sits 22% below the 24.4x core peer median, but the discount re-rates only if the 2.3-point operating-margin gap closes.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Own Autodesk at $237.82 for the 5.3% FCF yield and about 2% a year of buyback compounding",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F20",
+    "F174",
+    "F173",
+    "F26",
+    "F169",
+    "F24"
+   ],
+   "needs": "Action title, subtitle naming the decision and the qualification: 'Cheap against the two core comparables, but the 22% discount re-rates only if the 2.3-point margin gap closes.' Three headline figures: $237.82 share price at 7 December 2026, 5.3% FCF yield, 19.0x price/FCF against a 24.4x core peer median. Date December 2026. No contents list."
+  },
+  {
+   "node": "1",
+   "section": "The answer",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Own ADSK for the 5.3% FCF yield and buyback compounding, not for a re-rating",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F20",
+    "F174",
+    "F173",
+    "F179",
+    "F184",
+    "F7",
+    "F9",
+    "F10",
+    "F26",
+    "F17",
+    "F24"
+   ],
+   "needs": "Governing thought as the title; one point per section in order: (1) the entry multiple is 19.0x against a 24.4x core peer median, a 22% discount; (2) the 2.3-point margin gap explains the discount and is the missing catalyst; (3) the FCF engine is structural, capex $44.0M on nine-month revenue of $6.14B; (4) capital return is self-funded, $1.25B of buybacks against $1.99B of operating cash flow, and every $1B retires 2.02% of the count; (5) the $1B commercial paper at 4.30% is the constraint to watch. Decision line: approve a starter position and set the margin gate. Metrics panel: $237.82 price, 5.3% FCF yield, 19.0x price/FCF."
+  },
+  {
+   "node": "2",
+   "section": "Where we stand",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "ADSK is the cheapest of the two core comparables on both cash-flow measures",
+   "archetype": "grid",
+   "visual": "two charts",
+   "intent": "multiples",
+   "evidence": [
+    "F169",
+    "F171",
+    "F172",
+    "F173",
+    "F174",
+    "F176",
+    "F177",
+    "F178",
+    "F20",
+    "F115",
+    "F166",
+    "F190",
+    "F192",
+    "F199"
+   ],
+   "needs": "Two panels side by side, one title. Left: price/FCF bars, Autodesk 19.0x highlighted, PTC 24.4x, Synopsys 26.7x, core peer median line at 24.4x. Right: FCF yield bars, Autodesk 5.3% highlighted, PTC 4.1%, Synopsys 3.8%, core peer median line at 4.1%. Both panels carry the same three names in the same order. Source line under each panel: PTC full year to 2026-09-30; Synopsys nine months to 2026-07-31 annualised; Autodesk nine months to 2026-10-31 annualised. Footnote: Adobe 12.0% FCF yield and 8.3x price/FCF shown for reference only and excluded from the median because its 35.4% operating margin is a different profile. Takeaway: the discount holds on both measures, so it is not a denominator artefact."
+  },
+  {
+   "node": "3",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "gauge",
+   "title": "The 22% discount is earned by a 2.3-point operating-margin gap, so it is not a free re-rating",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "deviation",
+   "evidence": [
+    "F179",
+    "F181",
+    "F184",
+    "F12",
+    "F5",
+    "F92",
+    "F83",
+    "F203",
+    "F30",
+    "F33"
+   ],
+   "needs": "Left exhibit: column chart of operating margin on one basis, nine months to 2026-10-31 for Autodesk (27.5%, highlighted) against PTC 32.8% (full year to 2026-09-30) and the core peer median line at 32.8%. Print the numerator and denominator under each bar: Autodesk $1.69B on $6.14B; PTC $896.1M on $2.73B. Synopsys is excluded from this chart and named once in the footnote as not comparable on this basis. Right argument, three blocks: (1) the 2.3-point gap to the core peer median is the arithmetic behind the multiple discount; (2) MaintainX is unprofitable and dilutes GAAP and non-GAAP operating margin in fiscal 2027, and contributes about six months to FY27 guidance; (3) the re-rating case requires the gap to close and management has not yet delivered it. Callout: the discount is earned, not a free option."
+  },
+  {
+   "node": "4",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "cloud",
+   "title": "Capex of $44.0M on $6.14B of revenue makes the 5.3% FCF yield structural",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart",
+   "intent": "structure",
+   "evidence": [
+    "F7",
+    "F5",
+    "F9",
+    "F51",
+    "F14",
+    "F174"
+   ],
+   "needs": "One chart across the page: capex as a share of revenue, Autodesk 0.7% of nine-month revenue, against the under-2.0% line drawn as a target, with operating cash flow rising to $1.47B in the six months to July 2026 from $1.02B a year earlier shown as a second labelled bar. Takeaway line: the asset-light model rents public cloud capacity rather than owning data centres, so free cash flow is 97.8% of operating cash flow, computed as ($1.99B less $44.0M) / $1.99B. Label every figure 'nine months ended 2026-10-31, not annualised'. No side panel."
+  },
+  {
+   "node": "5",
+   "section": "What it is worth",
+   "section_no": "4",
+   "section_icon": "ruler",
+   "title": "The 24.4x core peer median implies about $305 a share, 28% above the $237.82 price",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "valuation_range",
+   "evidence": [
+    "F169",
+    "F173",
+    "F174",
+    "F25",
+    "F20",
+    "F3",
+    "F24",
+    "F26"
+   ],
+   "needs": "Left exhibit: a labelled arithmetic ladder, not a bare target. Line 1: free cash flow $2.61B, nine months to 2026-10-31 scaled to a year (operating cash flow $1.99B less capex $44.0M, scaled). Line 2: free cash flow per share $12.55 = $2.61B / 208.0M shares. Line 3: at the 19.0x price/FCF the market pays $237.82 (19.0x x $12.55 = $238.45, rounding to the $237.82 close). Line 4: at the 24.4x core peer median (PTC and Synopsys) the same $12.55 is worth about $305 a share, a 28% gap, drawn as a delta arrow from $237.82 to $305. State on the face of the exhibit that 24.4x is a peer multiple, not a target, and that the $305 holds only if the margin gap closes. Right argument, three blocks: (1) the 24.4x median is the two core comparables, PTC and Synopsys, not a wider set; (2) the 5.3% FCF yield sits only about 0.3 points above the 5.00% 10-year Treasury, so the IC is paid a thin spread for the equity risk until the margin closes; (3) the re-rating is worth about $67 a share, and it is the whole of the upside case. Callout: the entry case is the cash yield, the re-rating is the option."
+  },
+  {
+   "node": "6",
+   "section": "What it is worth",
+   "section_no": "4",
+   "section_icon": "umbrella",
+   "title": "Hold the 27.5% margin and 19.0x multiple for three years and the position still returns about 7% a year",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F174",
+    "F169",
+    "F26",
+    "F20",
+    "F179",
+    "F184",
+    "F24",
+    "F10",
+    "F9"
+   ],
+   "needs": "Scenario table with three rows on one basis, each showing FCF growth, operating margin, exit price/FCF, implied price and total annual return from $237.82: bear (margin 26.0%, multiple 17.0x, FCF flat, price about $213, a 10% loss over three years); base (margin 27.5%, multiple 19.0x, FCF growth 2% a year from the buyback, price about $252, about 2% a year); bull (margin 32.8% at the core peer median, multiple 24.4x, FCF growth 2% a year, price about $324, about 11% a year). Every cell filled, no blanks. Takeaway: the downside is a 10% loss, not a permanent impairment, because the buyback retires 2.02% of the count a year at any multiple. Footnote: the 5.00% 10-year Treasury is the reference rate for the return comparison."
+  },
+  {
+   "node": "7",
+   "section": "The options",
+   "section_no": "5",
+   "section_icon": "fork",
+   "title": "A starter position now beats waiting for the margin gate or passing on the name",
+   "archetype": "table_focus",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F20",
+    "F174",
+    "F173",
+    "F26",
+    "F179",
+    "F184",
+    "F10",
+    "F9",
+    "F24"
+   ],
+   "needs": "Options table with three rows scored on the same measures: buy a starter position now, wait for the margin gate, pass. Columns: entry basis, FCF yield at entry, price/FCF versus the 24.4x core peer median, what has to be true, downside if wrong. Every row carries a value in every column, no blanks. Recommended row boxed and labelled. Takeaway: the starter position captures the 5.3% yield and the 2.02% a year buyback compounding while the gate protects against paying for a re-rating that has not happened."
+  },
+  {
+   "node": "8",
+   "section": "The risks",
+   "section_no": "6",
+   "section_icon": "shield",
+   "title": "The balance sheet funds the plan, but the $1B commercial paper at 4.30% is the number to watch",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "risk",
+   "evidence": [
+    "F16",
+    "F17",
+    "F19",
+    "F18",
+    "F4",
+    "F201",
+    "F38",
+    "F39",
+    "F8",
+    "F50",
+    "F10",
+    "F9"
+   ],
+   "needs": "Three to four rows, each a constraint with its evidence: liquidity of $1.90B in cash and marketable securities plus $939M of net receivables; $3.48B of long-term debt and $3.50B of notes outstanding, with $994M of short-term debt and $499M of current long-term notes; the new $2B commercial paper program with $1B drawn at 4.30%; the 3.50:1.00 leverage covenant with a temporary 4.00:1.00 step-up after certain acquisitions. State plainly that the covenant ratio is not computed here because the facts give no depreciation and amortisation, so the release condition is the disclosed ratio, not a headroom figure. The position is sized on the FCF yield, not on balance-sheet capacity."
+  },
+  {
+   "node": "9",
+   "section": "The plan",
+   "section_no": "7",
+   "section_icon": "calendar",
+   "title": "Approve a starter position now and release the balance only when the margin gate clears",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F20",
+    "F174",
+    "F179",
+    "F184",
+    "F30",
+    "F33",
+    "F17",
+    "F38",
+    "F10",
+    "F26"
+   ],
+   "needs": "Four to five steps with owners and dates after 8 December 2026: (1) approve the starter position at $237.82 on the 5.3% FCF yield, owner investment committee, December 2026; (2) set the margin gate at 32.8%, the core peer median, to be tested at the FY27 results, owner analyst, first half of 2027; (3) confirm the MaintainX dilution path and the Western Europe sales disruption against FY27 guidance of $8.295B to $8.345B of revenue, owner analyst, first half of 2027; (4) monitor the $1B commercial paper rollover and the leverage ratio as disclosed by management against 3.50:1.00 at each quarterly filing, owner analyst, quarterly; (5) release the balance of the position only if the operating margin reaches 32.8% and the disclosed leverage ratio is at or below 3.50:1.00, owner investment committee, second half of 2027. State the stop: if the margin falls below 27.5% or the disclosed leverage ratio exceeds 3.50:1.00, do not add."
+  }
+ ],
+ "cut_to_fit_count": [
+  "Capex of $44.0M on $6.14B of revenue makes the 5.3% FCF yield structural"
+ ]
+}

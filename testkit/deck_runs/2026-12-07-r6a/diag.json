@@ -1,0 +1,78 @@
+{
+ "proxy_env": [],
+ "internet_off": false,
+ "network_ok": true,
+ "soffice": [
+  "/Applications/Meshpool.app/Contents/Resources/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice",
+  "MH_SOFFICE"
+ ],
+ "allowed": [
+  true,
+  ""
+ ],
+ "models": [
+  "deepseek-v4.1-flash"
+ ],
+ "identify_raw_json_mode": {
+  "finish": "stop",
+  "content": "{\"companies\": [{\"name\": \"Autodesk, Inc.\", \"short\": \"Autodesk\", \"ticker\": \"ADSK\", \"exchange\": \"NASDAQ\", \"country\": \"United States\", \"market_symbol\": \"ADSK\", \"ir_site\": \"investors.autodesk.com\"}], \"decision\": \"Whether to initiate/own Autodesk (ADSK) in the portfolio\", \"market\": {\"name\": \"Design and make software (AEC, manufacturing, media)\", \"geography\": \"Global\"}, \"questions\": [\"How durable is the subscription/SaaS transition and net revenue retention now that the model shift is largely complete?\", \"What is the true margin expansion path and how much is already priced in versus peers?\", \"How exposed is Autodesk to construction and manufacturing cyclicality versus assumed recurring-revenue resilience?\", \"What is the competitive threat from lower-cost and AI-native design tools, and does it pressure pricing?\", \"How should we underwrite the recent accounting/restatement and disclosure-control issues and management credibility?\", \"What is the capital allocation and M&A track record, and is the valuation justified relative to growth and FCF?\"]}"
+ },
+ "identify": {
+  "companies": [
+   {
+    "name": "Autodesk, Inc.",
+    "short": "Autodesk",
+    "ticker": "ADSK",
+    "exchange": "NASDAQ",
+    "country": "United States",
+    "market_symbol": "ADSK",
+    "ir_site": "investors.autodesk.com"
+   }
+  ],
+  "decision": "Whether to initiate/own Autodesk (ADSK) in the portfolio",
+  "market": {
+   "name": "Design and make software (AEC, manufacturing, media)",
+   "geography": "Global"
+  },
+  "questions": [
+   "How durable is the subscription/SaaS transition and net revenue retention now that the model shift is largely complete?",
+   "What is the true margin expansion path and how much is already priced in versus peers?",
+   "How exposed is Autodesk to construction and manufacturing cyclicality versus assumed recurring-revenue resilience?",
+   "What is the competitive threat from lower-cost and AI-native design tools, and does it pressure pricing?",
+   "How should we underwrite the recent accounting/restatement and disclosure-control issues and management credibility?",
+   "What is the capital allocation and M&A track record, and is the valuation justified relative to growth and FCF?"
+  ]
+ },
+ "identify_s": 2.6,
+ "sec_guess": [
+  {
+   "name": "Autodesk, Inc.",
+   "short": "Autodesk",
+   "ticker": "ADSK",
+   "exchange": "US-listed (SEC filer)",
+   "country": "US",
+   "market_symbol": "ADSK",
+   "ir_site": "",
+   "guessed": true
+  }
+ ],
+ "xbrl_facts": [
+  "Autodesk, Inc. shares outstanding 208.0M shares at 2026-11-19 (10-Q filed 2026-11-25; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/",
+  "Autodesk, Inc. long-term debt $3.48B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/769397/000076939726000",
+  "Autodesk, Inc. revenue $6.14B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; http",
+  "Autodesk, Inc. net income (loss) $1.55B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edg",
+  "Autodesk, Inc. capital expenditure $44.0M for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; h",
+  "... 17 total"
+ ],
+ "market_facts": [
+  "Autodesk (ADSK) share price $237.82 at close on 2026-12-07 (Yahoo Finance daily close; https://finance.yahoo.com/quote/ADSK)",
+  "Autodesk (ADSK) 52-week closing range $187.72 to $301.39 to 2026-12-07 (Yahoo Finance; https://finance.yahoo.com/quote/ADSK)",
+  "Autodesk (ADSK) beta 0.76 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.co"
+ ],
+ "web_search": {
+  "read": 1,
+  "failures": [
+   "{'what': 'https://www.stocktitan.net/sec-filings/ADSK/8-k-autodesk-inc-reports-material-event-c07ccdd56fa1.html', 'why': 'could not reach www.stocktitan.net: [SSL: CERTIFICATE_VERIFY_FAILED] certifica"
+  ]
+ }
+}

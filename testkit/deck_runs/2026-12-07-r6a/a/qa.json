@@ -1,0 +1,1818 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r6a/a/work/deck.pptx",
+ "sha256": "7dc9176aaca290c7fd504c8c448b0b5904489f9db27d4d19217f16a719495f59",
+ "rules": {
+  "P0": "not_run",
+  "P1": "fail",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "fail",
+  "P8": "fail",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "fail",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "fail",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "fail",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P1",
+   "check": "render_text_cut",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 6: text is cut off or ends mid-sentence: 'What the gap is made of: margin, not cash'. Give it room, or shorten it to a whole sentence.",
+   "slide": 6,
+   "measured": 1
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric1: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel1: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric2: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric2"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel2: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel2"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric3: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric3"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel3: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel3"
+  },
+  {
+   "rule": "P8",
+   "check": "overlap",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 7: Card1 overlaps Tab1 (8.05in x 0.34in) without a declared overlay.",
+   "slide": 7,
+   "shape": "Card1 x Tab1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 9, role_subtitle_Right: edge off the grid (right 12.55in).",
+   "slide": 9,
+   "shape": "role_subtitle_Right"
+  },
+  {
+   "rule": "P14",
+   "check": "text_chart_mismatch",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 9: $1.25B, 4.00 in the text do not match the chart data. Quote the chart's values, rounded as shown; a figure the chart does not plot moves to a footnote or to a slide without a chart, or is dropped.",
+   "slide": 9,
+   "measured": 2,
+   "limit": 0
+  },
+  {
+   "rule": "P24",
+   "check": "empty_box",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 5: the table column 'Operating income' has empty cells in row 3; the table column 'Revenue' has empty cells in row 3. Fill it or drop it.",
+   "slide": 5,
+   "measured": 2
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8: the footnote says 'the facts', a word for the working files, not the source: name the report or file.",
+   "slide": 8,
+   "measured": 1
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 9: the footnote says 'the facts', a word for the working files, not the source: name the report or file.",
+   "slide": 9,
+   "measured": 1
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 5: the date '29 August 2026' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 5,
+   "measured": 1,
+   "limit": 0
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 10: the date '29 August 2026' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 10,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 116,
+   "Arial": 378
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 4,
+  "charts_with_embedded_workbook": 4,
+  "chart_types": {
+   "barChart:bar:clustered": 2,
+   "barChart:col:clustered": 2
+  },
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 0,
+  "avg_body_words": 68.4,
+  "max_body_words": 153,
+  "avg_bullets": 2.9,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 15.8,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 166
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 1,
+  "avg_distinct_left_edges": 2.5,
+  "font_size_hist": {
+   "title": {
+    "20.0": 1,
+    "25.0": 8,
+    "28.0": 1
+   },
+   "body": {
+    "11.0": 7,
+    "12.0": 6,
+    "13.0": 23,
+    "14.0": 24,
+    "16.0": 22,
+    "18.0": 22
+   },
+   "subtitle": {
+    "12.0": 1,
+    "16.0": 6,
+    "18.0": 1
+   },
+   "footnote": {
+    "8.0": 2,
+    "9.0": 17,
+    "10.0": 20
+   },
+   "chart_labels": {
+    "13.0": 13
+   }
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.07,
+   0.11,
+   0.14,
+   0.03,
+   0.2,
+   0.02,
+   0.08,
+   0.08
+  ],
+  "bottom_blank_by_slide": [
+   0.07,
+   0.0,
+   0.13,
+   0.03,
+   0.0,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 1,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-7dc9176a-generator",
+  "generator_version": "EV-7dc9176a-generator_version",
+  "slides": "EV-7dc9176a-slides",
+  "masters": "EV-7dc9176a-masters",
+  "layouts_available": "EV-7dc9176a-layouts_available",
+  "layouts_used": "EV-7dc9176a-layouts_used",
+  "body_in_placeholders_share": "EV-7dc9176a-body_in_placeholders_share",
+  "theme_fonts": "EV-7dc9176a-theme_fonts",
+  "typefaces": "EV-7dc9176a-typefaces",
+  "embedded_fonts": "EV-7dc9176a-embedded_fonts",
+  "scheme_color_share": "EV-7dc9176a-scheme_color_share",
+  "native_charts": "EV-7dc9176a-native_charts",
+  "charts_with_embedded_workbook": "EV-7dc9176a-charts_with_embedded_workbook",
+  "chart_types": "EV-7dc9176a-chart_types",
+  "native_tables": "EV-7dc9176a-native_tables",
+  "pictures": "EV-7dc9176a-pictures",
+  "icons": "EV-7dc9176a-icons",
+  "avg_body_words": "EV-7dc9176a-avg_body_words",
+  "max_body_words": "EV-7dc9176a-max_body_words",
+  "avg_bullets": "EV-7dc9176a-avg_bullets",
+  "max_bullet_levels": "EV-7dc9176a-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-7dc9176a-titles_in_placeholder_share",
+  "avg_title_words": "EV-7dc9176a-avg_title_words",
+  "source_line_share": "EV-7dc9176a-source_line_share",
+  "autofit": "EV-7dc9176a-autofit",
+  "overflow_shapes": "EV-7dc9176a-overflow_shapes",
+  "notes_share": "EV-7dc9176a-notes_share",
+  "slide_numbers_share": "EV-7dc9176a-slide_numbers_share",
+  "sections": "EV-7dc9176a-sections",
+  "max_group_depth": "EV-7dc9176a-max_group_depth",
+  "avg_distinct_left_edges": "EV-7dc9176a-avg_distinct_left_edges",
+  "font_size_hist": "EV-7dc9176a-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 71,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 45,
+   "undone": [
+    2,
+    4,
+    10
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34,
+   "undone": [
+    4,
+    10
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 31,
+   "undone": [
+    2,
+    5,
+    8,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 27,
+   "undone": [
+    4,
+    5,
+    9
+   ]
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 1,
+   "content_failures": 27
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "fail",
+    "P13": "pass",
+    "P14": "fail",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 52
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 32
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 34
+  },
+  {
+   "round": "gate-kept=2,5,6",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 27
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 4,
+   "before": 7
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 4
+  }
+ ],
+ "unresolved": {
+  "9": [
+   "[P14] Slide 9: $1.25B, 4.00 in the text do not match the chart data. Quote the chart's values, rounded as shown; a figure the chart does not plot moves to a footnote or to a slide without a chart, or is dropped.",
+   "[read] a client reading this slide cold would not follow it: \"Short-term debt and current notes figures are as at 2026-07-31, the latest date the facts give.\" \u2014 the slide uses July 2026 debt figures alongside October 2026 cash and receivables, a comparison of different dates.; \"The leverage ratio is not computed here because the facts give no depreciation and amortisation\" \u2014 the slide mentions a 3.50:1.00 covenant but does not show the actual leverage ratio, so the reader cannot assess headroo. What it tells them now: \"Autodesk's liquidity covers its short-term debt, but the $994M commercial paper rollover is the key risk; the position should be sized on free cash flow, not balance-sheet capacity.\". It was planned to say: \"The balance sheet funds the plan, but the $1B commercial paper at 4.30% is the number to watch\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the four large figures $1.90B, $939M, $994M, $3.50B and their captions -> increase spacing between the four figure blocks so captions do not touch the adjacent column",
+   "[look] crowded: right-hand panel 'What the facts show, and why it matters' with 'Liquidity is ample', 'Commercial paper is new', 'Capital return is self-funded', 'Covenant has a step-up' -> widen the panel or shorten the body text so each row has clear separation"
+  ],
+  "5": [
+   "[P29] Slide 5: the date '29 August 2026' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[tie] 'operating margin' is 9.5% here but 27.5% on slide 2: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[look] clipped: top-left title 'Autodesk's 27.5% margin sits 2.3 points below the peer median' -> Move the title right so the first word is not cut off at the slide edge"
+  ],
+  "10": [
+   "[P29] Slide 10: the date '29 August 2026' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[read] a client reading this slide cold would not follow it: \"Confirm the MaintainX dilution path\" \u2014 MaintainX is not defined or explained on this slide or elsewhere in the deck.; \"Release the balance only if the company meets both gates\" \u2014 the slide does not specify the size of the balance or the second tranche.. What it tells them now: \"The recommendation is to approve a starter position at $237.82 now, set a 32.8% margin gate and leverage covenant gate for releasing the balance, and track the commercial paper rollover and MaintainX \". It was planned to say: \"Approve a starter position now and release the balance only when the margin gate clears\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Confirm the company meets both gates.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[date] \"August 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[tie] commercial paper drawn / short-term borrowings is given as $1B is drawn at a 4.30% weighted-average rate, $994M commercial paper rollover, $994M of short-term debt, Commercial paper drawn = 1.0 across slides 9, 10; use one value and one precision everywhere: Use $994M: slides 2 and 10 state $994M of commercial paper/short-term borrowings, and slide 9's own chart shows 1.0 ($1.0B) against the $994M",
+   "[look] crowded: the 'What it involves' column with bulleted text under 'Approve the starter position at $237.82' and 'Set the margin gate at 32.8%' -> increase row height or reduce bullet text so rows do not run together"
+  ],
+  "7": [
+   "[P13] title: 2% not found in cited facts F179, F169; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[2]: 2% not found in cited facts F24, F184; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"Bear: margin slips, multiple stays low\" \u2014 the bear case row is incomplete; the operating margin, exit multiple, implied price and return are not shown.; \"The base case returns 2% a year\" \u2014 the base case inputs (operating margin, exit multiple, implied price) are not shown on the slide.. What it tells them now: \"Under a base case where the 27.5% margin and 19.0x multiple hold, the stock returns 2% a year, below the 5.00% 10-year Treasury, so the position only pays off if the margin gap closes.\". It was planned to say: \"Hold the 27.5% margin and 19.0x multiple for three years and the position still returns about 7% a year\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] the big number 5.3% is already a big number on slide 6; show a different measure here, or drop it",
+   "[repeat] \"Margin gap to the peer median of 29.8%\" repeats slide 5: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"FCF yield against a 4.1% peer median\" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[consistency] \"Autodesk's price / FCF discount to the 24.4x peer median\" gives Autodesk 24.4x, but slide 6 shows Autodesk Price / FCF (x) at 19x: one figure, one value",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A 2.3-point margin gap earns the 22% multiple discount, not a free re-rating' / 'Waiting gives up a 5.3% cash yield and 2.02% a year of buyback compounding') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 8: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] crowded: left panel 'Three-year return from $237.82 a share under three cases' bullet list -> Increase line spacing between the bullet items"
+  ],
+  "8": [
+   "[read] a client reading this slide cold would not follow it: \"2.02% of the share count a year not retired\" \u2014 under 'Wait', this implies buybacks would not happen, but the slide does not explain why waiting prevents share retirement.; \"The starter size is a judgment, not a fact: the facts give the scaling rule (every $1B retires 4.20M shares, 2.02% of 208.0M) but no proposed amount.\" \u2014 the starter size is not specified, so the reader cannot act on the. What it tells them now: \"A starter position now captures the 5.3% FCF yield and 2.02% annual buyback compounding, while waiting or passing forgoes these and avoids the 2.3-point margin gap risk.\". It was planned to say: \"A starter position now beats waiting for the margin gate or passing on the name\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[tie] 'cash yield' is 2.02% here but 5.3% on slide 6: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[look] crowded: the three columns 'Wait', 'Starter position now', 'Pass' -> Widen the gaps between the three columns"
+  ],
+  "4": [
+   "[tie] 'fcf yield' is 12.0% here but 5.3% on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[tie] 'operating margin' is 35.4% here but 27.5% on slide 2: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[synthesis] the headline only describes the data (\"Autodesk trades at 19.0x price/FCF, a 22% discount to the 24.4x core peer median\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "2": [
+   "[sizing] 'Every $1B of buybacks retires 4.20M shares, 2.02% of the 208.0M count at $237.82': $1B is 420486081.9% of $237.82, not 2.02%; 2.02% of $237.82 would be $0.0B. Fix the share or the figures so they agree",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 9: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "6": [
+   "[layout] Slide 6 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'What the gap is made of: margin, not cash'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[look] crowded: right-hand panel 'What the gap is made of: margin, not cash' with the four percentage boxes -> Add more vertical spacing between the four percentage boxes"
+  ],
+  "3": [
+   "[look] clipped: title text 'the 19.0x price/PCF sits 22% below the 24.4x core peer medi' -> Shorten the title so it fits within the slide width"
+  ]
+ },
+ "render_errors": [
+  "slide 7: part 1 (table) could not be drawn (ValueError: could not convert string to float: '+2.0%'); shown as text"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.8/10: revise, top issue: The cover asks the IC to 'Own Autodesk at $237.82' \u2014 an unbounded buy \u2014 while slide 10 asks for 'a starter position now and release the balance only when the ma (slide 1 vs slide 10); MD 6.4/10: revise, top issue: The peer median is computed over a set the page does not show and cannot reconcile. Slide 5's footnote says 'Autodesk earnings call highlights, 29 August 2026'  (slide 5)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.28,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.5,
+      "md": 5.05
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [
+      "F188",
+      "F189",
+      "F190",
+      "F191",
+      "F192",
+      "F193",
+      "F194",
+      "F195",
+      "F196",
+      "F197",
+      "F198",
+      "F199",
+      "F200",
+      "F201",
+      "F202",
+      "F203"
+     ],
+     "research": [
+      {
+       "question": "What is Autodesk's actual leverage ratio \u2014 total debt including the $1B commercial paper and the current portion, over trailing EBITDA (operating income plus D&A)?",
+       "status": "found",
+       "facts": [
+        "F201",
+        "F202"
+       ]
+      },
+      {
+       "question": "What is the revenue definition and period behind PTC's 32.8% operating margin (F181, from F83/F92) and Synopsys's 9.5% (F183, from F152/F161) \u2014 are they on the same basis as Autodesk's 27.5%?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What was operating cash flow on a full-year basis for Autodesk, and what is the company's own full-year FCF guidance?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's Consolidated Covenant Debt / Consolidated EBITDA ratio at 2026-10-31 against the 3.50:1.00 (temporary 4.00:1.00) covenant, and what is the headroom?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the MaintainX purchase price, close date, disclosed FY27 revenue contribution and operating-margin drag?",
+       "status": "found",
+       "facts": [
+        "F203"
+       ]
+      },
+      {
+       "question": "What is Synopsys's operating margin on a trailing-twelve-month or otherwise comparable basis? The 9.5% in F183 is roughly a third of Adobe, PTC, Bentley and Autodesk.",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 6.78,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.25,
+      "md": 6.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 18,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.25,
+     "md": 6.3
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The recommendation is crisp and answer-first, but the storyboard has 10 slides where the brief allows 9, and the bear case rests only on multiple compression when the real risk is the margin and MaintainX dilution you already flag.",
+     "md": "The recommendation is directionally right but the arithmetic does not tie: your headline FCF yield and multiple are 5.3%/19.0x on annualised nine-month figures, while every peer in the comps set is on a reported full-year or annualised basis with a different period end, and slide 6 claims a 5.3% yield sits '0.3 points above' a 5.00% Treasury when the spread is 0.3 points, not 0.03. Fix the basis, tie the scenarios, and label the starting multiple as judgement, or it does not go to IC."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "storyboard total (10 slides vs the brief's exactly 9)",
+      "issue": "The brief and the engine both require exactly 9 slides, cover, agenda and closing included. The storyboard carries 10. That is a hard spec miss before anything else is judged.",
+      "fix": "Cut slide 5 ('Capex of $44.0M on $6.14B of revenue makes the 5.3% FCF yield structural') and fold its one durable point \u2014 capex 0.7% of revenue, FCF is 97.8% of operating cash flow, cloud-rented not owned \u2014 into slide 2 (executive summary) as the evidence behind point (3), or into slide 6 as a one-line footnote under the bridge. One chart, not a whole page, for a fact the IC accepts in a sentence.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, governing thought and slide 2",
+      "issue": "The governing thought asserts 'Own Autodesk at $237.82 ... 19.0x ... 22% below the 24.4x core peer median' when the material itself contains a contradictory headline at slide 3: 'ADSK is the cheapest of the two core comparables' \u2014 two names, PTC 24.4x and Synopsys 26.7x \u2014 so the median is 24.4x or the comparison is two-name, and the governing thought calls it a peer median while the exhibit says a two-name set. A committee will ask which it is and the deck answers two ways. Decide: if the set is PTC + Synopsys, the median is 24.4x only because it is the midpoint of 24.4x and 26.7x is not the median of two numbers (the median of two is the average, 25.6x). Recompute.",
+      "fix": "On slide 2 and the cover, state the comparison as two named comps: 'ADSK 19.0x price/FCF versus PTC 24.4x and Synopsys 26.7x', drop the word 'median' unless the arithmetic is the actual median of a named set, and recompute the discount on the two-name basis.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline slide 6, argument block (2)",
+      "issue": "Slide 6 says 'the 5.3% FCF yield sits only about 0.3 points above the 5.00% 10-year Treasury' \u2014 5.3% less 5.00% is 0.3 points, which is correct as written, but slide 6's own headline and the fact sheet carry the same yield, and the closing slide uses 'the 5.3% FCF yield' as the entry case without ever annualising the spread against a 5.00% risk-free rate. If the FCF yield is a dividend-like yield, a 0.3-point spread over a 5.00% Treasury is the whole equity-risk premium the IC is being paid, and the deck does not say whether that is annualised, forward or trailing. State the basis and the comparison period or the spread is uninterpretable.",
+      "fix": "Label the 5.3% yield as trailing annualised and the 5.00% Treasury as the 2026-12-07 close, then state the 0.3-point spread explicitly as the compensation for equity risk on slide 6 and the closing.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 6 vs slide 4 vs slide 7",
+      "issue": "The re-rating arithmetic colonises three consecutive pages: slide 4 says the discount is earned by the 2.3-point margin gap; slide 6 prices the same gap at ~$305; slide 7 then holds the 19.0x multiple flat in the base case. Slide 6 and slide 7 both argue what happens if the multiple moves \u2014 that is one page, not two, and it reads as padding between the argument and the ask.",
+      "fix": "Merge 6 and 7. Keep the bridge to ~$305 as the exhibit and the three-year return table as the supporting panel, title it 'The re-rating is worth about $67 a share, but the base case earns its return from the 5.3% FCF yield and the 2.02% buyback alone'. Then the freed slot goes to the risk slide below.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "storyline \u2014 the bear case",
+      "issue": "The single biggest threat to owning ADSK is the margin gap widening, not the multiple staying flat. MaintainX diluting GAAP and non-GAAP operating margin in fiscal 2027 (slide 4) and the Western Europe sales disruption (F30) both point at margin risk, but no page sizes what a widening gap does to the stock. Slide 7's bear case only flexes the multiple to 17.0x with margin at 26.0% \u2014 it does not isolate the scenario the thesis actually turns on.",
+      "fix": "Add a dedicated slide after the merged valuation page: 'A 2-point margin miss, not the multiple, is the downside that matters \u2014 and the buyback does not protect the price'. Show margin 25.5% (2 points below current) into a 17.0x multiple, price the implied value, and state explicitly that the 2.02% buyback compounds the share count but not the price.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "slide 9 and slide 10",
+      "issue": "The stop and the gate are set off the disclosed leverage ratio against 3.50:1.00, but the storyboard itself concedes on slide 9 that 'the covenant ratio is not computed here because the facts give no depreciation and amortisation'. A rule the IC cannot test is not a rule. Same problem on maintainX: the dilution path is named but not quantified.",
+      "fix": "Either pull D&A and EBITDA from the 10-Q and 10-K to compute the actual leverage ratio, or reframe the gate as the disclosed covenant test management reports each quarter with a defined trigger (e.g., 'if the disclosed ratio exceeds 3.50:1.00, pause adds'). Do the same for MaintainX: state the guided FY27 margin dilution in points, or mark it a research item to be confirmed at FY27 results.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 6, base scenario",
+      "issue": "The base scenario shows an exit price/FCF of 19.0x \u2014 the same multiple as entry \u2014 and an implied price of 'about $252' with 'about 2% a year'. A 19.0x exit on FCF grown 2% a year for three years gives $237.82 \u00d7 1.02^3 = $252.3, which is internally consistent; but the bear scenario has FCF flat and a 17.0x exit giving 'about $213', which is $237.82 \u00d7 (17.0/19.0) = $212.8, also consistent. The problem is the bull: 32.8% margin, 24.4x exit, 2% FCF growth, 'about $324'. Check: $237.82 \u00d7 (24.4/19.0) \u00d7 1.02^3 = $324.4, so the bull earns the entire re-rating on the multiple alone and the margin improvement is not separately valued. A committee will ask why 32.8% margin produces no incremental FCF growth over the base case's 2% when the margin expansion itself is the driver. Either the margin raise should lift FCF growth or the bull case is a pure multiple story and should say so.",
+      "fix": "State the bull case as a pure multiple re-rating to the peer median with FCF growth held at 2% a year (so $324 = $237.82 \u00d7 24.4/19.0 \u00d7 1.02^3) and delete the implication that the margin recovery itself adds value, or recompute the bull with FCF growth above 2% if the 32.8% margin is meant to lift it.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 5, capex bar and takeaway",
+      "issue": "Slide 5 labels every figure 'nine months ended 2026-10-31, not annualised' and then computes 'free cash flow is 97.8% of operating cash flow, computed as ($1.99B less $44.0M) / $1.99B'. That is correct on nine-month figures: (1.99 \u2212 0.044)/1.99 = 97.8%. But the cover, slide 2 and slide 6 use 5.3% yield and 19.0x on 'nine-month figures scaled to a year' (F174, F169). The deck mixes a 97.8% conversion on a nine-month basis with an annualised yield and multiple, and a committee will ask whether the 97.8% is a full-year number. It is not, and the slide says so; the fix is to put the same sentence on every slide that uses FCF.",
+      "fix": "Add the label 'nine-month conversion (not annualised); annualised for the yield and multiple on slides 1, 2, 6' to slide 5's takeaway, or convert slide 5 to an annualised basis so every FCF figure in the deck is on one basis.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 3, peer set and slide 2 F184",
+      "issue": "Slide 3's two charts use only PTC and Synopsys and exclude Adobe, with a footnote that Adobe's '12.0% FCF yield and 8.3x price/FCF' are shown for reference. Adobe is disclosed at 12.0% and 8.3x while the core peer median on slide 2 is built from '4 peers: ADOBE INC., PTC INC., BENTLEY SYSTEMS INC, SYNOPSYS INC' (F184) at a 29.8% median. The same Adobe is in the margin median and out of the P/FCF median. A committee will see the inconsistency: exclude a comp from one median because its margin profile differs, then include it in another median where the same margin profile is the reason to exclude. State the rule once and apply it to both medians.",
+      "fix": "Apply one comparable rule to both metrics. If Adobe is excluded from the multiple median for a different profile, exclude it from the margin median too; or if Adobe is in the margin median, put it in the multiple median. State the rule on slide 3 in one sentence and use the same set on slides 2, 4 and 7.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 4, MaintainX dilution",
+      "issue": "Slide 4 argues the margin gap is 'partly self-inflicted and temporary \u2014 MaintainX is causing short-term margin dilution and contributes roughly six months to FY27 guidance' with only a trade-press source (F203, theglobeandmail.com; F30, a call summary). The magnitude of the dilution is not quantified anywhere, so the argument that the gap is temporary is asserted, not shown. If MaintainX costs a point of margin, the 32.8% gate in the closing is further away than the IC will assume; if it costs 20bp, the gate is near. The deck cannot size the position without the number.",
+      "fix": "Add a research request for the quantified FY27 GAAP and non-GAAP operating-margin impact of MaintainX from the FY27 guidance 8-K and the call transcript, and put the point range in slide 4's argument block and slide 10's gate condition.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 9, leverage covenant row",
+      "issue": "Slide 9 says 'State plainly that the covenant ratio is not computed here because the facts give no depreciation and amortisation' and then the closing slide 10 makes releasing capital conditional on 'the disclosed leverage ratio is at or below 3.50:1.00'. A gate cannot be tested on a ratio the material admits cannot be computed. Either obtain the inputs or change the gate to a disclosed figure that can be read each quarter (for example total debt, or management's stated covenant ratio in the 10-Q).",
+      "fix": "Change slide 10's release condition from 'the disclosed leverage ratio is at or below 3.50:1.00' to a testable disclosure: management's stated covenant compliance in the 10-Q, or total debt, until the D&A input is sourced; and add a research request for trailing-twelve-month EBITDA and D&A from the 10-K.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 8, options table",
+      "issue": "Slide 8 scores three options on 'entry basis, FCF yield at entry, price/FCF versus the 24.4x core peer median, what has to be true, downside if wrong' and boxes the starter position, but the yield and multiple are identical today for 'buy a starter position now' and 'wait for the margin gate' \u2014 the difference is only the timing and the gate. The table as described does not show what changes between now and the gate, so the recommendation is asserted rather than derived. A committee will ask what the entry FCF yield would be if the gate is hit and the price has re-rated.",
+      "fix": "Add a row value for the expected entry FCF yield at the gate under the base case (for example, at a 24.4x exit the yield falls to about 4.1%, below today's 5.3%), so the wait option is demonstrably worse and the recommendation follows from the numbers.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 7, scenario table",
+      "issue": "The headquartered claim on slide 7 is 'Hold the 27.5% margin and 19.0x multiple for three years and the position still returns about 7% a year', but the base row described returns 'about 2% a year'. The headline says 7%, the row says 2%, and the two cannot both be right on the same basis. A headline its own chart contradicts is exactly what stops a deck.",
+      "fix": "Change slide 7's title to the base-case return the table actually produces: 'Flat margin and multiple still return about 2% a year on the 2.02% buyback, against a 5.00% Treasury \u2014 the case is the yield, not the re-rating', and move the 7% (if it is the yield-plus-growth total return) into the takeaway with its arithmetic.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.3/10: revise, top issue: The brief and the engine both require exactly 9 slides, cover, agenda and closing included. The storyboard carries 10. That is a hard spec miss before anything  (storyboard total (10 slides vs the brief's exactly 9)); MD 6.3/10: revise, top issue: The governing thought asserts 'Own Autodesk at $237.82 ... 19.0x ... 22% below the 24.4x core peer median' when the material itself contains a contradictory hea (Storyline, governing thought and slide 2)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.06,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.78,
+      "md": 6.35
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 48,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       2,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Approve a starter position in ADSK at $237.82; release the balance only when operating margin reaches 32.8%"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Own ADSK for the 5.3% FCF yield and 2.02% a year of buyback compounding, not for a re-rating"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "The storyline: a real 22% discount, a 2.3-point margin gap, and a 2% a year base case"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Autodesk trades at 19.0x price/FCF against a 24.4x core peer median, so the 22% discount is real, not a quirk of the metric"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Autodesk's 27.5% margin sits 2.3 points below the peer median, so the 22% discount is earned"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "A 2.3-point margin gap earns the 22% multiple discount, not a free re-rating"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Hold the 27.5% margin and 19.0x multiple for three years and the stock returns 2% a year"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "A starter position earns the 5.3% FCF yield from day one; waiting forgoes 2.02% a year of buyback compounding"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "The balance sheet funds the plan, but the $994M commercial paper rollover is the number to watch"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Approve a starter position in ADSK at $237.82; release the balance only when operating margin reaches 32.8%"
+        }
+       ]
+      },
+      "research": {
+       "questions": [
+        {
+         "question": "What is the arithmetic or precedent that links a 2.3-point operating-margin gap to a 5.4-turn price/FCF gap (e.g. regression of peer multiple on margin, or a precedent where a margin gap closed and the multiple re-rated)?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What are the four peers that produce the 29.8% operating-margin median, and what is each one's margin, period and basis?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the maturity schedule of the $994M commercial paper and the leverage ratio at the last test date?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is Autodesk's actual leverage ratio and covenant headroom at 2026-10-31 (net debt / EBITDA on the 2025 Credit Agreement definition)?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the IC's standard starter-position size as a % of portfolio (or dollar amount), and the stated maximum drawdown constraint?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the FY27 operating-margin guidance range and its basis (ex-MaintainX vs reported), and what does management say it implies versus the 29.8% peer median?",
+         "status": "nothing found",
+         "facts": []
+        }
+       ],
+       "new_facts": []
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts",
+       "8": "grid layout thirds -> quarters to match its 4 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.4,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.65,
+      "md": 5.15
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 47,
+     "reverted_to": 1
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.78,
+     "md": 6.35
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is right and the arithmetic behind it is wrong \u2014 slide 7's box is an unreadable orphaned list, slide 8 never sizes the starter position, and slide 10's gate contradicts the title it sits under. Fix the exhibit and the ask before this goes near the IC.",
+     "md": "Page 7's 'Three-year return from $237.82 a share under three cases' shows one case - the bear's inputs - as if it were the exhibit, and it throws off the deck's own consistency check: 'Autodesk's price / FCF discount to the 24.4x peer median' is written against Autodesk, not the discount, which is what made the machine read Autodesk at 24.4x."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1 vs slide 10",
+      "issue": "The cover asks the IC to 'Own Autodesk at $237.82' \u2014 an unbounded buy \u2014 while slide 10 asks for 'a starter position now and release the balance only when the margin gate clears'. Two different motions. The committee cannot vote on both.",
+      "fix": "Rewrite the cover title to the single motion: 'Approve a starter position in ADSK at $237.82; release the balance only when the 2.3-point margin gap closes.' Carry that same wording on slide 10.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 5 and slide 6",
+      "issue": "The central claim \u2014 that a 2.3-point margin gap 'earns' the 22% multiple discount \u2014 is asserted, not derived. Slides 5 and 6 put 27.5% vs 29.8% next to 19.0x vs 24.4x and declare them consistent. No arithmetic links them.",
+      "fix": "Add one line on slide 5: at Autodesk's 19.0x, every point of margin below the peer median costs roughly X.x turns; the 2.3-point gap therefore accounts for about Y turns of the 5.4-turn gap (24.4x - 19.0x). If that arithmetic does not hold, retitle the slide to what the evidence supports: 'The discount sits alongside a 2.3-point margin gap; the two are not yet shown to be equivalent'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 3",
+      "issue": "The agenda title is truncated mid-word: '22% below the 24.4x core peer medi'. A cut-off title on page 3 of an IC deck is an immediate credibility hit.",
+      "fix": "Shorten the agenda title to fit: 'Own ADSK for the 5.3% FCF yield and buyback compounding; the discount re-rates only on margin'. Never let a title run to the box edge.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "\u2018Where we stand / Why it matters now / What it is worth / The options / The risks / The plan' is a topic agenda, not a storyline. The house rule is one-line claims that preview each page's argument.",
+      "fix": "Replace the six labels with six claims, one per page: '19.0x vs a 24.4x peer median \u2014 the discount is real', 'The 2.3-point margin gap earns the discount', 'Hold both and the stock returns 2% a year', etc. Mirror the actual page titles.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "layout",
+      "where": "slide 7",
+      "issue": "The left panel 'Three-year return from $237.82 a share under three cases' is a broken list: 'Case / Operating margin / Exit price / FCF / Implied price / Return a year / Bear: margin slips, multiple stays low / 26.0% / 17.0x'. The base and bull rows are missing on the page, so the exhibit does not contain the three cases its own title and commentary assert. Pages 7-10 are the only pages I can see and this is the page the whole base-case return rests on.",
+      "fix": "Rebuild the panel as a 3-column table \u2014 Case | Operating margin | Exit P/FCF | Implied price | Return/yr \u2014 with Bear (26%, 17x), Base (27.5%, 19.0x) and Bull (32.8%, 24.4x) rows populated. Pull the bear row out of the bullet list and into the grid.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7",
+      "issue": "Machine check confirmed: the right panel says '22% Autodesk's price / FCF discount to the 24.4x peer median' but slide 6's exhibit shows Autodesk at 19.0x. The stat as labelled reads as if Autodesk is at 24.4x. One figure, one value.",
+      "fix": "Relabel to '22% discount to the 24.4x peer median (Autodesk 19.0x / PTC 24.4x)'. Use the same construct on every page that carries the 22%.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "Title claims a saved '5.3% cash yield and 2.02% a year of buyback compounding' but the page never sizes the starter position. The footer admits it: 'The starter size is a judgment, not a fact: the facts give the scaling rule ... but no proposed amount.' The IC cannot approve an unbounded starter.",
+      "fix": "State a number on the page: e.g. 'Starter: 1.0% of the portfolio at $237.82, ~X bps of FCF yield and ~Y bps of buyback compounding a year'. If the IC constraint is 1.0%, say so and show the math.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 10",
+      "issue": "Row 2 says 'Set the margin gate at 32.8%' but the footer says 'The 32.8% gate is the PTC operating margin, the highest of the two core comparables; the peer median is 29.8%.' Setting the gate at the top of the range, not the median the thesis is built on, contradicts slides 5, 6 and 7 which all use 29.8%.",
+      "fix": "Either set the gate at 29.8% (the peer median the discount is priced against) or defend 32.8% as the deliberate stretch with one line of basis. Do not carry two different gates.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5",
+      "issue": "The peer median is computed over a set the page does not show and cannot reconcile. Slide 5's footnote says 'Autodesk earnings call highlights, 29 August 2026' and the row reads 'Peer median (4 peers) 29.8%', yet the table discloses only one peer, PTC at 32.8%, and the underlying argument cites Adobe 35.4%, Bentley 26.9%, Synopsys 9.5%. A median of {35.4, 32.8, 27.5, 26.9, 9.5} is not 29.8%, and a median that includes Synopsys at 9.5% is a median of unlike businesses. The whole 2.3-point gap that the title and the discount depend on is unverifiable from this page.",
+      "fix": "Show all four peer margins on slide 5 in the table with name, period, operating income, revenue and margin, state the set explicitly ('median of PTC, Adobe, Bentley, Synopsys'), and recompute the median in front of the reader. If the median includes Synopsys, exclude it and say why, as slide 4 already does for Adobe.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7",
+      "issue": "Machine check confirmed: slide 7's panel reads 'Autodesk's price / FCF discount to the 24.4x peer median' while slide 6 shows 'Autodesk Price / FCF (x) 19x' and slide 4 plots Autodesk at 19.0x. The 24.4x is the peer median, not Autodesk's discount; as written the page gives one quantity two values.",
+      "fix": "Relabel slide 7's row to 'Autodesk price / FCF of 19.0x against the 24.4x peer median, a 22% discount' so the figure and its comparator are both on the page, and check every other appearance of 19.0x/24.4x in the deck matches.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "This is a contents page, not a storyline. Six bare section labels ('Where we stand', 'Why it matters now', 'What it is worth', 'The options', 'The risks', 'The plan') with page numbers, and a title that is truncated mid-word ('core peer medi'). The deck's own logic already has five one-line claims on slide 2; the agenda adds nothing and breaks the house rule that this page be replaced with claims that preview each page.",
+      "fix": "Rewrite slide 3 as six one-line claims mirroring the page titles: '19.0x price/FCF against a 24.4x core peer median', 'The 2.3-point margin gap earns the discount', 'Base case returns 2% a year; the gap must close', 'Waiting gives up the 5.3% yield and 2.02% compounding', 'CP rollover is the constraint to size', 'Approve a starter now, release the balance at the margin gate'. Fix the title's truncation.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7",
+      "issue": "The exhibit 'Three-year return from $237.82 a share under three cases' contains only one case's inputs, and it is the bear case. The bullets read 'Bear: margin slips, multiple stays low' / '26.0%' / '17.0x' and then stop at row 3 of 5; the base and bull cases the title promises do not appear, and the 'Implied price' and 'Return a year' rows are empty. The title says 'the stock returns 2% a year' but the only numbers on the page - 26.0% margin and 17.0x exit - are the footnote's 'illustrative case inputs, not company guidance', so the page proves the bear, not the headline.",
+      "fix": "Build the table as a three-column grid - Bear / Base / Bull - and populate every row for each case: operating margin, exit price/FCF, implied price from $237.82, and return a year. Use the figures already elsewhere in the deck: bear 26.0% margin / 17.0x (keep), base 27.5% margin / 19.0x exit (from the title and slide 6), bull 32.8% margin / 24.4x exit (the gate on slide 10 and the peer median). Show the base as 27.5%/19.0x and let the arithmetic produce the 2% a year in the title; if it does not, change the title.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The headline number '2% a year' is not derivable from anything on the page: from $237.82 at a 5.3% FCF yield plus 2.02% buyback compounding the page's own ingredients give roughly 7% a year before any multiple change, so a 2% figure can only come from a specific exit-multiple assumption that the empty rows do not state. A committee cannot check a return it cannot rebuild.",
+      "fix": "State the build on the page: base case = FCF/share growth (buyback 2.02%) + FCF yield held at 5.3%, exit at 19.0x on unchanged FCF, giving a 2% a year total return; show the FCF-per-share path in one line. If the 2% comes instead from a specific exit price, show the implied price and the multiple. If the intended base is the 7% yield-plus-buyback case, retitle the page and make that the base.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The line 'Autodesk's price / FCF discount to the 24.4x peer median' is a fragment, not a quantity - it attaches the label '2' to the text '2.3 pts'? As written the reader (and any consistency check) parses 'Autodesk ... 24.4x peer median' as Autodesk trading at the peer median, which contradicts slide 6 (Autodesk at 19x) and slide 4 ('19.0x ... a 22% discount'). One quantity, two values on two pages.",
+      "fix": "Relabel the box to its actual statistic: 'Price/FCF discount to the 24.4x peer median: 22%' with 'Autodesk 19.0x vs peer median 24.4x - PTC only' beneath it. Keep the number and the comparator on the same line so the figure cannot be misread.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "Page numbers on the agenda do not match the deck: 'The options 08', 'The risks 09', 'The plan 10' \u2014 but the material's slides 7, 8 and 9 are the return, waiting-cost and balance-sheet pages, and 8 has no page number.",
+      "fix": "Re-map the agenda numbers to the actual pages and add a folio to slide 8. Every page carries a number.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The panel repeats the chart: 'Autodesk trades at 19.0x against PTC at 24.4x and Synopsys at 26.7x' sits directly under a bar chart showing exactly those numbers. The so-what is buried in the first sentence.",
+      "fix": "Cut the repeating bullet. Keep one line: 'The two measures agree, so the discount is a fact about the price, not the metric.' Use the freed space for the implication: what the discount is worth per share if PTC's multiple applied.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The peer median of 29.8% is stated for 'Peer median (4 peers)' but the table shows only Autodesk and PTC. The reader cannot see which four names produce 29.8%, and the fact sheet itself has PTC at 32.8% and Adobe at 35.4% \u2014 if those are in, 29.8% is not their median.",
+      "fix": "Show all four peers in the table with their operating margins, and state the median's basis and date. If 29.8% is the median of a set that excludes PTC or Adobe, label it as such.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "Adobe appears as a fourth bar at 8.3x after the deck said Adobe is excluded from the comparable set. A bar chart labelled 'Autodesk against peers' with an excluded name in it is a contradiction the IC will spot.",
+      "fix": "Keep the chart to the three core names, and move Adobe to a footnote as a reference point with its 35.4% margin and the reason for exclusion. Or label the bar 'Adobe (reference only, excluded from median)'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7 (outline)",
+      "issue": "The title says 'Hold the 27.5% margin and 19.0x multiple for three years and the stock returns 2% a year'. A 2% return against a 5.00% Treasury is a sell, not an own \u2014 unless the buyback's 2.02% is added. As titled, the number does not match the cover's '5.3% yield plus 2% compounding'.",
+      "fix": "Retitle to the full return: 'Hold margin and multiple flat and the stock returns about 7% a year \u2014 5.3% cash yield plus 2.0% buyback compounding.' Show the build in the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7 (outline) vs slide 6",
+      "issue": "Machine check confirmed: slide 7's grid labels 'Autodesk's price / FCF discount to the 24.4x peer median' while slide 6 shows Autodesk price/FCF at 19.0x. One quantity, two labels \u2014 a reader will read 24.4x as Autodesk's multiple.",
+      "fix": "Relabel the slide 7 row to 'Autodesk price/FCF (x): 19.0x' and add a separate row 'Peer median (x): 24.4x'. Carry 19.0x and 24.4x with those exact labels on every page.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 29.0,
+     "questions": [
+      {
+       "question": "What is Autodesk's actual leverage ratio \u2014 total debt including the $1B commercial paper and the current portion, over trailing EBITDA (operating income plus D&A)?",
+       "status": "found",
+       "facts": [
+        "F201",
+        "F202"
+       ],
+       "sources": [
+        "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+        "https://koalagains.com/stocks/XETRA/AUD/financial-statement-analysis"
+       ]
+      },
+      {
+       "question": "What is the revenue definition and period behind PTC's 32.8% operating margin (F181, from F83/F92) and Synopsys's 9.5% (F183, from F152/F161) \u2014 are they on the same basis as Autodesk's 27.5%?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What was operating cash flow on a full-year basis for Autodesk, and what is the company's own full-year FCF guidance?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's Consolidated Covenant Debt / Consolidated EBITDA ratio at 2026-10-31 against the 3.50:1.00 (temporary 4.00:1.00) covenant, and what is the headroom?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the MaintainX purchase price, close date, disclosed FY27 revenue contribution and operating-margin drag?",
+       "status": "found",
+       "facts": [
+        "F203"
+       ],
+       "sources": [
+        "https://www.theglobeandmail.com/investing/markets/stocks/ADSK/pressreleases/4341387/autodesk-inc-earnings-call-highlights-growth-momentum/"
+       ]
+      },
+      {
+       "question": "What is Synopsys's operating margin on a trailing-twelve-month or otherwise comparable basis? The 9.5% in F183 is roughly a third of Adobe, PTC, Bentley and Autodesk.",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F188",
+       "text": "ADOBE INC. market capitalisation $83.64B = share price $214.91 x 389.2M shares (computed: share price F78; shares outstanding F52)",
+       "url": null
+      },
+      {
+       "id": "F189",
+       "text": "ADOBE INC. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 4.65M shares (1.20% of 389.2M) at $214.91, and every $1B paid as a special dividend is $2.57 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F78; shares outstanding F52)",
+       "url": null
+      },
+      {
+       "id": "F190",
+       "text": "PTC INC. free cash flow $872.7M = operating cash flow $898.6M less capital expenditure $25.9M (computed: operating cash flow F88; capital expenditure F85)",
+       "url": null
+      },
+      {
+       "id": "F191",
+       "text": "PTC INC. cash cover of capex 9.0x = cash $232.9M / capital expenditure $25.9M (computed: cash and cash equivalents F86; capital expenditure F85)",
+       "url": null
+      },
+      {
+       "id": "F192",
+       "text": "PTC INC. market capitalisation $21.28B = share price $196.12 x 108.5M shares (computed: share price F115; shares outstanding F81)",
+       "url": null
+      },
+      {
+       "id": "F193",
+       "text": "PTC INC. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 5.10M shares (4.70% of 108.5M) at $196.12, and every $1B paid as a special dividend is $9.22 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F115; shares outstanding F81)",
+       "url": null
+      },
+      {
+       "id": "F194",
+       "text": "PTC INC. earnings yield 4.55% = diluted EPS $8.93 / share price $196.12 (an EPS-accretion test only: it ignores growth, so it is not the return a buyback earns and is never compared with a cash yield) (computed: diluted EPS F91; share price F115)",
+       "url": null
+      },
+      {
+       "id": "F195",
+       "text": "PTC INC. cost of equity (CAPM) 9.0% = 10-year Treasury 5.00% (F24) + beta 0.81 x 5.0% equity risk premium (the premium is an assumption, a common long-run estimate; state it as one) (computed: beta F117)",
+       "url": null
+      },
+      {
+       "id": "F196",
+       "text": "PTC INC. implied return of buying shares at today's price 18.3% a year = earnings yield 4.55% + operating cash flow growth 13.7% a year over three years (a growing-perpetuity estimate: the return a buyback earns if that growth holds; compare it with the cost of equity, and show it at lower growth) (computed: diluted EPS F91; share price F115; operating cash flow 3-year growth F98)",
+       "url": null
+      },
+      {
+       "id": "F197",
+       "text": "PTC INC. diluted EPS after a $1B buyback $9.37 = EPS $8.93 x 108.5M / 103.4M shares (before lost interest on the cash) (computed: diluted EPS F91; shares outstanding F81; share price F115)",
+       "url": null
+      },
+      {
+       "id": "F198",
+       "text": "PTC INC. after-tax return on capital 14.3% = operating income $896.1M x (1 - 20.3% effective tax rate) / (equity $3.41B + long-term debt $1.58B) (computed: operating income F92; income tax expense F95; net income (loss) F84; shareholders' equity F93)",
+       "url": null
+      },
+      {
+       "id": "F199",
+       "text": "SYNOPSYS INC market capitalisation $76.64B = share price $399.90 x 191.6M shares (computed: share price F166; shares outstanding F150)",
+       "url": null
+      },
+      {
+       "id": "F200",
+       "text": "SYNOPSYS INC scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 2.50M shares (1.30% of 191.6M) at $399.90, and every $1B paid as a special dividend is $5.22 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F166; shares outstanding F150)",
+       "url": null
+      },
+      {
+       "id": "F201",
+       "text": "Short-term debt, net | 994 | | | \u2014 | | Current portion of long-term notes payable, net | 499 (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+       "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+      },
+      {
+       "id": "F202",
+       "text": "Against annual operating earnings and earnings before interest, taxes, depreciation, and amortization (EBITDA) approaching $1.8B, Autodesk\u2019s net debt-to-EBITDA ratio hovers around 0.6x, which is classified as Strong relative to the industry benchmark of 1.5x. (Source: koalagains.com, Autodesk, Inc. (AUD) Financial Statement Analysis | KoalaGains, 2026-10-21; https://koalagains.com/stocks/XETRA/AUD/financial-statement-analysis)",
+       "url": "https://koalagains.com/stocks/XETRA/AUD/financial-statement-analysis"
+      },
+      {
+       "id": "F203",
+       "text": "MaintainX is a high\u2011growth but currently unprofitable business, and Autodesk expects it to dilute both GAAP and non\u2011GAAP operating margins in fiscal 2027. (Source: theglobeandmail.com, Autodesk Inc. Earnings Call Highlights Growth Momentum, Sat Aug 29; https://www.theglobeandmail.com/investing/markets/stocks/ADSK/pressreleases/4341387/autodesk-inc-earnings-call-highlights-growth-momentum/)",
+       "url": "https://www.theglobeandmail.com/investing/markets/stocks/ADSK/pressreleases/4341387/autodesk-inc-earnings-call-highlights-growth-momentum/"
+      }
+     ]
+    },
+    {
+     "step": "deck review panel1",
+     "seconds": 25.0,
+     "questions": [
+      {
+       "question": "What is the arithmetic or precedent that links a 2.3-point operating-margin gap to a 5.4-turn price/FCF gap (e.g. regression of peer multiple on margin, or a precedent where a margin gap closed and the multiple re-rated)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the four peers that produce the 29.8% operating-margin median, and what is each one's margin, period and basis?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the maturity schedule of the $994M commercial paper and the leverage ratio at the last test date?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's actual leverage ratio and covenant headroom at 2026-10-31 (net debt / EBITDA on the 2025 Credit Agreement definition)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the IC's standard starter-position size as a % of portfolio (or dollar amount), and the stated maximum drawdown constraint?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the FY27 operating-margin guidance range and its basis (ex-MaintainX vs reported), and what does management say it implies versus the 29.8% peer median?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Own Autodesk at $237.82 for the 5.3% FCF yield and about 2% a year of buyback compounding",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Own ADSK for the 5.3% FCF yield and buyback compounding, not for a re-rating",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram"
+    ],
+    "codes": [
+     "words_only"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Own Autodesk at $237.82 for the 5.3% FCF yield and about 2% a year of buyback compounding; the 19.0x price/FCF sits 22% ",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Autodesk trades at 19.0x price/FCF against a 24.4x core peer median, so the discount is real, not a measurement artefact",
+    "problems": [
+     "a figure is given differently on another slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Autodesk's 27.5% margin sits 2.3 points below the peer median, so the 22% discount is earned",
+    "problems": [
+     "the page states a target the sources do not set",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": true,
+    "title": "A 2.3-point margin gap earns the 22% multiple discount, not a free re-rating",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "If the 27.5% margin and 19.0x multiple hold, the stock returns 2% a year",
+    "problems": [
+     "large parts of the page are blank",
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide",
+     "a claim contradicts the figures or another page"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Waiting for the margin gate gives up a 5.3% cash yield and 2.02% a year of buyback compounding",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "The balance sheet funds the plan, but the commercial paper is the number to watch",
+    "problems": [
+     "the text and the chart give different figures",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Approve a starter position now and release the balance only when the margin gate clears",
+    "problems": [
+     "the page states a target the sources do not set",
+     "a client reading it cold would not follow the slide",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "7 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a figure is given differently on another slide); slide 5 (the page states a target the sources do not set); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide); slide 9 (the text and the chart give different figures) ....",
+  "rework_rounds": {
+   "2": 8,
+   "6": 2,
+   "7": 7,
+   "8": 2,
+   "9": 1
+  }
+ }
+}
