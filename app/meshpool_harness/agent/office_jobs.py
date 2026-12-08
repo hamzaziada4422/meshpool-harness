@@ -169,6 +169,7 @@ def new_job(engine: str, request: str, paths: list[str], root: Path, scope: str 
                      "build_no": len(recent) + 1, "scope": scope, "request": request, "paths": _inputs(paths),
                      "event": threading.Event(), "inputs": {Path(x).name for x in paths or []},
                      "env_extra": dict(env_extra or {})}
+        _write_record(jid)
         return jid
 
 
@@ -200,6 +201,68 @@ def _prune(now: float) -> None:
             while len(_DELIVERED) > _DELIVERED_SCOPES:
                 _DELIVERED.pop(next(iter(_DELIVERED)))
         del JOBS[i]
+
+
+# A job's record on disk (job.json in its folder). The in-memory table dies with the office server: Edita, 0.0.29, the
+# server restarted after 11 minutes, the deck job vanished ("No job with id"), and the user's "continue" built the
+# whole deck again with nothing to say the first one was lost. The record lets a new server say what happened to a
+# job (finished, still building under another process, or lost) and not start the same build twice.
+def _write_record(jid: str) -> None:
+    j = JOBS.get(jid)
+    if not j:
+        return
+    try:
+        rec = {"id": jid, "engine": j["engine"], "scope": j.get("scope", ""), "request": j.get("request", ""),
+               "paths": [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in j.get("paths") or []],
+               "started": j["started"], "done": j.get("done") or 0, "server_pid": os.getpid(),
+               "delivered": [str(x) for x in _made(j)] if j.get("done") else []}
+        (Path(j["out"]) / "job.json").write_text(json.dumps(rec), encoding="utf-8")
+    except Exception as _e:  # noqa: BLE001 - the record is a courtesy
+        swallowed(_e, "agent.office_jobs.write_record")
+
+
+def _pid_alive(pid: int) -> bool:
+    if not pid or pid == os.getpid():
+        return False
+    try:
+        os.kill(int(pid), 0)
+        return True
+    except (OSError, ValueError):
+        return False
+
+
+def disk_job(scope: str, jid: str = "", engine: str = "", request: str = "", paths=None) -> tuple[str, dict]:
+    """(state, record) of a job this process does not hold, from job.json files: by id, or by the same request.
+    state: "finished" (its deliverable still exists), "running" (the process that started it is alive and it is
+    not done), "lost" (not done, and its server is gone), or "" (no such job)."""
+    try:
+        base = scratch_root(scope)
+        recs = []
+        for f in base.glob("*/job.json"):
+            try:
+                r = json.loads(f.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            recs.append(r)
+    except OSError:
+        return "", {}
+    now = time.time()
+    want = [str(x[0]) if isinstance(x, (list, tuple)) else str(x) for x in paths or []]
+    for r in sorted(recs, key=lambda r: -float(r.get("started") or 0)):
+        if jid and r.get("id") != jid:
+            continue
+        if not jid and (r.get("engine") != engine or _norm(r.get("request", "")) != _norm(request)
+                        or r.get("paths") != want or now - float(r.get("started") or 0) > REBUILD_WINDOW_S):
+            continue
+        if r.get("id") in JOBS:
+            continue                                      # this process holds it: its own table answers
+        files = [x for x in r.get("delivered") or [] if Path(x).is_file()]
+        if r.get("done") and files:
+            return "finished", dict(r, delivered=files)
+        if not r.get("done") and _pid_alive(int(r.get("server_pid") or 0)):
+            return "running", r
+        return "lost", r
+    return "", {}
 
 
 def _inputs(paths) -> list:
@@ -584,6 +647,7 @@ def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dic
         except Exception as _e:  # noqa: BLE001
             swallowed(_e, "agent.office_jobs.run")
         j["done"] = time.time()
+        _write_record(jid)
         if j.get("event"):
             j["event"].set()
 

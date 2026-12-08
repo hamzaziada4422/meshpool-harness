@@ -599,7 +599,7 @@ def _errors(bk):
 _DECK_FIGS = [
     ("per_share", r"(?:\$|US\$|[A-Z]{3}\s?)?\s?(\d[\d,]*\.?\d*)\s*(?:per share|/\s?share|a share)", ("dcf_per_share",
                                                                                                "dcf_per_share_exit")),
-    ("wacc", r"(\d+(?:\.\d+)?)\s?%\s*WACC|WACC(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%", ("dcf_wacc", "dcf_wacc_t")),
+    ("wacc", r"(\d+(?:\.\d+)?)[ \t]?%[ \t]*WACC|WACC(?: of| at|:|=)?[ \t]*(\d+(?:\.\d+)?)[ \t]?%", ("dcf_wacc", "dcf_wacc_t")),
     ("growth", r"terminal growth(?: rate)?(?: of| at|:|=)?\s*(\d+(?:\.\d+)?)\s?%|(\d+(?:\.\d+)?)\s?% terminal growth",
      ("dcf_g", "terminal_growth")),
     ("tv_share", r"terminal value (?:is |at |makes up |accounts for )?(\d+(?:\.\d+)?)\s?% of (?:enterprise value|EV)",

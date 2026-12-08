@@ -1474,7 +1474,7 @@ function ingest(cur, v) {
     if (ev.type === "tool_start") { const raw = ev.name || ""; const nm = ev.mcp ? raw.split("__").slice(2).join("__") : raw; ev.label = TOOL_LABEL[nm] || plainTool(nm, ev.mcp, "run"); }
     cur.q.push(ev); got++;
   }
-  if (got) { wakeFrame(); cur.lastEvAt = Date.now(); $("#waitNote")?.remove(); }
+  if (got) { wakeFrame(); cur.lastEvAt = Date.now(); cur.stalled = false; $("#waitNote")?.remove(); }
   if (cur.stage || document.hidden) { flushQ(cur); }          // history, or a hidden tab (no animation frames): apply at once
   if (cur.stage) commitStage(cur);
   else if (got) foldHistory($("#col"));                       // a long run keeps its column short too (cheap until FOLD_AT)
@@ -1677,13 +1677,21 @@ function setWorking(text, secs) {
   if (wt.textContent !== text) wt.textContent = text;
   const e = secs == null ? "" : fmtDur(secs); if (el.textContent !== e) el.textContent = e;
 }
+// The working line names the current step in full: the tool's label and the start of what it works on, cut at a word
+// with an ellipsis, never at three words ("Working on the" for 31 minutes, Edita, 0.0.29).
+function workWords(a, max = 64) {
+  const t = String(a || "Working").replace(/\s+/g, " ").trim().replace(/[:,]$/, "") || "Working";
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max), sp = cut.lastIndexOf(" ");
+  return (sp > max / 2 ? cut.slice(0, sp) : cut).replace(/[\s:,;-]+$/, "") + "\u2026";
+}
 function workTick(cur) {
   if (!cur) return;
   const g = cur.group; if (g && g.isConnected && !g.dataset.done && g._t0) { const el = $(".gel", g), s = fmtDur((Date.now() - g._t0) / 1000); if (el && el.textContent !== s) el.textContent = s; }
   const waiting = cur.view?.state === "waiting";   // the server says what it waits on; a stale card in the column must not hide Working
   const pd = cur.working ? planData() : null;
   if (cur.working && !waiting && cur.deckBuilding && !cur.down) setWorking(null);   // a deck build has its own progress card with its own time
-  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : String(cur.activity || "Working").split(" ").slice(0, 3).join(" ").replace(/[:,]$/, ""), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
+  else if (cur.working && !waiting) setWorking((cur.fails || 0) > 1 ? "Reconnecting" : cur.down ? "Waiting for the model service" : cur.jobStage && !cur.live ? cur.jobStage : pd ? planLine(pd) : cur.live ? "Writing" : workWords(cur.activity), Math.round((Date.now() - (cur.since || Date.now())) / 1000));
   else if (cur.view?.state !== "starting" && Date.now() > (S.sendHold || 0)) setWorking(null);
   // A long wait on the model (no reply text, no step running) gets a line in the chat after 20 s, with Stop. It is
   // drawn by this same tick, so it costs no timer of its own.
@@ -1692,7 +1700,7 @@ function workTick(cur) {
   // The server says whether a model request is in flight (view.model_inflight). None in flight and 60 s of quiet means
   // the turn is stuck, not slow: say so and offer Try again. A request with nothing back offers it after 90 s.
   const stuck = quiet >= 60 && cur.view?.model_inflight === false && !cur.gateEl && !cur.down;
-  waitNote(quiet >= 20 && !cur.down && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
+  if (!cur.stalled) waitNote(quiet >= 20 && !cur.down && !cur.retrying && !(cur.deckBuilding && !stuck) ? quiet : 0, stuck, quiet >= 90);   // a deck build has its own progress card; the service-down line already says what it waits for
 }
 // The service-down line in plain words: no "model endpoint", no error name, no attempt count. It names the endpoint's
 // host when the server sends it ("Can't reach llm.meshpool.ai."), so the user knows which service is out (B5).
@@ -1728,7 +1736,7 @@ async function retryLast() {
   cur.since = Date.now(); cur.lastEvAt = 0; if (cur.view) cur.view.state = "working";
   renderBar(); clearTimeout(cur.pollT); poll();
 }
-function waitNote(secs, stuck, again) {
+function waitNote(secs, stuck, again, text) {
   let n = $("#waitNote");
   if (!secs) { n?.remove(); return; }
   const t = fmtDur(secs < 60 ? secs : secs - secs % 60);   // whole minutes once past one: the line changes once a minute
@@ -1743,7 +1751,7 @@ function waitNote(secs, stuck, again) {
   // The last step in plain words, so a long wait says where the work stands ("Last step: converted. Waiting for the
   // model's next move."), not only that it waits (Sara, round 3).
   const ls = String(S.cur?.lastStep || "").trim().replace(/\.$/, ""), lw = ls ? `Last step: ${ls.charAt(0).toLowerCase() + ls.slice(1)}. ` : "";
-  setTxt($(".wn", n), stuck ? `${lw}This is taking longer than it should. Try again?` : lw ? `${lw}Waiting for the model's next move (${t}). You can stop it any time.` : `Still waiting for the model (${t}). Some answers take a while; you can stop it any time.`);
+  setTxt($(".wn", n), text ? text : stuck ? `${lw}This is taking longer than it should. Try again?` : lw ? `${lw}Waiting for the model's next move (${t}). You can stop it any time.` : `Still waiting for the model (${t}). Some answers take a while; you can stop it any time.`);
   const rb = $("[data-retry]", n); if (rb) rb.hidden = !(stuck || again);
 }
 // ---- scrolling: follow the end while the reader is at the end; never pull them back once they scroll up
@@ -2289,6 +2297,7 @@ function applyEvRaw(ev) {
       if (ev.kind === "done") { $(".sn", li).textContent = "· " + (ev.text || ev.status || ""); li.className = ev.status === "completed" ? "completed" : (ev.status === "interrupted" || ev.status === "skipped") ? "stopped" : "failed"; }
       cur.activity = "Sub-agents working";
       break; }
+    case "stall": { cur.stalled = true; const idle = Math.max(60, +ev.idle || 180); waitNote(idle, true, true, String(ev.text || "No activity for a while. Stop it, or try again.")); break; }   // the server's watchdog: no activity for 3 min, naming the step
     case "context": if (cur.view) cur.view.context = {used: ev.used, size: ev.size}; break;
     case "job_stage": cur.jobStage = (typeof deckPlain010 === "function" ? deckPlain010(ev.text) : String(ev.text || "")).slice(0, 90); break;   // a long engine job's stage: the working line
     case "review": { closeGroup(); window.reviewCard010?.(ev, add); break; }   // the independent check (chat.js)

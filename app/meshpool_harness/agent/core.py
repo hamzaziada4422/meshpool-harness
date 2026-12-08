@@ -22,6 +22,7 @@ import os
 import platform
 import fnmatch
 import re
+import functools
 import threading
 import time
 import urllib.error
@@ -3876,8 +3877,18 @@ class Agent(GuardsMixin):
         self.ws.get_mode = lambda: self.mode
         self.ws.net_off = lambda: self._net_off()   # commands get no network while the internet is off
         self.mcp = mcp
-        self.emit = emit or (lambda ev: None)
-        self.approve = approve
+        self.emit = emit or (lambda ev: None)       # the property below: every event counts as activity
+        if approve is not None:
+            @functools.wraps(approve)                       # callers read the signature (does it take scope=?)
+            def _approve_waiting(*a, **k):                  # a turn waiting on an approval is not stalled
+                self._awaiting_user = True
+                try:
+                    return approve(*a, **k)
+                finally:
+                    self._awaiting_user = False
+            self.approve = _approve_waiting
+        else:
+            self.approve = approve
         self.mode = C.normalize_mode(mode, None) or C.permission_mode()
         self.always: set[str] = set()
         self.max_steps = max_steps                  # explicit cap (0 = unset): _step_cap() resolves it each turn
@@ -5049,10 +5060,54 @@ class Agent(GuardsMixin):
     DEFAULT_STEPS = 0            # no cap by default: a long task runs to the end (the loop and failure breakers still
                                  # stop a turn that goes round in circles); MH_MAX_STEPS sets one
 
+    @property
+    def emit(self):
+        return self._emit_fn
+
+    @emit.setter
+    def emit(self, fn):
+        raw = fn or (lambda ev: None)
+
+        def tracked(ev, _raw=raw):
+            self._last_ev_at = time.time()           # the stall watchdog's clock: any event is activity
+            return _raw(ev)
+        self._emit_fn = tracked
+
+    def _stall_watch(self, done: threading.Event) -> None:
+        """Edita, 0.0.29: a deck job vanished and the chat showed "Working on the" for 31 minutes. No activity (no
+        event, tool output, model text or job stage) for MH_STALL_S (180 s) says so in the chat, with the step it is on,
+        records an incident, and offers Stop or Try again; it repeats every 3 minutes. A turn waiting on the user
+        (an approval or a question) is not a stall."""
+        # seconds with no activity before the chat says a step looks stuck (0 turns the watchdog off)
+        limit = float(os.environ.get("MH_STALL_S", "180"))
+        if limit <= 0:
+            return
+        told = 0.0
+        while not done.wait(min(15.0, max(0.05, limit / 4))):
+            idle = time.time() - getattr(self, "_last_ev_at", time.time())
+            if idle < limit or getattr(self, "_awaiting_user", False) or getattr(self, "_question", None) or time.time() - told < limit:
+                continue
+            told = time.time()
+            step = ", ".join(sorted({n for n in (self._open_calls or {}).values() if n})) or "the model's next move"
+            mins = int(idle // 60)
+            try:
+                from meshpool_harness import incidents as _IN
+                _IN.record("agent", "stall", str(step)[:60], msg=f"no activity for {int(idle)} s")
+            except Exception:  # noqa: BLE001, S110
+                pass
+            self.emit({"type": "stall", "idle": int(idle), "step": step,
+                       "text": f"No activity for {mins} min while waiting on {step}. It may be stuck: Stop it, or "
+                               "try again."})
+            self._last_ev_at = time.time() - limit + 60      # the event above counts as activity: next in 60 s more
+
     def _turn(self) -> str:
+        done = threading.Event()
+        self._last_ev_at = time.time()
+        threading.Thread(target=self._stall_watch, args=(done,), daemon=True, name="stall-watch").start()
         try:
             return self._turn_inner()
         finally:
+            done.set()
             self._stuck_model = ""                   # an escalated model lasts for one turn only
 
     def _turn_inner(self) -> str:

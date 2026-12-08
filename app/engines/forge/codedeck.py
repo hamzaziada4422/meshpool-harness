@@ -1,0 +1,262 @@
+"""CODE-MODE deck writer (MH_DECK_MODE=code): the model writes a python-pptx script against engines/forge/kit.py, the
+script is run, and the result is checked and sent back for fixes. A plain model with a plain pptx tool beat this app's
+archetype pipeline 7.75 to 5.25 in a blind MD review on the same facts (8 Dec 2026, head-to-head); this path gives the
+model that freedom and keeps the app's value on top: the facts and analysis it is handed, the house rules, the client's
+colours, a lint of what an MD objects to, and a file that always comes out. Findings are sent back for repair rounds,
+never used to refuse the deck."""
+from __future__ import annotations
+
+import time
+import json
+import os
+import re
+import subprocess
+import sys
+from pathlib import Path
+
+KIT = Path(__file__).with_name("kit.py")
+
+KIT_API = """KIT (import kit as K; every position in inches, slide 13.333 x 7.5):
+K.new_prs(); K.set_theme(primary='1B2A4A', accent='D96B00', font='Calibri')
+K.cover(prs, title, subtitle, footer='', logo=None) ; K.frame(prs, action_title, 'Source: ...', page_no, total) -> slide (title bar, rule, source line, page number)
+K.tb(sl,x,y,w,h, paras, size=14, color, bold, align, anchor, fill, bullet, space)  paras: str | [str | [(text,bold,color),...]]
+K.bullets(sl,x,y,w,h, items, size=13, head=None) ; K.rect(sl,x,y,w,h,fill) ; K.badge(sl,x,y,d,'1') ; K.picture(sl,path,x,y,w,h)
+K.sowhat(sl, text, y=6.12) orange-marked takeaway bar ; K.kpi_cards(sl,x,y,w,[(big,label,note)],h=1.15) ; K.chevrons(sl,x,y,w,[(head,detail)])
+K.table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl={row idx},fmt={(r,c):dict(fill,bold,color)},align_right_from=col)  rows[0] is the header
+K.chart(sl,x,y,w,h,cats,[(name,[vals])],colors,fmt='0.0',stacked,horizontal,legend,point_colors,labels)  bar/column
+K.line_chart(sl,x,y,w,h,cats,[(name,[vals])],fmt='0.0',minv,maxv)  K.waterfall(sl,x,y,w,h,[(label,value,'start'|'delta'|'end')])
+K.cycle(sl,x,y,w,h,[(head,detail)...],center='label')  a CIRCLE of numbered stages with arrows, last back to first: use for ANY loop or cycle (never chevrons or a list for a cycle)
+K.icon(sl,'meaning',x,y,d)  library icon in the deck colour; False when none fits (then place none)
+K.football_field(sl,x,y,w,h,[(method,low,high)],mark=current_price)  ; colours: K.NAVY K.ACC K.GREY K.LG K.MG K.WHITE K.BLUEG
+prs.save(os.environ['DECK_OUT']) at the end. Call K.lint(prs) before saving and fix what it lists."""
+
+SYSTEM = """You write a consulting deck as a python-pptx script. You are the author of every page: choose the exhibit that proves
+each title (chart, table, waterfall, football field, KPI cards, process, two-column evidence with a so-what bar). Rules:
+- Slides are READ documents, dense with evidence: each carries a chart or table plus 3-5 supporting points with numbers
+  and a "So what" bar. Never a slide of bullets alone, never a half-empty slide.
+- Each title is a full-sentence action title stating what the page proves; titles read in order tell the whole story.
+- Every number comes from the facts below or from arithmetic on them shown in a footnote or the Source line. A figure
+  the facts do not give is left out or written as a labelled assumption; never invent a number, owner, date or source.
+- Settle the deck's figures in one dict at the top of the script (name -> value, from the facts) and format every number
+  on every slide from that dict, so one quantity has one value everywhere. Do arithmetic in code from the facts.
+- An investment or valuation deck states a price target or value range with scenarios (bull/base/bear with the inputs
+  that drive each) and a football field or equivalent; it sizes the position and names the exit trigger. A peer comparison
+  states why the peer set is comparable and tests the conclusion with and without the weakest peers. Do not assign
+  owners or dates that the facts do not give. Do not add yields on different bases (annualise or not, consistently).
+- Valuation and research decks lead with the answer (value range, point estimate, upside, three reasons), then the football
+  field, then the evidence in this order where the facts allow: company at a glance, business model, operations, edge,
+  market, competition, peer benchmarks, news and catalysts, history and forecast ratios, assumptions, revenue build,
+  margin bridge, capex and cash, leverage, WACC, DCF output, sensitivities and scenarios, comps, precedents, risks. Adapt
+  it to the facts in hand; a section the facts cannot support is left out, never padded. Each title carries its number.
+  Every deck number ties to the model's output sheet when a workbook is given.
+- A decision ask ("should X acquire / buy / invest in Y") is answered on page one in one sentence (yes, no, or yes on
+  conditions, with the price and the funding), then the deck covers in order: the alternatives to full acquisition
+  (minority stake, joint venture, partnership, do nothing) with a verdict on each; the effect on the buyer's own valuation
+  (EPS, leverage, multiple); the customer question; the path to control; price and financing with the source of every
+  input; real comparables and precedent transactions (name, date, multiple); and the risks. Every number carries a filing
+  or a dated source on its page.
+- Dot-dash discipline: every dash of the outline appears on its page as a sourced fact; nothing on a page is unsupported
+  by a dash. A page proves its title and no other.
+
+WORKED PAGE (the shape every content page takes; real values come from the facts, never from this example):
+  sl = K.frame(prs, "Services grew 14% a year to 41% of revenue and now carry the margin, not the hardware", "Source: FY2025 10-K p.38; Q3 2026 call, 21 Oct 2026", n, total)
+  K.chart(sl, 0.4, 1.45, 7.4, 4.5, ["FY22","FY23","FY24","FY25"], [("Services",[F['s22'],F['s23'],F['s24'],F['s25']]),("Hardware",[...])], stacked=True)
+  K.bullets(sl, 8.0, 1.45, 4.9, 4.5, ["Services revenue rose from $X bn to $Y bn (FY22-FY25), a 14% CAGR, against 2% for hardware", "Gross margin on services is 71% against 36% on hardware (10-K p.40)", "..."], size=13, head="What the numbers say")
+  K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
+- When the content is a cycle or loop (water cycle, flywheel, feedback loop), draw it with K.cycle, one stage per node with its fact
+  beside or under it. No shape may be empty: every box carries text or an exhibit. One font family only (the kit's).
+- Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
+- Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
+- Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.
+- Exhibits must not overlap and must stay inside the slide; leave 0.25 in of margin. Check text fits its box (about
+  90 words per square foot at 12 pt).
+{kit}
+Reply with ONE python code block only: a complete script (imports, `import sys; sys.path.insert(0, KITDIR); import kit as K`
+where KITDIR is given in os.environ['KITDIR']), building every slide and saving to os.environ['DECK_OUT']."""
+
+
+def _code(txt: str) -> str:
+    m = re.search(r"```(?:python)?\n(.*?)```", txt or "", re.S)
+    return (m.group(1) if m else txt or "").strip()
+
+
+def _run(script: Path, out: Path, timeout: int = 150) -> tuple[bool, str]:
+    env = {k: v for k, v in os.environ.items() if not re.search(r"KEY|TOKEN|SECRET|PASSWORD", k, re.I)}
+    env.update(DECK_OUT=str(out), KITDIR=str(KIT.parent), PYTHONDONTWRITEBYTECODE="1")
+    out.unlink(missing_ok=True)
+    try:
+        r = subprocess.run([sys.executable, "-I", str(script)], cwd=str(script.parent), env=env, capture_output=True,
+                           text=True, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return False, f"the script ran over {timeout}s"
+    if r.returncode != 0 or not out.exists():
+        return False, (r.stderr or r.stdout or "no output file")[-1800:]
+    return True, ""
+
+
+def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
+    """The kit's lint on a saved deck (in a clean process import: the script's own interpreter is not trusted)."""
+    sys.path.insert(0, str(KIT.parent))
+    try:
+        import kit as K
+        from pptx import Presentation
+        from engines.forge import gates as G
+        prs = Presentation(str(path))
+        return K.lint(prs) + G.check(prs, ask)
+    except Exception as e:  # noqa: BLE001 - a lint that cannot run is no finding
+        return [(0, f"lint could not run: {type(e).__name__}")]
+    finally:
+        sys.path.remove(str(KIT.parent))
+
+
+def slides_of(path: Path) -> list[dict]:
+    """The deck's pages as the reviewers' outline expects them: archetype and title (the first text on the page)."""
+    from pptx import Presentation
+    out = []
+    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        t = next((sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()), "")
+        out.append({"archetype": "cover" if i == 1 else "slide", "title": t})
+    return out
+
+
+_TYPE_WORDS = (("cycle", r"\b(cycle|loop|flywheel|circular|closed circuit)\b"), ("process", r"\b(steps?|stages?|process|workflow|timeline)\b"),
+               ("chart", r"\b(grew|growth|revenue|share|trend|margin|%|cagr)\b"), ("table", r"\b(compare|comparison|versus|peers?|comps)\b"))
+
+
+def skill_notes(outline: list[dict]) -> str:
+    """What the company skill (engines/forge/company_skill.py) says for each page: slide type, chart kind, whether icons
+    belong, and the client's colours. The writer follows these answers instead of guessing; a cycle page must be drawn with
+    K.cycle. Empty when the skill cannot be built (then the writer works from the kit alone)."""
+    try:
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+    except Exception:  # noqa: BLE001 - no skill: no notes, said in the log by the caller
+        return ""
+    ovr = CS.overrides()
+    roles = sk.d["colors"]["roles"]
+    prim = (ovr.get("colors") or {}).get("primary") or roles.get("dk2") or roles.get("accent1")
+    acc = (ovr.get("colors") or {}).get("accent") or roles.get("accent2")
+    lines = ["COMPANY SKILL (ask-and-answer; follow it, do not guess). Series colours: " + ", ".join(sk.series_colors(4))]
+    if prim:
+        lines.append(f"Start the script with K.set_theme(primary='{str(prim).lstrip('#')}'" + (f", accent='{str(acc).lstrip('#')}'" if acc else "") + ") so the deck wears the client's colours.")
+    lines.append("Icons: K.icon(sl, 'meaning', x, y, d) places a library icon or returns False when none fits honestly; use icons on a page only when the page's note says allowed, and give EVERY item an icon or none.")
+    lines += [f"Learned preference: {n}" for n in ovr.get("notes") or []]
+    for i, x in enumerate((o for o in outline if o.get("archetype") not in ("agenda", "section_divider")), 1):
+        text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
+        st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
+        for k, rx in _TYPE_WORDS:
+            if not st and re.search(rx, text):
+                st = k
+        try:
+            pl = sk.plan({"slide_type": st or "text", "title": x.get("title"), "intent": text[:80],
+                          "n_items": len(x.get("dashes") or [])})
+        except Exception:  # noqa: BLE001
+            continue
+        bits = [f"page {i}: type {pl['slide_type']}"]
+        if pl["slide_type"] == "cycle":
+            bits.append("DRAW A CYCLE with K.cycle (one node per stage)")
+        elif pl["slide_type"] == "process":
+            bits.append("draw a process with K.chevrons")
+        if pl.get("chart"):
+            bits.append(f"chart kind {pl['chart']['kind']} ({pl['chart']['use']})")
+        bits.append("icons " + ("allowed" if pl["icons"]["allowed"] else "none: " + pl["icons"]["why"]))
+        lines.append("- " + "; ".join(bits))
+    return "\n".join(lines)
+
+
+def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], facts: list[dict], out_dir: Path,
+          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None) -> dict | None:
+    """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
+    file (the caller falls back to the other writers)."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    skill = skill or skill_notes(outline)
+    script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
+    system = SYSTEM.replace("{kit}", KIT_API)
+    user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
+            + "DOT-DASH OUTLINE (dots are the action titles, dashes the supporting facts; write each page to prove its title):\n"
+            + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what")})
+                        for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
+            + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
+            + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
+    calls, best, best_issues, best_score, msgs = 0, None, None, None, user
+    budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
+    t0 = time.monotonic()
+    last = 0.0
+    for k in range(rounds + 1):
+        if best is not None and budget and (time.monotonic() - t0) + last > budget:
+            log(f"code deck: stopping repair after round {k - 1}: the {budget:.0f} s time budget would be exceeded")
+            break
+        t_round = time.monotonic()
+        calls += 1
+        code = ""
+        for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
+            try:
+                code = _code(chat(system, msgs, 24000))
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"code deck: model call failed (attempt {attempt + 1}): {e}")
+        if not code:
+            break
+        script.write_text(code)
+        ok, err = _run(script, pptx)
+        if not ok:
+            log(f"code deck round {k}: script failed: {err[-200:]}")
+            msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")
+            continue
+        issues = lint_file(pptx, brief)
+        score = None
+        if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
+            try:
+                score, found = review(pptx)
+                issues = issues + [(n, t) for n, t in found]
+            except Exception as e:  # noqa: BLE001 - a review that cannot run is reported, never silent
+                log(f"code deck round {k}: review failed: {e}")
+                issues = issues + [(0, f"the review panel could not run: {type(e).__name__}")]
+        better = best is None or (score or 0) > (best_score or 0) or (score == best_score and len(issues) <= len(best_issues))
+        if better:
+            best, best_issues, best_score = pptx.read_bytes(), issues, score
+            (out_dir / "deck_best.py").write_text(code)
+        last = time.monotonic() - t_round
+        log(f"code deck round {k}: {len(issues)} findings in {last:.0f} s")
+        if not issues or k == rounds:
+            break
+        msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
+                "return the full script:\n" + "\n".join(f"- slide {n}: {t}" for n, t in issues[:25]))
+    if best is None:
+        return None
+    pptx.write_bytes(best)
+    return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
+            "score": best_score}
+
+
+def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:
+    """A follow-up on a code-mode deck ("fix the waterfall", "no grey text", "add a risks slide"): the earlier script is
+    sent back with the request and edited, so every page the request does not touch stays exactly as it was. Returns
+    {"pptx", "issues", "calls"} or None when no edited script ran."""
+    prev = (run / "deck_best.py").read_text()
+    work = out_pptx.parent / ".code-revise"
+    work.mkdir(parents=True, exist_ok=True)
+    script, tmp = work / "deck_script.py", work / "deck.pptx"
+    system = SYSTEM.replace("{kit}", KIT_API) + "\nThis is an EDIT: change only what the request asks; every other page, figure and title stays as it is."
+    user = f"CURRENT SCRIPT:\n```python\n{prev}\n```\n\nREQUEST: {request}\nReturn the full edited script."
+    calls, best, issues = 0, None, []
+    msgs = user
+    for k in range(rounds + 1):
+        calls += 1
+        try:
+            code = _code(chat(system, msgs, 24000))
+        except Exception as e:  # noqa: BLE001
+            log(f"code revise: model call failed: {e}")
+            break
+        script.write_text(code)
+        ok, err = _run(script, tmp)
+        if not ok:
+            msgs = user + f"\n\nYour edit failed:\n{err}\nReturn the corrected full script."
+            continue
+        best, issues = tmp.read_bytes(), lint_file(tmp)
+        (run / "deck_best.py").write_text(code)
+        break
+    if best is None:
+        return None
+    out_pptx.write_bytes(best)
+    return {"pptx": str(out_pptx), "issues": issues, "calls": calls}

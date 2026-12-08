@@ -467,12 +467,12 @@ mdRender = function (node, text) { const r = _mdRender010.apply(this, arguments)
    The engine's own steps and checks stay in the "N steps" fold. The card speaks up again only when something went wrong. */
 const DECK_NEW010 = ["Reading your request", "Planning the story", "Drawing the slides", "Checking every slide"];
 const DECK_EDIT010 = ["Reading your deck", "Updating the slides", "Checking every slide"];
-const DECK_ETA010 = {new: "usually 2 to 5 minutes", edit: "usually 1 to 2 minutes"};
+const DECK_ETA010 = {new: "usually 5 to 10 minutes, 15 minutes at most", edit: "usually 2 to 5 minutes"};
 // Each stage's share of the bar, by how long it usually takes: checking every slide is about half of a new deck, so the
 // bar no longer reaches 90% at 45 s and then waits four minutes (polish audit F14). Within a stage the bar keeps moving,
 // slower and slower, and never reaches the next stage on its own.
 const DECK_SHARE010 = {new: [0.05, 0.15, 0.3, 0.5], edit: [0.1, 0.4, 0.5]};
-const DECK_SECS010 = {new: 240, edit: 90};
+const DECK_SECS010 = {new: 600, edit: 200};
 function deckPct010(card) {
   const share = DECK_SHARE010[card._edit ? "edit" : "new"], i = Math.min(card._i, share.length - 1);
   const start = share.slice(0, i).reduce((a, b) => a + b, 0), span = share[i];

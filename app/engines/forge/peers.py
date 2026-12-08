@@ -124,6 +124,17 @@ def comparison_facts(subject: str, facts: list[dict], no: int) -> list[dict]:
                 f"{subj} {name} {sv:.1f}{'x' if unit == 'x' else '%'} against a peer median of {pf} "
                 f"({len(pv)} peers: {', '.join(p for p in peers if p in vals)}): a {amt} {word}",
                 [s for c in [subj] + peers if c in vals for s in vals[c][3]], rel)
+            if len(pv) >= 4:                               # the median with the highest and lowest peer left out: a
+                core = sorted(pv)[1:-1]                    # conclusion that only holds with an outlier is not one
+                cm = statistics.median(core)
+                crel = (sv / cm - 1) * 100 if unit == "x" and cm else sv - cm
+                cpf = f"{cm:.1f}x" if unit == "x" else f"{cm:.1f}%"
+                camt = f"{abs(crel):.0f}%" if unit == "x" else f"{abs(crel):.1f} points"
+                add(subj, f"{name} vs peer median without outliers",
+                    f"{subj} {name} {sv:.1f}{'x' if unit == 'x' else '%'} against a peer median of {cpf} with the highest "
+                    f"({max(pv):.1f}) and lowest ({min(pv):.1f}) peer left out: a {camt} "
+                    f"{'premium' if crel > 0 else 'discount'}; the call holds only if it has the same sign as the full median",
+                    [s for c in [subj] + peers if c in vals for s in vals[c][3]], crel)
     return out
 
 

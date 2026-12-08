@@ -55,3 +55,11 @@ def test_workbook_facts_quote_the_named_cells():
     out = P.workbook_facts("x.xlsx", 7, dcf_facts=lambda p: got)
     assert [f["id"] for f in out] == ["F7", "F8"] and "9.6%" in out[1]["text"] and "dcf_wacc" in out[1]["text"]
     assert P.workbook_facts("x.xlsx", 1, dcf_facts=lambda p: 1 / 0) == []
+
+
+def test_four_peers_add_the_median_without_the_outliers():
+    f = FACTS + _co("Peer D", "PD", 400, 1e9, 2e9, 0, 5e9, 1e9)
+    out = P.comparison_facts("Subj", f, 1)
+    w = next(x for x in out if x["label"] == "price / FCF vs peer median without outliers")
+    assert "highest" in w["text"] and "lowest" in w["text"]
+    assert not any(x["label"].endswith("without outliers") for x in P.comparison_facts("Subj", FACTS, 1))

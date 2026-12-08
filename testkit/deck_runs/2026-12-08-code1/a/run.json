@@ -1,0 +1,81 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 12 slides, in the company look (colours, fonts, logo), checked after rendering. All checks passed. Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-08-code1/a/work/deck.pptx"
+ ],
+ "seconds": 628,
+ "spend_usd": 0.1054,
+ "calls": 34,
+ "tokens": {
+  "in": 293397,
+  "cached": 66304,
+  "cache_write": 0,
+  "out": 39167,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1054,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 34,
+   "cost": 0.1054,
+   "in": 293397,
+   "out": 39167
+  }
+ },
+ "totals_raw": {
+  "in": 293397,
+  "cached": 66304,
+  "cache_write": 0,
+  "out": 39167,
+  "reasoning": 0,
+  "calls": 34,
+  "cost": 0.10540567800000003,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.04605132,
+  "list_calls": 34,
+  "budget_cost": 0.10540567800000003
+ },
+ "deck_path": "~/mh-deckbench-round/out/2026-12-08-code1/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Autodesk, Inc.",
+    "ADSK",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 5,
+  "facts": 38,
+  "failures": [
+   "{'what': 'search: \"Autodesk\" capex expansion plan', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Tavily: Tavily is res",
+   "{'what': 'search: \"Autodesk\" dividend', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a",
+   "{'what': 'search: \"Autodesk\" share buyback', 'why': 'search failed: You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting af",
+   "{'what': 'search: \"Autodesk\" CEO appointed', 'why': 'search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting af",
+   "{'what': 'search: \"Autodesk\" stake acquisition offer', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is ",
+   "{'what': 'search: \"Autodesk\" United States regulation prices inflation', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Yo"
+  ]
+ }
+}

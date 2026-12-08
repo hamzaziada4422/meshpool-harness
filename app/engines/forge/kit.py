@@ -1,0 +1,469 @@
+"""python-pptx kit for the code-mode deck writer (codedeck.py): the model writes a short script against these helpers
+and the script is run, so every shape is placed by the author instead of a fixed archetype. Seed: the helper file the
+plain-model decks were built with in the 8 Dec 2026 head-to-head (blind MD 7.75 against the pipeline's 5.25).
+Everything is in inches on a 13.333 x 7.5 slide. set_theme() swaps the palette and font for a client's colours."""
+from pptx import Presentation
+from pptx.util import Inches, Pt, Emu
+from pptx.dml.color import RGBColor
+from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
+from pptx.chart.data import CategoryChartData
+from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
+from pptx.enum.shapes import MSO_SHAPE
+from pptx.oxml.ns import qn
+from lxml import etree
+import re
+
+NAVY=RGBColor(0x1B,0x2A,0x4A); GREY=RGBColor(0x5B,0x64,0x70); LG=RGBColor(0xF1,0xF3,0xF6)
+MG=RGBColor(0xC5,0xCB,0xD3); ACC=RGBColor(0xD9,0x6B,0x00); WHITE=RGBColor(255,255,255)
+BLUEG=RGBColor(0x8A,0x96,0xA8)
+FONT='Calibri'
+
+def new_prs():
+    p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
+
+def _runs(par, content, size, color, bold):
+    if isinstance(content,str): content=[(content,bold)]
+    for item in content:
+        t=item[0]; b=item[1] if len(item)>1 else bold
+        c=item[2] if len(item)>2 else color
+        r=par.add_run(); r.text=t; f=r.font; f.size=Pt(size); f.bold=b; f.name=FONT; f.color.rgb=c
+
+def tb(slide,x,y,w,h,paras,size=14,color=NAVY,bold=False,align=PP_ALIGN.LEFT,anchor=MSO_ANCHOR.TOP,
+       fill=None,bullet=False,space=4,margin=0.05,line=None):
+    s=slide.shapes.add_textbox(Inches(x),Inches(y),Inches(w),Inches(h))
+    if fill is not None:
+        s.fill.solid(); s.fill.fore_color.rgb=fill
+    if line is not None:
+        s.line.color.rgb=line; s.line.width=Pt(1)
+    tf=s.text_frame; tf.word_wrap=True; tf.vertical_anchor=anchor
+    tf.margin_left=tf.margin_right=Inches(margin+0.03); tf.margin_top=tf.margin_bottom=Inches(margin)
+    if isinstance(paras,(str,)) : paras=[paras]
+    for i,pc in enumerate(paras):
+        par=tf.paragraphs[0] if i==0 else tf.add_paragraph()
+        par.alignment=align; par.space_after=Pt(space)
+        _runs(par,pc,size,color,bold)
+        if bullet:
+            pPr=par._p.get_or_add_pPr(); pPr.set('marL','228600'); pPr.set('indent','-228600')
+            bu=etree.SubElement(pPr,qn('a:buChar')); bu.set('char','•')
+    return s
+
+def rect(slide,x,y,w,h,fill,line=None):
+    s=slide.shapes.add_shape(MSO_SHAPE.RECTANGLE,Inches(x),Inches(y),Inches(w),Inches(h))
+    s.fill.solid(); s.fill.fore_color.rgb=fill
+    if line is None: s.line.fill.background()
+    else: s.line.color.rgb=line
+    s.shadow.inherit=False
+    return s
+
+def frame(prs,title,source,page,total):
+    sl=prs.slides.add_slide(prs.slide_layouts[6])
+    tb(sl,0.5,0.28,12.33,1.0,title,size=22,bold=True,anchor=MSO_ANCHOR.MIDDLE)
+    rect(sl,0.55,1.32,12.23,0.04,ACC)
+    tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
+    tb(sl,12.1,6.95,0.8,0.3,f"{page}",size=10,color=GREY,align=PP_ALIGN.RIGHT)
+    return sl
+
+def sowhat(sl,text,y=6.12,h=0.68):
+    rect(sl,0.55,y,0.08,h,ACC)
+    tb(sl,0.7,y,12.05,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
+
+def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align_right_from=None):
+    """rows: list of lists of str. hl: set of row indexes highlighted. fmt: {(r,c):dict(fill,bold,color)}"""
+    nr=len(rows); nc=len(rows[0])
+    gs=sl.shapes.add_table(nr,nc,Inches(x),Inches(y),Inches(w),Inches(rowh*nr))
+    t=gs.table
+    tblPr=gs._element.graphic.graphicData.tbl.tblPr
+    tblPr.set('firstRow','0'); tblPr.set('bandRow','0')
+    sid=tblPr.find(qn('a:tableStyleId'))
+    if sid is not None: sid.text='{2D5ABB26-0587-4C30-8999-92F81FD0307C}'
+    tot=sum(colw)
+    for i,cw in enumerate(colw): t.columns[i].width=Inches(w*cw/tot)
+    for r in range(nr):
+        t.rows[r].height=Inches(rowh)
+        for c in range(nc):
+            cell=t.cell(r,c); cell.margin_left=cell.margin_right=Inches(0.08)
+            cell.margin_top=cell.margin_bottom=Inches(0.03); cell.vertical_anchor=MSO_ANCHOR.MIDDLE
+            val=rows[r][c]; f=(fmt or {}).get((r,c),{})
+            isH=header and r==0
+            if isH: fill=NAVY; col=WHITE; b=True
+            elif hl and r in hl: fill=RGBColor(0xFB,0xE9,0xD6); col=NAVY; b=True
+            else: fill=WHITE if r%2 else LG; col=NAVY; b=False
+            fill=f.get('fill',fill); col=f.get('color',col); b=f.get('bold',b)
+            cell.fill.solid(); cell.fill.fore_color.rgb=fill
+            tf=cell.text_frame; tf.word_wrap=True
+            par=tf.paragraphs[0]
+            if align_right_from is not None and c>=align_right_from: par.alignment=PP_ALIGN.RIGHT
+            _runs(par,val,size,col,b)
+    return gs
+
+def chart(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
+          legend=False,maxv=None,point_colors=None,gap=60,fsize=12,labels=True):
+    cd=CategoryChartData(); cd.categories=cats
+    for n,v in series: cd.add_series(n,v)
+    if horizontal: ct=XL_CHART_TYPE.BAR_STACKED if stacked else XL_CHART_TYPE.BAR_CLUSTERED
+    else: ct=XL_CHART_TYPE.COLUMN_STACKED if stacked else XL_CHART_TYPE.COLUMN_CLUSTERED
+    gf=sl.shapes.add_chart(ct,Inches(x),Inches(y),Inches(w),Inches(h),cd); ch=gf.chart
+    ch.font.size=Pt(fsize); ch.font.name=FONT; ch.font.color.rgb=NAVY
+    if title:
+        ch.has_title=True; ch.chart_title.text_frame.text=title
+        r=ch.chart_title.text_frame.paragraphs[0].runs[0]; r.font.size=Pt(13); r.font.bold=True; r.font.color.rgb=NAVY
+    else: ch.has_title=False
+    ch.has_legend=legend
+    if legend:
+        ch.legend.position=XL_LEGEND_POSITION.BOTTOM; ch.legend.include_in_layout=False; ch.legend.font.size=Pt(fsize)
+    va=ch.value_axis; va.visible=False; va.has_major_gridlines=False
+    if maxv: va.maximum_scale=maxv
+    va.minimum_scale=0
+    ca=ch.category_axis; ca.tick_labels.font.size=Pt(fsize); ca.format.line.color.rgb=MG
+    ca.has_major_gridlines=False
+    pl=ch.plots[0]; pl.gap_width=gap
+    if stacked: pl.overlap=100
+    for i,s in enumerate(pl.series):
+        s.format.fill.solid(); s.format.fill.fore_color.rgb=(colors[i] if colors else NAVY)
+        if labels:
+            s.data_labels.show_value=True; s.data_labels.number_format=fmt; s.data_labels.number_format_is_linked=False
+            s.data_labels.font.size=Pt(fsize); s.data_labels.font.bold=True
+            if not stacked: s.data_labels.position=XL_LABEL_POSITION.OUTSIDE_END
+            else:
+                s.data_labels.font.color.rgb=WHITE
+        if point_colors and i==0:
+            for j,c in enumerate(point_colors):
+                pt=s.points[j]; pt.format.fill.solid(); pt.format.fill.fore_color.rgb=c
+    return ch
+
+def wordcount(sl):
+    n=0
+    for sh in sl.shapes:
+        if sh.has_text_frame: n+=len(sh.text_frame.text.split())
+        if sh.has_table:
+            for r in sh.table.rows:
+                for c in r.cells: n+=len(c.text_frame.text.split())
+    return n
+
+def audit(prs,skip=(0,)):
+    bad=[]
+    for i,sl in enumerate(prs.slides):
+        txt=[]
+        for sh in sl.shapes:
+            if sh.has_text_frame: txt.append(sh.text_frame.text)
+            if sh.has_table:
+                for r in sh.table.rows:
+                    for c in r.cells: txt.append(c.text_frame.text)
+        t=' '.join(txt)
+        if '—' in t: bad.append((i+1,'emdash'))
+        for w in re.findall(r"\b[A-Z]{4,}\b",t): bad.append((i+1,'caps '+w))
+        print(i+1,'words',wordcount(sl))
+    print('issues',bad)
+
+
+# ------------------------------------------------------------------ theme
+def set_theme(primary=None, accent=None, font=None, light=None):
+    """Client colours as hex strings ('1B2A4A'); anything not given keeps the default."""
+    global NAVY, ACC, FONT, LG
+    h = lambda s: RGBColor.from_string(s.lstrip('#').upper())
+    if primary: NAVY = h(primary)
+    if accent: ACC = h(accent)
+    if light: LG = h(light)
+    if font: FONT = font
+
+
+def _pal(n):
+    base = [NAVY, ACC, BLUEG, RGBColor(0x2F, 0x6F, 0x8F), RGBColor(0x7A, 0x9E, 0x7E), MG]
+    return [base[i % len(base)] for i in range(n)]
+
+
+# ------------------------------------------------------------------ more charts
+def line_chart(sl, x, y, w, h, cats, series, colors=None, fmt='0.0', title=None, legend=True, fsize=12, labels=True,
+               minv=None, maxv=None):
+    """Lines with markers; series = [(name, [values])]. Last point of each line is labelled."""
+    cd = CategoryChartData(); cd.categories = cats
+    for n, v in series: cd.add_series(n, v)
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.LINE_MARKERS, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY
+    ch.has_title = bool(title)
+    if title:
+        ch.chart_title.text_frame.text = title
+        r = ch.chart_title.text_frame.paragraphs[0].runs[0]; r.font.size = Pt(13); r.font.bold = True; r.font.color.rgb = NAVY
+    ch.has_legend = legend and len(series) > 1
+    if ch.has_legend:
+        ch.legend.position = XL_LEGEND_POSITION.BOTTOM; ch.legend.include_in_layout = False; ch.legend.font.size = Pt(fsize)
+    va = ch.value_axis; va.has_major_gridlines = True; va.major_gridlines.format.line.color.rgb = LG
+    va.format.line.fill.background(); va.tick_labels.font.size = Pt(fsize - 1)
+    if minv is not None: va.minimum_scale = minv
+    if maxv is not None: va.maximum_scale = maxv
+    ch.category_axis.tick_labels.font.size = Pt(fsize); ch.category_axis.format.line.color.rgb = MG
+    cols = colors or _pal(len(series))
+    for i, s in enumerate(ch.plots[0].series):
+        s.format.line.color.rgb = cols[i]; s.format.line.width = Pt(2.5); s.smooth = False
+        s.marker.format.fill.solid(); s.marker.format.fill.fore_color.rgb = cols[i]; s.marker.size = 7
+        if labels:
+            s.data_labels.show_value = True; s.data_labels.number_format = fmt; s.data_labels.number_format_is_linked = False
+            s.data_labels.font.size = Pt(fsize - 1); s.data_labels.position = XL_LABEL_POSITION.ABOVE
+    return ch
+
+
+def _hide_series(s):
+    s.format.fill.background(); s.format.line.fill.background()
+    s.data_labels.show_value = False
+
+
+def waterfall(sl, x, y, w, h, steps, fmt='0.0', fsize=12, up=None, down=None, total=None):
+    """steps = [(label, value, kind)] with kind 'start'|'delta'|'end'. A start/end bar is a total; a delta floats on the
+    running total (green up, orange down by default). Labels sit on the bars."""
+    up = up or RGBColor(0x4E, 0x8F, 0x5E); down = down or ACC; total = total or NAVY
+    cats, base, pos, neg, tot = [], [], [], [], []
+    run = 0.0
+    for lab, v, kind in steps:
+        cats.append(lab)
+        if kind in ('start', 'end'):
+            run = v if kind == 'start' else run
+            base.append(0); pos.append(0); neg.append(0); tot.append(v if kind == 'start' else run)
+        else:
+            lo = run if v >= 0 else run + v
+            base.append(lo); pos.append(v if v >= 0 else 0); neg.append(-v if v < 0 else 0); tot.append(0); run += v
+    cd = CategoryChartData(); cd.categories = cats
+    for n, d in (('base', base), ('Total', tot), ('Increase', pos), ('Decrease', neg)): cd.add_series(n, d)
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.COLUMN_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY; ch.has_title = False; ch.has_legend = False
+    ch.value_axis.visible = False; ch.value_axis.has_major_gridlines = False; ch.value_axis.minimum_scale = 0
+    ch.category_axis.tick_labels.font.size = Pt(fsize - 1); ch.category_axis.format.line.color.rgb = MG
+    pl = ch.plots[0]; pl.gap_width = 40; pl.overlap = 100
+    for s, c in zip(pl.series, (None, total, up, down)):
+        if c is None:
+            _hide_series(s); continue
+        s.format.fill.solid(); s.format.fill.fore_color.rgb = c
+    # label each visible bar once, from its real value (a zero point gets no label)
+    vals = [(1, tot), (2, pos), (3, neg)]
+    for si, arr in vals:
+        s = pl.series[si]
+        for j, v in enumerate(arr):
+            if not v: continue
+            dl = s.points[j].data_label; dl.has_text_frame = True
+            dl.text_frame.text = format(v, ',.1f') if fmt == '0.0' else str(round(v, 2))
+            r = dl.text_frame.paragraphs[0].runs[0]; r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE
+            dl.position = XL_LABEL_POSITION.CENTER
+    return ch
+
+
+def football_field(sl, x, y, w, h, rows, mark=None, fmt='$0', fsize=12):
+    """Valuation ranges. rows = [(method, low, high)], mark = current price (drawn as a dashed line with its label).
+    Bars are floating (hidden base + range); low and high are written at the bar ends."""
+    cats = [r[0] for r in rows][::-1]; lows = [r[1] for r in rows][::-1]; spans = [r[2] - r[1] for r in rows][::-1]
+    cd = CategoryChartData(); cd.categories = cats
+    cd.add_series('low', lows); cd.add_series('range', spans)
+    gf = sl.shapes.add_chart(XL_CHART_TYPE.BAR_STACKED, Inches(x), Inches(y), Inches(w), Inches(h), cd); ch = gf.chart
+    ch.font.size = Pt(fsize); ch.font.name = FONT; ch.font.color.rgb = NAVY; ch.has_legend = False; ch.has_title = False
+    lo = min(r[1] for r in rows); hi = max(r[2] for r in rows); pad = (hi - lo) * 0.12
+    va = ch.value_axis; va.minimum_scale = max(0, lo - pad); va.maximum_scale = hi + pad
+    va.has_major_gridlines = True; va.major_gridlines.format.line.color.rgb = LG
+    va.tick_labels.font.size = Pt(fsize - 1); va.tick_labels.number_format = fmt; va.tick_labels.number_format_is_linked = False
+    ch.category_axis.tick_labels.font.size = Pt(fsize); ch.category_axis.format.line.color.rgb = MG
+    pl = ch.plots[0]; pl.gap_width = 55; pl.overlap = 100
+    _hide_series(pl.series[0])
+    s = pl.series[1]; s.format.fill.solid(); s.format.fill.fore_color.rgb = NAVY
+    for j, (m, a, b) in enumerate(rows[::-1]):
+        dl = s.points[j].data_label; dl.has_text_frame = True
+        dl.text_frame.text = f"{a:,.0f} - {b:,.0f}"; r = dl.text_frame.paragraphs[0].runs[0]
+        r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE; dl.position = XL_LABEL_POSITION.CENTER
+    if mark is not None:   # plot area is inset ~8% each side by PowerPoint; the line is a guide, the label states the value
+        span = (hi + pad) - max(0, lo - pad)
+        px = x + w * 0.2 + (w * 0.74) * (mark - max(0, lo - pad)) / span
+        ln = sl.shapes.add_connector(1, Inches(px), Inches(y + 0.1), Inches(px), Inches(y + h - 0.45))
+        ln.line.color.rgb = ACC; ln.line.width = Pt(2); ln.line.dash_style = 4
+        tb(sl, px - 1.0, y - 0.28, 2.0, 0.3, f"Current {mark:,.2f}", size=fsize - 1, color=ACC, bold=True, align=PP_ALIGN.CENTER)
+    return ch
+
+
+# ------------------------------------------------------------------ blocks
+def kpi_cards(sl, x, y, w, items, h=1.15, gap=0.15):
+    """items = [(big_number, label, optional_note)] laid out in a row of cards: the number first, then what it is."""
+    n = len(items); cw = (w - gap * (n - 1)) / n
+    for i, it in enumerate(items):
+        cx = x + i * (cw + gap)
+        rect(sl, cx, y, cw, h, LG); rect(sl, cx, y, 0.06, h, ACC)
+        tb(sl, cx + 0.12, y + 0.04, cw - 0.2, 0.55, str(it[0]), size=26, bold=True, color=NAVY, anchor=MSO_ANCHOR.MIDDLE)
+        tb(sl, cx + 0.12, y + 0.58, cw - 0.2, h - 0.6, [it[1]] + ([[(it[2], False, GREY)]] if len(it) > 2 and it[2] else []),
+           size=11, color=GREY, space=0)
+
+
+def badge(sl, x, y, d, text, fill=None, color=None, size=12):
+    """A round marker with a short glyph or initials (a step number, a company monogram when no logo file exists)."""
+    s = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
+    s.fill.solid(); s.fill.fore_color.rgb = fill or NAVY; s.line.fill.background(); s.shadow.inherit = False
+    tf = s.text_frame; tf.margin_left = tf.margin_right = tf.margin_top = tf.margin_bottom = 0
+    tf.vertical_anchor = MSO_ANCHOR.MIDDLE; p = tf.paragraphs[0]; p.alignment = PP_ALIGN.CENTER
+    _runs(p, text, size, color or WHITE, True)
+    return s
+
+
+def picture(sl, path, x, y, w=None, h=None):
+    """A logo or image file; a missing file is skipped, never an error."""
+    import os
+    if path and os.path.isfile(path):
+        kw = {k: Inches(v) for k, v in (('width', w), ('height', h)) if v}
+        return sl.shapes.add_picture(path, Inches(x), Inches(y), **kw)
+    return None
+
+
+def chevrons(sl, x, y, w, steps, h=0.85, size=12):
+    """steps = [(heading, detail)]: a left-to-right process row, heading on the arrow, detail under it."""
+    n = len(steps); cw = w / n
+    for i, st in enumerate(steps):
+        s = sl.shapes.add_shape(MSO_SHAPE.CHEVRON if i else MSO_SHAPE.PENTAGON, Inches(x + i * cw), Inches(y), Inches(cw + 0.12), Inches(h))
+        s.fill.solid(); s.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; s.line.fill.background(); s.shadow.inherit = False
+        tf = s.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf.margin_left = Inches(0.3 if i else 0.12); tf.margin_right = Inches(0.25)
+        _runs(tf.paragraphs[0], st[0], size, WHITE, True)
+        if len(st) > 1 and st[1]:
+            tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
+
+
+def cycle(sl, x, y, w, h, steps, center=None, size=12):
+    """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
+    last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
+    import math
+    n = len(steps); cx, cy = x + w / 2, y + h / 2
+    rx, ry = w / 2 - 1.55, h / 2 - 0.62
+    nw, nh = 2.7, 0.95
+    pts = []
+    for i in range(n):
+        a = -math.pi / 2 + 2 * math.pi * i / n
+        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
+    for i in range(n):
+        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
+        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
+        d = math.hypot(x2 - x1, y2 - y1) or 1
+        ux, uy = (x2 - x1) / d, (y2 - y1) / d
+        ln = sl.shapes.add_connector(1, Inches(mx - ux * 0.35), Inches(my - uy * 0.35), Inches(mx + ux * 0.35), Inches(my + uy * 0.35))
+        ln.line.color.rgb = ACC; ln.line.width = Pt(2.5)
+        etree.SubElement(ln.line._get_or_add_ln(), qn('a:tailEnd'), type='triangle')
+    for i, st in enumerate(steps):
+        px, py = pts[i]
+        b = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(px - nw / 2), Inches(py - nh / 2), Inches(nw), Inches(nh))
+        b.fill.solid(); b.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; b.line.fill.background(); b.shadow.inherit = False
+        tf = b.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
+        tf.margin_left = tf.margin_right = Inches(0.12)
+        _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
+        if len(st) > 1 and st[1]:
+            p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
+    if center:
+        tb(sl, cx - 1.3, cy - 0.5, 2.6, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+
+
+def icon(sl, meaning, x, y, d=0.5, color=None):
+    """Place the library icon for a meaning (the app's icon library, coloured like the deck) and return True; False when no
+    icon honestly fits (then place none). Works only inside the app (the kit finds engines/forge/render from its folder)."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import render as R
+        name = R.icon_concept(meaning)
+        png = R._icon_png(name, str(color or NAVY).lstrip('#')) if name else None
+        if not png:
+            return False
+        sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
+        return True
+    except Exception:
+        return False
+
+
+def cover(prs, title, subtitle, footer="", logo=None):
+    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
+    tb(sl, 0.8, 1.2, 11.6, 1.8, title, size=34, bold=True, color=WHITE, anchor=MSO_ANCHOR.BOTTOM)
+    tb(sl, 0.8, 3.3, 11.6, 1.2, subtitle, size=18, color=RGBColor(0xDD, 0xE3, 0xEC))
+    if footer: tb(sl, 0.8, 6.6, 11.6, 0.4, footer, size=11, color=RGBColor(0xB8, 0xC2, 0xD0))
+    picture(sl, logo, 11.3, 0.6, h=0.7)
+    return sl
+
+
+def bullets(sl, x, y, w, h, items, size=13, head=None):
+    """items: list of str or [(text, bold, color)...] runs; an optional bold head line sits above."""
+    out = ([[(head, True, ACC)]] if head else []) + list(items)
+    return tb(sl, x, y, w, h, out, size=size, bullet=True, space=5) if not head else \
+        (tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1), tb(sl, x, y + 0.38, w, h - 0.38, list(items), size=size, bullet=True, space=5))
+
+
+# ------------------------------------------------------------------ lint
+def lint(prs, min_words=45, max_title_words=30):
+    """Problems a reviewer would raise, as plain strings: [(slide_no, text)]. Never raises."""
+    bad = []
+    W, H = prs.slide_width, prs.slide_height
+    for i, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:                      # an empty box: a filled shape with no text that no text sits on
+            if i > 1 and sh.shape_type == 1 and not (sh.has_text_frame and sh.text_frame.text.strip()) \
+                    and sh.width * sh.height > 914400 * 914400 * 0.6 and sh.height > 914400 * 0.3 and sh.width > 914400 * 0.3:
+                L, T, R, B = sh.left, sh.top, sh.left + sh.width, sh.top + sh.height
+                if not any(o is not sh and o.has_text_frame and o.text_frame.text.strip() and o.left is not None
+                           and o.left >= L - 20000 and o.top >= T - 20000 and o.left + o.width <= R + 20000 and o.top + o.height <= B + 20000
+                           for o in sl.shapes):
+                    bad.append((i, "an empty box: a filled shape with no text or exhibit on it"))
+            if sh.has_text_frame:
+                for para in sh.text_frame.paragraphs:
+                    for r_ in para.runs:
+                        if r_.font.name and r_.font.name != FONT:
+                            bad.append((i, f"font {r_.font.name} differs from the deck font {FONT}")); break
+        txts = []
+        for sh in sl.shapes:
+            if sh.left is not None and (sh.left < -10 or sh.top < -10 or sh.left + sh.width > W + 20000 or sh.top + sh.height > H + 20000):
+                bad.append((i, f"a shape runs off the slide ({sh.shape_type})"))
+            if sh.has_text_frame:
+                t = sh.text_frame.text; txts.append(t)
+                cap = (sh.width / 914400) * (sh.height / 914400) * 90     # ~words that fit at 12pt
+                if len(t.split()) > cap and len(t.split()) > 15:
+                    bad.append((i, f"text overflows its box: '{t[:40]}...'"))
+            if sh.has_table:
+                for r in sh.table.rows:
+                    for c in r.cells: txts.append(c.text_frame.text)
+        t = ' '.join(txts)
+        if '\u2014' in t: bad.append((i, 'em dash in text'))
+        for w_ in re.findall(r"\b[A-Z]{5,}\b", t):
+            if w_ not in ('EBITDA', 'EBITA', 'WACC', 'LTM', 'NTM', 'IFRS', 'CAGR', 'NOPAT', 'GAAP'): bad.append((i, f'all-caps word {w_}'))
+        if re.search(r"(?i)lorem|\bTBD\b|\bXX+\b|\[GAP", t) and i > 1: bad.append((i, 'placeholder or open gap left in the text'))
+        first = [s for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()]
+        ttl = first[0].text_frame.text if first else ''
+        if i > 1:
+            if len(ttl.split()) > max_title_words: bad.append((i, f'title is {len(ttl.split())} words'))
+            if len(ttl.split()) < 8: bad.append((i, 'title is not a full-sentence action title'))
+            if wordcount(sl) < min_words: bad.append((i, f'only {wordcount(sl)} words: a reading slide carries more'))
+            if not re.search(r"(?i)source", t): bad.append((i, 'no source line'))
+    titles = {}
+    for i, sl in enumerate(prs.slides, 1):
+        first = [x for x in sl.shapes if x.has_text_frame and x.text_frame.text.strip()]
+        t = re.sub(r"\W+", " ", first[0].text_frame.text.lower()).strip() if first else ""
+        if i > 1 and t:
+            if t in titles: bad.append((i, f"same title as slide {titles[t]}: every page proves its own point"))
+            titles.setdefault(t, i)
+        for sh in sl.shapes:
+            if not getattr(sh, "has_chart", False) or not sh.has_chart: continue
+            ch = sh.chart
+            try:
+                plot = ch.plots[0]; vals = [v for s_ in plot.series for v in s_.values if v is not None]
+                cats = list(plot.categories)
+            except Exception: continue
+            near = " ".join(x.text_frame.text for x in sl.shapes if x.has_text_frame and x is not sh).lower()
+            if not ch.has_title and not re.search(r"\b(revenue|margin|yield|price|%|\$|cash|growth|multiple|ebitda|income|fcf|x\b)", near):
+                bad.append((i, "a chart has no title or caption saying what it measures"))
+            if vals and max(abs(v) for v in vals) > 0:
+                top = max(abs(v) for v in vals)
+                if any(0 < abs(v) < top * 0.04 for v in vals) and ch.chart_type in (51, 52, 57, 58, 59):
+                    bad.append((i, "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"))
+            if len(set(cats)) != len(cats): bad.append((i, "a chart repeats a category"))
+    for i, sl in enumerate(prs.slides, 1):                     # dead whitespace: the body must be mostly filled
+        if i == 1: continue
+        grid = [[False] * 24 for _ in range(10)]                # body 0.5-12.8 in wide, 1.45-6.1 in high, 0.5 in cells
+        for sh in sl.shapes:
+            if sh.width is None or not (sh.has_chart or sh.has_table or (sh.has_text_frame and sh.text_frame.text.strip())): continue
+            x0, x1 = sh.left / 914400, (sh.left + sh.width) / 914400
+            y0, y1 = sh.top / 914400, (sh.top + sh.height) / 914400
+            if sh.has_text_frame and not (sh.has_chart or sh.has_table):   # text fills only as far as it is written
+                words = len(sh.text_frame.text.split()); y1 = min(y1, y0 + 0.25 + words / 9.0 * 0.28 * max(1, 1))
+            for r in range(10):
+                for c in range(24):
+                    cx, cy = 0.5 + c * 0.52 + 0.26, 1.45 + r * 0.47 + 0.23
+                    if x0 <= cx <= x1 and y0 <= cy <= y1: grid[r][c] = True
+        fill = sum(map(sum, grid)) / 240.0
+        if fill < 0.55: bad.append((i, f"the body is only {fill:.0%} filled: enlarge the exhibit or add evidence so no area sits empty"))
+    return bad

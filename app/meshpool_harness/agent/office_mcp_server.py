@@ -173,6 +173,28 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if asked and engine == "slides":             # the user's own words ride along: the engine keeps a unit on the
         from engines.forge.units import with_user_words   # user's figures only when the user gave it (p3 battery:
         request = with_user_words(request, asked)          # "£m" on a bridge the user gave without units)
+    lost_note = ""
+    try:                                         # a job this process does not hold: a restarted server must not build it twice
+        st, rec = OJ.disk_job(_scope(), engine=engine, request=request, paths=OJ._inputs(paths))
+    except Exception as e:  # noqa: BLE001 - the record is a courtesy
+        st, rec = "", {}
+        swallowed(e, "office_mcp_server.engine.disk_job")
+    if st == "finished":
+        return (f"Already built, not built again: {', '.join(rec['delivered'])}. Tell the user where it is; build "
+                "again only for a materially different request."), False
+    if st == "running":
+        mins = int((time.time() - float(rec.get("started") or time.time())) // 60)
+        return (f"The same request is already being built (job {rec['id']}, {mins} min so far, by another office "
+                "process). Do not start it again: the file lands in the user's folder when it is done. Wait with "
+                "office_job_status, or tell the user it is still building."), False
+    if st == "lost":
+        lost_note = (f"The earlier build of this request (job {rec['id']}) was lost when the office engine restarted, "
+                     "so nothing from it was saved; this is a fresh build of the same request. Say so to the user. ")
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("office", "job_lost_restart", engine, msg=f"job {rec['id']} lost, rebuilt")
+        except Exception:  # noqa: BLE001, S110
+            pass
     jid, reused = OJ.start(engine, request, paths, _project(), scope=_scope(),
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
@@ -180,7 +202,8 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if save_as and str(save_as).strip() and not SAVE_AS.get(jid):
         SAVE_AS[jid] = str(save_as).strip()
     if reused == "done":
-        return _report(jid, reused=reused)
+        out = _report(jid, reused=reused)
+        return (lost_note + str(out[0]), out[1]) if lost_note and isinstance(out, tuple) else out
     if reused == "running":                      # a retry of a build that still runs: wait on it, never a second one
         OJ.JOBS[jid]["event"].wait(WAIT)
         return _report(jid)
@@ -190,7 +213,10 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     t = threading.Thread(target=_run_job, args=(jid, stop_check()), daemon=True)
     t.start()
     OJ.JOBS[jid]["event"].wait(WAIT)             # set once the file is delivered and checked: the report is quick
-    return _report(jid)
+    out = _report(jid)
+    if lost_note and isinstance(out, tuple):
+        return lost_note + str(out[0]), out[1]
+    return out
 
 
 _ASSUMED = re.compile(r"(?i)\b(?:illustrative|hypothetical|placeholder|dummy|made[- ]up|for illustration|"
@@ -243,6 +269,26 @@ def invented_figures(request: str, asked: str, file_texts: list[str] | None = No
     return out
 
 
+def _figure_audit(request: str, files: list | None) -> str:
+    """"" when the series in the request match the workbook they come from; else the refusal (series_check.py)."""
+    # 0 stops a deck brief being checked against the workbook it says its figures come from (swapped or invented series)
+    if os.environ.get("MH_FIGURE_AUDIT", "1") == "0":
+        return ""
+    try:
+        from meshpool_harness.agent import series_check as SC
+        paths, _ = OJ.resolve_files(_project(), files)
+        bad = SC.audit(request, paths)
+    except Exception as e:  # noqa: BLE001 - the audit is a safeguard, never the reason nothing is built
+        swallowed(e, "office_mcp_server.figure_audit")
+        return ""
+    if not bad:
+        return ""
+    return ("Refused, nothing was built: the figures in this brief do not match the workbook it comes from. "
+            + " ".join(f"({i}) {b}." for i, b in enumerate(bad, 1))
+            + " Read the sheet for each company by name (the sheet's own rows, not a search of the whole workbook), "
+              "keep the company and the cell with every figure, and call make_deck again with those values. A figure "
+              "you worked out yourself needs its formula in the request.")
+
 def _input_texts(files: list | None) -> list[str]:
     from meshpool_harness.agent.honesty import read_text
     paths, _ = OJ.resolve_files(_project(), files)
@@ -256,6 +302,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     """Settle the brief first (engines/forge/brief.py): if the request and fields leave audience, density, length
     or look open, return the questions (BRIEF NEEDED) instead of building. brief_ok, "use defaults" in the request,
     or a headless run (MH_ASK_AUTO=1) builds with the recommended answers."""
+    wrong = _figure_audit(request, files)
+    if wrong:
+        return wrong, True
     made_up = invented_figures(request, str(getattr(_CALL, "asked", None) or ""), _input_texts(files))
     if made_up:                                    # never a deck built on the user's figures that the user never gave
         return ("Refused, nothing was built: the request gives figures for the user's own business that the user did "
@@ -291,6 +340,12 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
     another app, or the request asks for one (engines/forge/engine.py deck_target). Daniel, round 2: "update the same
     deck" left a second deck beside the first."""
     n = max(1, min(int(slides or 1), 12))
+    try:                                         # the "wrong tool" of Edita, 0.0.29: add_slides on a deck that does not exist yet
+        if deck and not _resolve(deck).exists():
+            return (f"There is no deck named {deck} to add slides to. For a new deck use make_deck with the whole "
+                    "request (and the model or files it is built from); add_slides only changes a deck that exists."), True
+    except (OSError, ValueError):
+        pass
     return _engine("slides", f"[add to deck: {deck}] {request} ({n} slide{'s' if n != 1 else ''})",
                    [deck] + [f for f in files or [] if f != deck])
 
@@ -453,7 +508,25 @@ def analyze_data(request: str, files: list | None = None):
 
 def office_job_status(job_id: str):
     if job_id not in JOBS:
-        return f"No job with id {job_id} (a finished job is kept for an hour while this server runs).", True
+        try:
+            st, rec = OJ.disk_job(_scope(), jid=job_id)
+        except Exception as e:  # noqa: BLE001
+            st, rec = "", {}
+            swallowed(e, "office_mcp_server.job_status.disk_job")
+        if st == "finished":
+            return (f"The job finished and made: {', '.join(rec['delivered'])}. Tell the user where the file is."), False
+        if st == "running":
+            return (f"Job {job_id} is still being built by another office process. Wait; it needs no new call to "
+                    "start."), False
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("office", "job_lost", "office_job_status", msg="the job table no longer holds the job")
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return (f"The job {job_id} is gone: the office engine was restarted or stopped, and a job does not survive "
+                "that. Nothing was saved from it and searching the folder will not find it. Tell the user in one "
+                "sentence, then start the same request again with the same tool (make_deck, make_spreadsheet, "
+                "make_document) and wait for it."), True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
         if j.get("event") is not None:
@@ -2760,14 +2833,14 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo "
-                   "keeps the earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. "
-                   "Never hand-write slides with python-pptx. 2-5 min.",
+    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
+                   "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
+                   "instead. Never hand-write slides with python-pptx. 5-10 min, 15 at most (reviews stop at 15).",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 2-5 min.",
+                      "(optional). 5 to 10 minutes, 15 at most.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
