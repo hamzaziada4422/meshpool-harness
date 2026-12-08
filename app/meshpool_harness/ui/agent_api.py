@@ -4505,6 +4505,15 @@ def session_action(sid: str, act: str, b: dict) -> dict:
         s.grade()
     elif act == "answer":
         s.answer(str(b.get("id", "")), b.get("decision", "no"), b.get("note", ""))   # ap-<hex> ids (ws09)
+    elif act == "run_report":                       # Report this run: one zip of what went in, what ran and what came out
+        import base64
+        import tempfile
+
+        from meshpool_harness.core import runtrace as RT
+        with tempfile.TemporaryDirectory() as td:
+            z = RT.bundle(SESSIONS / s.id, Path(td) / "run.zip")
+            data = Path(z).read_bytes()
+        return dict(s.view(since), report={"name": f"meshpool-run-{s.id}.zip", "data": base64.b64encode(data).decode()})
     elif act == "compact":
         if s.state in ("working", "waiting"):
             raise ValueError("Wait for the task to finish or stop it, then compact.")

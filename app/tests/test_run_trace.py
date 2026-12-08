@@ -56,3 +56,21 @@ def test_bundle_is_a_zip_with_a_manifest_that_hashes_each_part(tmp_path):
         assert {"manifest.json", "trace.jsonl", "session.json", "incidents.jsonl"} <= names
         assert "bob@x.org" not in z.read("session.json").decode()
     assert set(man["parts"]) == {"trace.jsonl", "session.json", "incidents.jsonl"}
+
+
+def test_report_this_run_returns_a_zip_of_the_chat(tmp_path, monkeypatch):
+    """The /report command and the error note's "Save run report" button: one scrubbed zip for the open chat."""
+    import base64
+    import io
+
+    from meshpool_harness import chats
+    from meshpool_harness.ui import agent_api as A
+    proj = tmp_path / "p"
+    proj.mkdir()
+    s = chats.get(chats.create({"workdir": str(proj), "mode": "auto"})["id"])
+    s.agent.dir.mkdir(parents=True, exist_ok=True)
+    RT.run_start(s.agent, "Build a model for jane@acme.com")
+    r = A.session_action(s.id, "run_report", {})["report"]
+    with zipfile.ZipFile(io.BytesIO(base64.b64decode(r["data"]))) as z:
+        assert "manifest.json" in z.namelist() and "jane@acme.com" not in z.read("trace.jsonl").decode()
+    assert r["name"].startswith("meshpool-run-") and r["name"].endswith(".zip")
