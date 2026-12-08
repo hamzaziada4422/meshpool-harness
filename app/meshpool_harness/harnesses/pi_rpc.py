@@ -101,8 +101,9 @@ def _models() -> list[dict]:
         rows = W.models().get("models") or []
     except Exception:  # noqa: BLE001
         rows = []
+    from meshpool_harness import providers as PV
     prov, cur = _pi_model(os.environ.get("MH_MODEL"))
-    cur = cur if prov == "meshpool" else "deepseek-v4.1-flash"
+    cur = cur if prov == "meshpool" else PV.DEFAULT_MODEL
     if not any(r.get("id") == cur for r in rows):
         rows = [{"id": cur}] + rows
     out = []
@@ -195,7 +196,7 @@ def _pi_model(model: str | None) -> tuple[str, str]:
     prov, bare = PV.split(model)
     if prov == "chatgpt" and bare:
         return prov, bare
-    return "meshpool", (bare if prov == "key" and bare else "deepseek-v4.1-flash")
+    return "meshpool", PV.agent_model(model)
 
 
 def prepare(root: Path, chat: str = "", office: bool = False, task: str = "") -> Path:

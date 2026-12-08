@@ -16,7 +16,7 @@ from pathlib import Path
 
 DIR = Path(__file__).resolve().parents[1] / "profiles"
 DEVELOPER = "developer"
-FAST_DEFAULT = "deepseek-v4.1-flash"         # the model the router already uses for quick calls (hrouter/route.py)
+from meshpool_harness.providers import DEFAULT_MODEL as FAST_DEFAULT  # noqa: E402         # the model the router already uses for quick calls (hrouter/route.py)
 
 
 def name() -> str:

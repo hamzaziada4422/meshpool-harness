@@ -156,8 +156,10 @@ def _check_model(custom: bool) -> str:
     m = (os.environ.get("MH_MODEL") or "").strip()
     head, sep, bare = m.partition(":")
     if sep and head in PV.PREFIXED:
-        return bare if custom and bare else "deepseek-v4.1-flash"
-    return m or "deepseek-v4.1-flash"
+        from meshpool_harness.providers import DEFAULT_MODEL as _DM
+        return bare if custom and bare else _DM
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    return m or _DM
 
 
 def _key_title(custom: bool) -> str:

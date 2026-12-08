@@ -283,7 +283,8 @@ def key_spend(force: bool = False) -> dict:
 def _probe_spend(res: dict, key: str, base: str) -> None:
     from meshpool_harness import providers as PV
     from meshpool_harness.core import endpoint as EP
-    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    model = C.read().get("MH_MODEL") or os.environ.get("MH_MODEL") or _DM
     url, out, hdrs = EP.chat_request(base, key, {"model": PV.split(model)[1], "max_tokens": 1,
                                                  "messages": [{"role": "user", "content": "1"}]})
     r = urllib.request.Request(url, data=json.dumps(out).encode(), headers=hdrs)

@@ -50,7 +50,7 @@ from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.core.swallowed import swallowed
 
 SESSIONS = C.runs_dir() / "sessions"
-DEFAULT_MODEL = "deepseek-v4.1-flash"
+from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (the one place the default is named)
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",

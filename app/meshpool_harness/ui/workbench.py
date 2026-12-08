@@ -212,7 +212,8 @@ def models(refresh: bool = False) -> dict:
     cache_key = base + "|" + key[-6:]
     vals = C.read()
     fav = [m for m in (vals.get("MH_FAVORITE_MODELS") or "").split(",") if m]
-    default = vals.get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    default = vals.get("MH_MODEL") or os.environ.get("MH_MODEL") or _DM
     if not refresh and _MODELS["key"] == cache_key and time.time() - _MODELS["t"] < 300 and _MODELS["rows"]:
         rows, err = _MODELS["rows"], ""
     elif not key and not (_EP.caps(kind)["keyless"] or _PV.keyless_ok(base)):
@@ -311,7 +312,7 @@ def known_models() -> set | None:
     if _MODELS["key"] != base + "|" + key[-6:] or not _MODELS["rows"]:
         return None
     vals = C.read()
-    mine = [vals.get("MH_MODEL") or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash",   # the default models() shows
+    mine = [vals.get("MH_MODEL") or os.environ.get("MH_MODEL") or _PV.DEFAULT_MODEL,   # the default models() shows
             *(vals.get("MH_FAVORITE_MODELS") or "").split(","), _PV.env_deployment()]
     return {r["id"] for r in _MODELS["rows"]} | {_PV.split(m)[1] for m in mine if m}
 
