@@ -1785,6 +1785,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "ms365_device":
                     r = CN.ms365_start(restart=bool(b.get("restart")))
                     return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                if act == "terminal_connect":
+                    r = CN.terminal_connect(install=bool(b.get("install")))
+                    return self._send(200, dict(r, connectors=CN.listing()))
                 if act == "ms365_poll":
                     r = CN.ms365_poll()
                     return self._send(200, dict(r, connectors=CN.listing()))
