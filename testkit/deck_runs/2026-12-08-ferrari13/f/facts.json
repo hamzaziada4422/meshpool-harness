@@ -1,0 +1,822 @@
+[
+ {
+  "id": "F1",
+  "text": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Ferrari N.V. (RACE) share price $410.25 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "share price",
+  "value": 410.25
+ },
+ {
+  "id": "F4",
+  "text": "Ferrari N.V. (RACE) 52-week closing range $314.63 to $436.54 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true
+ },
+ {
+  "id": "F5",
+  "text": "Ferrari N.V. (RACE) beta 0.82 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "beta",
+  "value": 0.8166826254085734
+ },
+ {
+  "id": "F6",
+  "text": "US 13-week Treasury bill yield 4.25% at close on 2026-12-08 (Yahoo Finance, 13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)",
+  "source": "https://finance.yahoo.com/quote/%5EIRX",
+  "research": true,
+  "label": "treasury bill yield",
+  "value": 4.247000217437744
+ },
+ {
+  "id": "F7",
+  "text": "US 10-year Treasury yield 5.00% at close on 2026-12-08 (Yahoo Finance, US 10-year Treasury yield index; https://finance.yahoo.com/quote/%5ETNX)",
+  "source": "https://finance.yahoo.com/quote/%5ETNX",
+  "research": true,
+  "label": "treasury yield",
+  "value": 5.004000186920166
+ },
+ {
+  "id": "F8",
+  "text": "Marco Polo International Italy S.r.l. (ChemChina) (34.1%) (China); Camfin S.p.A. (Marco Tronchetti Provera) (26.2%) (Italy) (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p3",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current shareholding in Pirelli (Marco Polo International Italy/Sinochem, Camfin, institutional free float), and what do the shareholder pact, governance agreements and any Sinochem sale restrictions say about who could sell and on what terms?"
+ },
+ {
+  "id": "F9",
+  "text": "Pirelli shareholders as of January 2025: Marco Polo International Italy (an intermediate holding company for Sinochem) (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p20",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current shareholding in Pirelli (Marco Polo International Italy/Sinochem, Camfin, institutional free float), and what do the shareholder pact, governance agreements and any Sinochem sale restrictions say about who could sell and on what terms?"
+ },
+ {
+  "id": "F10",
+  "text": "On May 29, 2024 Silk Road Fund began the total sale of its shareholding. On May 30, 2024, the share price fell as a result of the sale of the entire stake of Silk Road Fund. While Tronchetti Provera's Camfin strengthened its shareholding together with other Italian investors. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p13",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current shareholding in Pirelli (Marco Polo International Italy/Sinochem, Camfin, institutional free float), and what do the shareholder pact, governance agreements and any Sinochem sale restrictions say about who could sell and on what terms?"
+ },
+ {
+  "id": "F11",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) share price $6.24 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true,
+  "company": "Pirelli & C. S.p.A.",
+  "label": "share price",
+  "value": 6.239999771118164
+ },
+ {
+  "id": "F12",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) 52-week closing range $5.55 to $6.98 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true
+ },
+ {
+  "id": "F13",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ shares outstanding 288.0M shares at 2026-10-31 (10-Q filed 2026-11-05; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "shares outstanding",
+  "value": 287952468.0,
+  "annual": true,
+  "end": "2026-10-31"
+ },
+ {
+  "id": "F14",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ long-term debt $6.76B at 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "long-term debt",
+  "value": 6765000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F15",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ current debt $1.34B at 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL DebtCurrent; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "current debt",
+  "value": 1339000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F16",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ revenue $12.67B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "revenue",
+  "value": 12671000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F17",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ net income (loss) -$691.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "net income (loss)",
+  "value": -691000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F18",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ capital expenditure $481.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "capital expenditure",
+  "value": 481000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F19",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ cash and cash equivalents $812.0M at 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "cash and cash equivalents",
+  "value": 812000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F20",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ operating cash flow -$764.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "operating cash flow",
+  "value": -764000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F21",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ diluted EPS $-2.39 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "diluted EPS",
+  "value": -2.39,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F22",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ shareholders' equity $2.63B at 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "shareholders' equity",
+  "value": 2634000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F23",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ income tax expense $140.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-05; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "income tax expense",
+  "value": 140000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F24",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"CREDIT FACILITIES $ 2.75 billion Amended and Restated First Lien Revolving Credit Facility due 2030 Our amended and restated first lien revolving credit facility matures on May 19, 2030 and is available in the form of loans or letters of credit.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F25",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"Up to $ 800 million in letters of credit and $ 50 million of swingline loans are available for issuance under the facility.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F26",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"At September 30, 2026, there were $ 204 million (\u20ac 180 million) of borrowings outstanding under the German tranche, $ 415 million ( \u20ac 365 million ) of borrowings outstanding under the all-borrower tranche, and no letters of credit outstanding under the European revolving credit facility.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F27",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ capital expenditure guidance: \"We expect our 2026 full-year cash flow to include capital expenditures of approximately $675 million.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F28",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"These covenants are subject to significant exceptions and qualifications. $2.75 billion Amended and Restated First Lien Revolving Credit Facility due 2030 Our amended and restated first lien revolving credit facility matures on May 19, 2030 and is available in the form of loans or letters of credit.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F29",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"We become subject to that financial covenant when the aggregate amount of our Parent Company (The Goodyear Tire & Rubber Company) and guarantor subsidiaries cash and cash equivalents (\u201cAvailable Cash\u201d) plus our availability under our first lien revolving credit facility is less than $275 million.\" (10-Q filed 2026-11-05, gt-20260930.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026070703/gt-20260930.htm)"
+ },
+ {
+  "id": "F30",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ capital expenditure guidance: \"We expect capital expenditures for pollution control facilities and occupational safety and health projects to be approximately $55 million and $45 million in 2026 and 2027, respectively.\" (10-K filed 2026-02-10, gt-20251231.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm)"
+ },
+ {
+  "id": "F31",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"Liquidity At December 31, 2025, we had $801 million of Cash and Cash Equivalents as well as $4,421 million of unused availability under our various credit agreements, compared to $810 million and $3,555 million, respectively, at December 31, 2024.\" (10-K filed 2026-02-10, gt-20251231.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm)"
+ },
+ {
+  "id": "F32",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ capital expenditure guidance: \"The table below provides unused availability by our significant credit facilities as of December 31: (In millions) 2025 2024 First lien revolving credit facility $ 2,749 $ 2,049 European revolving credit facility 940 832 Chinese credit facilities 531 500 Other foreign and domestic debt 201 174 $ 4,421 $ 3,555 We expect our 2026 cash flow requirements to include capital expenditures of approximately $825 million.\" (10-K filed 2026-02-10, gt-20251231.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm)"
+ },
+ {
+  "id": "F33",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"Outstanding Notes At December 31, 2025, we had $4,391 million of outstanding notes, compared to $5,240 million at December 31, 2024. 36 Table of Contents $2.75 Billion Amended and Restated First Lien Revolving Credit Facility due 2030 On May 19, 2025, we amended and restated our U.S. first lien revolving credit facility.\" (10-K filed 2026-02-10, gt-20251231.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm)"
+ },
+ {
+  "id": "F34",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm",
+  "tier": 1,
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ liquidity and credit facilities: \"This financial covenant is substantially similar to the covenant included in our European revolving credit facility. 98 Table of Contents At December 31, 2025, the amounts available and utilized under this program totaled $ 292 million (\u20ac 249 million).\" (10-K filed 2026-02-10, gt-20251231.htm; https://www.sec.gov/Archives/edgar/data/42582/000162828026006708/gt-20251231.htm)"
+ },
+ {
+  "id": "F35",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ (GT) share price $3.11 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/GT)",
+  "source": "https://finance.yahoo.com/quote/GT",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "share price",
+  "value": 3.109999895095825
+ },
+ {
+  "id": "F36",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ (GT) 52-week closing range $3.11 to $10.54 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/GT)",
+  "source": "https://finance.yahoo.com/quote/GT",
+  "research": true
+ },
+ {
+  "id": "F37",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ (GT) beta 0.49 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/GT)",
+  "source": "https://finance.yahoo.com/quote/GT",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "beta",
+  "value": 0.4862979205906219
+ },
+ {
+  "id": "F38",
+  "text": "Tesla, Inc. shares outstanding 3,952.8M shares at 2026-10-15 (10-Q filed 2026-10-22; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "shares outstanding",
+  "value": 3952757946.0,
+  "annual": true,
+  "end": "2026-10-15"
+ },
+ {
+  "id": "F39",
+  "text": "Tesla, Inc. long-term debt $7.96B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "long-term debt",
+  "value": 7956000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F40",
+  "text": "Tesla, Inc. current debt $1.31B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL DebtCurrent; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "current debt",
+  "value": 1311000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F41",
+  "text": "Tesla, Inc. revenue $78.67B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL Revenues; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "revenue",
+  "value": 78669000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F42",
+  "text": "Tesla, Inc. net income (loss) $2.38B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "net income (loss)",
+  "value": 2378000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F43",
+  "text": "Tesla, Inc. capital expenditure $13.01B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure",
+  "value": 13014000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F44",
+  "text": "Tesla, Inc. cash and cash equivalents $17.85B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "cash and cash equivalents",
+  "value": 17853000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F45",
+  "text": "Tesla, Inc. operating cash flow $14.90B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "operating cash flow",
+  "value": 14897000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F46",
+  "text": "Tesla, Inc. diluted EPS $0.67 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "diluted EPS",
+  "value": 0.67,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F47",
+  "text": "Tesla, Inc. operating income $2.06B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "operating income",
+  "value": 2057000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F48",
+  "text": "Tesla, Inc. shareholders' equity $89.29B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "shareholders' equity",
+  "value": 89289000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F49",
+  "text": "Tesla, Inc. income tax expense $610.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "income tax expense",
+  "value": 610000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F50",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"Letters of Credit As of September 30, 2026, we had $ 1.62 billion of unused letters of credit outstanding.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F51",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. capital expenditure guidance: \"We currently expect our capital expenditures to be in excess of $20 billion in 2026, driven by our SI initiatives, including investments in compute infrastructure and data centers, the expansion and ramp of our manufacturing and R&D production lines and facilities, and growth in our fleet of company-operated SI-enabled assets and our retail, service and charging footprint.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F52",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"As of September 30, 2026, we had $30.00 billion of unused committed amounts under our senior unsecured credit facilities.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F53",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. capital expenditure guidance: \"We currently expect our capital expenditures to be in excess of $20 billion in 2026, driven by our AI initiatives, including investments in compute infrastructure and data centers, the expansion and ramp of our manufacturing and R&D production lines and facilities, and growth in our fleet of company-operated AI-enabled assets and our retail, service and charging footprint.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F54",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "dividend",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. dividend: \"The weighted-average assumptions used in the Black-Scholes model for stock options are as follows: Year Ended December 31, 2025 2024 2023 Risk-free interest rate 3.95 % 3.92 % 3.90 % Expected term (in years) 4.7 4.3 4.5 Expected volatility 60 % 59 % 63 % Dividend yield \u2014 % \u2014 % \u2014 % Grant date fair value per share $ 178.36 $ 114.29 $ 121.62 The risk-free interest rate is based on the U.S.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F55",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"Letters of Credit As of December 31, 2025, we had $ 556 million of unused letters of credit outstanding.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F56",
+  "text": "Tesla, Inc. (TSLA) share price $364.70 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "share price",
+  "value": 364.70001220703125
+ },
+ {
+  "id": "F57",
+  "text": "Tesla, Inc. (TSLA) 52-week closing range $298.32 to $489.88 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true
+ },
+ {
+  "id": "F58",
+  "text": "Tesla, Inc. (TSLA) beta 1.76 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "beta",
+  "value": 1.7555020746346186
+ },
+ {
+  "id": "F59",
+  "research": true,
+  "section": "consensus",
+  "text": "Street expects revenue (source: en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir)",
+  "source": "en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir",
+  "url": "https://en.wikipedia.org/wiki/Palantir"
+ },
+ {
+  "id": "F60",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F61",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F62",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F63",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) Stock Price, News, Quote & History - Yahoo! Finance Canada (source: Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5)",
+  "source": "Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5"
+ },
+ {
+  "id": "F64",
+  "research": true,
+  "section": "news",
+  "text": "Congressional Republicans race to pass stock trading ban before Democrats take power - CNBC (source: CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5)",
+  "source": "CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5"
+ },
+ {
+  "id": "F65",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5"
+ },
+ {
+  "id": "F66",
+  "research": true,
+  "section": "news",
+  "text": "Quantum Stocks Rally as OpenAI and Anthropic Race to Adopt Quantum-Safe Encryption by 2027 - TipRanks (source: TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5)",
+  "source": "TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5"
+ },
+ {
+  "id": "F67",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5"
+ },
+ {
+  "id": "F68",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F69",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F70",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F71",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari Nv Stock Price Forecast. Should You Buy RACE? - StockInvest.us (source: StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5)",
+  "source": "StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5"
+ },
+ {
+  "id": "F72",
+  "research": true,
+  "section": "events",
+  "text": "FERRARI N.V.: PERIODIC REPORT ON THE BUYBACK PROGRAM - GlobeNewswire (source: GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5)",
+  "source": "GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5"
+ },
+ {
+  "id": "F73",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari (BIT:RACE) Stock Forecast & Analyst Predictions - Simply Wall St (source: Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5)",
+  "source": "Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5"
+ },
+ {
+  "id": "F74",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari: Luxury Cars Crash, Too (Rating Downgrade) (NYSE:RACE) - Seeking Alpha (source: Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5)",
+  "source": "Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5"
+ },
+ {
+  "id": "F75",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari Raises 2026 Outlook Despite Second-Quarter Earnings Miss - Yahoo Finance (source: Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5)",
+  "source": "Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5"
+ },
+ {
+  "id": "F76",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "market capitalisation",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ market capitalisation $895.5M = share price $3.11 x 288.0M shares (computed: share price F35; shares outstanding F13)",
+  "derived": true
+ },
+ {
+  "id": "F77",
+  "research": true,
+  "company": "GOODYEAR TIRE & RUBBER CO /OH/",
+  "label": "scaling rule for any amount returned",
+  "text": "GOODYEAR TIRE & RUBBER CO /OH/ scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 321.54M shares (111.67% of 288.0M) at $3.11, and every $1B paid as a special dividend is $3.47 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F35; shares outstanding F13)",
+  "derived": true
+ },
+ {
+  "id": "F78",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "market capitalisation",
+  "text": "Tesla, Inc. market capitalisation $1,441.57B = share price $364.70 x 3,952.8M shares (computed: share price F56; shares outstanding F38)",
+  "derived": true
+ },
+ {
+  "id": "F79",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "scaling rule for any amount returned",
+  "text": "Tesla, Inc. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 2.74M shares (0.07% of 3,952.8M) at $364.70, and every $1B paid as a special dividend is $0.25 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F56; shares outstanding F38)",
+  "derived": true
+ },
+ {
+  "id": "F80",
+  "text": "In April 2025, the Board of Directors, in compliance with the Italian government Decreto del Presidente del Consiglio dei Ministri 4 agosto 2023 (DPCM) and the IFRS 10 international accounting principle, determined that Sinochem's control over Pirelli had ended. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p14",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?"
+ },
+ {
+  "id": "F81",
+  "text": "In November 2024, Italy opened an investigation into Sinochem, the largest shareholder of Pirelli, for potential violations of restrictions to protect Italian national strategic assets. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S57.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?"
+ },
+ {
+  "id": "F82",
+  "text": "Citing concerns about sales into the U.S. market with a Chinese state shareholder, the Italian government aims to make Sinochem a passive investor in Pirelli. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S57.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?"
+ },
+ {
+  "id": "F83",
+  "text": "Piovaccari, Giulio; Pollina, Elvira (6 January 2026). \"Italy weighs fresh options to curb Chinese sway over Pirelli, sources say\". (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S57.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?"
+ },
+ {
+  "id": "F84",
+  "text": "Piovaccari, Giulio; Fonte, Giuseppe (January 15, 2026). \"Pirelli faces fresh Italian golden power scrutiny as Sinochem, Camfin prepare to end governance pact\". (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S57.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "What were the Italian Prime Minister's decree conditions and dates (2023 to 2026) applying golden power to Pirelli, including limits on Sinochem's governance rights and sensitive technology (Cyber Tyre), and what has the government said or done in 2025-26 about Sinochem's stake?"
+ },
+ {
+  "id": "F85",
+  "text": "Pirelli has been the sole tyre supplier in Formula One since 2011 following Bridgestone's decision to withdraw from the role at the end of 2010. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p34",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?"
+ },
+ {
+  "id": "F86",
+  "text": "Pirelli's deal is due to end after the 2027 Formula One World Championship. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p34",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?"
+ },
+ {
+  "id": "F87",
+  "text": "Pirelli also supplies tyres for the FIA Formula 2 Championship (formerly GP2 Series), FIA Formula 3 Championship (formerly GP3 Series) and F1 Academy, that form the feeder series to Formula One. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p34",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?"
+ },
+ {
+  "id": "F88",
+  "text": "Pirelli officially replaces Dunlop as the sole tyre supplier for Moto3 and Moto2 starting in 2024. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p41",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?"
+ },
+ {
+  "id": "F89",
+  "text": "Starting from 2027 to 2031 seasons Pirelli will be official sole tyre partner and supplier to MotoGP premier class replacing Michelin after eleven seasons. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p41",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "What are Pirelli's F1 and motorsport supply terms: the FIA's sole tyre supplier contract length and expiry (years), number of cars supplied across the grid, and Pirelli's annual motorsport revenue (EUR m), plus FIA/Formula One Management governance rules on supplier independence?"
+ },
+ {
+  "id": "F90",
+  "source": "build note",
+  "text": "Research found only 83 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

@@ -1,0 +1,337 @@
+{
+ "pptx": "~/mh-deckbench-ab/ferrari13/out/2026-12-08-ferrari13/f/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/ferrari13/out/2026-12-08-ferrari13/f/work/deck_best.py",
+ "issues": [
+  [
+   10,
+   "no source line"
+  ],
+  [
+   12,
+   "the body is only 18% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   2,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   3,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   4,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   5,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   6,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   7,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   8,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   13,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   14,
+   "a source line cites wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   3,
+   "\"F1 deal due to end after the championship\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   6,
+   "\"Together 60.3% (derived sum), so the float is at most 39.7%\nA market-only route \" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   14,
+   "\"Evidenced synergy per share above $0.62 per 10% premium\" repeats slide 12: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   2,
+   "'dividend per share' is $0.62 here but $6.24 on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)"
+  ],
+  [
+   10,
+   "[synthesis] the headline only describes the data (\"Ferrari stands at 78% of its 52-week range, Pirelli at 48% and Goodyear at 0%: Ferrari's s\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   0,
+   "the deck has 14 slides; the brief and outline call for 15: one page per outline entry, plus the cover"
+  ],
+  [
+   4,
+   "this is a timeline page and the library has timeline layouts: draw it with K.library('timeline', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   6,
+   "this is a timeline page and the library has timeline layouts: draw it with K.library('timeline', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   8,
+   "this is a matrix page and the library has matrix layouts: draw it with K.library('matrix', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   9,
+   "this is a matrix page and the library has matrix layouts: draw it with K.library('matrix', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   1,
+   "(partner, blocking) The governing thought states a finding, but the evidence is absence. Slide 9 says synergy is '$0.00 evidenced' and slide 12 says 'Status: fails'. No synergy was sized and then found too small. A board cannot accept 'partner' on 'we have not looked'. The cover also overstates 'no synergy pays'. -> Re-word the thesis to what is proven: 'No premium is justified on today's evidence; here is the synergy per share that would justify one.' Better, size one illustrative synergy range from filed Pirelli and Ferrari numbers and show the break-even against $0.62 per 10%. Then the claim has a number in it."
+  ],
+  [
+   9,
+   "(partner, blocking) The central question was 'at what price?'. The page gives a formula with every input marked 'Not in facts' and a ladder of premium arithmetic. The ladder is multiplication on $6.24, not analysis. The only price answer, 'the market price', is a non-answer. There is no standalone value, EPS effect or leverage effect. -> Fill at least Pirelli share count, net debt and full-year EBITDA from the latest filing, and give a standalone value per share range. Then state a walk-away number or range beside the ladder. If the data cannot be had, say so on slide 2 as the first action and drop the claim that the page answers the price question."
+  ],
+  [
+   0,
+   "(partner, blocking) The board asked for a price, a walk-away price and the effect on EPS and the balance sheet. The deck answers 'the filings give neither' (slide 9). 'Partner' therefore rests on absent evidence, not analysis. The only price figure is $0.62 per 10% of a $6.24 quote. Slide 13 shows synergy at '$0.00 evidenced', which means 'not measured'. -> Fill the walk-away formula (standalone value per share plus synergy per share) with filed Pirelli numbers: share count, debt, EBITDA, earnings. Size a synergy range for Ferrari. If that is not possible, retitle the cover so it says the recommendation is conditional on that work. Do not present it as a conclusion about value."
+  ],
+  [
+   2,
+   "(md, blocking) Slide 2 says 'no synergy per share is evidenced, so the walk-away price is today the market price'. Slide 9 says 'A walk-away price needs standalone value plus synergy, and today the filings give neither'. Slide 2 sets a walk-away of $6.24, and slide 9 says none can be set. Slide 2's 'No valuation can be built from the filings on hand' also undercuts its own price. $6.24 is a quote, not a standalone value. Zero premium is a plug that treats the market price as the intrinsic value. -> Pick one position and use it on slides 2, 9 and 14. Either the walk-away is 'standalone value per share + synergy per share, not yet computed', or it is a stated interim cap ('no offer above $6.24 until gates clear', labelled a board policy, not a valuation). Delete 'the walk-away price is today the market price' from slide 2."
+  ],
+  [
+   0,
+   "(md, blocking) The brief asked for a price, a walk-away price and EPS and balance-sheet effects. The deck gives none. There is no Pirelli share count, debt, EBITDA or earnings, and no Ferrari financing. '$0.62 a share' is 10% of a quote, not a cost. The headline 'unfunded' has no aggregate cost against any Ferrari capacity, so the claim is asserted. The recommendation rests on absence of data, and 'no synergy is evidenced' is not 'no synergy exists'. -> Pull Pirelli's latest filing (shares, net debt, EBITDA, EPS) and Ferrari's net cash and FCF. Show the aggregate cost of a 0% and a 10% premium in one currency, with the leverage and EPS effect. Add a break-even synergy per share, and per year in aggregate, as the hurdle a bid must clear."
+  ],
+  [
+   0,
+   "(md, blocking) Three different sets of conditions govern the bid decision. Slide 12 'Three claims must pass before a bid: synergy per share above the premium, margin held, multiple held'. Slide 13 'The call changes only if Sinochem sells, synergy exceeds the premium and Pirelli re-wins F1 beyond 2027'. Slide 14 asks for 'three gates' without saying which. Only synergy appears in both lists. 'No bid can be tabled until all three pass' (slide 12) contradicts 'changes only if' (slide 13), which omits margin and multiple. -> Define one set of gates once, with a threshold for each (what number passes), and use identical wording on slides 12, 13 and 14. Either merge Sinochem-sells and F1-re-won in as preconditions, or drop them from slide 13."
+  ],
+  [
+   9,
+   "(md, blocking) The central question was a price and a walk-away price. Slide 9 answers 'the walk-away price today is the market price' ($6.24), which contradicts its own formula (standalone value + synergy, never more). Standalone value is shown as 'Not in facts', so it is not known to equal the market price. 'Not in facts' for share count, net debt, EBITDA and Ferrari EPS means the filings were not pulled, not that they do not exist. The title 'the filings give neither' is therefore untrue as worded. -> Pull Pirelli's latest annual and interim filing (share count, net debt, EBITDA, EPS) and Ferrari's, and build a standalone value range in euros. Fill the walk-away formula with those numbers. If that is impossible, retitle 'Not yet priced: inputs not retrieved' and state that the recommendation is provisional."
+  ],
+  [
+   1,
+   "(md, blocking) The cover says 'no synergy pays a premium over $6.24 a share'. Slide 2 says 'no synergy is evidenced'. Slide 12 says synergy 'fails' because evidenced synergy is $0.00. Nobody sized a synergy, so absence of evidence is presented as a failed test. -> Use one wording everywhere: 'no synergy has been evidenced'. On slide 12 change 'Status: fails' to 'Status: unproven, not yet sized'. Or size the synergy (margin, cost, F1 access) and test it."
+  ],
+  [
+   14,
+   "(md, blocking) The gates cannot be run as written. Slide 13 tests Gate 1 ('Signal of a sale') 'Before any approach', yet slide 14 forbids any approach to Sinochem, and the deck never says how a sale signal is observed. Gate 3 ('Renewed beyond 2027') is tested at the 'End of 2027 season', which is after the current F1 deal ends and about 12 months out, so a bid cannot be tabled before then. The deck never states that this delays any bid to 2028 at the earliest. -> State on slide 13 how each gate is observed: Gate 1 through Rome and Camfin soundings and public filings (slide 6 already says to sound out Rome and Camfin), not an approach to Sinochem. Replace 'End of 2027 season' with the date by which an F1 renewal announcement is expected, or say explicitly that no bid is possible before that date. Add the consequence of that timing to slide 14."
+  ],
+  [
+   0,
+   "(partner, major) The board asked for a price, a walk-away price, EPS and balance-sheet effects. The deck answers 'the filings give neither' (slide 9). 'Partner' therefore rests on missing data, not on a costed comparison. Partnership is never sized against ownership; slide 7 compares four routes without a number. -> State on slide 2 and slide 9 the formula, standalone value plus synergy, and the one break-even already in hand: a synergy above $0.62 a share per 10% premium. Put a cost-per-year placeholder for the agreement on slide 7. Add a research request for Pirelli's share count, debt and EBITDA, so the board sees exactly what is missing and by when."
+  ],
+  [
+   2,
+   "(partner, major) Quote: 'so the walk-away price is today the market price'. That contradicts slide 9 ('the filings give neither') and slide 2's own 'No valuation can be built'. A walk-away price of zero premium is asserted, not derived. -> Replace with 'so no premium is authorised until synergy per share is shown above $0.62 per 10% paid'. Drop 'walk-away price is today the market price'."
+  ],
+  [
+   1,
+   "(partner, major) Quote: 'because no synergy pays a premium over $6.24 a share'. The evidence only shows that no synergy is evidenced, not that none would pay. The cover overclaims, and slide 2 repeats the same 'Partner, don't bid' title. -> Cover: 'Partner with Pirelli, don't bid: no synergy is evidenced to fund a premium over $6.24 a share'. Give slide 2 a different title, for example 'Three facts say partner: the F1 deal ends after 2027, Rome is in the room, and no synergy funds a premium'."
+  ],
+  [
+   0,
+   "(partner, major) Both pages are a five-chevron timeline over a large empty band, then three bullets. The chevrons alternate navy and grey with no meaning. The page does not highlight the one date that proves the title. Slide 3 mixes in 2024 Moto3/Moto2, which is irrelevant to the F1 argument. Slide 5 has two events on consecutive days (29 and 30 May 2024) and neither concerns golden power. -> Slide 3: keep only 2011, Dec 2026, end 2027 and 2027-31 MotoGP; draw the F1 end date in the accent colour and the roughly 12 months as a bracket; fill the dead band. Slide 5: merge the two May 2024 events; colour the Nov 2024 golden-power step and Jan 2026 pact end as the ones that matter. Remove the meaningless alternating shades. Close the gap before the bullets."
+  ],
+  [
+   4,
+   "(partner, major) The title asserts 'ownership puts Ferrari in the middle of its competitors' supply', yet the page admits 'The neutrality concern is judgement, not evidence' and 'revenue at risk ... cannot be sized'. Two table cells read 'Not in facts'. The Moto3/Moto2 row is filler. -> Retitle 'Pirelli supplies every F1 team, so owning it would make Ferrari its rivals' supplier; the revenue at risk is not yet sized'. Delete the Moto3/Moto2 row and the 'Not in facts' cells, or fill them. Ask for Pirelli's customer split as a research item."
+  ],
+  [
+   5,
+   "(partner, major) Quote: 'Italy, not the market, decides who may hold Pirelli' and 'any purchase of shares is inside the golden-power review'. The review is into Sinochem. Nothing on the page shows it would cover a Ferrari bid. That is inference presented as fact. -> Retitle 'Rome's golden-power review of Sinochem has run since November 2024, so any Ferrari bid should expect the same scrutiny'. Mark bullet 3 as judgement, as slide 4 does."
+  ],
+  [
+   6,
+   "(partner, major) The table repeats the bar chart (34.1, 26.2, 60.3). The only new content is the 'Likely stance' column, which is inference. 'Free float (derived)' and 'Two holders together' repeat the right-hand bullets as well. Slide 6 also repeats the Sinochem story from slide 5. -> Drop the table. Label the bar with stance directly ('Only plausible seller', 'Buyer'). Keep two bullets on the right. Fold the golden-power link into slide 5 so the two pages do not overlap."
+  ],
+  [
+   0,
+   "(partner, major) Quote: 'en.wikipedia.org, secondary' and 'undated'. A board paper on a control decision rests on Wikipedia for the shareholder register, the F1 term and the golden-power timeline. The Pirelli price is in dollars while the primary listing is in Milan in euros; no FX rate or date is given. -> Replace the register with Pirelli's latest filing and the F1 term with the FIA or Pirelli statement. State the currency of $6.24 and the FX basis on slide 2."
+  ],
+  [
+   7,
+   "(partner, major) The title is a claim about the winning route, but its cells rest on absence: 'None evidenced', 'No ownership conflict'. Agreement terms and cost are unsized (the page's own bullet says so). 'What Ferrari wants' is never defined. A Ferrari-Pirelli agreement does not obviously secure Pirelli's F1 role, which the series organisers award, yet the 'F1 beyond 2027' cell says 'Secured only by new contract'. The 'Rival-team conflict: Yes' for full acquisition is judgement, not evidence. -> Add a one-line statement of Ferrari's objective above the table. Re-word the agreement row to 'None identified; terms unsized'. Cite a source for the rival-team conflict or mark it 'judgement'. Say whose contract secures F1 and explain why a Ferrari-Pirelli agreement helps."
+  ],
+  [
+   7,
+   "(partner, major) The page is a text table plus two bullets and a so-what, with a gap above the so-what bar. The first bullet, 'for a majority, more than Camfin's 26.2%', is garbled. There is no visual signal across the grid except one shaded row. -> Replace the words in the Premium, Approval and Conflict columns with Harvey balls or red/amber/green marks, keeping a few words per cell. Fix the bullet: 'A majority needs Sinochem's 34.1% plus more than Camfin's 26.2%.' Close the gap."
+  ],
+  [
+   8,
+   "(partner, major) The ranking is declared 'judgement' in the footer and has no criteria or scale. Golden-power veto (3) cannot be bought out either, and the so-what does not say why it ranks lower. Risk 4 repeats the bullet underneath ('A bid bites only if Sinochem sells...'). Risk 5 is 'Unsized'. The table is text only. -> Add likelihood and impact columns (high/medium/low) so the rank is visible. Delete the repeated bullet. Explain in one line why the veto ranks below the F1 lapse. Replace 'Unsized' with the ask: 'size from Ferrari financing'."
+  ],
+  [
+   10,
+   "(partner, major) The title claims a funding advantage, but the page says 'How Ferrari would pay is not in the facts; stock as currency is option to test, not a finding'. The so-what then says it is 'not a reason to pay a premium'. The title, bullets and so-what pull in three directions. 78% of range is not 'near-peak' when the bullet says 6% below the high. Goodyear at 0% does nothing for the decision. The machine check flags the title as description; the title does carry a claim, but the page undermines it. -> Cut the slide, or retitle it with the conclusion it supports: 'Ferrari's stock sits 6% below its 52-week high, so share funding is an option to test, not a reason to pay a premium'. Drop Goodyear. Show Ferrari and Pirelli against their ranges as range bars, not three single-number columns."
+  ],
+  [
+   10,
+   "(partner, major) A three-bar chart with one bar at zero and a right column of four bullets leaves white space under the bullets. The chart carries almost no information: three numbers that the title already states. -> Move the price-range detail into a small table or range bars. Fill the right side with the funding question: what to test, by whom, by when."
+  ],
+  [
+   11,
+   "(partner, major) The title disowns its own page. Seven rows of Goodyear figures support 'it is not an anchor'. 'The market punishes leverage' is a causal claim from one loss-making company. 'Tesla is a carmaker, not a tyre peer' appears nowhere else and is noise. The Capex row puts 'Cash $812M' in the Basis column. Market cap reads $895.7M here but the analysis has $895.5M. -> Move this slide to the appendix. If it stays, retitle it 'The only tyre comparable on file is loss-making, so it cannot price Pirelli', cut it to four rows (market cap, debt, price to book, net loss), delete the Tesla bullet and the leverage causation, and fix the Capex row and the market cap figure."
+  ],
+  [
+   12,
+   "(partner, major) This uses Goodyear as the reference after slide 11 said it is 'not a price anchor'. It also compares a price-to-book multiple with a luxury earnings multiple, which is not like for like. Claim 1 is marked 'Status: fails' while slide 9 says synergy is merely unevidenced, so 'fails' is wrong; it is 'untested'. -> Remove the Goodyear reference. Define the multiple test as Ferrari EV/EBITDA against a blended multiple, with the source to be filed. Mark claim 1 'untested: no synergy sized' to match slide 9."
+  ],
+  [
+   12,
+   "(partner, major) Three tall cards are about 60% empty: a few lines of text at the top and a blank grey block below. There is no visual and no number emphasised. The so-what bar sits below dead space. -> Shorten the cards or add a pass/fail row to each: the test, the threshold, the current value, the status as a coloured tag. Emphasise '$0.62 per 10%' in card 1. Add the owner and date for each test."
+  ],
+  [
+   0,
+   "(partner, major) Three different sets of 'three' conditions: slide 12 (synergy, margin, multiple), slide 13 (Sinochem sells, synergy exceeds premium, Pirelli re-wins F1) and slide 14's 'three gates'. The board cannot tell which gates it is approving. Slides 9 and 12 both restate the synergy-versus-premium test. The ask has no cost, owner or date, and no sizing of the partnership. -> Merge slides 12 and 13 into one page of gates with a threshold, owner and date for each, and make slide 14 name those same gates. Cut the repeated synergy test from slide 9 or slide 12. Put the cost and terms of the partnership work in the ask."
+  ],
+  [
+   0,
+   "(partner, major) Pirelli lists in Milan in euros, yet every price is in dollars with the source 'Yahoo Finance close'. The currency, FX rate and date are not stated. A board member will ask whether this is the euro price, converted, or an ADR. -> State the currency and FX basis in the slide 9 and 10 footers. If converted, give the rate and date. Prefer the euro price and show the dollar figure as a conversion."
+  ],
+  [
+   14,
+   "(partner, major) The close has no owners and no dates. The text reads 'Owner and calendar for each step: set by the CEO at approval'. That hands the ask back to the board. 'Authorise no approach to Sinochem' also sits oddly with Gate 1, which depends on watching Sinochem. -> Replace the third bullet with a table of step, owner (role) and date. Examples: agreement term sheet, filings diligence, sounding out Rome and Camfin. Use only dates already in the material, such as the end of the 2027 championship. Mark any other date 'to be set by [role]'. Say how Gate 1 is observed without an approach to Sinochem, for example through filings and Camfin."
+  ],
+  [
+   14,
+   "(partner, major) Five chevrons imply a sequence, but the three gates are parallel conditions and 'Default' is an outcome. About 100px of dead space sits between the chevron captions and 'Next steps'. The last chevron runs to the right edge, beyond the title's margin. -> Draw the mandate as one box, the three gates as three equal side-by-side checks feeding a single 'all clear: reopen ownership / any fail: keep the agreement' outcome. Add a legend. Close the gap by adding the owner/date table. Align the left and right edges to the title margin."
+  ],
+  [
+   13,
+   "(partner, major) Gate logic is muddled. Gate 3 is tested 'End of 2027 season', so ownership cannot return for roughly a year, whatever happens at Sinochem. The synergy threshold, 'Above $0.62 per 10% premium', only works if a premium has been chosen. Gates 1 and 2 share the same test date, 'Before any approach'. The bullet 'Pirelli loses F1 in 2028' states a loss as fact when the source says the deal is due to end. -> Say the F1 gate may clear earlier, if renewal is announced. Restate the synergy gate as 'synergy per share above the premium paid, at $0.62 per 10%'. Give each gate its own test date. Change the bullet to 'Pirelli has not re-won F1 beyond 2027'."
+  ],
+  [
+   10,
+   "(partner, major) The machine check is half right. The title does end in a so-what, 'Ferrari's shares are a near-peak currency'. But nothing in the deck says the bid would be share-funded, and a 52-week-range position is not a valuation. Goodyear 'at 0%' adds nothing to the decision. Treat this as major, not blocking. -> Either show that share funding is the route and tie the page to the premium, or cut the page and fold one line into slide 12. If kept, retitle it 'Ferrari stock is near its peak, so paying in shares would be dear' and drop Goodyear."
+  ],
+  [
+   0,
+   "(partner, major) Slide 2 repeats the cover's headline almost word for word, so there is no executive summary. I do not confirm the machine check as blocking, because the answer is stated up front. But the page adds nothing and gives no one-line proof per argument. -> Make slide 2 a real summary: the answer plus one line per argument, with the F1 date, the Italy review, Sinochem's 34.1% and the $0.62 premium cost. Cut the repeated phrase from the cover."
+  ],
+  [
+   0,
+   "(partner, major) Both pages cite 'en.wikipedia.org, secondary' and a Reuters item 'as cited there'. A board paper on a control decision cannot rest on Wikipedia for the shareholder structure and the F1 term. -> Source the holdings from the latest Pirelli filing and the F1 term from the FIA or Pirelli. Until then, mark the figures 'unverified' on the page."
+  ],
+  [
+   1,
+   "(md, major) 'because no synergy pays a premium over $6.24 a share' states as fact what slide 2 only says is 'not evidenced'. Slide 12 lists 'synergy per share above the premium' as a gate that could pass, and slide 13 says the call changes 'if synergy exceeds the premium'. The cover asserts an absolute, and the body says it is untested. -> Retitle the cover to match the evidence: 'Partner, don't bid: no synergy is evidenced that would pay a premium over $6.24 a share, and Pirelli's F1 deal ends after 2027'."
+  ],
+  [
+   6,
+   "(md, major) The table row reads 'Two holders together 60.3 \u2014 Majority needs one of them'. The so-what reads 'control runs through Sinochem alone'. One says either holder, the other says Sinochem only. The slide's own 'Camfin: Buyer, not seller' bullet implies Sinochem. Neither holder alone is a majority (34.1% and 26.2%). -> Say what the arithmetic supports: 'A majority needs Sinochem's 34.1% plus at least 15.9% more (from the 39.7% float or from Camfin)'. Align the so-what to it."
+  ],
+  [
+   0,
+   "(md, major) The register is 'January 2025' and 'undated and unverified'. The deck is dated December 2026, so it is 11 months stale. Slide 5's last event is 'Jan 2026 Sinochem and Camfin prepare to end governance pact', also 11 months old, with no outcome. The April 2025 finding that Sinochem's control 'ended' sits after the January 2025 percentages. Yet slide 6's title asserts 'only block that could sell' and 'float is at most 39.7%' as present fact. -> Replace with the current Pirelli shareholder register and state what happened to the pact since January 2026. If that cannot be done now, put 'as at Jan 2025, unverified' in both titles."
+  ],
+  [
+   5,
+   "(md, major) 'Italy, not the market, decides who may hold Pirelli' and 'any purchase of shares is inside the golden-power review' go beyond the evidence. The review is an investigation into Sinochem (slide 5 timeline, 'Nov 2024'). Nothing shows that a Ferrari bid would be covered by the same review. It is an inference stated as fact. -> Retitle: 'Italy has scrutinised Sinochem's Pirelli stake since November 2024, so a Ferrari bid should expect review'. Add a source on golden-power scope (legal opinion or Rome's decree), or mark the line as an assumption to test with counsel."
+  ],
+  [
+   4,
+   "(md, major) 'Pirelli supplies Ferrari's rivals across F1, F2 and F3' stretches the facts. F2 and F3 teams are not Ferrari's competitors. The slide itself says 'The neutrality concern is judgement, not evidence', yet the title states it as a conclusion. The 'Term' column shows 'Not in facts' twice, which is draft language in a board page. No revenue split is given, so the cost of the conflict is unsized. -> Retitle: 'In F1 every rival team buys tyres from Pirelli, so Ferrari ownership would create a neutrality conflict we cannot yet size'. Drop F2 and F3 from the rivals claim. Replace 'Not in facts' with 'to be confirmed from contracts'. Request Pirelli's motorsport revenue by series."
+  ],
+  [
+   3,
+   "(md, major) 'must be re-won within about 12 months' assumes the F1 deal is open and unrenewed. The slide does not say whether an extension or tender is under way. The strongest counter-argument is missing: what ownership would give Ferrari, such as influence on tender, priority development or tests. The Michelin MotoGP example shows contracts change hands, but it does not show that ownership gives no advantage. The Dec 2026 to end-2027 gap is derived and unstated. -> Add one line on the FIA or F1 renewal or tender status and its source. Add a 'what ownership would give Ferrari' row beside the contract route, then rebut it. Show the 12-month derivation (Dec 2026 to end of 2027 championship)."
+  ],
+  [
+   0,
+   "(md, major) Every source is en.wikipedia.org, marked 'secondary' or 'replace with Pirelli filings'. A board paper that tells the CEO to replace its own sources is not finished. The $6.24 'Yahoo Finance close' has no ticker, exchange or currency. Pirelli's primary listing is Milan in euros, so a dollar figure needs an FX rate and date or a stated ADR/OTC line. -> Source F1, MotoGP and shareholder facts from Pirelli's annual report and filings, Consob, FIA and the Reuters articles cited. State the ticker, exchange, currency and FX on the $6.24. Remove 'replace with\u2026' notes from the slides."
+  ],
+  [
+   0,
+   "(md, major) The gates are not consistent. Slide 12 says 'Three claims must pass: synergy per share above the premium, margin held, multiple held'. Slide 13 says 'The call changes only if Sinochem sells, synergy exceeds the premium and Pirelli re-wins F1 beyond 2027'. Slides 2 and 14 say 'three gates'. These are two different sets of three. The partner route and the minority or JV options are never costed, so slide 7's 'only the supply and development agreement avoids a premium' compares an unsized option against sized costs. -> Define one set of gates in a single place and reuse the same wording on slides 2, 12, 13 and 14. Add a costed or at least bounded row for the supply and development agreement and the minority and JV routes on slide 7."
+  ],
+  [
+   0,
+   "(md, major) Chevrons alternate navy and grey with no legend or meaning. On slide 3 the order is not clean: '2027-2031' follows 'After 2027', and 'Dec 2026' is 'Today' within a historical sequence. Both slides leave a large empty band between the timeline and the bullets. Slide 2 has a blank half-page above the so-what. -> Colour by meaning (past, today, future) and add a key, or use one colour. Mark 'Today' distinctly. Close the white space with the evidence the slides lack (renewal status, counsel view), or tighten the layout."
+  ],
+  [
+   10,
+   "(md, major) I partly confirm the machine flag, but it is not a blocking restatement: the title does draw a so-what ('near-peak currency'). That so-what is unproven. Nothing says a bid would be paid in Ferrari shares. 78% of a 52-week range is not 'near-peak' by any valuation measure. Ferrari's price is in dollars against Pirelli's, and Goodyear at 0% adds nothing to Ferrari's currency. -> Show the funding mix (cash and debt versus shares) and the dilution at that price, or drop the 'currency' claim. Retitle to what the page proves, and remove Goodyear from this page."
+  ],
+  [
+   7,
+   "(md, major) The title says only the agreement 'avoids a premium, an approval review and a neutrality conflict'. Its approval cell reads 'None evidenced', which is absence of evidence. The JV row is 'Terms not in facts / Not in facts / Unsized / Not costed', so two of four routes were never assessed and the word 'only' is unsupported. The So what, 'delivers the access Ferrari wants', contradicts the bullet 'Agreement terms and annual cost are unsized'. -> Cost or at least scope the JV and minority routes, or retitle to 'Of the routes assessed...'. Replace 'None evidenced' with a stated view on whether a commercial agreement triggers golden-power review. Soften the So what to 'could deliver access, subject to terms to be tested'."
+  ],
+  [
+   7,
+   "(md, major) 'Secured only by new contract' is ambiguous and probably wrong. A Ferrari-Pirelli agreement does not secure Pirelli's F1 role, because that is awarded by F1/FIA. Slide 3 says Pirelli's role 'must be re-won'. The agreement row is therefore also 'not secured'. The text 'full control needs Sinochem's 34.1% and, for a majority, more than Camfin's 26.2%' is garbled (34.1 + 26.2 = 60.3%). -> State which contract secures what: Ferrari's access to Pirelli development versus Pirelli's F1 appointment. Rewrite the shareholder bullet in plain terms, e.g. 'A majority needs Sinochem's 34.1% plus other holders, since Camfin's 26.2% is a buyer, not a seller.'"
+  ],
+  [
+   8,
+   "(md, major) The risk register covers only the ownership routes and shows no risk to the recommended partnership: Pirelli refusing, unsized terms and cost, Pirelli losing F1 and so devaluing the agreement. The ranking is 'judgement' with no likelihood or magnitude. Risk 4 'Sinochem does not sell' ranks below golden power, yet the bullet says a bid works 'only if Sinochem sells', which makes it a precondition. Rank 5 is 'Unsized'. -> Add the partnership route's risks. Score each risk on likelihood and impact and show the basis. Reorder or reclassify Sinochem as a gating condition. Quantify risk 2 in total dollars once the share count is pulled."
+  ],
+  [
+   10,
+   "(md, major) Machine check on slide 10: partly agreed. The title does draw an inference, 'near-peak currency', but the page undercuts it. The bullet reads 'How Ferrari would pay is not in the facts; stock as currency is an option to test, not a finding'. The So what says 'Ferrari's rich shares', yet richness is shown only by position in the 52-week range (78%, which ties: (410.25-314.63)/(436.54-314.63)). That measures price momentum, not valuation, and no multiple is given. Pirelli's 48% (ties) and Goodyear's 0% do not bear on Ferrari's currency. The page adds nothing to the decision. -> Retitle to what the page proves, e.g. 'Ferrari stock sits 6% below its 52-week high, so stock funding is possible but gives no reason to pay a premium'. Drop Goodyear from the chart, or replace the exhibit with Ferrari P/E or EV/EBITDA against Pirelli's."
+  ],
+  [
+   11,
+   "(md, major) Goodyear market cap is $895.7M ($3.11 x 288.0M ties to 895.68), but the analysis fact (F76) carries $895.5M; the two figures should be reconciled. The 'Capex, 9 months' row has the basis 'Cash $812M at 2026-09-30', which is a different measure and is mislabelled. 'Debt to market cap 9.0x' is gross debt, with $812M of cash ignored. 'The market punishes leverage' is a causal claim drawn from one loss-making company. -> Reconcile to one market cap figure. Move cash to its own row, or show net debt. Give capex its own basis. Rephrase the leverage bullet as 'Goodyear trades at 0.34x book with debt about 9x market cap', without the causal claim."
+  ],
+  [
+   12,
+   "(md, major) Card 3 'Multiple held' uses Goodyear's 0.34x price-to-book as a reference 'far from a luxury multiple'. That compares P/B with an earnings multiple that is not shown. Slide 11 says Goodyear is 'context, not a price anchor'. The cards 2 and 3 are untested with no threshold ('margin held' to what level?), and each card is more than half empty. -> Delete the Goodyear reference from the multiple test. Define each test numerically (e.g. blended EBITDA margin not below Ferrari's standalone; Ferrari EV/EBITDA change within X). Fill the cards with the test, the data needed and the owner, or shrink them."
+  ],
+  [
+   0,
+   "(md, major) Pirelli is Milan-listed and euro-denominated, yet every Pirelli figure is in dollars ($6.24, $0.62, $6.98) with the source 'Yahoo Finance close 2026-12-08'. No FX rate or listing is stated. $410.25 for Ferrari is a different security. Without Pirelli's share count, $0.62 per 10% cannot be turned into a total premium cost, so 'unfunded' is not sized. -> State the listing, currency and any FX rate and date. Show the Pirelli price in EUR. Add the total premium in euros per 10% once the share count is sourced."
+  ],
+  [
+   0,
+   "(md, major) Source lines for the shareholder and golden-power points are 'en.wikipedia.org, secondary'. The 34.1% and 26.2% are undated and the analysis itself says they are 'unverified against a filing'. A board cannot rely on this for the key premise that Sinochem alone can sell. -> Replace with Pirelli's latest shareholder disclosure (Consob or the company's filing) and the relevant government notice for golden power; date each figure."
+  ],
+  [
+   1,
+   "(md, major) The cover says 'no synergy pays a premium over $6.24 a share'. Slide 2 says 'no synergy is evidenced'. The first asserts that synergy is absent or insufficient. The second admits none has been sized. The cover overclaims, and slide 13 compounds it by showing '$0.00 evidenced' as if absence of evidence were a zero. -> Use one wording on cover, slides 2, 9, 13 and 14: 'no synergy has been evidenced'. On slide 13 show 'Not yet sized' instead of '$0.00'."
+  ],
+  [
+   0,
+   "(md, major) The central question asked for a price and a walk-away. The deck's only price figures are $6.24 and '$0.62 per 10% premium'. That is a unit of premium, not a threshold. Gate 2 ('Above $0.62 per 10% premium') only tests a 10% premium that nobody proposes. The walk-away formula (standalone value plus synergy) is never filled. A board is being asked to say 'partner' because of missing data, and the partnership option is itself unsized: no cost per year, no terms, no priority-access evidence. -> Say plainly on slide 9 and slide 14 that the walk-away is not yet computable and what it requires. Express Gate 2 as 'synergy per share greater than the premium actually proposed, on top of standalone value'. Commission Pirelli filings (shares, debt, EBITDA) and a sized range for the supply agreement so the board sees a first-pass number at the next meeting."
+  ],
+  [
+   0,
+   "(md, major) Pirelli's primary listing is Milan, in euros, yet every price is in dollars. There is no currency, FX rate or date stated for $6.24 (shown elsewhere as a close on 2026-12-08). Slide 10 sets Ferrari, Pirelli and Goodyear range positions side by side without noting that the three are different securities and currencies. -> Give the currency, listing venue, source and date of each quote. If converted, show the rate and date. Otherwise restate in euros."
+  ],
+  [
+   0,
+   "(md, major) A control decision for a listed company rests on Wikipedia, with an undated shareholder list ('January 2025') and a Reuters item seen only second-hand. The deck itself says the 34.1% and 26.2% figures are unverified. A board will not accept this, and the 34.1% appears in the gates as if it were fact. -> Replace with the latest Pirelli shareholder disclosure and Consob and golden-power filings, the F1 and FIA announcements, and the Reuters piece itself. Date every percentage."
+  ],
+  [
+   13,
+   "(md, major) This states as certain what slides 3 and 8 treat as a risk. No probability, and no size of loss or premium paid, is given. 'Downside of waiting' is likewise unquantified, and nothing sizes Camfin's or the Italian investors' accumulation. The downside case is named but not measured. -> Reword to 'Ferrari pays a premium, then Pirelli may not retain F1 after 2027', and add the premium cost per share at 10% ($0.62) as the only number already available. Say what the cost of waiting is, or label it as not yet quantified."
+  ],
+  [
+   11,
+   "(md, major) The only tyre comparable is loss-making Goodyear, which the deck itself calls 'context, not a price anchor'. Michelin, Continental and Bridgestone and tyre precedent deals are absent. Slide 10 uses Goodyear at '0%' of its range as a data point beside Ferrari. Slide 10's claim that Ferrari's shares are a 'near-peak currency' at 78% is not tied to any Ferrari financing intent or stock-deal structure, so it reads as a description. -> Either add the real peers and precedents (see research requests) or cut Goodyear to a footnote. On slide 10 say what the 78% position implies for the choice of consideration (cash vs shares), or merge the page into slide 12."
+  ],
+  [
+   14,
+   "(md, major) The chevron chain suggests a sequence from 'Approve mandate' to Gate 1, Gate 2, Gate 3 and 'Default'. The gates are parallel conditions that must all clear, and Gate 3 is by far the latest. The grey/navy colouring has no legend. The 'Next steps' lack a named owner and date: 'set by the CEO at approval'. There is a large blank band between the graphic and the text. -> Redraw as a mandate box feeding three parallel gate boxes, each with an owner and date, converging on 'all clear: table a bid / any fail: keep the agreement'. Add a colour key. Name the owner and date for each next step. Close the empty space."
+  ]
+ ],
+ "calls": 2,
+ "score": 3.26,
+ "usage": {
+  "library_layouts": [],
+  "icons": [],
+  "charts": [
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 14
+ }
+}
