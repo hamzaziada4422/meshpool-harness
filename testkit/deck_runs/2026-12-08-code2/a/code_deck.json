@@ -1,0 +1,128 @@
+{
+ "pptx": "/Users/hamzaziada/mh-deckbench-round/out/2026-12-08-code2/a/work/deck.pptx",
+ "script": "/Users/hamzaziada/mh-deckbench-round/out/2026-12-08-code2/a/work/deck_best.py",
+ "issues": [
+  [
+   3,
+   "(partner, blocking) The 26.7x 'peer median' rests on a four-name set {Autodesk 19.0x, PTC 24.4x, Cadence 47.4x, Synopsys 26.7x} shown in the chart, but Cadence at 47.4x is an extreme outlier and the deck never shows the calculation. A median of four names where one is nearly double the others is not a defensible benchmark, and slide 5 explicitly concedes the comparison may be a data artefact. -> On slide 3, add a one-line derivation of the peer set: state whether Cadence is in or out of the median, and if a median, compute it from the stated set (arrange {19.0, 24.4, 26.7, 47.4} and show the midpoint = 26.7x as the average of the middle two). Label it '26.7x median of four comparables (midpoint of PTC and Synopsys)' or exclude Cadence and state the recomputed median. Then propagate the corrected figure to slides 1, 2, 3 and 9."
+  ],
+  [
+   5,
+   "(partner, blocking) Slide 5 says the comparison may be a data artefact, then slides 1 and 2 own it on that same comparison. The deck argues against its own thesis on the page that should strengthen it. -> Move slide 5's caveat into slide 3 as a footnote on the chart ('comparability caveat: new transaction model from fiscal 2024; see slide 5') and replace slide 5 with the evidence that resolves the artefact for you \u2014 one paragraph or exhibit showing the like-for-like period that supports the 19.0x number. If the data genuinely cannot be aligned, the thesis must change."
+  ],
+  [
+   0,
+   "(partner, blocking) The entire buy case rests on '26.7x peer median' from a set the deck itself shows to be incoherent \u2014 slide 9 foots the peer median to a set including Adobe (8.3x per prior pushback) and slide 10 anchors the bear case on PTC alone (24.4x). A median of {8.3, 24.4, 26.7} is not a peer median, and you build the bear case off the one name you footnoted out of it. -> Show the peer set on slide 3 \u2014 name every peer, each multiple, the basis (LTM price/FCF from which filing), and the count. Recompute one median from that set and use the SAME set and same median on slides 3, 9, 10 and 12. If Adobe is excluded, say so and say why."
+  ],
+  [
+   10,
+   "(partner, blocking) 'A re-rating to the 24.4x PTC multiple, which would cost 22% on the position' \u2014 24.4x is a name you have just called an outlier, and 22% is derived as 19.0/24.4-1, i.e. a fall from your own multiple to PTC's. You are asking the IC to underwrite a downside that only exists if PTC \u2014 a single peer you have not shown to be comparable \u2014 reprices Autodesk. -> Rebuild the bear case as a valuation, not a level: state the multiple, the earnings/FCF figure it is applied to, the implied price, and the % loss on the $250M. Use the peer-median multiple (not PTC) as the base re-rating case; show PTC as a single-name sensitivity with its 52-week range ($187.72 to $301.39, already on the page) as the floor."
+  ],
+  [
+   3,
+   "(md, blocking) The peer median of 26.7x is not the median of the four shown multiples. Slide 3: 19.1 / 24.4 / 47.9 / 26.8 \u2014 median 25.6x, not 26.7x; slide 4's bullets state 'PTC 24.4x, Cadence 47.4x, Synopsys 26.7x', which are three different numbers again (24.4, 47.4, 47.9, 26.7, 26.8). The 26.7x is quoted as 'Synopsys' in slide 4's bullet and as the whole peer median in slide 3's title, with no reconciliation. -> Recompute the median from one stated peer set, print the member multiples and the median on one page, and use that same median on slides 1, 2, 3, 4, 8, 9, 12. Use 25.6x if the four plotted names are the set, or show the arithmetic that produces 26.7x and apply it everywhere."
+  ],
+  [
+   4,
+   "(md, blocking) Slide 4's title claims 'The discount is not earned by the financials \u2026 Autodesk's 27.5% operating margin matches the 27.4% peer median', and its note says the 27.4% median is 'four peers'. Slide 5 then says the transaction model and MaintainX make historical comparisons unreliable and 'the discount may be a data artefact'. These are mutually exclusive: the deck argues the discount is unjustified on the financials and one page later that the financial comparison cannot be trusted. -> Pick one argument. Either slide 4 stands only on figures normalised to the same basis as slide 3 (state the basis and the pre- and post-transaction-model series), or slide 5's caveat is cut. Do not run both sides to the same conclusion."
+  ],
+  [
+   0,
+   "(md, blocking) Every page headlines 'a 29% price/FCF discount' on 19.0x against a 26.7x peer median, and 19.0 / 26.7 = 0.712, i.e. a 29% discount only on the figure that does not reconcile to the four names shown (median 25.6x implies a 25.4% discount). The deck never states the peer set, its members, the multiple dates or the basis (LTM, NTM, nine-month annualised) that would justify the 26.7x. -> State the peer set and basis on slide 3 in one line: '19.0x LTM price/FCF versus a 25.6x median of {PTC 24.4x, Cadence 47.9x, Synopsys 26.8x}'. Recompute the discount from that median \u2014 19.0/25.6 = 25.7% \u2014 and use the single figure on slides 1, 2, 3, 8, 9 and 12."
+  ],
+  [
+   2,
+   "(md, blocking) The share retirement is stated on two bases with no reconciliation: $237.82 x 4.20M = $998.8M for the $1B case, so the 4.20M at $237.82 is already ~$1B; the $250M case should retire 1.05M shares, which is consistent, but slide 2 does not say the $250M figure and slide 7 does not show the 4.20M derivation. The deck also mixes a $1B illustration with a $250M decision, so the reader cannot tell which is the recommended size. -> Put the share retirement on one basis only \u2014 $250M / $237.82 = 1.05M shares \u2014 and, if the $1B figure is kept, label it 'illustrative at $1B' with the arithmetic shown in the same cell."
+  ],
+  [
+   0,
+   "(md, blocking) The entire thesis rests on one multiple. Slide 10's bear case is 'a re-rating to the 24.4x PTC multiple, which would cost 22% on the position': 19.0/24.4 = 0.779, and the arithmetic only works on a 24.4x that is one name in a set whose other members are 8.3x (Adobe) and 47.4/47.9x (Cadence). A one-name mark presented as a bear case, with no DCF, no exit-multiple cross-check and no sensitivity on growth, is not underwriting evidence. -> Add a football field on slide 3 or 10 with at least three methods \u2014 the peer-multiple mark, a DCF with its terminal-value share stated, and a growth/exit sensitivity \u2014 and represent the bear case as a sized loss with its multiple and price: '24.4x implies $X, a 22% loss on the $250M tranche'."
+  ],
+  [
+   0,
+   "(md, blocking) The gate is 'a second $250M tranche gated on the FY2027 results' with no metric, no threshold and no owner. Slide 2's table Trigger column reads only 'FY2027 results'. The IC cannot vote on 'release on results'. -> Name the metric, basis, threshold and owner in the trigger cell: e.g. 'FY2027 FCF implies price/FCF at or below X on the 26.7x median' \u2014 using the median the deck itself settles on \u2014 'CFO to confirm at the FY2027 print; Treasury to fund within 10 business days of confirmation.'"
+  ],
+  [
+   9,
+   "(md, blocking) Peer median 26.7x is the median of an incoherent set: the source line names Autodesk, PTC, Bentley, Cadence and Synopsys, but Adobe 8.3x was earlier cited as a peer and PTC 24.4x is used alone on slide 10. A median containing an 8.3x outlier is not a peer median. The 29% discount headline is therefore unsupported. -> State the peer set explicitly on the slide, exclude Adobe and any name outside the set from every median, recompute 26.7x and the 29% discount on that set, and add a one-line rationale for why each name is comparable (mix, growth, capital structure)."
+  ],
+  [
+   10,
+   "(md, blocking) The bear case is a single-method, single-multiple mark: 'A re-rating to the 24.4x PTC multiple implies a 22% loss.' PTC is the same outlier the prior pushback flagged; no DCF, no cross-check, and no FCF bridge showing what breaks the thesis. -> Add a bear/base/bull matrix on the page: exit multiple, FCF per share, implied price and % return, and cross-check with a DCF or an exit-multiple sensitivity on the driver that matters (FCF growth). Label the 24.4x basis and why PTC is the right anchor."
+  ],
+  [
+   11,
+   "(md, blocking) The gate has no owner and no dated trigger: 'the second tranche is the option, and the gate is the price of that option.' 'Gate on FY2027 results' names no person, no date and no pass/fail threshold level for FCF yield or margin beyond the stated levels. -> Write the gate as: 'Owner: [CFO/CIO]. Trigger: FY2027 results released [date]. Pass if operating margin >= 27.5% and FCF yield >= 5.0%; fail otherwise.'"
+  ],
+  [
+   2,
+   "(partner, major) The 'So what' says the discount is 'not a margin gap' and the $250M starter is 'small enough to add on evidence', but the deck never states what evidence would trigger the second tranche, nor the FY2027 gate threshold. -> On slide 2, replace the 'Second' tranche trigger 'FY2027 results' with a named, measured gate: e.g. 'FY2027: operating margin >= 27.4% and FCF conversion >= [X]x, owner [CFO], review at the [dated] board meeting.' The gate must reference a figure already in the deck or be sourced."
+  ],
+  [
+   3,
+   "(partner, major) The right-hand bullets repeat the chart: 'Autodesk 19.0x', '26.7x peer median', '5.3% vs 3.8%' appear in both the bars and the text. The left half of the slide is a chart with no takeaway other than the title, half the body is a text block. -> Cut the bullets that restate the chart (19.0x, 26.7x, the 29% gap). Replace with the two facts the chart cannot show: the peer set and basis, and the 1.5-point FCF yield premium against the 5.00% Treasury. Leave the exhibit to carry the multiples."
+  ],
+  [
+   4,
+   "(partner, major) The title says the discount is 'not earned by the financials' on a 0.1-point margin gap (27.5% vs 27.4%), but margin is not the variable that drives a price/FCF multiple. The page proves a weak point and the slide itself concludes 'the margin line gives no reason for a 29% multiple discount'. -> Change the title to a claim the evidence actually supports and that links to the next page's gate: e.g. 'Autodesk margin is at the peer median (27.5% vs 27.4%); the discount needs a growth or durability gap we have not been able to evidence.' Then add the growth comparison (PTC is the only peer in the table with a stated three-year revenue CAGR) as a bullet, since PTC is also the one name carrying the highest multiple in the set."
+  ],
+  [
+   0,
+   "(partner, major) Both slides have a large empty band between the exhibit and the 'So what' box. Slide 4's table ends at 27.4% and slide 6's chart ends at -2.6, leaving roughly a third of each page blank. -> Slide 4: add the missing peer basis footnote inline (currently both 'nine months scaled' and 'fiscal 2026' sit in the table) and add one column or bullet giving the PTC three-year revenue growth already cited, so the page fills and the comparison is like-for-like. Slide 6: add the interest cost line ($1B at 4.30% = $43M and $3.50B notes \u2014 note the deck gives no coupon) as a small table or annotation under the chart, or tighten the exhibit to remove the dead space."
+  ],
+  [
+   0,
+   "(partner, major) Slide 7 titles the buyback as the higher-return use of $250M and slide 12 repeats '19.0x' and '5.3%' three times across the dashboard tiles and the bullets. One message per page is not being observed: the key number is not emphasised because three of them are competing. -> Cut the slide 12 bullet list from six to three \u2014 the multiple discount, the FCF yield premium, the gate/exit trigger. Let the tiles carry the multiples; the bullets carry the thesis. Delete the bullets that repeat the tile figures."
+  ],
+  [
+   8,
+   "(partner, major) The chart plots FCF yield (5.24%), the 10-year (5.00%) and commercial paper (4.30%) on one axis with the title claiming a 5.3% buyback return. The chart shows a yield, not a buyback return; the title's '5.3%' is the FCF yield, not the cash returned to the shareholder per dollar spent. The page conflates two different returns. -> Either label the bars 'FCF yield 5.3%', '10-yr Treasury 5.00%', 'CP 4.30%' and retitle the slide 'The FCF yield clears the Treasury by 0.3pts and the CP funding cost by 1.0pt' \u2014 or show the actual buyback return (EPS accretion per dollar spent, from slide 7's 1.05M shares on $250M) as the third bar and put the FCF yield in the right-hand panel."
+  ],
+  [
+   5,
+   "(partner, major) Slide 5 concedes 'the discount may be a data artefact', then slides 9\u201312 never resolve it. The deck asks the IC to underwrite a 29% discount while a page inside the deck says the comparison is unreliable. That is the answer to the question, not a footnote to it. -> Move the artefact issue to slide 3 and resolve it there \u2014 show the pre- and post-MaintainX transaction-model multiples, or state explicitly that the peer multiples have been restated to the same basis. If they cannot be restated, the discount cannot be the headline and the thesis must rest on the FCF yield alone."
+  ],
+  [
+   0,
+   "(partner, major) The gate and the ask have no owner and no date. Slide 11 says 'Gate on FY2027 results', slide 12 says 'second tranche on FY2027'. Neither states who owns the gate, which filing the FY2027 numbers come from, or the review date. The prior MD instruction \u2014 'Give every gate an owner and a dated trigger' \u2014 is not met. -> On slide 11 add: 'Gate owner: [name/role]; released at the FY2027 results, [dated, e.g. February 2027 board meeting], on operating margin \u226527.5% and FCF yield \u22655.0%.' Repeat the owner and date on slide 12. Also give the exit trigger an owner and a dated review, not a standing instruction."
+  ],
+  [
+   0,
+   "(md, major) 'Nine-month figures scaled to a year where noted' (slides 3 and 4 notes) sits alongside PTC 'fiscal 2026' and Autodesk '27.5%' on an annualised nine months, while the FCF yields on slide 3 (Autodesk 5.3%, PTC 4.1%, Cadence 2.1%, Synopsys 3.8%) carry no period label and no reconciliation to the OCF/capex basis. Mixing annualised-partial-period figures with full-year figures in one median is exactly what the deck's own footnote should prevent. -> Put every peer on one basis \u2014 LTM price/FCF, stated \u2014 and show the annualisation for the nine-month names in a footnote with the actual nine-month figure beside the annualised one, or drop the annualisation and compare nine-month to nine-month."
+  ],
+  [
+   5,
+   "(md, major) 'The new transaction model and the MaintainX acquisition make historical comparisons unreliable, so the discount may be a data artefact' is a topic page with no number: the table's rows say what each change does to comparability but give no figure \u2014 no impact on ARR, billings, revenue recognition or cash conversion. It is not an insight the rest of the deck uses. -> Quantify the comparability break: e.g. 'Token-based Flex shifts revenue recognition, moving FY2024-FY2026 FCF by $X' \u2014 using figures already in the material or marking the estimate \u2014 and state what the correction does to the 19.0x. If it cannot be quantified, cut the page."
+  ],
+  [
+   6,
+   "(md, major) Slide 6 concludes 'the cash return is funded, not idle' and lists 'Net debt $2.80B against $2.27B annualised operating income', i.e. net debt/operating income ~1.23x, 'Commercial paper up to $2B; $1B outstanding at a 4.30% weighted-average rate'. Slide 8 then compares the buyback return of 5.3% with a 4.30% CP funding cost. The deck never shows whether the buyback is accretive on a fully-loaded after-tax basis, nor the share count, FCF and EPS impact side by side. -> Add one line to slide 6 or 8: 'At the 5.3% FCF yield against a 4.30% pre-tax CP cost (after-tax ~3.3% at the 21% rate implied by Autodesk's filings), the buyback is accretive by ~X cents of EPS on the $250M tranche.' Show the arithmetic in a cell."
+  ],
+  [
+   9,
+   "(md, major) The page concedes the case is not a growth case, which is the strongest counter-argument, but slide 9 is the only page that states it and its title does not say what the IC should do if the multiple never re-rates. The 1.5-point FCF yield premium (5.3% versus 3.8%) is a carry, not a re-rating \u2014 the deck never separates the two. -> Split the return into carry and re-rating on slide 9: 'carry 5.3% FCF yield; re-rating to the peer median adds X% if it occurs \u2014 no re-rating assumption in the base case', and state the base-case return with no re-rating so the IC underwrite the number that does not depend on the multiple."
+  ],
+  [
+   0,
+   "(md, major) Slide 7 compares a buyback ('retires 1.05M shares and lifts EPS') with a special dividend ('pays $1.20 a share'), and slide 8 prices the buyback return at 5.3% against the 5.00% Treasury. The special dividend case is left without its return, cost or tax leakage, so the comparison is not like-for-like. -> On slide 7 put both options on the same $250M: shares retired / EPS impact / per-share cash / total return for each, with the same basis stated, or cut the special-dividend column until it is costed."
+  ],
+  [
+   8,
+   "(md, major) The return is quoted against a stale 5.00% Treasury ('10-year Treasury 5.00% at 2026-12-08') while the financing cost cited is 4.30% commercial paper; the spread is stated as 0.3 points before growth but the actual underwriting spread to CP is 1.0 point. Two different benchmarks in one headline. -> Pick one benchmark for the recommendation (either the 5.00% Treasury or the 4.30% CP) and state the spread consistently; if both matter, show both spreads explicitly and label which is the underwriting hurdle."
+  ],
+  [
+   7,
+   "(md, major) 'Every $1B spent on a buyback retires 4.20M shares, 2.02% of the count' is not reconciled to the $250M/1.05M share figure in the table (4.20M x 0.25 = 1.05M, but 2.02% of count implies 208.0M shares, not the 208.0M stated on slide 12). The two percentages (0.50% vs 2.02%) are never bridged. -> Show the arithmetic on the page: $250M / $237.82 = 1.05M shares = 0.50% of 208.0M; $1B / $237.82 = 4.20M shares = 2.02%. Make the per-$1B figure a footnote only, not a headline claim."
+  ],
+  [
+   9,
+   "(md, major) The 'Peer median' column mixes a median (26.7x, 3.8%, 27.4%) with a single named competitor (PTC 9.2% growth) in the same column, and then prints 'not disclosed' for Autodesk revenue growth with 'n/a' for the gap. The reader cannot tell what the median is or what the growth comparison means. -> Split the table: peer median row and PTC row separately labelled; add Autodesk's disclosed growth if available, or remove the growth row and state the finding in the body text with the source."
+  ],
+  [
+   12,
+   "(md, major) The closing page repeats the cover's claim ('Own Autodesk: the 29% multiple discount and the 5.3% FCF yield pay for the wait') but the bear case is stated as 'a re-rating to the 24.4x PTC multiple, a 22% loss' without the multiple and without the FCF-level loss, and no position-level dollar loss is given on $250M. -> Put the dollar loss on the page: 22% x $250M = $55M; and give the exit trigger as a level, not a multiple name ('exit if P/FCF re-rates below 19.0x on unchanged FCF')."
+  ]
+ ],
+ "calls": 3,
+ "score": 5.2
+}

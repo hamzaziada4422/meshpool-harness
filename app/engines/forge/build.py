@@ -2924,6 +2924,18 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+    if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client):
+        try:                                     # filings, guidance, street targets, news with source and date (packfacts.py)
+            from engines.forge import packfacts as _PK
+            from engines.forge.research import next_fact_no as _nf3
+            _co = next((c for c in (dossier.get("identity") or {}).get("companies") or [] if isinstance(c, dict)), None)
+            _pf, _ps = _PK.facts(_co, _nf3(facts))
+            if _pf:
+                facts.extend(_pf)
+                dossier["facts"] = list(dossier.get("facts") or []) + _pf
+            dossier["pack"] = _ps
+        except Exception as _ke:  # noqa: BLE001 - a thinner deck, never a failed build
+            swallowed(_ke, "forge.build.packfacts")
     # the DCF this engagement built: its headline figures enter as facts read from the workbook's named cells, so the deck
     # quotes the model and never a number a writer typed (engines/review/engagement.py, forge/peers.workbook_facts)
     if not insert and not start:

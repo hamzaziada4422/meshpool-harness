@@ -125,3 +125,24 @@ def test_lint_catches_duplicate_titles_and_invisible_bars():
         K.chart(s, 1, 1.5, 6, 3, ["a", "b"], [("s", [100, 2])])
     got = " ".join(t for _, t in K.lint(prs))
     assert "same title as slide 2" in got and "nearly invisible" in got
+
+
+def test_the_research_pack_becomes_sourced_facts():
+    from engines.forge import packfacts as PK
+
+    class F:
+        def __init__(self, text, date, url, tier=1):
+            self.text, self.date, self.url, self.publisher, self.tier = text, date, url, "SEC", tier
+
+    class Pk:
+        gaps = [{"section": "news", "reason": "rate limited"}]
+
+        def get(self, sec):
+            return [F("FY27 revenue guidance 7.0-7.1B", "2026-11-25", "https://sec.gov/x")] if sec == "guidance" else []
+
+        def analyst_targets(self):
+            return {"n": 12, "low": 250, "median": 300, "high": 360, "currency": "USD"}
+    out, info = PK.facts({"name": "Autodesk", "ticker": "ADSK", "country": "US"}, 40, build=lambda *a, **k: Pk())
+    assert out[0]["id"] == "F40" and "2026-11-25" in out[0]["text"] and "sec.gov" in out[0]["text"]
+    assert "median 300" in out[-1]["text"] and info["gaps"][0]["section"] == "news"
+    assert PK.facts({"name": "X"}, 1, build=lambda *a, **k: 1 / 0)[1]["error"].startswith("ZeroDivisionError")
