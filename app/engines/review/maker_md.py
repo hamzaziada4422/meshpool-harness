@@ -47,6 +47,12 @@ client would reject. The user's own request overrides your taste. If it is ready
 Return JSON only: {{"accept": true|false, "objections": [{{"where": "...", "issue": "...", "fix": "...", "blocking": true|false}}]}}"""
 
 
+def auto() -> bool:
+    """The automatic hooks (a workbook job's brief, the finish gate's review) run only with the office gate on: the test
+    suite turns the gate off, so no test reaches for a model by accident."""
+    return on() and os.environ.get("MH_OFFICE_FINISH_GATE", "1") != "0"
+
+
 def _call(client, model: str, system: str, user: str, task_id: str, max_tokens: int = 3000):
     r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user[:30000]}],
                     max_tokens=max_tokens, temperature=0.1, task_id=task_id, role="worker",
@@ -67,15 +73,20 @@ def plan(client, model: str, request: str, office: str = "excel", kind: str | No
          task_id: str = "md-brief") -> dict:
     """{"status": "ok"|"not_run", "kind", "brief", "assumptions", "ask_user"}: the MD's build brief for this request."""
     kind = kind or K.classify(request, office)
-    out = {"status": "not_run", "kind": kind, "brief": "", "assumptions": [], "ask_user": []}
+    out = {"status": "not_run", "kind": kind, "brief": "", "assumptions": [], "ask_user": [], "skills": []}
     if client is None or not model or not on() or not str(request).strip():
         return out
     try:
         from engines.review import personas as P
         label = (K.KINDS.get(kind) or K.KINDS["document"])["label"]
+        skills = K.skills_for(request, kind)
+        out["skills"] = skills
+        sk = K.skills_text(skills)
         d = _call(client, model, P.PERSONAS["md"]["who"] + " " + P.PERSONAS["md"]["voice"] + "\n\n" + PLAN.format(label=label),
                   f"REQUEST:\n{request}\n\nFRAMEWORK FOR A {label.upper()}:\n{K.framework(kind)}\n\n"
-                  f"THE MD'S STANDARD:\n{K.brief(kind)}\n\n{_context(project, kind)}", task_id)
+                  f"THE MD'S STANDARD:\n{K.brief(kind)}\n\n"
+                  + (f"SKILLS THE MAKER WILL HAVE (write a brief that fits them; where they clash with the user's request or the "
+                     f"standard, the request and the standard win):\n{sk}\n\n" if sk else "") + _context(project, kind), task_id)
     except Exception:  # noqa: BLE001 - advice only
         return out
     brief = str(d.get("brief") or "").strip()
@@ -96,7 +107,8 @@ def with_brief(request: str, res: dict) -> str:
     if res.get("status") != "ok":
         return request
     ask = ("\nQuestions only the user can answer (put them in your reply, do not guess): " + "; ".join(res["ask_user"])) if res["ask_user"] else ""
-    return (f"{request}\n\nMD BUILD BRIEF (build to this; the request above overrides it where they differ):\n{res['brief']}{ask}")
+    sk = ("\nSkills for this build (load each with use_skill before you start): " + ", ".join(res["skills"]) + ".") if res.get("skills") else ""
+    return (f"{request}\n\nMD BUILD BRIEF (build to this; the request above overrides it where they differ):\n{res['brief']}{ask}{sk}")
 
 
 def material(path: str) -> str:

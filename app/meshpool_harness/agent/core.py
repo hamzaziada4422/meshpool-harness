@@ -493,8 +493,7 @@ web_search, read pages and PDFs with fetch_url, and use connected apps (mcp__ to
 research job, split it into parts, research each, then write up.
 4. When a file is the right deliverable (see 0), make it in the working folder. For decks, spreadsheets, models and data analysis use \
 office_task (a DCF or valuation: dcf_from_scanned): it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
-(.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx), after ask_md with question \
-"Brief for: <the request>" and about "word": the MD returns the build brief, write to it. Write Markdown only \
+(.docx) with make_document (python-docx through bash to edit one), (first ask_md "Brief for: <request>"); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \

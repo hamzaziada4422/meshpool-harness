@@ -193,3 +193,57 @@ FRAMEWORK = {
 
 def framework(kind: str) -> str:
     return FRAMEWORK.get(kind) or FRAMEWORK["document"]
+
+
+# Skills loaded for each kind by the router (bundled in defaults/skills; the user can disable any). The first group is what
+# the MD reads when it writes the build brief; the names go to the maker with the brief so it loads them with use_skill.
+SKILLS = {
+    "word": ["anthropic-docx", "memo"],
+    "excel": ["excel-model", "anthropic-xlsx"],
+    "deck": ["anthropic-pptx"],
+}
+SKILLS_BY_WORDS = [
+    (r"\b(dcf|discounted cash|valuation|wacc|intrinsic|fair value)\b",
+     ["finance-dcf-valuation", "finance-valuation-method-selection", "finance-assumption-book", "finance-three-statement-model"]),
+    (r"\b(three[- ]statement|income statement|balance sheet|cash ?flow statement|forecast model|financial model)\b",
+     ["finance-three-statement-model", "finance-assumption-book"]),
+    (r"\b(comps|comparables?|trading multiples?|peer (?:set|group))\b", ["finance-trading-comps"]),
+    (r"\b(precedent|transactions? multiples?|m&a comps)\b", ["finance-precedent-transactions"]),
+    (r"\b(variance|budget vs|actual vs)\b", ["finance-variance-analysis"]),
+    (r"\b(spread|scanned|annual report|financial statements? (?:into|to) excel)\b", ["statements-to-excel"]),
+    (r"\b(proposal|quote|quotation)\b", ["invoice-quote"]),
+    (r"\b(report|co-?author|long document|white ?paper)\b", ["anthropic-doc-coauthoring"]),
+]
+
+
+def skills_for(request: str, kind: str) -> list[str]:
+    """The skill names the router loads for this request: by office type, then by what the words ask for. Only skills that
+    exist and are enabled for the model (the user may have switched one off)."""
+    import re as _re
+    office = (KINDS.get(kind) or KINDS["document"])["office"]
+    names = list(SKILLS.get({"word": "word", "excel": "excel", "deck": "deck"}[office], []))
+    low = (request or "").lower()
+    for pat, more in SKILLS_BY_WORDS:
+        if _re.search(pat, low):
+            names += more
+    out = []
+    try:
+        from meshpool_harness import skills as SK
+        have = {s["name"] for s in SK.for_model()}
+        out = [n for n in dict.fromkeys(names) if n in have]
+    except Exception:  # noqa: BLE001 - no skills store: none
+        out = []
+    return out
+
+
+def skills_text(names: list[str], cap: int = 3500) -> str:
+    """The skills' instructions (front matter and override notes included), each cut to `cap` characters, for the MD."""
+    parts = []
+    try:
+        from meshpool_harness import skills as SK
+        for n in names:
+            txt = SK.instructions(n)
+            parts.append(txt[:cap] + ("\n[... cut; load the skill for the rest]" if len(txt) > cap else ""))
+    except Exception:  # noqa: BLE001, S110
+        pass
+    return "\n\n".join(parts)

@@ -343,9 +343,6 @@ def make_spreadsheet(request: str, files: list | None = None, save_as: str | Non
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
-    if "MD BUILD BRIEF" not in request:              # the MD writes the maker's brief first, by default
-        from engines.review import maker_md
-        request = maker_md.with_brief(request, _md_plan(request, "excel"))
     return _engine("sheets", request, files, save_as)
 
 

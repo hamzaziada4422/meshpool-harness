@@ -289,7 +289,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_MCP_LAZY_WORK` | `1` | `agent/mcp_assist.py` | 0: in Work chats, meshpool's own browser, assistant, tools and web servers are sent in full instead of lazily. |
 | `MH_MCP_POOL` | `1` | `agent/mcp.py` | 0: each chat starts its own copies of MCP servers instead of sharing them. |
 | `MH_MCP_START_S` | `60` | `agent/tui_session.py`, `ui/agent_api.py` | Seconds a chat waits for its MCP servers to start (default 45, 60 in the terminal). |
-| `MH_MD_SUPERVISE` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | 0 stops the MD writing the maker's build brief and reviewing the finished file |
+| `MH_MD_SUPERVISE` | `1` | `agent/office_jobs.py`, `agent/office_mcp_server.py`, `office_finish.py` | 0 stops the MD writing the maker's build brief and reviewing the finished file |
 | `MH_MEMORY_MODEL` | `1` | `memstore.py` | 0: memory works without model calls. |
 | `MH_MODE` |  | `core/guards.py`, `core/loop.py`, `core/tools.py` | shell-made changes are invisible to the edit count |
 | `MH_MODEL_ALLOW` | empty | `core/client.py` | chain moves on |
@@ -319,7 +319,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_OFFICE_DIRECT_CONVERT` | `1` | `harnesses/acp.py` | 0: a request for a PDF of one office file goes to the outside agent instead of meshpool's own converter. |
 | `MH_OFFICE_DIRECT_NOTE` | `1` | `ui/agent_api.py` | 0 keeps the office engine notes when the agent writes office files itself. |
 | `MH_OFFICE_FINISH_CHECK` | `1` | `agent/core.py` | B9's nudge is a finish check: MH_FINISH_CHECK=0 turns it off, and on the office route, whose own |
-| `MH_OFFICE_FINISH_GATE` | `1` | `office_finish.py` | 0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back... |
+| `MH_OFFICE_FINISH_GATE` | `1` | `agent/office_jobs.py`, `office_finish.py` | 0: no office finish gate. Default: at turn end every deck, workbook and document written in the turn is checked with meshpool's validators; failures go back... |
 | `MH_OFFICE_GATE_RENDER` | `1` | `office_finish.py` | 0: the office finish gate checks deck structure only, without rendering the deck. |
 | `MH_OFFICE_LOOK_CAP` | `2` | `agent/core.py` | Times one kind of office check may run per request before further runs are refused (default 2). 0: no cap. |
 | `MH_OFFICE_PORT` | empty | `office/__init__.py`, `ui/server.py` | Port of the local HTTPS listener for the Office panel (default 44317). |

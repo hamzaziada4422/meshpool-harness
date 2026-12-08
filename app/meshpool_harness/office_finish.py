@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 
 ROUNDS = 2
+MD_WAIT_S = 120.0                 # the MD's read of the finished files may take this long; later the turn ends without it
 PER_FILE = 8                       # failures listed per file in one fix message (the rest are counted)
 OFFICE = (".pptx", ".xlsx", ".xlsm", ".docx")
 TOOL = {".pptx": "check_deck", ".xlsx": "check_workbook", ".xlsm": "check_workbook", ".docx": "check_document"}
@@ -226,13 +227,19 @@ class Gate:
             client = _SN._review_client()
             if client is None:
                 return
-            for f in self.report["files"]:
-                if f["fails"] or f["error"] or not f["tool"]:
-                    continue
-                rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
-                for o in rv["objections"]:
-                    if o["blocking"]:
-                        f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))
+            import threading
+
+            def work():
+                for f in self.report["files"]:
+                    if f["fails"] or f["error"] or not f["tool"]:
+                        continue
+                    rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
+                    for o in rv["objections"]:
+                        if o["blocking"]:
+                            f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))
+            t = threading.Thread(target=work, daemon=True)
+            t.start()
+            t.join(MD_WAIT_S)                          # an unreachable model never holds the end of a turn longer
         except Exception:  # noqa: BLE001, S110 - the MD is advice; a gate never breaks the turn
             pass
 
