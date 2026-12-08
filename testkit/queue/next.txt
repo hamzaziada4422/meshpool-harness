@@ -1,1 +1,3 @@
 # one run per line: <script in testkit/> <args>. Pushed lines run once, in order.
+dcf_round.sh r16a-edita-engine edita 3.5 3.5
+dcf_round.sh r16b-adsk-engine adsk 3.5 3.5
