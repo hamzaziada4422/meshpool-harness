@@ -298,3 +298,14 @@ def test_the_master_check_cannot_read_ok_while_the_release_gate_blocks(tmp_path,
     ck = load_workbook(proj / "ex.xlsx")["Checks"]
     blocked = "BLOCK" in str(ck["B2"].value).upper() and not str(ck["B2"].value).startswith("0 blocking")
     assert ("BLOCKED" in str(ck["F3"].value)) == blocked
+
+
+def test_a_nominal_real_mismatch_in_the_terminal_rate_is_reviewed():
+    """r11: terminal WACC 18.8% against 5.4% long-run inflation is a 12.7% real rate; the grader names it."""
+    from pathlib import Path
+    from engines.valuation import dcf_md
+    p = Path(__file__).resolve().parents[2] / "testkit" / "dcf_runs" / "r11-edita-sonnet" / "edita" / "Edita_DCF.xlsx"
+    if not p.exists():
+        return
+    item = next(i for i in dcf_md.grade(str(p))["items"] if i["key"] == "real_rates")
+    assert item["status"] == "review" and "12.7%" in item["detail"]

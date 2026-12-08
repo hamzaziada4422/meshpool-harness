@@ -95,6 +95,8 @@ ITEMS = [
      "cost of equity", "blocking"),
     ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
+    ("M41", "real_rates", "Rates and growth are consistent with inflation: the terminal WACC is under 12% real and terminal growth "
+     "under 5% real against the country's long-run inflation (no nominal cash flows discounted at a crisis-level nominal rate)", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -762,6 +764,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "real_rates": "the terminal discount rate must be a sane real rate: take the long-run (not the current crisis) risk-free for the "
+                  "terminal year (long-run inflation plus a 2% real rate, country risk once), and keep terminal growth within inflation "
+                  "plus 2% real; give the local_yield from the latest auction, not an estimate",
     "reference_depth": "the review line names each sheet and the blocks its reference sheet carries that it lacks (for example "
                        "the DCF lacks discount factor and present value rows): add them from research, then call again.",
     "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
