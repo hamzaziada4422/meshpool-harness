@@ -336,6 +336,48 @@ def _key_for(role: str, kind: str):
     return None
 
 
+HISTORY_CORE = ("revenue", "operating_income", "da", "capex")
+_LINE_ALIASES = {"operating_profit": "operating_income", "ebit": "operating_income", "depreciation": "da",
+                 "depreciation_amortisation": "da", "depreciation_and_amortization": "da", "d&a": "da",
+                 "capital_expenditure": "capex", "capital_expenditures": "capex", "finance_cost": "interest_expense",
+                 "finance_costs": "interest_expense", "net_sales": "revenue", "sales": "revenue",
+                 "profit_before_tax": "pretax_income", "pbt": "pretax_income", "tax": "income_tax",
+                 "trade_receivables": "receivables", "inventories": "inventory", "trade_payables": "payables",
+                 "cash_and_equivalents": "cash", "net_profit": "net_income", "profit": "net_income",
+                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs"}
+_DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "notes", "note", "comment", "comments"}
+
+
+def _tidy_spec(spec: dict) -> dict:
+    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]) or keyed "FY2025"
+    / "2025A"; common line names map to ours; derived or free-text lines (EBITDA, net debt, notes) are dropped, not an
+    error: EBITDA is rebuilt from operating profit and D&A."""
+    import re as _re
+    out = dict(spec)
+    yrs = spec.get("years")
+    if isinstance(yrs, list):
+        yrs = {str(r.get("year") or r.get("fy") or r.get("fiscal_year")): {k: v for k, v in r.items()
+                                                                            if k not in ("year", "fy", "fiscal_year")}
+               for r in yrs if isinstance(r, dict)}
+    if isinstance(yrs, dict):
+        clean: dict = {}
+        for y, row in yrs.items():
+            m = _re.search(r"(19|20)\d\d", str(y))
+            if not m or not isinstance(row, dict):
+                clean[y] = row
+                continue
+            tidy: dict = {}
+            for k, v in row.items():
+                kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
+                kk = _LINE_ALIASES.get(kk, kk)
+                if kk in _DROPPED_LINES:
+                    continue
+                tidy.setdefault(kk, v)
+            clean[m.group(0)] = tidy
+        out["years"] = clean
+    return out
+
+
 SPEC_NEEDS = ("revenue", "operating_income", "da", "capex", "cash", "income_tax", "pretax_income")
 SPEC_FORMAT = ('financials={"currency": "USD", "unit": "m", "source": "<filing, date, link>", "years": {"2024": '
                '{"revenue": ..., "operating_income": ..., "pretax_income": ..., "income_tax": ..., "da": ..., '
@@ -351,6 +393,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     probs: list = []
     if not isinstance(spec, dict):
         return None, ["financials must be an object: " + SPEC_FORMAT]
+    spec = _tidy_spec(spec)
     years = spec.get("years") or {}
     src = str(spec.get("source") or "").strip()
     if not src:
@@ -369,6 +412,12 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
         miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
         if miss:
             probs.append(f"FY{ys[-1]} lacks {miss}: the DCF needs them; research them from the filing")
+        for y in ys[:-1]:                    # the earlier years carry the same core lines (M33): the next release prints them
+            row = years.get(str(y)) or {}
+            gap = [k for k in HISTORY_CORE if isinstance(last.get(k), (int, float)) and not isinstance(row.get(k), (int, float))]
+            if gap:
+                probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has: the filing or results release shows the prior year "
+                             "beside the current one; read them there (or leave FY" + str(y) + " out)")
         debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
         if debt and not isinstance(last.get("interest_expense"), (int, float)):
             probs.append(f"FY{ys[-1]} has debt ({debt:,.0f}) but no interest_expense (the finance cost): the cost of debt "
@@ -1264,6 +1313,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         fc.update(capex=cp[0], capex_end=cp[-1])
     else:
         link("Capital expenditure / revenue, last forecast year", "=capex_pct", "pct", "capex_pct_end", "Held flat")
+    if has_da:                                     # the terminal capex in two parts an MD can read (M31)
+        link("Terminal capex, maintenance part (equal to D&A, % of revenue)", "=MIN(capex_pct_end,da_pct)", "pct",
+             "capex_maint_end", "Computed", "Replaces the assets the business uses up: equal to depreciation.")
+        link("Terminal capex, growth part (% of revenue)", "=capex_pct_end-capex_maint_end", "pct", "capex_growth_end",
+             "Computed", "What funds terminal growth at the return on new capital (RONIC on this tab): reinvestment "
+             "rate = growth / RONIC. Growth beyond maintenance is why capex sits above D&A in the last year.")
     if has_nw:
         researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
         fc["nwc"] = R["nwc_pct_revenue"]
@@ -3206,7 +3261,8 @@ def _research_source(a, end: bool = False) -> str:
         return getattr(a, "_source_label", None) or "Given by the user"
     ss = next((f for f in a.flags if f.code == "steady_state"), None)
     if ss is not None and end:                     # solved, not read: say so, and what it replaced
-        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
+        return ("maintenance capex (equal to D&A) plus growth capex for terminal growth at the return on new capital: "
+                "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")")
     ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
     if not ev:
         return "research"

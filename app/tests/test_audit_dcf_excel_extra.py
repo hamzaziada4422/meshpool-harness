@@ -26,3 +26,40 @@ def test_rates_that_disagree_are_pulled_to_their_bounds():
     C = {"risk_free": 0.04, "cost_of_debt": 0.03, "risk_free_terminal": 0.04, "terminal_growth": 0.05}
     _rates_consistent(C, {}, {"cost_of_debt": 0.03, "terminal_growth": 0.05})
     assert C["cost_of_debt"] == 0.03 and C["terminal_growth"] == 0.05            # the user's own figures stand
+
+
+def test_the_terminal_capex_is_shown_as_maintenance_plus_growth(tmp_path, monkeypatch):
+    import test_dcf_md as TD
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    from openpyxl import load_workbook
+
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    res = SN.build_dcf(TV._egp(), tmp_path / "egp.xlsx", market={"country": "Egypt", "industry": "Apparel"})
+    labs = [str(c.value) for ws in load_workbook(res["path"]) for c in ws["A"] if c.value]
+    assert any(x.startswith("Terminal capex, maintenance part") for x in labs)
+    assert any(x.startswith("Terminal capex, growth part") for x in labs)
+
+
+def test_statements_in_the_agents_shapes_are_read_and_a_missing_prior_year_is_asked_for(tmp_path):
+    from engines.sheets.scanned import financials_from_spec
+    row = {"revenue": 100, "operating_profit": 20, "ebitda": 25, "depreciation": 5, "capital_expenditure": 8,
+           "cash": 10, "income_tax": 4, "profit_before_tax": 18}
+    spec = {"currency": "EGP", "unit": "m", "source": "FY2025 release, 11 Mar 2026",
+            "years": [{"year": "FY2024", "revenue": 80}, {"year": 2025, **row}]}
+    fin, probs = financials_from_spec(spec, tmp_path / "s.json")
+    assert fin is None and any("FY2024 lacks" in x and "operating_income" in x for x in probs)
+    spec["years"][0].update({k: v for k, v in row.items() if k != "ebitda"})
+    fin, probs = financials_from_spec(spec, tmp_path / "s.json")
+    assert fin is not None and not probs and fin.value("operating_income", 2024) == 20
+
+
+def test_the_first_financials_call_is_held_once_for_the_research(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    monkeypatch.setattr(S, "_PACK_HELD", set())
+    first = S._pack_hold("Edita", "EFID.CA", "Egypt")
+    assert "research_pack" in first and "peer_multiples" in first and "local_yield_source" in first
+    assert S._pack_hold("Edita", "EFID.CA", "Egypt") == ""

@@ -1123,6 +1123,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
         src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
+        if not sec_auto and (company or "").strip():
+            hold_ = _pack_hold(company, ticker, country)
+            if hold_:
+                return hold_, True
         if not (revenue_build or revenue_mix) and not sec_auto:
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
@@ -1197,6 +1201,13 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
         if why_a:
             given_a["_why"] = why_a
+        if given.get("shares_outstanding_m") is not None and "shares_outstanding_m" not in ans0["_user_given"] \
+                and ans0.get("shares_outstanding_m") in (None, ""):
+            ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
+        if ans0.get("local_yield") not in (None, "") and "local_yield" not in ans0["_user_given"] \
+                and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
+            return ("Not built: local_yield is the 10-year government yield you researched, so give local_yield_source: "
+                    "the page or table, its publisher and the date (the central bank or Treasury auction, not a guess).", True)
         for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
             if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
                 return (f"Not built: {key_} is a figure the statements do not give or you are replacing, so give {key_}_source: the filing "
@@ -1372,6 +1383,37 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
 }
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
+
+
+_PACK_HELD: set = set()
+ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-year government yield: publisher, page, date>\", "
+               "\"shares_outstanding_m\": 1400, \"shares_outstanding_m_source\": \"<filing, date, basic plus dilution>\", "
+               "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
+               "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
+               "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "
+               "\"peer_multiples\": [{\"name\": \"Peer A\", \"ev_ebitda\": 9.1, \"pe\": 14, \"source\": \"<page, date>\"}], "
+               "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
+               "\"price_range_52w\": {\"low\": 1, \"high\": 2, \"source\": \"<exchange page, date>\"}, "
+               "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
+               "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\"}")
+
+
+def _pack_hold(company, ticker, country) -> str:
+    """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
+    research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
+    key = (str(_project()), str(company or "").strip().lower())
+    if key in _PACK_HELD or os.environ.get("MH_NO_INTERNET") == "1" or os.environ.get("MH_DCF_PACK_HOLD", "1") == "0":
+        return ""
+    _PACK_HELD.add(key)
+    folder = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
+    ran = folder.exists()
+    return ("Not built yet: research first, then build once. "
+            + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
+               "for the filings, guidance, broker targets and the market growth it finds. ")
+            + "Then call dcf_from_scanned again with the same financials and revenue_build (volume x price from the reported "
+            "segments or units) plus the research as answers, every figure with its source: " + ANSWER_PACK
+            + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
+            "operating_income, da and capex for every year, not only the last.")
 
 
 def _masterclass_once(MD, ask: str = "") -> str:
