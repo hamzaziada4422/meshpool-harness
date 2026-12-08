@@ -320,7 +320,8 @@ def label(key: str, answers: dict) -> str:
     bm = (answers or {}).get("_by_model") or {}
     b = bm.get(key)
     if not b:
-        return "Given by the user"
+        src = str((answers or {}).get(key + "_source") or "").strip()
+        return "Given by the user, sourced: " + src[:300] if len(src) >= 30 else "Given by the user"
     if b.get("how") == "found":
         host = re.sub(r"^https?://(www\.)?", "", str(b.get("source") or "")).split("/")[0]
         return f"Found by the model: {host}" + (f", {b['date']}" if b.get("date") else "")

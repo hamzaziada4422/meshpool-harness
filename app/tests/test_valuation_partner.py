@@ -83,6 +83,7 @@ def test_labels_say_who_answered():
     assert PT.label("local_yield", ans) == "Found by the model: example.org, 2026-12-01"
     assert PT.label("nwc_long_run", ans).startswith("The model's judgement")
     assert PT.label("debt_m", ans) == "Given by the user"
+    assert PT.label("debt_m", {"debt_m_source": "10-K note 9, borrowings 4,703, Jan 2026"}).startswith("Given by the user, sourced: 10-K")
 
 
 def test_an_amount_in_thousands_is_not_taken_as_millions_and_a_yield_must_be_this_countrys():

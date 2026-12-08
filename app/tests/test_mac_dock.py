@@ -15,13 +15,36 @@ def _build_all():
     return m
 
 
-def test_bundled_libreoffice_is_a_ui_element(tmp_path):
+def test_bundled_libreoffice_is_a_ui_element(tmp_path, monkeypatch):
     plist = tmp_path / "LibreOffice.app" / "Contents" / "Info.plist"
     plist.parent.mkdir(parents=True)
     plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.libreoffice.script"}))
-    assert _build_all().hide_lo_from_dock(tmp_path)
+    b = _build_all()
+    monkeypatch.setattr(b.shutil, "which", lambda name: None)         # a Mac would run its real codesign on a fake bundle
+    assert b.hide_lo_from_dock(tmp_path)
     d = plistlib.loads(plist.read_bytes())
     assert d["LSUIElement"] is True and d["CFBundleIdentifier"] == "org.libreoffice.script"
+
+
+def test_the_changed_plist_is_signed_again_so_macos_lets_soffice_start(tmp_path, monkeypatch):
+    """The executable's signature covers Info.plist: editing it unsigned made macOS kill soffice at launch (the 0.0.29
+    Intel Mac build stopped at its LibreOffice check with SIGKILL on every conversion)."""
+    plist = tmp_path / "LibreOffice.app" / "Contents" / "Info.plist"
+    plist.parent.mkdir(parents=True)
+    plist.write_bytes(plistlib.dumps({"CFBundleIdentifier": "org.libreoffice.script"}))
+    b = _build_all()
+    calls = []
+
+    class R:
+        returncode, stdout, stderr = 0, "", ""
+    monkeypatch.setattr(b.shutil, "which", lambda name: "/usr/bin/codesign")
+    monkeypatch.setattr(b.subprocess, "run", lambda cmd, **kw: calls.append(cmd) or R())
+    assert b.hide_lo_from_dock(tmp_path)
+    assert calls == [["/usr/bin/codesign", "--force", "--deep", "--sign", "-", str(tmp_path / "LibreOffice.app")]]
+    assert plistlib.loads(plist.read_bytes())["LSUIElement"] is True      # edited before it was signed
+    R.returncode, R.stderr = 1, "boom"
+    with pytest.raises(SystemExit):
+        b.hide_lo_from_dock(tmp_path)
 
 
 def test_missing_libreoffice_plist_fails_the_build(tmp_path):

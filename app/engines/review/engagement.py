@@ -52,3 +52,12 @@ def view(project, limit: int = 25) -> str:
     """The record as a block for the MD's brief ("" when empty or off)."""
     return "\n".join(f"- [{n['at']}] {n['kind']}" + (f" ({n['about']})" if n.get("about") else "") + f": {n['text']}"
                      for n in notes(project)[-limit:])
+
+
+def workbook(project) -> str:
+    """The latest DCF workbook this engagement built ("" when none, or it is gone): the deck reads its figures from it
+    (engines/valuation/facts.dcf_facts, via engines/forge/peers.workbook_facts), never from text a writer typed."""
+    for n in reversed(notes(project)):
+        if n.get("kind") == "workbook" and n.get("about") and Path(n["about"]).exists():
+            return n["about"]
+    return ""

@@ -178,6 +178,9 @@ def test_research_uses_wikipedia_and_edgar_when_the_engines_fail(monkeypatch):
                           "snippet": ""}])
     monkeypatch.setattr(W, "fetch", _page)
     monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])         # no open source answers over the real network
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "macro", lambda *a, **k: [])
     out = W.research("What did Autodesk report for fiscal 2026 total revenue?")
     assert asked["edgar"] == "Autodesk" and "autodesk" in asked["wiki"]
     assert "Read 2 sources" in out and "wikipedia.org/wiki/Autodesk" in out and "sec.gov/Archives" in out
@@ -214,6 +217,8 @@ def test_a_company_numbers_question_gets_its_filings_even_when_engines_answered(
     monkeypatch.setattr(W, "fetch", _page)
     monkeypatch.setattr(W, "_COOL", {})
     monkeypatch.setenv("MH_RESEARCH_S", "120")                 # a loaded test worker must not cut the page reads short
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: [])
     out = W.research("What did Autodesk report for fiscal 2026 revenue?")
     assert out.index("sec.gov/Archives") < out.index("bing-0.example.com")
 

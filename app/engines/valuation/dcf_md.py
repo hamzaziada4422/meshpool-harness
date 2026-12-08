@@ -528,11 +528,15 @@ def _sanity(bk):
         issues.append(f"terminal growth {g:.1%} is above the risk-free rate {rf:.1%}: argue it or lower it")
     if tvs is not None and tvs > 0.85:
         issues.append(f"terminal value is {tvs:.0%} of EV: extend the forecast to a steady state or say why")
+    gap = False
     if imp is not None and em:
         if abs(imp - em) / em > 0.5:
-            issues.append(f"the Gordon value implies {imp:.1f}x EBITDA against a {em:.1f}x exit multiple")
+            gap = True
+            issues.append(f"the Gordon value implies {imp:.1f}x EBITDA against a {em:.1f}x exit multiple: the two terminal "
+                          "values disagree by more than half; source the exit multiple from a named peer set "
+                          "(answers exit_multiple and exit_multiple_source) or move terminal growth, and say which is right")
     if issues:
-        return _item("sanity", "review", "; ".join(issues))
+        return _item("sanity", "fail" if gap else "review", "; ".join(issues))
     if w is None:
         return _item("sanity", "review", "no WACC value could be read")
     return _item("sanity", "pass", f"WACC {w:.1%}" + (f", g {g:.1%}" if g is not None else "") +
@@ -691,6 +695,9 @@ def issues(res: dict) -> list[str]:
 
 
 SCANNED_FIX = {
+    "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
+              "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
+              "change terminal growth, and say in the reply which value you stand behind and why.",
     "units": "Statements are read in one unit (millions, thousands, billions or units) and every value in the model uses it once: pass the financials with their unit, and check that value per share is near the market price before you tell anyone.",
     "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
                       "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
@@ -734,7 +741,7 @@ if __name__ == "__main__":
 BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
          "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
          "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
-         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_source\": \"peer set or Damodaran US table, with date\"}.")
+         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
 
 
 HOUSE_RULES = (
