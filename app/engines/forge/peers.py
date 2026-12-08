@@ -151,3 +151,31 @@ def peer_facts(subject: str, facts: list[dict], ask: Callable[[str, str], dict],
     allf = facts + new
     new += comparison_facts(subject, allf, no + len(new))
     return new, used
+
+
+LABELS = {"per_share": "DCF value per share", "wacc": "DCF WACC", "terminal_growth": "DCF terminal growth",
+          "exit_multiple": "DCF exit multiple", "ev": "DCF enterprise value", "equity": "DCF equity value",
+          "tv_share": "DCF terminal value share of EV", "price": "DCF reference share price"}
+
+
+def workbook_facts(path: str, no: int, dcf_facts=None) -> list[dict]:
+    """Every headline DCF figure as a fact read from the workbook's named cells (engines/valuation/facts.py), so a
+    slide quotes the model, never a number the writer typed (a deck showed WACC 58.8% against the model's 9.57%).
+    The writer and the consistency checks see them as ordinary derived facts with ids."""
+    if dcf_facts is None:
+        try:
+            from engines.valuation.facts import dcf_facts
+        except ImportError:                                  # the DCF facts module is not in this build
+            return []
+    try:
+        got = dcf_facts(path)
+    except Exception:  # noqa: BLE001
+        return []
+    out = []
+    for key, label in LABELS.items():
+        f = got.get(key)
+        if f:
+            out.append({"id": f"F{no + len(out)}", "research": True, "derived": True, "company": "DCF model",
+                        "label": label, "value": f["value"],
+                        "text": f"{label} {f['text']} (read from the workbook's named cell {f['cell']}; quote it as written)"})
+    return out

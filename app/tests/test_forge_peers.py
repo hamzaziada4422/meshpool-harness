@@ -47,3 +47,11 @@ def test_peer_facts_drops_unknown_tickers_and_never_trusts_the_model_for_numbers
     new, used = P.peer_facts("Subj", _co("Subj Inc", "SUB", 100, 1e9, 4e9, 1e9, 10e9, 2e9), ask, 50, xbrl=xb, mkt=mk)
     assert [u["ticker"] for u in used] == ["PA"]
     assert [f["id"] for f in new][0] == "F50"
+
+
+def test_workbook_facts_quote_the_named_cells():
+    got = {"wacc": {"value": 0.0957, "text": "9.6%", "cell": "dcf_wacc"},
+           "per_share": {"value": 241.0, "text": "241.00", "cell": "dcf_per_share"}}
+    out = P.workbook_facts("x.xlsx", 7, dcf_facts=lambda p: got)
+    assert [f["id"] for f in out] == ["F7", "F8"] and "9.6%" in out[1]["text"] and "dcf_wacc" in out[1]["text"]
+    assert P.workbook_facts("x.xlsx", 1, dcf_facts=lambda p: 1 / 0) == []
