@@ -237,6 +237,7 @@ def test_cycle_diagram_and_empty_box_lint(tmp_path):
     sys.path.insert(0, str(Path(CD.__file__).parent))
     import kit as K
     prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
     sl = K.frame(prs, "The Sun lifts water and gravity returns it in four stages, one closed circuit", "Source: Hydrosphere, Wikipedia", 2, 3)
     K.cycle(sl, 0.4, 1.45, 8.0, 4.6, [("Evaporation", "Sun heats the ocean"), ("Condensation", "Vapour cools"),
                                        ("Precipitation", "Rain and snow fall"), ("Collection", "Runoff and soil")], center="One loop")
