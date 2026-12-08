@@ -241,3 +241,10 @@ def test_segment_guidance_never_looks_like_group_guidance():
     assert "revenue_growth" in kinds                                # the group line
     assert any(k.startswith("revenue_growth:production") for k in kinds)   # the segment line carries its scope
     assert [a for a in RP.Pack("x", sections={**{s: [] for s in RP.SECTIONS}, "guidance": g}).guidance_anchors() if a["metric"] == "revenue_growth"][0]["low"] == 0.03
+
+
+def test_segment_cagrs_do_not_set_the_market_growth():
+    txt = ("The carpets and rugs market is projected to grow at a 4.7% CAGR through 2031. "
+           "Online retailers expanded at a 7.5% CAGR through 2031 in the carpets and rugs market.")
+    ms = RP.read_market(txt, "u", "p", "d")
+    assert [f.value for f in ms if f.kind == "cagr"] == [0.047] and any(f.kind == "cagr_segment" for f in ms)

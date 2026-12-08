@@ -662,8 +662,11 @@ def read_market(text: str, url: str = "", publisher: str = "", date: str = "", i
             v = float(m.group(1)) / 100
             if 0 < v < 0.5:
                 y = _YEARS.search(s)
-                out.append(Fact("market", f"{industry or 'Market'} growth {v:.1%} a year" + (f" ({y.group(0)})" if y else ""),
-                                date=date, url=url, publisher=publisher, kind="cagr", value=v, unit="pct",
+                seg = re.search(r"(?i)\b(segment|channel|end[- ]use|by (?:type|product|application|region|distribution|material|technology)|"
+                                r"held|share|captured|expanded|fastest|online|residential|commercial|asia|europe|north america)\b", s)
+                out.append(Fact("market", f"{industry or 'Market'} growth {v:.1%} a year" + (f" ({y.group(0)})" if y else "")
+                                + (" [sub-segment]" if seg else ""),
+                                date=date, url=url, publisher=publisher, kind="cagr_segment" if seg else "cagr", value=v, unit="pct",
                                 period=y.group(0) if y else "", quote=s[:400], tier=2, via="market"))
         z = _SIZE.search(s)
         if z:
