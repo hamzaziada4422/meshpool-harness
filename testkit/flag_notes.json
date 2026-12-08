@@ -299,5 +299,6 @@
  "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
  "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
  "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
- "MH_DCF_MD_AUTHOR": "0 stops the managing director writing the DCF blueprint (revenue drivers, peer set, scenarios, market-gap story) before the analyst researches and builds; the analyst then chooses the structure."
+ "MH_DCF_MD_AUTHOR": "0 stops the managing director writing the DCF blueprint (revenue drivers, peer set, scenarios, market-gap story) before the analyst researches and builds; the analyst then chooses the structure.",
+ "MH_DCF_STAGES": "0 lets a DCF build without the playbook's stages cleared first (revenue drivers per segment with a bridge to the forecast, steady-state margin, cost of capital, named peers); by default a missing stage is listed once and the next call builds with it flagged."
 }

@@ -190,7 +190,7 @@ def test_an_incomplete_earlier_year_is_left_out_and_a_debt_total_is_kept(tmp_pat
     assert fin.value("long_debt", 2025) == 30 and any("FY2023 is left out" in n for n in fin.notes)
 
 
-def test_every_gap_comes_back_in_one_message_and_the_third_call_builds_with_them_flagged(tmp_path, monkeypatch):
+def test_every_gap_comes_back_in_one_message_and_the_next_call_builds_with_them_flagged(tmp_path, monkeypatch):
     """A run must not spend its cap on serial rejections (r10): one pass lists every gap, and a file always comes out."""
     import json
     import test_dcf_md as TD
@@ -208,8 +208,6 @@ def test_every_gap_comes_back_in_one_message_and_the_third_call_builds_with_them
                 financials=spec, revenue_build=dict(TD.SPEC_BUILD))
     text, failed = O._dcf_from_scanned_now(None, answers=dict(ans), **args)
     assert failed and all(k in text for k in ("beta_unlevered_source", "debt_weight_source", "exit_multiple_source", "cost_of_debt_source"))
-    text, failed = O._dcf_from_scanned_now(None, answers=dict(ans), **args)
-    assert failed
     text, failed = O._dcf_from_scanned_now(None, answers=dict(ans), **args)
     assert not failed, text
     ws = load_workbook(proj / "ex.xlsx")["Checks"]
@@ -255,3 +253,17 @@ def test_a_yield_that_the_source_calls_an_estimate_is_not_accepted():
     assert not O._answer_gaps(ok)
     bad = dict(ok, local_yield_source="ESTIMATE, not an observed quote: live Egypt 10y yield not retrievable; set from US 10y plus spread")
     assert [k for k, _ in O._answer_gaps(bad)] == ["local_yield"]
+
+
+def test_the_playbook_stages_are_a_checklist_with_revenue_first():
+    from meshpool_harness.agent import office_mcp_server as O
+    gaps = [m for _, m in O._stage_gaps({"volume": 100, "volume_growth": 0.05, "price_growth": 0.03, "source": "Annual report FY2025 p.12"}, {})]
+    assert gaps[0].startswith("Stage 1") and any("Stage 2" in g for g in gaps) and any("Stage 3" in g for g in gaps) and any("Stage 4" in g for g in gaps)
+    assert O._stage_gaps(None, {})[0][1].startswith("Stage 1, how revenue grows: give revenue_build")      # no growth-rate plug
+    full = {"year1_revenue_m": 25800, "year1_revenue_m_source": "FY2026 guidance midpoint, results release 11 Mar 2026, p.3",
+            "revenue_method": "Volume x price per segment because the business sells units", "ebitda_margin_end": 0.2,
+            "ebitda_margin_end_source": "Peer median EBITDA margin 19.8% (Britannia, Bimbo), FY2025 filings",
+            "beta_unlevered": 0.9, "beta_unlevered_source": "Damodaran Food Processing unlevered beta, January 2026",
+            "peer_multiples": [{"name": n} for n in "ABC"]}
+    segs = {"segments": [{"name": "Bakery", "volume_growth": 0.06, "price_growth": 0.04, "source": "Annual report FY2025 segment note"}]}
+    assert O._stage_gaps(segs, full) == []
