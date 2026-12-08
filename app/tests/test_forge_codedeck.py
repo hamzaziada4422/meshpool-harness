@@ -577,6 +577,7 @@ def test_planning_calls_on_claude_run_at_low_effort(monkeypatch):
     from engines.forge import build as B
     monkeypatch.delenv("MH_FORGE_EFFORT", raising=False)
     assert B._planning_extra("claude-sonnet-5-5")["reasoning_effort"] == "low"
+    assert B._planning_extra("claude-sonnet-5-5", True)["reasoning_effort"] == "medium"
     assert "reasoning_effort" not in B._planning_extra("deepseek-v4.1-flash")
     monkeypatch.setenv("MH_FORGE_EFFORT", "")
     assert "reasoning_effort" not in B._planning_extra("claude-sonnet-5-5")

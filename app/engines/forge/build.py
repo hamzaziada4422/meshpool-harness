@@ -511,11 +511,11 @@ def _enforce_bookends(plan: list, ends: dict) -> list:
     return plan
 
 
-def _planning_extra(model: str) -> dict:
+def _planning_extra(model: str, story: bool = False) -> dict:
     """JSON planning calls on a Claude model run at low reasoning effort: a hidden-thinking Sonnet spent 24,000 tokens and
     250 s per storyline attempt with no content (ferrari11a, 8 Dec 2026). MH_FORGE_EFFORT overrides; "" sends none."""
     extra = {"response_format": {"type": "json_object"}}
-    eff = os.environ.get("MH_FORGE_EFFORT", "low")
+    eff = os.environ.get("MH_FORGE_EFFORT", "medium" if story else "low")
     if eff and str(model).lower().startswith(("claude", "anthropic")):
         extra["reasoning_effort"] = eff
     return extra
@@ -525,7 +525,7 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     user += f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"
     r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                     max_tokens=max_tokens, temperature=0.2, task_id=task_id, role="worker",
-                    extra=_planning_extra(model))
+                    extra=_planning_extra(model, "-story" in task_id or task_id.endswith("deepq")))
     ch = r["choices"][0]
     txt = ch["message"].get("content") or ""
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
@@ -3172,7 +3172,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     story, why = (start_story if start else {}), ""
     if not start:
         _stage("planning the storyline")
-    for budget in (() if start else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens
+    for budget in (() if start else (24000, 24000) if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
         try:
             story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
                           + (f"\n\n{findings}" if findings else "")
