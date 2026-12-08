@@ -1536,6 +1536,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 if op == "replace_text" and o.get("tracked") in (True, "true", "yes", 1):
                     op = "tracked_replace"                  # replace_text{tracked: true} asks for a tracked change
                 if op == "replace_text":
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(_docx_paragraphs(doc), o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word {cut!r}. "
+                                      "Use the whole word, or whole_word=false if you mean to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(_docx_paragraphs(doc), o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op in ("tracked_replace", "tracked_delete", "tracked_insert_after"):
@@ -1648,6 +1653,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 op = {"replace": "replace_text", "find_replace": "replace_text"}.get(o.get("op"), o.get("op"))
                 if op == "replace_text":
                     paras = [pp for sl in prs.slides for pp in _pptx_paragraphs(sl.shapes)]
+                    cut = "" if o.get("whole_word") in (False, "false", 0) else _inside_words(paras, o.get("find", ""))
+                    if cut:
+                        errors.append(f"replace_text {o.get('find', '')[:30]!r} not run: it sits inside the longer word {cut!r}. "
+                                      "Use the whole word, or whole_word=false if you mean to change part of a word")
+                        continue
                     n = _replace_in_paragraphs(paras, o.get("find", ""), o.get("replace", ""))
                     (done if n else errors).append(f"replace_text {o.get('find', '')[:30]!r}: {n} place(s)" if n else f"text not found: {o.get('find', '')[:40]!r}")
                 elif op == "set_notes":
@@ -1905,6 +1915,30 @@ def _para_runs(pp) -> list:
     if isinstance(pp, Paragraph):
         return [Run(r, pp) for r in pp._p.xpath("./w:r | ./w:hyperlink/w:r")]
     return list(pp.runs)                                     # PowerPoint: a:r runs (a:br and a:fld hold no run)
+
+
+def _inside_words(paragraphs, find: str) -> str:
+    """Edita, 0.0.29: replace_text 'EBITD' -> 'EBITA' changed 'EBITDA' in 43 places and cost a 15-minute rebuild.
+    A find that starts or ends inside a longer word is refused unless the operation says whole_word=false: returns the
+    longer word it would cut, or ''."""
+    if not find or not (find[0].isalnum() or find[-1].isalnum()):
+        return ""
+    for pp in paragraphs:
+        t = "".join(r.text for r in _para_runs(pp))
+        i = t.find(find)
+        while i >= 0:
+            a, b = i, i + len(find)
+            cut_l = find[0].isalnum() and a > 0 and t[a - 1].isalnum()
+            cut_r = find[-1].isalnum() and b < len(t) and t[b].isalnum()
+            if cut_l or cut_r:
+                lo, hi = a, b
+                while lo > 0 and t[lo - 1].isalnum():
+                    lo -= 1
+                while hi < len(t) and t[hi].isalnum():
+                    hi += 1
+                return t[lo:hi]
+            i = t.find(find, i + 1)
+    return ""
 
 
 def _replace_in_paragraphs(paragraphs, find: str, replace: str) -> int:
@@ -2438,13 +2472,13 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 TOOLS = {
     "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
                    "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 5-10 min, 15 at most (reviews stop at 15).",
+                   "instead. Never hand-write slides with python-pptx. 10-15 min; do not rework it more than a few times.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
                       "asks: the engine rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 5 to 10 minutes, 15 at most.",
+                      "(optional). 10 to 15 minutes.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"

@@ -3822,6 +3822,9 @@ def _write_place(head: str, tgt: str) -> tuple:
 from meshpool_harness.agent.agent_guards import GuardsMixin  # noqa: E402
 
 
+_DECK_REWORK = frozenset({"revise_slides", "edit_office_file", "add_slides", "make_deck", "revise_deck"})
+
+
 class Agent(GuardsMixin):
     _model_prog = 0.0
     no_internet = False    # "No internet for this chat" (or its project): no web tools, no online apps (offline.py)
@@ -9398,6 +9401,21 @@ class Agent(GuardsMixin):
             if rep[k] > 10:                         # 0.0.13: a loop one call at a time (379 memory_view calls once)
                 return ("[meshpool] This exact call was already made more than 10 times this turn and was not run. "
                         "Stop calling it. Write the deliverable now from what you have, with your assumptions listed.")
+        short = name.rsplit("__", 1)[-1]
+        if short in _DECK_REWORK:                  # Edita, 0.0.29: 16 revise_slides + 11 edit_office_file + a rebuild in
+            # one turn (51 minutes for a deck the engine made in 14): a cap per turn, then the deck is delivered
+            # MH_DECK_EDITS_PER_TURN: calls that rework an office file in one turn before the next is refused (default 8)
+            lim = int(os.environ.get("MH_DECK_EDITS_PER_TURN") or 8)
+            tally = self.__dict__.setdefault("_rework", {})
+            tno = getattr(self, "_turn_no", 0)
+            if tally.get("turn") != tno:
+                tally.clear()
+                tally["turn"] = tno
+            tally["n"] = tally.get("n", 0) + 1
+            if lim and tally["n"] > lim:
+                return (f"[meshpool] {tally['n'] - 1} calls have already reworked files this turn and {short} was not run. "
+                        "Stop editing. Deliver the file as it is now, and in your answer list what is still open and why, "
+                        "so the user can say which of those to fix next.")
         bad = None                                 # validate first: the card shows the arguments that will run
         if cut:
             bad = ToolError(f"this {name} call was cut off at the model's output limit, so its arguments are "

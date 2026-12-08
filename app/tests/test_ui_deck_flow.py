@@ -58,7 +58,7 @@ def test_one_calm_progress_card_with_plain_stages(page):  # noqa: F811
     assert c and c["n"] == 1 and c["title"] == "Making your deck", c
     assert c["steps"][0].startswith("now:") and all(s.startswith("todo:") for s in c["steps"][1:]), c
     assert c["steps"][2] == "todo:Drawing 9 slides", c                       # the number the person asked for
-    assert "usually 5 to 10 minutes" in c["time"], c
+    assert "usually 10 to 15 minutes" in c["time"], c
     _shot(page, "1-progress-start")
     for t, want in [("Deck: planning the storyline", ["done", "now", "todo", "todo"]),
                     ("Deck: reviewers read the storyline (round 2)", ["done", "now", "todo", "todo"]),
@@ -227,4 +227,4 @@ def test_the_card_waits_while_the_person_is_asked_and_goes_on_after(page):  # no
     assert "waiting for your OK" in _card(page)["time"], "the clock does not overwrite the wait"
     _stage(page, "Deck: starting")
     page.wait_for_timeout(1200)
-    assert "usually 5 to 10 minutes" in _card(page)["time"]
+    assert "usually 10 to 15 minutes" in _card(page)["time"]
