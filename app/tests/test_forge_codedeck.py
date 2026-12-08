@@ -668,3 +668,31 @@ def test_a_dropped_connection_is_tried_once_more(monkeypatch):
         return 200, {}, b"ok", "https://x.gov"
     monkeypatch.setattr(web, "_get_once", once); monkeypatch.setattr(web.time, "sleep", lambda s: None)
     assert web._get("https://x.gov")[0] == 200 and len(calls) == 2
+
+
+def test_lint_blocks_working_notes_and_text_that_does_not_fit():
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(sl, 1, 1, 1.3, 0.4, "Neutrality objection raised by Pirelli shareholders", size=12)
+    sl2 = prs.slides.add_slide(prs.slide_layouts[6])
+    K.tb(sl2, 1, 2, 8, 0.5, "Synergy base is not in the facts.", size=14)
+    msgs = [m for _, m in K.lint(prs)]
+    assert any("does not fit" in m for m in msgs) and any("working-note" in m for m in msgs)
+
+
+def test_chevron_headings_shrink_to_fit_their_arrow():
+    from engines.forge import kit as K
+    prs = K.new_prs(); sl = prs.slides.add_slide(prs.slide_layouts[6])
+    K.chevrons(sl, 0.6, 2, 12, [("Neutrality objection from the Pirelli shareholders and unions", "x"), ("Overpaying on the premium", "y"), ("Agreement terms unsized", "z")] * 2, h=0.85, size=14)
+    sizes = [r.font.size.pt for sh in sl.shapes if sh.has_text_frame for p in sh.text_frame.paragraphs for r in p.runs if r.font.bold]
+    assert sizes and min(sizes) < 14
+
+
+def test_peer_set_must_be_the_subjects_industry():
+    from engines.forge import peers
+    pages = [{"title": "cover", "text": ""},
+             {"title": "Peer multiples show Pirelli trades below its peers", "text": "Harley-Davidson 9.1x Polaris 8.0x Winnebago 7.2x"},
+             {"title": "Peer multiples show a discount", "text": "Michelin 5.0x Bridgestone 6.1x Continental 4.9x"}]
+    got = peers.peer_findings(pages, "Ferrari proposes a partnership with Pirelli, the tyre maker")
+    assert 2 in got and 3 not in got and "Michelin" in got[2][0]
+    assert peers.peer_findings(pages, "A water cycle explainer") == {}

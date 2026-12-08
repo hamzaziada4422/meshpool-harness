@@ -326,7 +326,11 @@ def chevrons(sl, x, y, w, steps, h=0.85, size=12):
         s.fill.solid(); s.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; s.line.fill.background(); s.shadow.inherit = False
         tf = s.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf.margin_left = Inches(0.3 if i else 0.12); tf.margin_right = Inches(0.25)
-        _runs(tf.paragraphs[0], st[0], size, WHITE, True)
+        fs = size
+        usable_pt = max(10.0, (cw + 0.12 - (0.55 if i else 0.37)) * 72)
+        while fs > 9 and (-(-len(str(st[0])) // max(4, int(usable_pt / (0.52 * fs))))) * fs * 1.2 / 72 > h - 0.1:
+            fs -= 1                                        # the heading must fit its arrow: shrink before it clips
+        _runs(tf.paragraphs[0], st[0], fs, WHITE, True)
         if len(st) > 1 and st[1]:
             tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
 
@@ -541,6 +545,32 @@ def bullets(sl, x, y, w, h, items, size=13, head=None):
 
 
 # ------------------------------------------------------------------ lint
+META = re.compile(r"(?i)not in the facts|not in the (?:research|sources|data)|no (?:data|facts?|figures?) (?:found|available|provided)|"
+                  r"unsourced|source missing|sources? (?:not|n/a)|\bTODO\b|to be (?:confirmed|determined|sourced)|"
+                  r"verify against|the facts (?:do not|don't|provided)|figure (?:is )?missing|insert (?:figure|number)|placeholder")
+
+
+def _lines_needed(sh):
+    """(inches of height the text needs, inches the shape has) from the font size and width, or None when unknown.
+    Chars per line ~ width_pt / (0.5 * size); line height 1.2 * size; paragraph spacing counted."""
+    try:
+        tf = sh.text_frame
+        sizes = [r.font.size.pt for p in tf.paragraphs for r in p.runs if r.font.size]
+        if not sizes or not tf.text.strip() or not sh.width or not sh.height:
+            return None
+        size = max(set(sizes), key=sizes.count)
+        width_pt = max(10.0, sh.width / 12700 - 14)
+        per = max(4, int(width_pt / (0.5 * size)))
+        lines = 0
+        for p in tf.paragraphs:
+            tx = "".join(r.text for r in p.runs)
+            lines += max(1, -(-len(tx) // per)) if tx.strip() else 0
+        need = lines * size * 1.2 / 72 + 0.1
+        return need, sh.height / 914400
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
 def lint(prs, min_words=45, max_title_words=30):
     """Problems a reviewer would raise, as plain strings: [(slide_no, text)]. Never raises."""
     bad = []
@@ -563,6 +593,10 @@ def lint(prs, min_words=45, max_title_words=30):
         for sh in sl.shapes:
             if sh.left is not None and (sh.left < -10 or sh.top < -10 or sh.left + sh.width > W + 20000 or sh.top + sh.height > H + 20000):
                 bad.append((i, f"a shape runs off the slide ({sh.shape_type})"))
+            if sh.has_text_frame and not sh.has_table if hasattr(sh, "has_table") else sh.has_text_frame:
+                need_ = _lines_needed(sh)
+                if need_ and need_[0] > need_[1] * 1.2 + 0.05:
+                    bad.append((i, f"text does not fit its shape ({need_[0]:.1f} in needed, {need_[1]:.1f} in available): '{sh.text_frame.text[:30]}...' - shorten it, enlarge the shape or shrink the font"))
             if sh.has_text_frame:
                 t = sh.text_frame.text; txts.append(t)
                 cap = (sh.width / 914400) * (sh.height / 914400) * 90     # ~words that fit at 12pt
@@ -576,6 +610,9 @@ def lint(prs, min_words=45, max_title_words=30):
         for w_ in re.findall(r"\b[A-Z]{5,}\b", t):
             if w_ not in ('EBITDA', 'EBITA', 'WACC', 'LTM', 'NTM', 'IFRS', 'CAGR', 'NOPAT', 'GAAP'): bad.append((i, f'all-caps word {w_}'))
         if re.search(r"(?i)lorem|\bTBD\b|\bXX+\b|\[GAP", t) and i > 1: bad.append((i, 'placeholder or open gap left in the text'))
+        m_ = META.search(t)
+        if m_ and i > 1:
+            bad.append((i, f"working-note text on a client page ('{m_.group(0)}'): find the figure or cut the claim, never print that it is missing"))
         first = [s for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()]
         ttl = first[0].text_frame.text if first else ''
         if i > 1:
