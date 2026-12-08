@@ -73,3 +73,19 @@ def test_the_research_hold_is_once_per_company_however_its_name_is_spelled(tmp_p
     assert S._pack_hold("Edita Food Industries", "", "Egypt")
     assert S._pack_hold("Edita Food Industries S.A.E.", "", "Egypt") == ""
     assert "reason_market" in S.ANSWER_PACK
+
+
+def test_what_the_research_found_reaches_the_dcf_call_without_the_model_retyping_it(tmp_path, monkeypatch):
+    import json
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.setattr(S, "_project", lambda: tmp_path)
+    d = tmp_path / "research" / "EFID.CA"
+    d.mkdir(parents=True)
+    (d / "handoff.json").write_text(json.dumps({
+        "dcf_args": {"consensus_target": 26.05, "consensus_date": "2026-11-20", "consensus_source": "median of 5 brokers"},
+        "answers": {"market_cagr": 0.12, "market_cagr_source": "blended third-party market growth, weights shown here"},
+        "football_rows": [{"label": "Analyst targets (n=5)", "low": 21.0, "mid": 26.05, "high": 31.0, "sources": ["https://x"]}]}))
+    h = S._pack_handoff("Edita", "EFID.CA")
+    assert h["args"]["consensus_target"] == 26.05 and h["answers"]["market_cagr"] == 0.12
+    assert h["answers"]["broker_targets"]["high"] == 31.0 and "Analyst targets" in h["answers"]["broker_targets"]["source"]
+    assert not S._pack_handoff("Nobody", "").get("answers")

@@ -1188,6 +1188,13 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
         ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
+        ho_ = _pack_handoff(company, ticker)
+        for k_, v_ in (ho_.get("answers") or {}).items():           # the research feeds the build itself (M32, M34, M38)
+            if ans0.get(k_) in (None, ""):
+                ans0[k_] = v_
+        for k_, v_ in (ho_.get("args") or {}).items():
+            if given.get(k_) in (None, ""):
+                given[k_] = v_
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
@@ -1405,6 +1412,23 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
                "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
                "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
+
+
+def _pack_handoff(company, ticker) -> dict:
+    """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
+    market growth view and the broker range. The model's own figures always win; this fills what it left out."""
+    try:
+        f = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
+        d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {"args": dict(d.get("dcf_args") or {}), "answers": dict(d.get("answers") or {})}
+    rows = d.get("football_rows") or []
+    if rows and isinstance(rows[0].get("low"), (int, float)) and isinstance(rows[0].get("high"), (int, float)):
+        r0 = rows[0]
+        out["answers"].setdefault("broker_targets", {"low": r0["low"], "median": r0.get("mid"), "high": r0["high"],
+                                                      "source": f"{r0['label']}; " + ", ".join(r0.get("sources") or [])[:300]})
+    return out
 
 
 def _pack_hold(company, ticker, country, sec: bool = False) -> str:
@@ -1630,6 +1654,11 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
     out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
+        (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
+                                                      "football_rows": r.get("football_rows") or []}), encoding="utf-8")
+    except OSError as e:
+        swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
     if r["dcf_args"]:
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
