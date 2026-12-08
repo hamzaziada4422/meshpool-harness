@@ -160,6 +160,13 @@ def outage_words(text: str) -> str:
     return f"Can't reach{where}"
 RESUME_WAIT_S = 30
 RESUME_TRIES = 5
+# A chat someone is in resumes by itself after a lost connection only (not a rate limit or a 5xx, which keep Try
+# again): the work so far stays in the conversation, and the next turn carries on from it. Short waits first, since
+# the connection usually returns in seconds; the call itself already waited up to 3 minutes for it.
+RESUME_CONN_TRIES = 20
+RESUME_CONN_WAIT_S = 5
+_CONN_RE = re.compile(r"HTTP 0|Can't reach |Couldn't reach|connection problem|timed out|urlopen error|did not answer|"
+                      r"getaddrinfo|Name or service not known|connection (?:reset|lost)|stream ended|cut off", re.I)
 
 _KEEP = {"user", "assistant", "offer", "tool_end", "interrupted", "error", "turn_end", "approval", "approval_done",
          "checkpoint", "status", "plan", "check", "checks_line", "task_receipt", "insight", "review", "retry_ok",
@@ -3611,8 +3618,20 @@ class Session:
             self._resume_n = 0                       # a good turn (or another kind of error): start the count again
             return None
         if not self._unattended():
-            self._resume_n = 0                       # N2: someone is here and saw the error, which has Try again
-            return None
+            if not _CONN_RE.search((out["error"] or {}).get("text") or ""):
+                self._resume_n = 0                   # N2: someone is here and saw the error, which has Try again
+                return None
+            n = self._resume_n = getattr(self, "_resume_n", 0) + 1       # a lost connection: carry on from the same spot
+            if n > RESUME_CONN_TRIES:
+                self._resume_n = 0
+                self.emit({"type": "status", "text": "Still no connection. Everything done so far is kept: press Try "
+                                                     "again when you are back online and it carries on from there."})
+                return None
+            wait = min(30, RESUME_CONN_WAIT_S * 2 ** (n - 1))
+            self.emit({"type": "status", "text": f"Connection lost. Resuming where it stopped in {wait:.0f} s (try {n} "
+                                                 f"of {RESUME_CONN_TRIES}). Everything done so far is kept. Press Stop "
+                                                 "to take over."})
+            return self._pause(wait, RESUME_NEXT)
         n = self._resume_n = getattr(self, "_resume_n", 0) + 1
         what = outage_words((out["error"] or {}).get("text") or "")
         if n > RESUME_TRIES:
@@ -3800,6 +3819,8 @@ class Session:
                         and not self.events[i].get("steer") and str(self.events[i].get("text") or "").strip()), None)
         if pos is None:
             raise ValueError("There is no message to send again.")
+        if self._ended_on_outage(pos):                 # nothing wrong with the request: carry on, never start over
+            return self._resume_in_place()
         if getattr(self, "state", "idle") not in _BUSY:
             return self._retry_from(pos)
         self.stop()
@@ -3816,6 +3837,28 @@ class Session:
                 self.emit({"type": "error", "text": str(e) or "Try again did not work. Send the message again."})
         threading.Thread(target=later, daemon=True, name=f"retry-{self.id}").start()
         return {"retrying": True}
+
+    def _ended_on_outage(self, pos: int) -> bool:
+        """The turn that began at events[pos] ended on an error (lost connection, outage, rate limit, credits or quota
+        spent, provider error, a cut-off reply), with the model's own conversation intact: Try again then continues
+        it (every tool result so far stays) instead of rewinding and starting over."""
+        if os.environ.get("MH_RETRY_RESUMES", "1") == "0" or self.harness.get("type") not in (None, "", "builtin"):
+            return False
+        with self.lock:
+            evs = list(self.events[pos:])
+        out = _turn_outcome(evs)
+        return bool(out["error"] and not out["interrupted"] and getattr(self.agent, "messages", None))
+
+    def _resume_in_place(self) -> dict:
+        """Continue the stopped turn from the last completed step: the conversation as it stands plus one line."""
+        if getattr(self, "state", "idle") in _BUSY:
+            return {"retrying": False, "busy": True}
+        token = self._claim_turn()
+        if token is None:
+            return {"retrying": False, "busy": True}
+        self.emit({"type": "status", "text": "Resuming where it stopped. Everything done so far is kept."})
+        self._start_turn(RESUME_NEXT, None, token, cont=True)
+        return {"retrying": True, "resumed": True}
 
     def _retry_images(self, pos: int) -> list | None:
         """The images the message at events[pos] was sent with, read back from the model's copy of it (the event only
