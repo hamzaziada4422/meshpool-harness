@@ -9,6 +9,16 @@ for a figure the prompt does not contain. Never stamp the file "simulated" or "i
 Research: the company, ticker, listing currency, fiscal year end, units, valuation date, the user's own numbers.
 Cite: the prompt (quote the user's figures). Gate: every user-stated figure is used as given; everything else is yours to source.
 
+## Stage 0b. Research pack (gate: pack saved, gaps stated)
+Call the research_pack tool (company, ticker, country, currency) before any number goes on a sheet. It reads filings
+(SEC EDGAR, or the company's investor pages and the exchange), earnings releases and call transcripts, management
+guidance, broker ratings and targets, consensus, and the last months of news and material events; each fact carries
+source, date and quote. Read research/<ticker>/research_pack.md. The pack feeds the stages below: guidance anchors year 1
+(stage 2), consensus checks the projections (stage 8), broker low / median / high go on the football field (stage 8),
+risks and events feed the conclusion (stage 9). Anything the pack lists as NOT FOUND stays missing: say so on the
+Summary, never fill it by guess and never label it "user provided".
+Gate: the pack is saved; every guidance, consensus or target figure you use cites its url and date.
+
 ## Stage 1. Inputs and history (gate: M2, M33)
 Research: 3 to 5 fiscal years of revenue, operating profit, D&A, capex, working capital, SBC, cash taxes, shares, debt,
 cash, leases from the filing (10-K, annual report, XBRL), plus the latest quarter and year-to-date.
@@ -19,7 +29,7 @@ Gate: no empty or zero core line on Spread; every input has a source of 30+ char
 ## Stage 2. Revenue build (gate: M1)
 Research: the 2 to 4 drivers the company reports: subscriptions and net revenue retention (software), volume x price
 (industrial, consumer), capacity x utilisation x price (plants), loans x yield (banks, valued on excess return).
-Anchor year 1 on company guidance (revenue, margin, free cash flow ranges) and year-to-date actuals; show a check that
+Anchor year 1 on the pack's guidance anchors (revenue, margin, free cash flow ranges, newest statement per metric) and year-to-date actuals; show a check that
 year-1 FCF reconciles to the guidance midpoint within a stated tolerance.
 Formula: revenue = driver A x driver B each year; growth fades to the terminal rate in the last year.
 Gate: revenue is a formula of labelled drivers, not a growth plug; the reconcile check shows TRUE.
@@ -64,11 +74,11 @@ Gate: every bridge line ties to the latest balance sheet and has a source and a 
 ## Stage 8. Sensitivities and cross-checks (gate: M16, M17, M20)
 Build live grids, odd-sized (5 x 5), centre highlighted and equal to the model price: WACC x terminal growth, WACC x
 exit multiple, revenue growth x margin. Bull, base and bear differ in the drivers, not only in WACC. Add a reverse DCF
-and a football field (DCF range, trading comps, analyst low/median/high, 52-week range).
+and a football field (DCF range, trading comps, the pack's analyst low/median/high with broker names and dates, 52-week range). Check year-1 revenue, margin and EPS against the pack's guidance and consensus; more than 10% from consensus needs a sentence on the Summary.
 Gate: centre cell equals the base value; bull > base > bear.
 
 ## Stage 9. Conclusion (gate: M32)
-Compare the value with the market price and the street target. If more than 25% apart, write the bridge on the Summary:
+Compare the value with the market price and the street target (the pack's median). Name the pack's material events and risks that move the case. If more than 25% apart, write the bridge on the Summary:
 which drivers explain the gap, with figures (the engine's reason_market answer, 60+ characters, with numbers).
 Summary tab first in the workbook: value per share, price, upside, key drivers, football field, the assumption map.
 A value far from market with no sourced bridge is a broken model: find the cause (terminal capex plug, margin

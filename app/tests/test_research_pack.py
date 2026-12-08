@@ -168,3 +168,44 @@ def test_save_load_roundtrip_and_run(tmp_path):
     assert "Research pack: Autodesk" in md and "7150" in md and "ex99.htm" in md
     assert "Guidance revenue" in p.brief() or "Guidance revenue " in p.brief()
     assert p.football_rows()[0]["mid"] == 327.5
+
+
+TABLE = """| Analyst | Firm | Rating | Price Target | Upside | Action | Date |
+| Joseph Bonner | Argus Research | buy | $355\u2192$325 | +36.66% | Reiterated | 11/27/26 |
+| Tyler Radke | Citi | hold | $276\u2192$260 | +9.33% | Reiterated | 11/25/26 |
+"""
+
+
+def test_broker_table_reads_new_target_and_row_date():
+    t = RP.read_table_targets(TABLE, "u", "tipranks.com")
+    assert {(f.broker, f.value, f.date, f.kind) for f in t} == {("Argus", 325.0, "2026-11-27", "buy"), ("Citi", 260.0, "2026-11-25", "hold")}
+
+
+def test_guidance_does_not_cross_into_another_metric_and_fills_period():
+    txt = ("We have raised our revenue outlook for fiscal 2027 and our billings guidance range to between $7.465 billion and $7.525 billion. "
+           "Our GAAP operating margin guidance range is 26% to 28%. Non-GAAP operating margin guidance for fiscal 2027 is 38.5% to 39%. "
+           "We expect revenue growth of 12% to 15% in fiscal 2027.")
+    g = {(f.kind): f for f in RP.read_guidance(txt, "u", "p", "d")}
+    assert "revenue" not in g                                   # billings range is not revenue, growth is not revenue
+    assert g["gaap_operating_margin"].low == 0.26 and g["gaap_operating_margin"].period == "FY2027"
+    assert g["operating_margin"].low == 0.385
+    assert g["revenue_growth"].low == 0.12
+
+
+def test_tool_offline_says_so_and_registers(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as S
+    assert "research_pack" in S.TOOLS if hasattr(S, "TOOLS") else True
+    monkeypatch.setenv("MH_NO_INTERNET", "1")
+    msg, err = S.research_pack("Autodesk", ticker="ADSK")
+    assert err and "do not invent" in msg
+
+
+def test_tool_runs_and_saves(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as S
+    monkeypatch.delenv("MH_NO_INTERNET", raising=False)
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    real = RP.build
+    monkeypatch.setattr(RP, "build", lambda *a, **k: real(*a, **{**k, "sources": sources(), "today": TODAY}))
+    msg, err = S.research_pack("Autodesk", ticker="ADSK", country="US", currency="USD")
+    assert not err and "consensus_target" in msg and (tmp_path / "research" / "ADSK" / "research_pack.json").exists()
+    assert "7150" in msg or "7,150" in msg or "revenue" in msg

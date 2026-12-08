@@ -60,7 +60,8 @@ TARGET_BROKER_RE = re.compile(r"(?i)(" + "|".join(re.escape(b) for b in BROKERS)
 UNIT_WORD = {"billion": 1000.0, "bn": 1000.0, "b": 1000.0, "million": 1.0, "mn": 1.0, "m": 1.0}
 METRIC_WORDS = {
     "revenue": r"(?:total |net |full[- ]year |fiscal[- ]year |fy\d{2,4} )?(?:revenue|sales)",
-    "operating_margin": r"(?:non-gaap |gaap )?operating margin",
+    "gaap_operating_margin": r"(?<!non-)(?<!non )gaap operating margin",
+    "operating_margin": r"(?:non-gaap )?operating margin",
     "ebitda_margin": r"(?:adjusted )?ebitda margin",
     "free_cash_flow": r"free cash flow",
     "eps": r"(?:non-gaap |gaap |diluted )*(?:eps|earnings per share)",
@@ -383,6 +384,38 @@ def read_targets(text: str, url: str = "", publisher: str = "", date: str = "", 
     return out
 
 
+_ROW_DATE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{2,4})(?!\d)")
+
+
+def read_table_targets(text: str, url: str = "", publisher: str = "", currency: str = "") -> list:
+    """Broker tables (TipRanks, MarketBeat style): '| analyst | Firm | buy | $355→$325 | +36% | Reiterated | 11/27/26 |'.
+    The target is the last figure of an arrow (the new one); the row's own date is used."""
+    out = []
+    for ln in (text or "").splitlines():
+        if ln.count("|") < 4:
+            continue
+        b = TARGET_BROKER_RE.search(ln)
+        t = re.search(r"\$\s?" + NUM + r"(?:\s?(?:\u2192|->|to)\s?\$?\s?" + NUM + r")?", ln)
+        if not (b and t):
+            continue
+        r = re.search(r"(?i)\b" + RATING + r"\b", ln)
+        d = _ROW_DATE.search(ln)
+        when = ""
+        if d:
+            mm, dd, yy = int(d.group(1)), int(d.group(2)), int(d.group(3))
+            yy += 2000 if yy < 100 else 0
+            try:
+                when = dt.date(yy, mm, dd).isoformat()
+            except ValueError:
+                when = ""
+        v = float((t.group(2) or t.group(1)).replace(",", ""))
+        cur = currency or "USD"
+        out.append(Fact("price_targets", f"{b.group(1)} price target {v:g} {cur}" + (f", rating {r.group(1).lower()}" if r else ""),
+                        date=when, url=url, publisher=publisher, kind=(r.group(1).lower() if r else ""), value=v,
+                        unit="per_share", currency=cur, broker=b.group(1), quote=_norm(ln)[:300], tier=2, via="targets_table"))
+    return out
+
+
 def _currency_of(s: str) -> str:
     for sym, code in (("US$", "USD"), ("$", "USD"), ("USD", "USD"), ("EGP", "EGP"), ("E£", "EGP"), ("SAR", "SAR"),
                       ("AED", "AED"), ("€", "EUR"), ("EUR", "EUR"), ("£", "GBP"), ("GBP", "GBP")):
@@ -409,8 +442,20 @@ _RANGE = (r"(?:between|of|in the range of|in a range of|to be|at|from|~|approxim
           r"\s*(billion|million|bn|mn|b|m|%|percent)?\s*(?:to|and|-|–|—)\s*" + MONEY + NUM +
           r"\s*(billion|million|bn|mn|b|m|%|percent)?")
 _POINT = r"(?:of|at|to be|around|approximately|about|~|:)\s*" + MONEY + NUM + r"\s*(billion|million|bn|mn|b|m|%|percent)?"
+_OTHER = re.compile(r"(?i)\b(growth|billings|bookings|cash flow|margin|capex|capital expenditures?|earnings per share|eps|ebitda|"
+                    r"backlog|arr|rpo|retention)\b")
 _FWD = re.compile(r"(?i)\b(expects?|expected|guid\w+|outlook|forecasts?|targets?|anticipates?|projects?|plans?|"
                   r"on track|full[- ]year|fiscal[- ]year|fy\s?\d{2,4}|next year|for 20\d\d)\b")
+
+
+def _crosses(key: str, gap: str) -> bool:
+    """True when the words between the metric and its number name a different metric (billings, cash flow, growth ...)."""
+    own = key.replace("_", " ")
+    for m in _OTHER.finditer(gap):
+        w = m.group(1).lower()
+        if w not in own and not (w == "margin" and "margin" in own) and not (w in ("cash flow",) and "cash" in own):
+            return True
+    return False
 
 
 def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "", currency: str = "") -> list:
@@ -422,19 +467,19 @@ def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "",
             continue
         per = _period_of(s)
         for key, words in METRIC_WORDS.items():
-            m = re.search(r"(?i)(?:" + words + r")[^.%]{0,60}?(?:" + _RANGE + r")", s)
+            m = re.search(r"(?i)(?:" + words + r")([^.%]{0,60}?)(?:" + _RANGE + r")", s)
             lo = hi = None
             unit = ""
-            if m:
-                a, w1, b, w2 = m.group(1), m.group(2), m.group(3), m.group(4)
+            if m and not _crosses(key, m.group(1)):
+                a, w1, b, w2 = m.group(2), m.group(3), m.group(4), m.group(5)
                 w = w2 or w1
                 lo, hi = _amount(a, w if w not in ("%", "percent") else ""), _amount(b, w if w not in ("%", "percent") else "")
                 unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
             else:
-                p = re.search(r"(?i)(?:" + words + r")[^.%]{0,50}?" + _POINT, s)
-                if p:
-                    w = p.group(2)
-                    lo = hi = _amount(p.group(1), w if w not in ("%", "percent") else "")
+                p = re.search(r"(?i)(?:" + words + r")([^.%]{0,50}?)" + _POINT, s)
+                if p and not _crosses(key, p.group(1)):
+                    w = p.group(3)
+                    lo = hi = _amount(p.group(2), w if w not in ("%", "percent") else "")
                     unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
             if lo is None:
                 continue
@@ -447,6 +492,12 @@ def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "",
             out.append(Fact("guidance", f"Management guides {key.replace('_', ' ')} {per or ''}".strip(), date=date, url=url,
                             publisher=publisher, kind=key, low=lo, high=hi, unit=unit,
                             currency="" if unit == "pct" else currency, period=per, quote=s[:400], tier=1, via="guidance"))
+    pers = [f.period for f in out if f.period]
+    if pers:                                     # the page's own fiscal year, for sentences that do not repeat it
+        modal = max(set(pers), key=pers.count)
+        for f in out:
+            if not f.period:
+                f.period = modal
     return out
 
 
@@ -469,11 +520,11 @@ def read_consensus(text: str, url: str = "", publisher: str = "", date: str = ""
             continue
         per = _period_of(s)
         for key, words in METRIC_WORDS.items():
-            p = re.search(r"(?i)(?:" + words + r")[^.%]{0,50}?" + _POINT, s)
-            if not p:
+            p = re.search(r"(?i)(?:" + words + r")([^.%]{0,50}?)" + _POINT, s)
+            if not p or _crosses(key, p.group(1)):
                 continue
-            w = p.group(2)
-            v = _amount(p.group(1), w if w not in ("%", "percent") else "")
+            w = p.group(3)
+            v = _amount(p.group(2), w if w not in ("%", "percent") else "")
             unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
             if unit == "pct":
                 v /= 100
@@ -584,6 +635,16 @@ def sec_cik(ticker: str, src: Sources) -> tuple[int, str] | None:
             _CIK[key] = (int(row["cik_str"]), str(row.get("title", "")))
             return _CIK[key]
     return None
+
+
+def _fetch_all(pack: Pack, src: Sources, urls: list, name: str, workers: int = 4) -> list:
+    """Fetch pages in parallel (each host is still paced by web); results come back in the order of `urls`, None for a
+    page that failed (recorded in pack.tried)."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not urls:
+        return []
+    with ThreadPoolExecutor(max_workers=min(workers, len(urls))) as ex:
+        return list(ex.map(lambda u: _try(pack, name, src.fetch, u), urls))
 
 
 def collect_sec(pack: Pack, src: Sources, days: int, today: dt.date):
@@ -735,19 +796,15 @@ def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 
         for f in read_targets(f"{title}. {text}", u, _host(u), when, pack.currency) + read_ratings(f"{title}. {text}", u, _host(u), when):
             if f.broker or f.section == "analyst_ratings":
                 pack.add(f)
-    fetched = 0
-    for u in urls:
-        if fetched >= max_pages:
-            break
-        fetched += 1
-        d = _try(pack, "analyst:read", src.fetch, u)
+    urls = urls[:max_pages]
+    for u, d in zip(urls, _fetch_all(pack, src, urls, "analyst:read")):
         if not d:
             continue
         text = d.get("text", "") if isinstance(d, dict) else str(d)
         when = _iso_date(d.get("date", "") if isinstance(d, dict) else "") or _iso_date(text[:400]) or ""
         pub = _host(u)
-        for f in read_targets(text, u, pub, when, pack.currency) + read_ratings(text, u, pub, when) + \
-                read_consensus(text, u, pub, when, pack.currency):
+        for f in read_table_targets(text, u, pub, pack.currency) + read_targets(text, u, pub, when, pack.currency) + \
+                read_ratings(text, u, pub, when) + read_consensus(text, u, pub, when, pack.currency):
             if f.section == "price_targets" and not f.broker:
                 continue                              # a target with no broker named is not evidence
             pack.add(f)
@@ -779,10 +836,10 @@ def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int
             if re.search(r"(?i)transcript|earnings call|conference call", t + " " + u) and u not in [x[0] for x in urls]:
                 urls.append((u, t, r.get("description", "")))
     got = 0
-    for u, t, desc in urls:
+    urls = urls[:max_pages + 2]
+    for (u, t, desc), d in zip(urls, _fetch_all(pack, src, [x[0] for x in urls], "transcript:read")):
         if got >= max_pages:
             break
-        d = _try(pack, "transcript:read", src.fetch, u)
         text = d.get("text", "") if isinstance(d, dict) else str(d or "")
         if len(text) < 1500:
             continue

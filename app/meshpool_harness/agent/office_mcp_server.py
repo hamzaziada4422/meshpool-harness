@@ -1259,6 +1259,22 @@ def ask_md(question: str, about: str | None = None):
     return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
 
 
+def research_pack(company: str, ticker: str = "", country: str = "", currency: str = ""):
+    """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
+    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
+    from engines.valuation import research_pack as RPK
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
+    out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
+    r = RPK.run(company, ticker=ticker, country=country, currency=currency, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    msg = [r["gate"], r["brief"]]
+    if r["dcf_args"]:
+        msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
+    msg.append(f"Saved: {r['paths'].get('markdown', '')} and {r['paths'].get('json', '')}. Cite these facts by their url and date; "
+               "anything under NOT FOUND stays missing and is said so, never guessed.")
+    return "\n".join(msg), False
+
+
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
                      company: str | None = None, year: int | None = None, brief: str | None = None, **market):
     extra = {k: v for k, v in market.items() if k in _MARKET_ARGS + ("market_file", "answers", "financials") and v not in (None, "")}
@@ -2352,6 +2368,10 @@ TOOLS = {
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
+    "research_pack": (research_pack, "Run BEFORE any DCF, comps or deck on a company: filings, earnings releases and "
+                      "calls, management guidance, broker targets and consensus, news and events, each with source and "
+                      "date. Returns the anchors to build on and what was not found.",
+                      {"company": S, "ticker": S, "country": S, "currency": S}, ["company"]),
     "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
                          "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
