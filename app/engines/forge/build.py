@@ -2760,8 +2760,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
           design_images=None, data_expectations: list | None = None, revise: dict | None = None,
-          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None) -> dict:
-    """strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
+          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None,
+          project: str | None = None) -> dict:
+    """project: the folder whose engagement record names the DCF workbook the deck quotes (default: the output folder).
+    strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
     research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
@@ -2916,6 +2918,20 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+    # the DCF this engagement built: its headline figures enter as facts read from the workbook's named cells, so the deck
+    # quotes the model and never a number a writer typed (engines/review/engagement.py, forge/peers.workbook_facts)
+    if not insert and not start:
+        try:
+            from engines.review import engagement as _EG
+            from engines.forge import peers as _PE2
+            from engines.forge.research import next_fact_no as _nf2
+            _wb = _EG.workbook(project or out)
+            if _wb:
+                facts.extend(_PE2.workbook_facts(_wb, _nf2(facts)))
+        except ImportError:                            # the engagement record is not in this build
+            pass
+        except Exception as _we:  # noqa: BLE001
+            swallowed(_we, "forge.build.workbook_facts")
     calls = 0
     findings = ""
     if dossier:
