@@ -3445,14 +3445,15 @@ built by the engine: do not write them.""",
             # research is a pipeline step, not an option: a deck about facts starts only with sourced figures in hand
             from engines.forge import research as _RS2, critics as _CR
             _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
-            if not _ok and dossier is None:                    # skipped above: try once more past the client-type guard
+            if not _ok:                                        # skipped or thin (search runs differ: 3 vs 10 figures): once more
                 try:
                     _why = _RS2.allowed(client, rules, brief, True)
                     if _why[0]:
                         from engines.research.dossier import build_dossier as _bd
                         dossier = _bd(brief, facts, client=client, models=_CR.text_models(_CR.settings(rules)) or [MODEL],
                                       out_dir=str(out), rules=rules, task_id=f"{task_id}-dossier2")
-                        facts.extend(dossier["facts"])
+                        _have_t = {str(f.get('text')) for f in facts}
+                        facts.extend(f for f in dossier["facts"] if str(f.get('text')) not in _have_t)
                     else:
                         TLN.fallback("research rescue", _why[1])
                 except Exception as _re:  # noqa: BLE001
