@@ -232,6 +232,20 @@ def chromium_launch_options(env: dict | None = None) -> list[dict]:
 
 LAST_LAUNCH: dict = {}
 
+# Chromium flags that save memory without changing what a page shows: no GPU process (a hidden browser draws in
+# software anyway), no extensions, no update or sync traffic. Only on a low-memory computer (lowmem.level() > 0) and
+# only for a hidden browser; MH_BROWSER_LEAN=0 turns it off. About 30-40 MB of the 430 MB a Chromium takes.
+LEAN_ARGS = ["--disable-gpu", "--disable-extensions", "--disable-background-networking", "--disable-component-update",
+             "--disable-default-apps", "--disable-sync", "--mute-audio", "--disable-breakpad",
+             "--disable-features=MediaRouter,Translate,OptimizationHints"]
+
+
+def lean_args(headless: bool) -> list[str]:
+    if not headless or os.environ.get("MH_BROWSER_LEAN") == "0":
+        return []
+    from meshpool_harness import lowmem
+    return list(LEAN_ARGS) if lowmem.level() > 0 else []
+
 
 def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
     """Start meshpool's Chromium with a Playwright instance (pw): a Browser, or a persistent context when user_data_dir
@@ -239,6 +253,9 @@ def launch_chromium(pw, headless: bool = True, user_data_dir=None, **kw):
     needs the headless shell. Each option of chromium_launch_options is tried in turn; the error raised is the one of
     Playwright's own build (or the last one), so "Executable doesn't exist" still reaches the caller."""
     last, tried = None, []
+    lean = lean_args(headless)
+    if lean:
+        kw = {**kw, "args": [*(kw.get("args") or []), *lean]}
     for opts in chromium_launch_options():
         try:
             if user_data_dir is not None:

@@ -58,10 +58,8 @@ def enabled() -> bool:
 
 
 def idle_s() -> float:
-    try:
-        return max(5.0, float(os.environ.get("MH_LO_IDLE_S", "120")))
-    except ValueError:
-        return 120.0
+    from meshpool_harness import lowmem
+    return max(5.0, lowmem.idle("MH_LO_IDLE_S", 120.0, floor=15.0))
 
 
 # ---------------------------------------------------------------- where it lives

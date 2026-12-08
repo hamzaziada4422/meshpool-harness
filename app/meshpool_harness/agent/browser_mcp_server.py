@@ -103,6 +103,18 @@ def _home() -> Path:
 RENDER_IDLE_S = float(os.environ.get("MH_RENDER_IDLE_S", "120") or 120)   # the shared renderer's idle close
 
 
+def _ago(sec: float) -> str:
+    return f"{int(sec // 60)} min" if sec >= 120 else f"{int(sec)} s"
+
+
+def browser_idle_s() -> float:
+    """MH_BROWSER_IDLE_S (default 300, less on a low-memory computer; 0 = never): how long meshpool's own hidden browser
+    may sit unused before it is closed to give back its 400+ MB (Chromium and Playwright's driver). Sign-ins stay in
+    the profile folder; the next call reopens it on the page it was on."""
+    from meshpool_harness import lowmem
+    return lowmem.idle("MH_BROWSER_IDLE_S", 300.0, floor=60.0)
+
+
 class ProfileLock:
     """An exclusive, OS-level lock on a file next to the profile folder: gone when its holder dies, so never stale."""
 
@@ -157,6 +169,9 @@ class Browser:
         self.popup_note = ""                # said once: the page opened a new tab and the agent followed it
         self.lock = None                    # the profile folder's lock (one browser per profile)
         self.render = None                  # the headless renderer that view_output, ui_audit and ui_smoke share
+        self.last_used = time.time()
+        self.resume_url = ""                # the page the browser was on when it was closed for being idle
+        self.parked_after = 0.0
         threading.Thread(target=self._loop, daemon=True).start()
 
     def render_browser(self, launch):
@@ -179,12 +194,43 @@ class Browser:
             except Exception as _e:  # noqa: BLE001
                 swallowed(_e, "agent.browser_mcp_server.Browser._close_render")
 
+    def _parkable(self) -> bool:
+        """Only meshpool's own hidden browser is closed for being idle: not a window the user asked to see, not the
+        user's own browser (attach, installed), not the in-app sign-in browser."""
+        return (self.ctx is not None and self.cdp is None and not self.profile and self.mode == "meshpool"
+                and self.render is None and BU.headless())
+
+    def park(self):
+        """Close the idle browser (the profile keeps cookies and sign-ins) and remember the page it was on."""
+        url = ""
+        try:
+            url = self.page.url if self.page is not None and not self.page.is_closed() else ""
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.browser_mcp_server.Browser.park")
+        self.resume_url = url if url.lower().startswith(("http:", "https:")) else ""
+        self.parked_after = time.time() - self.last_used
+        self.shutdown()
+
+    def _next_wait(self):
+        """Seconds until something here has been idle long enough to close (None: nothing to close)."""
+        now, due = time.time(), []
+        if self.render is not None:
+            due.append(self.last_used + RENDER_IDLE_S)
+        lim = browser_idle_s()
+        if lim > 0 and self._parkable():
+            due.append(self.last_used + lim)
+        return max(0.5, min(due) - now) if due else None
+
     def _loop(self):
         while True:
-            try:                                    # an unused renderer is closed after RENDER_IDLE_S, on this thread
-                fn, box, done, skip = self.q.get(timeout=RENDER_IDLE_S if self.render is not None else None)
+            try:                                    # an unused renderer or browser is closed when idle, on this thread
+                fn, box, done, skip = self.q.get(timeout=self._next_wait())
             except queue.Empty:
-                self._close_render()
+                now, lim = time.time(), browser_idle_s()
+                if self.render is not None and now - self.last_used >= RENDER_IDLE_S:
+                    self._close_render()
+                if lim > 0 and self._parkable() and now - self.last_used >= lim:
+                    self.park()
                 continue
             if skip.is_set():                       # the client gave up (Stop, timeout) before its turn: never run it
                 box["e"] = ToolFailed("cancelled before it ran")
@@ -194,6 +240,7 @@ class Browser:
                 box["r"] = fn()
             except BaseException as e:  # noqa: BLE001
                 box["e"] = e
+            self.last_used = time.time()
             done.set()
 
     def run(self, fn, timeout: float = 240):
@@ -277,6 +324,15 @@ class Browser:
         if self.page is None or self.page.is_closed():
             self.page = self.ctx.pages[0] if self.ctx.pages else self.ctx.new_page()
         self._guard_sites()
+        if self.resume_url:                         # closed for being idle: back on the page it was on
+            url, self.resume_url = self.resume_url, ""
+            try:
+                self.page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                self.notice = (f"Note: the browser was closed after {_ago(self.parked_after)} idle to free "
+                               f"memory and reopened on {url}. Sign-ins are kept; what was typed into a form and the "
+                               "other tabs are not.")
+            except Exception as _e:  # noqa: BLE001 - the page is gone or slow: the agent starts from a blank page
+                swallowed(_e, "agent.browser_mcp_server.Browser.ensure.resume")
 
     def _guard_sites(self):
         """The user's site lists (Settings) for every page the browser goes to: links, redirects, scripts, Back."""

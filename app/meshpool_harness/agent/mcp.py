@@ -1125,10 +1125,8 @@ class _Entry:
 
 
 def idle_seconds() -> float:
-    try:
-        return float(os.environ.get("MH_MCP_IDLE_S", "60"))
-    except ValueError:
-        return 60.0
+    from meshpool_harness import lowmem
+    return lowmem.idle("MH_MCP_IDLE_S", 60.0, floor=20.0)
 
 
 def _reap_loop():
