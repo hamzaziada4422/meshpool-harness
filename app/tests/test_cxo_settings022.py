@@ -175,6 +175,8 @@ def _mh(app) -> Path:
 
 def test_billing_about_and_model_names_in_the_app(page):
     page.evaluate("() => { window.__opened = []; window.openExternal = u => window.__opened.push(u); }")
+    # the button goes to a meshpool account, so it is there for a meshpool key (M34: a key for another host has none)
+    page.evaluate("() => { S.settings = Object.assign({}, S.settings, {provider: 'meshpool', fields: (S.settings.fields || []).filter(f => f.key !== 'MESHPOOL_BASE_URL')}); }")
     page.evaluate("() => openSettings('billing')")
     page.click("#bOpen")
     assert page.evaluate("() => window.__opened") == [SIGNIN]
