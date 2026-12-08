@@ -9412,6 +9412,19 @@ class Agent(GuardsMixin):
                 tally.clear()
                 tally["turn"] = tno
             tally["n"] = tally.get("n", 0) + 1
+            if short == "make_deck":
+                tally["built"] = tally["n"]
+            elif tally.get("built"):
+                # a deck built in this very turn: the model checked it and revised it by itself, round after round, five
+                # minutes each (Dec 2026, water cycle); the build already ran its own review rounds
+                # MH_DECK_FIXES_AFTER_BUILD: reworks the model may make on a deck it built in the same turn (default 2)
+                after = int(os.environ.get("MH_DECK_FIXES_AFTER_BUILD") or 2)
+                tally["fix"] = tally.get("fix", 0) + 1
+                if after and tally["fix"] > after:
+                    return ("[meshpool] The deck was built in this turn and has already been reworked "
+                            f"{tally['fix'] - 1} times, so {short} was not run. Deliver it as it is, and in your answer "
+                            "list what is still open (for example a short last line on a title) so the user can say "
+                            "which of those to fix next.")
             if lim and tally["n"] > lim:
                 return (f"[meshpool] {tally['n'] - 1} calls have already reworked files this turn and {short} was not run. "
                         "Stop editing. Deliver the file as it is now, and in your answer list what is still open and why, "

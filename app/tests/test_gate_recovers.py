@@ -62,3 +62,17 @@ def test_a_run_with_its_own_data_folder_gets_its_own_slots(tmp_path, monkeypatch
     a = GW.default_slots_dir()
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "b"))
     assert GW.default_slots_dir() != a
+
+
+def test_pacing_is_off_by_default_and_holds_the_rate_when_set(monkeypatch):
+    monkeypatch.delenv("MH_MAX_RPS", raising=False)
+    t0 = time.monotonic()
+    for _ in range(50):
+        GW.pace()
+    assert time.monotonic() - t0 < 0.2                              # not enforced in the product
+    monkeypatch.setenv("MH_MAX_RPS", "20")
+    GW._PACE_NEXT[0] = 0.0
+    t0 = time.monotonic()
+    for _ in range(21):
+        GW.pace()
+    assert time.monotonic() - t0 >= 0.95                            # 21 starts take at least 20 gaps of 50 ms

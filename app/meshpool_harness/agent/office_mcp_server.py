@@ -2475,7 +2475,7 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 TOOLS = {
     "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
                    "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 10-15 min; do not rework it more than a few times.",
+                   "instead. Never hand-write slides with python-pptx. 10-15 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "

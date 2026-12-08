@@ -51,3 +51,15 @@ def test_rework_calls_are_capped_per_turn(tmp_path, monkeypatch):
         return a._run_tool({"id": "c", "function": {"name": name, "arguments": json.dumps({"slides": []})}})
     outs = [run("revise_slides") for _ in range(5)]
     assert all("Stop editing" in o for o in outs[3:]) and not any("Stop editing" in o for o in outs[:3])
+
+
+def test_a_deck_built_this_turn_is_reworked_at_most_twice(tmp_path, monkeypatch):
+    a = Agent(str(tmp_path), mode="auto")
+    a.emit = lambda e: None
+
+    def run(name):
+        return a._run_tool({"id": "c", "function": {"name": name, "arguments": json.dumps({})}})
+    run("make_deck")
+    outs = [run("revise_slides") for _ in range(4)]
+    assert not any("already been reworked" in o for o in outs[:2])
+    assert all("already been reworked" in o for o in outs[2:])

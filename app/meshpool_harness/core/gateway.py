@@ -194,6 +194,29 @@ class _Slots:
             f.close()                                # closing drops a POSIX flock
 
 
+_PACE_LOCK = threading.Lock()
+_PACE_NEXT = [0.0]
+
+
+def pace() -> None:
+    """Optional request pacing across this process's calls. Off unless MH_MAX_RPS is set (the gateway's ceiling is 30
+    per second; bench and test runs set 20). Never enforced in the product by default."""
+    try:
+        # MH_MAX_RPS: most model requests per second this process starts (unset or 0: no pacing)
+        rps = float(os.environ.get("MH_MAX_RPS") or 0)
+    except ValueError:
+        rps = 0.0
+    if rps <= 0:
+        return
+    gap = 1.0 / rps
+    with _PACE_LOCK:
+        now = time.monotonic()
+        at = max(now, _PACE_NEXT[0])
+        _PACE_NEXT[0] = at + gap
+    if at > now:
+        time.sleep(at - now)
+
+
 class Gate:
     def __init__(self, name: str = "", base: str = ""):
         self.name = name
@@ -246,7 +269,7 @@ class Gate:
         if _fixed_inflight() is not None:
             return f"your settings allow {self.cap} model call{'s' if self.cap != 1 else ''} at a time"
         if self.slots is not None and self.slots.held > self.mine:
-            return "other Meshpool work on this computer is using the model"
+            return "other meshpool work on this computer is using the model"
         return "the model is busy with other requests"
 
     @property
@@ -270,6 +293,7 @@ class Gate:
             self._t_throttled = time.time()
 
     def acquire(self, check_stop, emit=None):
+        pace()
         t0 = time.time()
         st = {"told": False, "waited": False, "warned": False}
 
@@ -284,7 +308,7 @@ class Gate:
             check_stop()
             if not emit and not st["warned"] and time.time() - t0 > 2:
                 st["warned"] = True
-                print("[meshpool] " + wait_line(self.inflight, self.limit) + " (" + log_line(self.inflight, self.limit, self.mine) + ")", file=sys.stderr, flush=True)
+                print("[meshpool] " + wait_line(self.inflight, self.limit) + " (" + log_line(self.inflight, self.limit, self.mine) + "; " + self.reason() + ")", file=sys.stderr, flush=True)
 
         with self.cond:
             counted = False

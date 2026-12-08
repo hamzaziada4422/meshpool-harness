@@ -181,6 +181,7 @@ def test_availability_skips_first_use_agents_in_the_packaged_app(monkeypatch):
 
 
 def test_select_end_to_end_default_and_scorecard(monkeypatch, tmp_path):
+    monkeypatch.setenv("MH_OUTSIDE_HARNESSES", "1")      # outside harnesses are developer-only since Dec 8 2026
     out = HS.select(CONFIDENT, None, "m", card={}, avail={"meshpool"})
     assert out["harness"].startswith("meshpool") and out["category"] == "code.debug" and out["classifier_tokens"] == {}
     card = {"*": {"code.debug": [row("pi-routed", 9, 10)]}}
@@ -201,6 +202,7 @@ def test_route_fields_off_by_default(monkeypatch):
 
 
 def test_route_fields_when_enabled(monkeypatch):
+    monkeypatch.setenv("MH_OUTSIDE_HARNESSES", "1")
     monkeypatch.setenv("MH_HARNESS_ROUTER", "1")
     monkeypatch.setattr(HS, "load_scorecard", lambda: {"*": {"code.debug": [row("pi", 9, 10)]}})
     monkeypatch.setattr(HS, "available", lambda: {"meshpool", "pi"})
