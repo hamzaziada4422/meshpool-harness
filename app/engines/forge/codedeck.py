@@ -118,11 +118,49 @@ def slides_of(path: Path) -> list[dict]:
     return out
 
 
+_TYPE_WORDS = (("cycle", r"\b(cycle|loop|flywheel|circular|closed circuit)\b"), ("process", r"\b(steps?|stages?|process|workflow|timeline)\b"),
+               ("chart", r"\b(grew|growth|revenue|share|trend|margin|%|cagr)\b"), ("table", r"\b(compare|comparison|versus|peers?|comps)\b"))
+
+
+def skill_notes(outline: list[dict]) -> str:
+    """What the company skill (engines/forge/company_skill.py) says for each page: slide type, chart kind, whether icons
+    belong, and the client's colours. The writer follows these answers instead of guessing; a cycle page must be drawn with
+    K.cycle. Empty when the skill cannot be built (then the writer works from the kit alone)."""
+    try:
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+    except Exception:  # noqa: BLE001 - no skill: no notes, said in the log by the caller
+        return ""
+    lines = ["COMPANY SKILL (ask-and-answer; follow it, do not guess). Series colours: " + ", ".join(sk.series_colors(4))]
+    for i, x in enumerate((o for o in outline if o.get("archetype") not in ("agenda", "section_divider")), 1):
+        text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
+        st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
+        for k, rx in _TYPE_WORDS:
+            if not st and re.search(rx, text):
+                st = k
+        try:
+            pl = sk.plan({"slide_type": st or "text", "title": x.get("title"), "intent": text[:80],
+                          "n_items": len(x.get("dashes") or [])})
+        except Exception:  # noqa: BLE001
+            continue
+        bits = [f"page {i}: type {pl['slide_type']}"]
+        if pl["slide_type"] == "cycle":
+            bits.append("DRAW A CYCLE with K.cycle (one node per stage)")
+        elif pl["slide_type"] == "process":
+            bits.append("draw a process with K.chevrons")
+        if pl.get("chart"):
+            bits.append(f"chart kind {pl['chart']['kind']} ({pl['chart']['use']})")
+        bits.append("icons " + ("allowed" if pl["icons"]["allowed"] else "none: " + pl["icons"]["why"]))
+        lines.append("- " + "; ".join(bits))
+    return "\n".join(lines)
+
+
 def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], facts: list[dict], out_dir: Path,
           theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None) -> dict | None:
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
+    skill = skill or skill_notes(outline)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")

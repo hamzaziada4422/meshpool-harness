@@ -246,3 +246,33 @@ def test_cycle_diagram_and_empty_box_lint(tmp_path):
     K.rect(sl, 8.8, 1.5, 4.0, 3.0, K.LG)               # a box with nothing on it
     found = [t for _, t in K.lint(prs) if "empty box" in t]
     assert found
+
+
+def test_company_skill_notes_pick_a_cycle_for_a_loop():
+    out = [{"title": "The Sun lifts water and gravity returns it in four stages, one closed loop", "dashes": ["evaporation", "rain"]},
+           {"title": "Revenue grew 14% a year to 41% of the group over five years", "dashes": ["10-K"]}]
+    notes = CD.skill_notes(out)
+    assert "COMPANY SKILL" in notes and "K.cycle" in notes.split("page 2")[0]
+
+
+def test_deckedit_changes_only_the_named_slide(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    from engines.forge import deckedit as DE
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    for t in ("The Sun lifts water and gravity returns it in four stages, one closed circuit",
+              "Most fresh water is frozen or underground so only 0.3% sits within reach"):
+        sl = K.frame(prs, t, "Source: Wikipedia", 2, 3)
+        K.tb(sl, 0.6, 1.6, 6, 1, "Ocean holds 97.5% of water")
+    p = tmp_path / "d.pptx"; prs.save(str(p))
+    d = DE.Deck(p)
+    before = [[s["text"] for s in m["shapes"]] for m in d.slide_map()]
+    assert d.find_slide("frozen or underground") == 3
+    assert d.replace_text(3, "97.5%", "97.4%") == 1
+    d.save()
+    after = [[s["text"] for s in m["shapes"]] for m in DE.Deck(p).slide_map()]
+    assert after[0] == before[0] and after[1] == before[1] and after[2] != before[2]
+    assert (tmp_path / "slide_map.json").exists()
