@@ -1,0 +1,39 @@
+{
+ "build_usd": 2.77,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 2402,
+   "state": "working",
+   "error": null,
+   "build_usd": 2.771,
+   "workbook": "edita/Edita_DCF.xlsx",
+   "deck": null,
+   "rubric_score": null,
+   "rubric_blocking": 0,
+   "rubric_passed": null,
+   "rubric_failed": [],
+   "md_workbook": {
+    "overall": 2.1,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The brief is a DCF of Edita Food Industries. The workbook is a capital-allocation / cash-returns model (Cover: 'capital-allocation inputs (INCOMPLETE...'). The program check reads 'no DCF in this workbook'. There is no WACC, terminal value, EV-to-equity bridge, value per share, DCF sensitivity or football field. M8-M17 and M19-M20 all fail by absence.",
+     "Each of these is 0, range '0 to 0', source 'missing'. Revenue, cash, share count and capex are the base of every number downstream. Every calculated row on Model and every named output (ca_fcf_total, ca_cash_end, ca_uses_total, ca_shares_end) therefore shows 0. M2, M33 and M25 fail, and the Cover itself says INCOMPLETE.",
+     "Revenue is one growth rate applied to a base (B5 '=revenue_base*(1+rev_growth)'), so M1 and M34 fail. Cash earnings are a flat 12.0% 'operating cash flow / revenue'. There is no EBITDA, tax on EBIT, D&A, margin path or working-capital schedule, so M3, M4, M6 and M7 fail. The growth and margin are sourced only as 'assumption (anchors F4, F16, F17, F19)', and the margin as '(F5, F4)'. Neither is tied to a market view or to history, and growth never fades to a terminal rate (J1).",
+     "Capex is a base grown at 0.0% a year ('=E7*(1+capex_growth)'). It has no link to D&A or to growth capex, and no terminal-year test that capex is at least D&A (M5, M31).",
+     "All three checks pass on 0 = 0. They would pass on a completely wrong model, so the MasterCheck 'OK' tells the reader nothing. The third check can never fail while both cases are 0. None of them tests the thing an MD cares about, which is that the model is populated and sensible."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}

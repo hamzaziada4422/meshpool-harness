@@ -1,0 +1,164 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "correctness": 3.0,
+   "consistency": 3.0,
+   "content": 1.0,
+   "defensibility": 1.0,
+   "storytelling": 1.0,
+   "look_feel": 4.0
+  },
+  "overall": 2.1,
+  "calibrated": 2.1,
+  "verdict": "revise",
+  "headline": "This is not a DCF, and it is not populated: every operating input is 0, the Outputs tab says 'generates $0m of free cash flow and returns $0m to shareholders', and the all-OK Checks tab is only testing zeros against zeros; I would not send it.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "model (all 5 tabs)",
+    "issue": "The brief is a DCF of Edita Food Industries. The workbook is a capital-allocation / cash-returns model (Cover: 'capital-allocation inputs (INCOMPLETE...'). The program check reads 'no DCF in this workbook'. There is no WACC, terminal value, EV-to-equity bridge, value per share, DCF sensitivity or football field. M8-M17 and M19-M20 all fail by absence.",
+    "fix": "Build the DCF: add a WACC tab, a UFCF build (EBITDA - tax on EBIT - capex - change in NWC), Gordon and exit-multiple terminal values with the cross-check, mid-year discounting, an EV-to-equity bridge, diluted value per share, WACC x g and WACC x multiple grids, and a base/bull/bear switch. Keep the cash-returns logic only as a secondary tab if the client asked for it.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Inputs!revenue_base, capex_base, cash, min_cash, shares, dps",
+    "issue": "Each of these is 0, range '0 to 0', source 'missing'. Revenue, cash, share count and capex are the base of every number downstream. Every calculated row on Model and every named output (ca_fcf_total, ca_cash_end, ca_uses_total, ca_shares_end) therefore shows 0. M2, M33 and M25 fail, and the Cover itself says INCOMPLETE.",
+    "fix": "Populate each from Edita's latest annual report or filing (document, page, date), with a low/high range and a rationale. Add the historical spread (revenue, operating profit, D&A, capex, working capital) for every year (M33).",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!rev_growth = 12.0% and ocf_margin = 12.0%; Model!B5:F5, B6:F6",
+    "issue": "Revenue is one growth rate applied to a base (B5 '=revenue_base*(1+rev_growth)'), so M1 and M34 fail. Cash earnings are a flat 12.0% 'operating cash flow / revenue'. There is no EBITDA, tax on EBIT, D&A, margin path or working-capital schedule, so M3, M4, M6 and M7 fail. The growth and margin are sourced only as 'assumption (anchors F4, F16, F17, F19)', and the margin as '(F5, F4)'. Neither is tied to a market view or to history, and growth never fades to a terminal rate (J1).",
+    "fix": "Rebuild revenue from drivers (volume x price by category, or segments) and anchor it on a sourced market CAGR or consensus. Build EBITDA margin by year from history and peers, D&A from the asset base or a sourced % of revenue, and NWC from days. Fade growth to the terminal rate.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Model!B7:F7 and Inputs!capex_growth = 0.0%",
+    "issue": "Capex is a base grown at 0.0% a year ('=E7*(1+capex_growth)'). It has no link to D&A or to growth capex, and no terminal-year test that capex is at least D&A (M5, M31).",
+    "fix": "Split capex into maintenance and growth, tie it to D&A and the historical base, and add a terminal-year check that capex >= D&A that is a test, not a solve.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Checks!F3 'OK'; Checks rows 'closing cash ties to its flows: difference 0', 'grid centre = closing cash less interest: difference 0', 'downside closing cash is not above the base'",
+    "issue": "All three checks pass on 0 = 0. They would pass on a completely wrong model, so the MasterCheck 'OK' tells the reader nothing. The third check can never fail while both cases are 0. None of them tests the thing an MD cares about, which is that the model is populated and sensible.",
+    "fix": "Add checks that fail on an empty or implausible model: revenue_base > 0, shares > 0, no input sourced 'missing', balance-sheet and cash ties to the filing, EV bridge ties, TV share of EV <= ~85%, g < WACC. Make MasterCheck show BLOCK while any input is missing.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Outputs!B4, B17, B20, B25, B26",
+    "issue": "The answer string reads 'Over the forecast the business generates $0m of free cash flow and returns $0m to shareholders; cash ends at $0m...'. B17 'Funded without new debt?' returns 'Yes' because 0>=0, and B20 does the same for the downside. B25/B26 report 'lowest headroom' in 2027 only because MATCH returns the first of a row of zeros. Outputs!B14 hard-codes 'Closing cash, 2031' in the label.",
+    "fix": "Suppress or flag outputs while inputs are missing (return 'INPUTS INCOMPLETE', not 'Yes'). Drive the year label from the model's last-year cell. Replace the answer with a value-per-share conclusion versus the market.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "Model!B35:F35 versus B11:F11 and B14:F14",
+    "issue": "Downside closing cash '=cash+B32+B11+B14+B33+B34' takes the base case's interest income (B11) and regular dividends (B14). Both depend on base-case cash and average share count. The downside therefore overstates interest when cash is lower and ignores the lower share count when buybacks are suspended. The 'downside' is not internally consistent.",
+    "fix": "Add downside rows for interest, shares and dividends, each computed from the downside cash and share path, and reference those in row 35. Show base/bull/bear behind one switch (M20) instead of a parallel block.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "Model!B44:F48 (grid) and Checks 'grid centre = closing cash less interest'",
+    "issue": "The sensitivity grid is a long closed-form formula ('=cash+revenue_base*ocf_margin*IF(ABS((1+rev_growth+$A44...') that does not rerun the model. The check has to subtract interest to make the centre tie, which shows the grid omits an element the model includes. The grid axes are growth +/-2pp and investment +/-20% (B43 '=-2*ca_c_step'), and neither is a DCF sensitivity (M16, M17).",
+    "fix": "Replace it with a live data table or a full-model recompute. Make the grid centre equal the base output exactly without adjustments. Build the required grids: value per share by WACC x g and by WACC x exit multiple.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!share_price = 20.8 ($), range 16.33 to 33.22; Inputs!cash_yield = 4.2%",
+    "issue": "Edita is an Egyptian company, but the price is labelled '$' with source 'Yahoo Finance close 2026-12-07', and the cash yield is the 'US 13-week T-bill yield 4.25%'. If the price is in EGP, the currency label is wrong. The cash-flow currency, the rate and the model's '$m' header look mixed (J3). Separately, a 4.2% USD yield on cash earned by an Egyptian business is the wrong rate. The two dates (12-07, 12-08) also differ for no stated reason.",
+    "fix": "Confirm the listing currency of the price. Put the whole model in one currency (EGP, or USD with a stated FX path). Source cash yield from the local treasury or deposit rate. Use a single dated pricing date.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs: rev_growth, ocf_margin, capex_growth, down_growth, down_margin_cut, capex_overrun, special_dps, buyback",
+    "issue": "These are sourced as 'assumption (F..)'. The F-numbers point to a research-tab reference that is not in the workbook, and no tab shows the rationale. Downside values (-5.0%, 3.0% cut, 15.0% overrun) have no stated basis, so M2 and M29 fail.",
+    "fix": "Add a research or sources tab so that each F-reference resolves to a document, page and date. For each assumption give the rationale, a low/high range and, if illustrative, who would confirm it.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "presentation",
+    "where": "model; Cover; Outputs",
+    "issue": "There is no deck, no football field, no comparison with the market price or consensus target (J4), and no thesis or recommendation. The Cover's first line says the file is incomplete, so it cannot go to a client.",
+    "fix": "Once the DCF exists, add a one-page conclusion on Outputs: value per share versus the current price, the gap decomposed, and what you believe. Produce the deck pages listed in J5.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "Model!F15 '=0'; Model!B43 '=-2*ca_c_step'",
+    "issue": "A typed 0 sits in a forecast row, and the grid axis has a hard-coded multiplier 2. Both are small, but they are the kind of constant M18 forbids.",
+    "fix": "Make the special dividend a row driven from an input per year, and put the grid's step count on Inputs.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Inputs (assumption book)",
+    "what": "Each input is a named cell with a unit, a low/high range and a source column. share_price (20.8, range 16.33 to 33.22 from the 52-week closing range) and cash_yield (4.2%, range 3.0% to 5.0%) carry a dated source.",
+    "why": "This is the right discipline for M2. Extend it to every input and the base is there."
+   },
+   {
+    "where": "Model rows 33-34, 38-39",
+    "what": "The downside defers the special dividend and suspends the buyback in any year that would breach the cash floor, with counters for the years and amount affected.",
+    "why": "It tests a real board policy, with a floor, instead of assuming payouts continue, and it reports how much policy changed."
+   },
+   {
+    "where": "Model (formula samples); 'Hard-coded numbers inside formulas'",
+    "what": "Formulas use named inputs consistently across B:F, and the hard-code scan finds none outside the input tabs. There are no error cells.",
+    "why": "The wiring is clean. It will carry a proper DCF once inputs and logic are replaced."
+   },
+   {
+    "where": "Cover",
+    "what": "The Cover states plainly that the inputs are INCOMPLETE and lists what is missing.",
+    "why": "It is honest about the state of the file. Keep that flag live in the checks, not only on the Cover."
+   }
+  ],
+  "to_8": [
+   "Build the DCF the brief asked for: forecast, WACC, Gordon and exit-multiple terminal values with the cross-check, mid-year discounting, EV-to-equity bridge, diluted value per share, both sensitivity grids and a base/bull/bear switch. The cash-returns model is not a substitute.",
+   "Populate every input from Edita's filings, with document, page, date, range and rationale. Replace 'assumption (F..)' with resolvable sources. Fix the currency (price, yield, model header) so the whole model is in one currency.",
+   "Rebuild the forecast from drivers (segments or volume x price, a market CAGR, an EBITDA margin path, D&A, capex with maintenance/growth split, NWC days) that fade to a steady state. Replace the flat 12.0% growth and 12.0% margin.",
+   "Rewrite the Checks tab so it fails on an empty or wrong model, and make the Outputs answer say what the value is versus the market, with the gap decomposed. Today a model of zeros reports 'OK' and 'Yes'."
+  ],
+  "research_requests": [
+   {
+    "question": "Edita's last full-year revenue, operating profit, D&A, capex and working capital for at least three years, from the annual report, with page references.",
+    "why": "Every forecast starts from these. They are currently 0, so the spread (M33) and the base year are missing."
+   },
+   {
+    "question": "Edita's net debt or cash, leases, minorities and other claims, plus the diluted share count (filing and date), at the latest balance sheet.",
+    "why": "The EV-to-equity bridge and value per share (M14, M15, M24, M25) depend on them."
+   },
+   {
+    "question": "The listing currency of the 20.8 share price, and the relevant local risk-free rate, ERP and treasury yield for Egypt (or the USD equivalents with an FX path).",
+    "why": "The model mixes a '$' price with a US T-bill yield for an Egyptian company, so WACC and the cash yield cannot be trusted until this is settled."
+   },
+   {
+    "question": "Peer set with EV/EBITDA multiples and dates for the exit-multiple terminal value, plus the market growth outlook for Egyptian packaged baked goods and snacks.",
+    "why": "M11, M27 and M34 require a named peer set and a sourced market view."
+   }
+  ]
+ }
+}
