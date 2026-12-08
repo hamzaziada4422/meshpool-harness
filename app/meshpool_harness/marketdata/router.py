@@ -98,7 +98,7 @@ def source_ids() -> list[str]:
 # ---------- fetching ----------
 
 def label(v, retrieved: str) -> str:
-    where = "Desktop API, this computer" if v.kind == "terminal" else "Meshpool connector"
+    where = "Desktop API, this computer" if v.kind == "terminal" else "meshpool connector"
     return f"{v.name} ({where}), retrieved {retrieved}"
 
 
@@ -158,7 +158,7 @@ def build_args(kind: str, ticker: str, tool: dict) -> dict:
                 break
     missing = [k for k in req if k not in args]
     if missing or (not args and req):
-        raise VendorError(f"The {tool.get('name')} tool needs {', '.join(missing or req)}, which Meshpool cannot fill "
+        raise VendorError(f"The {tool.get('name')} tool needs {', '.join(missing or req)}, which meshpool cannot fill "
                           "from a ticker yet.")
     return args
 
@@ -184,7 +184,7 @@ def _mcp(v, kind: str, ticker: str) -> Result:
             raise VendorError(f"{v.name} did not connect: {CN._plain(srv.error)}")
         tool = pick_tool(v, kind, srv.tools)
         if not tool:
-            raise VendorError(f"{v.name} has no tool Meshpool can match to {kind} "
+            raise VendorError(f"{v.name} has no tool meshpool can match to {kind} "
                               f"(it offers: {', '.join(t['name'] for t in srv.tools)[:300]}).")
         text, is_err = srv.call(tool["name"], build_args(kind, ticker, tool))
     finally:

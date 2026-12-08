@@ -99,7 +99,7 @@ def diagnose() -> dict:
         return {"ok": False, "problem": "library", "message": "Bloomberg's API library is not installed yet."}
     if not terminal_up():
         return {"ok": False, "problem": "terminal", "message": "No Bloomberg Terminal found on this computer. Open "
-                "the Terminal, log in, and keep it running; Meshpool talks to it on localhost:8194."}
+                "the Terminal, log in, and keep it running; meshpool talks to it on localhost:8194."}
     return {"ok": True, "problem": "", "message": "Bloomberg Terminal found."}
 
 

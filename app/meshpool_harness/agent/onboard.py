@@ -21,7 +21,7 @@ def _note() -> str:
 
 
 KEY_URL = "https://meshpool.ai/auth/signup"          # new users sign up there and create a key
-STEPS = 3
+STEPS = 2            # the numbered steps, the same two as the web card: a key, then where it works. Import is optional.
 
 
 def _p(s: str = "") -> None:
@@ -59,7 +59,15 @@ def _choose(st, options: list[tuple[str, str]], default: int = 1) -> int | None:
         _p(st.amber(f"    Type a number from 1 to {len(options)}."))
 
 
-def _step(st, n: int, title: str, lead: str = "") -> None:
+def _step(st, n: int | None, title: str, lead: str = "") -> None:
+    if n is None:                        # an optional extra, not counted
+        _p()
+        _p(f"  {st.dim('Optional')}")
+        _p(f"  {st.bold(title)}")
+        if lead:
+            _p(f"  {st.dim(lead)}")
+        _p()
+        return
     dots = " ".join(st.blue("●") if i <= n else st.dim("○") for i in range(1, STEPS + 1))
     _p()
     _p(f"  {dots}  {st.dim(f'Step {n} of {STEPS}')}")
@@ -218,7 +226,7 @@ def _key_step(st, header: bool, n: int | None, custom: bool) -> bool:
         _p()
     else:
         _p(f"  No key yet? Sign up at {st.blue(KEY_URL)}. {_note()}")
-        _p(st.dim("  Press Enter with nothing typed to open it."))
+        _p(st.dim("  Copy a key from that page and paste it below."))
         _p()
     reset = {}
     saved_base = (C.read().get("MESHPOOL_BASE_URL") or "").rstrip("/")
@@ -237,12 +245,7 @@ def _key_step(st, header: bool, n: int | None, custom: bool) -> bool:
         if not key and custom:
             continue
         if not key:
-            try:
-                import webbrowser
-                webbrowser.open(KEY_URL)
-                _p(st.dim(f"    Opened {KEY_URL}. Copy your key there, then paste it here."))
-            except Exception:  # noqa: BLE001
-                _p(st.dim(f"    Open {KEY_URL} in your browser, copy your key, then paste it here."))
+            _p(st.dim(f"    Get a key at {KEY_URL}, then paste it here. Press Ctrl+C to leave."))
             continue
         os.environ["MESHPOOL_API_KEY"] = key
         _p(st.dim(_checking_text(os.environ["MESHPOOL_BASE_URL"], custom)))
@@ -354,8 +357,8 @@ def _agent_note(st) -> None:
 
 
 def provider_step(st, n: int = 1) -> bool:
-    """Step 1: what Meshpool runs on. Setup offers the Meshpool key. Another OpenAI-compatible key is offered when this
-    setup already uses one or the sign-ins are switched on, and a ChatGPT sign-in only then (providers.signins_on)."""
+    """Step 1: what meshpool runs on. Setup offers the meshpool key and another OpenAI-compatible key, the same two
+    choices as the web card. A ChatGPT sign-in is offered only when it is in use or the sign-ins are on."""
     _step(st, n, "Choose how meshpool runs", "You can change this any time with `meshpool setup`.")
     from meshpool_harness import harnesses as HR
     from meshpool_harness import providers as PV
@@ -364,7 +367,7 @@ def provider_step(st, n: int = 1) -> bool:
             ("custom", "Another API key", "OpenAI or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]
-    opts = [o for o in opts if o[0] == "meshpool" or o[0] == cur or PV.signins_on()]
+    opts = [o for o in opts if o[0] in ("meshpool", "custom") or o[0] == cur or PV.signins_on()]
     d = next((i for i, o in enumerate(opts, 1) if o[0] == cur), 1)
     while True:
         c = _choose(st, [(o[1], o[2]) for o in opts], d) if len(opts) > 1 else 1
@@ -450,7 +453,7 @@ def _where_step(st, start: Path) -> Path | None:
 # ---------- step 3: bring your setup ------------------------------------------------------------------------------
 
 def _import_step(st) -> bool:
-    _step(st, 3, "Bring your setup", "Your skills, tools and what your current assistant knows about you.")
+    _step(st, None, "Bring your setup", "Your skills, tools and what your current assistant knows about you.")
     try:
         from meshpool_harness import importer
         found = importer.scan()
@@ -616,10 +619,10 @@ def run(start: str | None = None, st=None) -> Path | None:
     C.load_into_env()
     _p()
     if os.environ.pop("MESHPOOL_FROM_INSTALLER", ""):     # the installer just showed the logo
-        _p(f"  {st.bold('Welcome to meshpool.')} {st.dim('Three quick steps and you can start.')}")
+        _p(f"  {st.bold('Welcome to meshpool.')} {st.dim('Two quick steps and you can start.')}")
     else:
         for row in B.banner(st.depth, ["", st.bold("Welcome to meshpool."),
-                                       st.dim("Three quick steps and you can start.")]):
+                                       st.dim("Two quick steps and you can start.")]):
             _p(row)
     if not provider_step(st, 1):
         _p(st.red("  Setup stopped. Run `meshpool setup` to finish it."))

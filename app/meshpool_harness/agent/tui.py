@@ -1477,7 +1477,8 @@ def ask_key(force: bool = False) -> bool:
             print("meshpool login needs an interactive terminal to ask for the key. Without one, set "
                   f"MESHPOOL_API_KEY=... in the environment, or add it to {C.config_path()}.", file=sys.stderr)
         else:
-            print(f"No API key. Run: meshpool login   (or add MESHPOOL_API_KEY=... to {C.config_path()})",
+            print(f"No API key. Run: meshpool login   (or add MESHPOOL_API_KEY=... to {C.config_path()})\n"
+                  "To see what meshpool would cost on your usage first, with no key: meshpool shadow",
                   file=sys.stderr)
         return False
     from meshpool_harness.agent import onboard
