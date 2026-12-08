@@ -331,5 +331,13 @@
  "retry.report": "Report this",
  "retry.report_tip": "Opens a GitHub issue with this error, your version and system. Your chat is not included.",
  "retry.stopped": "This answer stopped here.",
- "a11y.resize_region": "Resize panels"
+ "a11y.resize_region": "Resize panels",
+ "drop.title": "Drop your financials, a deck or a company name",
+ "drop.sub": "Drop files here, or click to choose them. meshpool starts the right build for you.",
+ "drop.name_label": "Company name",
+ "drop.name_ph": "or type a company name and press Enter",
+ "drop.prompt_deck": "Tidy the deck I attach: fix wording and layout, keep every number, and give me the updated deck.",
+ "drop.prompt_company": "Build a DCF valuation in Excel for {company}. Research the figures yourself and cite where each one comes from, with my assumptions shown in one place and the result on the first sheet.",
+ "drop.what_to_do": "What should I do with these files?",
+ "calm.retrying": "Still working on it. This is taking a little longer than usual."
 }

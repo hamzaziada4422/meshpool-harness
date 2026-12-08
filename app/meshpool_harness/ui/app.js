@@ -2080,7 +2080,7 @@ const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Try
 // M43: a reply that was cut off while the engine retries must not read as a finished paragraph, and the line that
 // says so carries "Report this" (the chat itself is never attached).
 function retryLine(el, text, ev) {
-  el.textContent = text + " ";
+  el.textContent = (document.body.classList.contains("calm") ? T("calm.retrying") : text) + " ";
   const b = document.createElement("button"); b.className = "linkbtn"; b.type = "button"; b.dataset.rp = "1"; b.textContent = T("retry.report");
   b.title = T("retry.report_tip"); b.addEventListener("click", () => reportProblem(String(ev.text || text)));
   el.appendChild(b);

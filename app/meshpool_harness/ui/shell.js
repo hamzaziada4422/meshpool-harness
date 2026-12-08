@@ -562,7 +562,11 @@ function morph(el, html) { const t = document.createElement("template"); t.inner
 function setHTML(el, html, tight) { if (tight) html = html.replace(/>\s+</g, "><").trim(); if (!el || el._h === html) return false; el._h = html; morph(el, html); return true; }
 function stepLabel() { const pd = planData(); return pd ? `Step ${Math.min(pd.current + 1, pd.total)} of ${pd.total}` : "Progress"; }
 function updateStep() { const el = $("#stepLbl"); if (el) setTxt(el, stepLabel()); }
+// Calm mode: for chat-mode people the internal machinery (review rounds, check findings, goal checks, the first draft before a
+// check) never shows. It stays in the events, the run trace and "Report a problem"; developer mode (mp_dev) shows it again.
+function applyCalm() { try { document.body.classList.toggle("calm", chatMode() && localStorage.getItem("mp_dev") !== "1"); } catch (e) { /* no storage */ } }
 function renderTop() {
+  applyCalm();
   const v = S.cur?.view, onProject = S.view === "project", onPage = S.view === "page";
   const hidden = $("#app").classList.contains("noside") || $("#app").classList.contains("autoside") || narrow();
   const root = curRoot();
