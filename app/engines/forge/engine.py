@@ -1118,12 +1118,15 @@ def edit_slide_title(task: str, deck: str, *, workdir: str) -> dict | None:
 HARD_RULES = {"P16": "the slide count is not the one asked for", "P14": "a title or sentence states a figure its chart does not show"}
 
 
-def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str) -> tuple[str, str, list]:
+def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, task: str = "") -> tuple[str, str, list]:
     """M61 (audit, 8 Dec 2026): a deck that fails a HARD check is still written, but it is never handed over as the result.
     It is renamed '... (DRAFT, failed checks).pptx', the answer leads with which checks failed and why, and ok is False, so
     the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
     hard = [r for r in failing or [] if r in HARD_RULES]
-    if wanted and made < wanted and "P16" not in hard:
+    if re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|not more than)\s+\d+", task or "") and made <= (wanted or made):
+        hard = [r for r in hard if r != "P16"]        # an upper bound is met by fewer pages
+    at_most = bool(re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|max\.?|not more than)\s+\d+", task or ""))
+    if wanted and made < wanted and not at_most and "P16" not in hard:
         hard.append("P16")
     if not hard:
         return pptx, answer, []
@@ -1329,7 +1332,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
     if qual and not qual.get("ready"):
         answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
-    pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer)    # M61: a deck that fails
+    pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer, task)    # M61: a deck that fails
     return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None,

@@ -1,0 +1,302 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "cover",
+  "title": "The water cycle: the sun keeps the same water moving between sea, sky and land",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with the answer in the subtitle. Date: December 2026. Navy theme, read density.",
+  "dashes": [
+   "Brief: 5 slides, navy theme, read density (F1)",
+   "Cover date December 2026 (F2)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "Summary",
+  "section_no": "0",
+  "section_icon": "summary",
+  "title": "One closed loop of four steps, powered by the sun, delivers all the fresh water we use",
+  "archetype": "executive_summary",
+  "visual": "executive summary",
+  "intent": "argument",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Governing thought plus three numbered points, one per section, in the order of the later slides. No metrics panel and no decision line, because the sources give no sized figures.",
+  "dashes": [
+   "Point 1: the loop is closed, so water is recycled and never created or lost (general principle; [GAP: cite a science-agency page])",
+   "Point 2: four steps (evaporation, condensation, precipitation, collection) repeat continuously ([GAP: cite source])",
+   "Point 3: the loop explains why rain, rivers and groundwater are linked, and why local weather changes supply ([GAP: cite source])"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "The sun drives a closed loop that keeps the same water moving everywhere",
+  "section_no": "1",
+  "section_icon": "sun",
+  "title": "The sun powers one closed loop that moves the same water between ocean, air and land",
+  "archetype": "issue_tree",
+  "visual": "driver tree",
+  "intent": "structure",
+  "evidence": [],
+  "layout": "main_stack",
+  "parts": [
+   {
+    "type": "cycle",
+    "heading": "The sun keeps the loop turning, with no start and no end",
+    "steps": [
+     {
+      "title": "Evaporation",
+      "text": "Sun heats oceans, lakes and plants, lifting water into the air as vapour."
+     },
+     {
+      "title": "Condensation",
+      "text": "Rising vapour cools and gathers into clouds."
+     },
+     {
+      "title": "Precipitation",
+      "text": "Gravity returns the water to land and sea as rain or snow."
+     },
+     {
+      "title": "Collection",
+      "text": "Runoff and seepage feed rivers, groundwater and the sea."
+     }
+    ],
+    "center": "Same water, reused"
+   },
+   {
+    "type": "chart",
+    "heading": "Where the Earth's water sits, % of total",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Oceans",
+      "Ice caps and glaciers",
+      "Groundwater",
+      "Lakes, rivers, soil and air"
+     ],
+     "series": [
+      {
+       "name": "Share of Earth's water",
+       "values": [
+        96.5,
+        1.7,
+        1.7,
+        0.1
+       ]
+      }
+     ],
+     "unit": "%",
+     "decimals": 1,
+     "highlight_categories": [
+      "Oceans"
+     ],
+     "auto": false
+    }
+   },
+   {
+    "type": "callout",
+    "heading": "So what",
+    "bullets": [
+     "**No start or end:** the loop has no beginning, so the same water is used again and again.",
+     "**Small stores move fastest:** the air and rivers hold little but pass water along constantly."
+    ]
+   }
+  ],
+  "needs": "A cycle diagram of four stages beside one bar chart of where Earth's water is stored (ocean, ice, groundwater, surface and air), and a 'so what' callout: the loop has no start or end, so water is reused. Chart shares are the widely used USGS global water distribution, rounded to sum to 100%; confirm against the source before issue.",
+  "dashes": [
+   "The sun supplies the heat that lifts water from oceans, lakes and plants into the air ([GAP: cite source])",
+   "Gravity returns that water to land and sea as rain or snow, closing the loop ([GAP: cite source])",
+   "Water changes state (liquid, vapour, ice) but the total in the system stays the same ([GAP: cite source])",
+   "Global water distribution: oceans about 96.5%, ice caps and glaciers about 1.7%, groundwater about 1.7%, everything else about 0.1% ([GAP: cite USGS Water Science School and verify rounding])"
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "structure fits built-in layout (matrix framework) (0.50)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Four repeating steps move water, and each one has a clear cause",
+  "section_no": "2",
+  "section_icon": "steps",
+  "title": "Four steps, from evaporation to collection, each change where water sits and what form it takes",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [],
+  "needs": "Four rows (evaporation, condensation, precipitation, collection) by two lenses: what happens, and what causes it or where the water ends up. Each cell a lead sentence plus 2 bullets in plain words, with no invented numbers. Row icons: sun, cloud, rain, river.",
+  "dashes": [
+   "Evaporation: heat turns surface water and plant moisture into vapour ([GAP: cite source])",
+   "Condensation: rising vapour cools and forms cloud droplets around dust ([GAP: cite source])",
+   "Precipitation: droplets grow heavy and fall as rain, snow or hail ([GAP: cite source])",
+   "Collection: runoff and seepage feed rivers, lakes, groundwater and the sea ([GAP: cite source])"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "The loop explains why local weather and water supply vary and stay linked",
+  "section_no": "3",
+  "section_icon": "home",
+  "title": "Because water is recycled, a change at one stage shows up in supply everywhere else",
+  "archetype": "grid",
+  "visual": "from-to rows with the size of the shift",
+  "intent": "from_to",
+  "evidence": [],
+  "needs": "Report what the loop means for the reader, with no recommendation. Rows pair the everyday experience with the cycle stage behind it (tap water and rivers, rain and cloud, dry spells and evaporation, groundwater and slow seepage). One callout: the water in a glass has been through the loop many times. No numbers beyond those the sources give.",
+  "dashes": [
+   "Tap water starts as rain or snow collected in rivers, lakes or groundwater ([GAP: cite source])",
+   "Dry spells and floods reflect different balances between evaporation and precipitation in a place ([GAP: cite source])",
+   "Groundwater refills slowly through seepage, so it responds more slowly than rivers ([GAP: cite source])"
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "shift",
+    "callout"
+   ]
+  }
+ }
+]

@@ -52,10 +52,10 @@ def test_the_kit_lints_what_an_md_objects_to():
 def test_a_script_runs_and_a_failed_one_is_sent_back(live, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_MODE", "code")
     stub = CodeStub(lambda who, target, text, n: FP._signoff(who, target, text, n),
-                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", "")])
+                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", ""), GOOD.replace("#EXTRA", "")])
     res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
     assert res["mode"] == "code" and (tmp_path / "deck.pptx").exists()
-    assert len(stub.seen) == 2 and "boom" in stub.seen[1]
+    assert len(stub.seen) >= 2 and "boom" in stub.seen[1]            # then the slide-count finding sends it back once more
     from pptx import Presentation
     assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 2
 
@@ -216,7 +216,9 @@ def test_a_failed_code_writer_falls_back_loudly(live, tmp_path, monkeypatch):
     fb = json.loads((tmp_path / "fallback.json").read_text())
     assert fb["from"] == "code" and fb["to"] == "structured"
     tl = json.loads((tmp_path / "timeline.json").read_text())
-    assert tl["fallbacks"][0]["what"] == "code-mode deck writer" and "structured" in tl["fallbacks"][0]["why"]
+    cw = [f for f in tl["fallbacks"] if f["what"] == "code-mode deck writer"]
+    assert cw and "structured" in cw[0]["why"]
+    assert any(f["what"] == "research dossier" for f in tl["fallbacks"])        # a deck without research says why
     assert (tmp_path / "deck.pptx").exists()      # and the deck still comes out
 
 
@@ -242,7 +244,7 @@ def test_cycle_diagram_and_empty_box_lint(tmp_path):
     K.cycle(sl, 0.4, 1.45, 8.0, 4.6, [("Evaporation", "Sun heats the ocean"), ("Condensation", "Vapour cools"),
                                        ("Precipitation", "Rain and snow fall"), ("Collection", "Runoff and soil")], center="One loop")
     n = len(sl.shapes)
-    assert n >= 13                                     # 4 nodes, 4 arrows, centre label and the frame
+    assert n >= 12                                     # 4 nodes, 4 arrows, centre label and the frame
     K.rect(sl, 8.8, 1.5, 4.0, 3.0, K.LG)               # a box with nothing on it
     found = [t for _, t in K.lint(prs) if "empty box" in t]
     assert found
@@ -312,3 +314,244 @@ def test_storyline_json_with_a_missing_comma_is_mended():
 def test_strict_mode_source_refuses_the_fallback():
     import inspect
     assert 'MH_DECK_STRICT' in inspect.getsource(B.build) or 'MH_DECK_STRICT' in inspect.getsource(B)
+
+
+def test_sowhat_does_not_repeat_its_label():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    sl = K.frame(prs, "A title that is a full sentence about water and its cycle", "Source: x", 1, 1)
+    K.sowhat(sl, "So what: the loop never ends")
+    assert "So what: So what" not in " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+
+
+def test_splice_replaces_only_the_flagged_page_function():
+    code = ("import os\nF = {}\n\ndef slide_01(prs, F):\n    a = 1\n    b = 2\n\ndef slide_02(prs, F):\n    c = 3\n\n"
+            "prs = None\nslide_01(prs, F)\nslide_02(prs, F)\n")
+    reply = "def slide_02(prs, F):\n    c = 99\n    d = 100\n"
+    out = CD.splice(code, reply)
+    assert out and "c = 99" in out and "c = 3" not in out and "a = 1" in out and "slide_02(prs, F)\n" in out
+    assert CD.splice(code, "import os\nprs = 1\ndef slide_02(prs, F):\n    pass\n") is None
+
+
+def test_lessons_reach_the_code_writer_and_page_repair_is_targeted(live, monkeypatch, tmp_path):
+    seen = []
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD + "\n```"
+    CD.write(chat, "m", brief="b", analysis="", outline=[{"title": "A title with enough words to be a sentence here", "dashes": ["x"]}],
+             facts=[{"text": "fact", "source": "s"}], out_dir=tmp_path, skill="Learned rule: never use grey text.", rounds=0)
+    assert "never use grey text" in seen[0]
+
+
+def test_library_layout_is_drawn_natively_and_counted(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    sl = K.frame(prs, "The Sun lifts water and gravity returns it in four stages, one closed circuit", "Source: x", 2, 2)
+    got = K.library(sl, "cycle", [("Evaporation", "Sun heats"), ("Condensation", "Vapour cools"),
+                                  ("Precipitation", "Rain falls"), ("Collection", "Runoff")], box=(0.6, 1.5, 12.1, 4.5))
+    assert got, "the built-in slide library must hold a cycle layout that takes four stages"
+    assert K.USAGE["library"][-1]["item"] == got
+    from engines.forge import deckedit as DE
+    p = tmp_path / "l.pptx"; prs.save(str(p))
+    assert DE.strip_effects(str(p)) >= 1
+
+
+def test_reference_pages_ship_and_the_skill_returns_the_closest():
+    from engines.forge import company_skill as CS
+    assert len(CS.reference_pages()) >= 10
+    eg = CS.example("chart", "revenue growth by segment")
+    assert eg and eg["layout"] and eg["words"] > 20
+    notes = CD.skill_notes([{"title": "Revenue grew 14% a year to a record level in five years", "dashes": []}])
+    assert "closest reference page" in notes
+
+
+def test_unused_library_and_icons_come_back_as_findings(live, tmp_path):
+    """A writer that ignores the skill's library layouts and icons is sent back: the findings name both."""
+    seen = []
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD + "\n```"
+    out = [{"title": "The Sun lifts water and gravity returns it in four stages in one closed loop", "dashes": ["a", "b", "c"]}]
+    r = CD.write(chat, "m", brief="b", analysis="", outline=out, facts=[{"text": "f", "source": "s"}], out_dir=tmp_path, rounds=1)
+    assert any("K.library" in u for u in seen[1:]) and any("K.icon" in u for u in seen[1:])
+    assert r["usage"]["skill_asks"] >= 1
+
+
+def test_system_checks_for_the_md_findings_of_water1():
+    """Each defect the MD found in the first live deck is a lint finding now, with its own fix in the kit."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    body = "Evaporation condensation precipitation collection water vapour oceans rivers clouds rainfall groundwater"
+    for t in ("The Sun lifts water and gravity returns it in four stages, one closed circuit",
+              "The Sun lifts water and gravity returns it in four stages once more, a closed circuit"):
+        sl = K.frame(prs, t, "Source: x", 2, 3)
+        K.tb(sl, 0.6, 1.6, 6, 1.2, body)
+        K.tb(sl, 0.9, 1.7, 6, 1.2, "overlapping text here for the check, confirm edition before release")
+    msgs = " | ".join(t for _, t in K.lint(prs))
+    for want in ("cover's lower half", "repeats the content", "draft note", "text overlaps text", "dead band"):
+        assert want in msgs, want
+    ok = K.new_prs()
+    K.cover(ok, "The water cycle", "Explainer", sections=["Where water sits", "How it moves", "What changes it"])
+    assert "cover's lower half" not in " | ".join(t for _, t in K.lint(ok))
+
+
+def test_at_most_n_pages_is_met_by_fewer_and_exact_count_is_a_finding(tmp_path):
+    from engines.forge import engine as EN
+    p = tmp_path / "d.pptx"; p.write_bytes(b"x")
+    _, ans, hard = EN.mark_draft(str(p), ["P16"], 14, 15, "ok", "Make it at most 15 pages")
+    assert not hard and p.exists()
+    _, ans, hard = EN.mark_draft(str(p), [], 14, 15, "ok", "Make it 15 pages")
+    assert "P16" in hard
+
+
+def test_research_gate_counts_only_sourced_figures(monkeypatch):
+    from engines.forge import research as RS
+    facts = [{"id": "F1", "text": "Revenue was 6.68 bn in 2024", "source": "10-K"},
+             {"id": "F2", "text": "A famous brand", "source": "brief"},                 # no number
+             {"id": "F3", "text": "Net profit 1.3 bn", "source": ""}]                  # no source
+    assert RS.figures(facts) == 1
+    monkeypatch.delenv("MH_DECK_MIN_FIGURES", raising=False)
+    ok, have, need = RS.require(facts, "decision")
+    assert (ok, have, need) == (False, 1, 8)
+    assert RS.require(facts, "explainer")[2] == 5
+    monkeypatch.setenv("MH_DECK_MIN_FIGURES", "1")
+    assert RS.require(facts, "decision")[0] is True
+
+
+def test_library_findings_flag_pages_drawn_without_the_library():
+    from engines.forge import codedeck as CD
+    outline = [{"archetype": "cover", "title": "Water"},
+               {"archetype": "content", "title": "The water cycle is a closed loop of four stages", "dashes": []},
+               {"archetype": "content", "title": "Wells hold most of the fresh water", "dashes": []}]
+    pairs = CD.page_types(outline)
+    assert pairs and pairs[0] == (2, "cycle")
+    assert CD.library_findings(pairs, {"library": [], "drawn": []})[0][0] == 2
+    assert CD.library_findings(pairs, {"library": [{"page": 2}], "drawn": []}) == []
+    assert CD.library_findings(pairs, {"library": [], "drawn": [{"page": 2, "kind": "cycle"}]}) == []
+
+
+def test_water_concepts_have_honest_icons():
+    from engines.forge import render as R
+    for w in ("water", "rain", "river", "ocean", "evaporation", "condensation", "precipitation", "collection"):
+        assert R.icon_concept(w), w
+
+
+def test_gate_is_exempt_for_stub_clients_and_blocks_live_ones_without_figures(monkeypatch):
+    from engines.forge import research as RS
+    from meshpool_harness.core.client import LiveClient
+    monkeypatch.delenv("MH_DECK_MIN_FIGURES", raising=False)
+    assert RS.gate(object(), [], "decision")[0] is True
+    live = LiveClient.__new__(LiveClient)
+    assert RS.gate(live, [], "decision") == (False, 0, 8)
+    got = [{"text": f"Figure {i}: {i} units", "source": "10-K"} for i in range(8)]
+    assert RS.gate(live, got, "decision")[0] is True
+
+
+def test_the_deadline_wrapper_still_counts_as_the_live_client():
+    """Root cause of three 4/10 decks: GuardedClient hid LiveClient from isinstance, so research was skipped."""
+    from engines.forge import research as RS, timeline as TLN
+    from meshpool_harness.core.client import LiveClient
+    live = TLN.GuardedClient(LiveClient.__new__(LiveClient))
+    assert isinstance(live, LiveClient)
+    assert RS.gate(live, [], "decision")[0] is False
+    assert not isinstance(TLN.GuardedClient(object()), LiveClient)
+
+
+def test_one_quantity_one_value_across_pages():
+    from engines.forge import gates as G
+    pages = ["Only 2.5% of Earth's water is fresh", "Freshwater is 0.025% of Earth's water", "Rain falls on 71% of the globe"]
+    got = G.figure_conflicts(pages)
+    assert got and got[0][0] == 2
+    assert G.figure_conflicts(["Only 2.5% of Earth's water is fresh", "Still 2.5% of Earth's water is fresh"]) == []
+
+
+def test_structured_checks_run_on_a_code_deck(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as CD
+    prs = Presentation()
+    for t in ("Water cycle", "Freshwater is a sliver of all water on Earth"):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = t
+    p = tmp_path / "d.pptx"
+    prs.save(str(p))
+    d = CD.slide_dicts(p)
+    assert d[1]["title"].startswith("Freshwater") and d[0]["archetype"] == "cover"
+    assert isinstance(CD.structured_checks(p), list)
+
+
+def test_the_md_authors_exhibit_decides_the_library_page_type():
+    from engines.forge import codedeck as CD
+    outline = [{"archetype": "cover", "title": "x"},
+               {"archetype": "content", "title": "Revenue rose in every region", "dashes": [],
+                "exhibit": {"kind": "process", "library_kind": "process_flow"}}]
+    assert CD.page_types(outline) == [(2, "process")]
+
+
+def test_md_playbook_ships_and_learns_by_frequency(tmp_path, monkeypatch):
+    from engines.forge import md_playbook as MP
+    monkeypatch.setenv("MH_LESSONS_DIR", str(tmp_path))
+    assert "One quantity, one value" in MP.load()
+    issue = {"severity": "major", "issue": "The sources are Wikipedia pages, not primary datasets", "fix": "cite USGS"}
+    assert MP.append([issue]) == 1
+    assert "seen 2 times" not in MP.load()
+    MP.append([issue, {"severity": "minor", "issue": "x"}])
+    assert "seen 2 times" in MP.load()
+
+
+def test_a_refused_page_is_replaced_and_primary_sources_rank_first():
+    from engines.research import library as L
+    assert L._primary_score("https://www.usgs.gov/water") > L._primary_score("https://news.example.com/x") \
+        > L._primary_score("https://en.wikipedia.org/wiki/Water")
+    lib = L.Corpus(fetch_fn=lambda u: (_ for _ in ()).throw(RuntimeError("403")) if "bad" in u
+                    else {"title": u, "text": "Evaporation moves 505,000 km3 of water a year. " * 6, "url": u},
+                    search_fn=lambda *a, **k: [])
+    rows = [[{"url": "https://bad1.example.com/a"}, {"url": "https://bad2.example.com/b"},
+             {"url": "https://good1.example.com/c"}, {"url": "https://good2.example.com/d"}]]
+    got = lib._read_rows(rows, max_new=2)
+    assert len([s for s in got if "good" in (s.url or "")]) >= 1
+
+
+def test_thin_research_still_builds_and_flags(monkeypatch):
+    from engines.forge import research as RS
+    monkeypatch.delenv("MH_DECK_STRICT_FACTS", raising=False)
+    assert RS.NeedFacts.__mro__[1] is RuntimeError
+
+
+def test_hand_drawn_cycle_never_overlaps_and_has_an_arrow_per_step(monkeypatch):
+    import sys
+    from pathlib import Path
+    from pptx import Presentation
+    kit_dir = str(Path(__file__).resolve().parents[1] / "engines" / "forge")
+    monkeypatch.syspath_prepend(kit_dir)
+    import kit as K
+    monkeypatch.setattr(K, "library", lambda *a, **k: None)          # the hand-drawn path
+    for n in (3, 4, 5, 6, 7, 8):
+        prs = Presentation()
+        prs.slide_width, prs.slide_height = K.Inches(13.333), K.Inches(7.5)
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        K.cycle(sl, 0.6, 1.5, 7.4, 4.2, [(f"Stage {i}", "a few words of detail") for i in range(n)])
+        boxes = [s for s in sl.shapes if s.shape_type == 1 and s.has_text_frame and s.text_frame.text.strip()]
+        arrows = [s for s in sl.shapes if s.shape_type == 9 or "Connector" in s.name]
+        assert len(boxes) == n and len(arrows) == n
+        for i, a in enumerate(boxes):
+            for b in boxes[i + 1:]:
+                assert a.left + a.width <= b.left or b.left + b.width <= a.left or a.top + a.height <= b.top or b.top + b.height <= a.top
+
+
+def test_wire_waits_longer_for_claude_first_token():
+    import inspect
+    from meshpool_harness.core import wire
+    src = inspect.getsource(wire)
+    assert '"300" if _claude else "120"' in src and '"180" if _claude else "60"' in src

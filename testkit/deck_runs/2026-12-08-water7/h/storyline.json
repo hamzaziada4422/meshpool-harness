@@ -1,0 +1,244 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle: why the same water keeps coming back, and why it falls unevenly",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover dated December 2026, navy theme. The subtitle gives the answer: water is recycled, never used up, but the loop delivers it unevenly. The title does not repeat the executive summary title.",
+   "dashes": [
+    "Brief: explainer for a general audience, 5 slides, read density, navy theme (F1)",
+    "Cover date December 2026 (F2)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Summary",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "The sun recycles the same water endlessly, but rain delivers it unevenly, so local supply follows local rain",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "The governing answer, one point per section in section order, each a claim with its logic. Point 1: water moves through four stages in a loop with no start and no end. Point 2: the sun, wind and gravity power the loop, so no water is consumed. Point 3: the loop delivers water unevenly, so rain, not total water, sets local supply. No metrics panel and no decision line, because the facts hold no sourced figure. This is the only slide that sums up; slides 1.1 to 3.1 build on it and do not restate it.",
+   "dashes": [
+    "Water is not consumed: every stage hands water to the next, and it returns to the sea after rain and runoff",
+    "Supply differs by place because rain falls unevenly, even though the loop recycles the same water everywhere"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Water travels a loop of four stages with no start and no end",
+   "section_no": "1",
+   "section_icon": "loop",
+   "title": "Water moves through four stages in a loop with no start and no end",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [],
+   "needs": "The only slide that explains the mechanism. A cycle diagram of four stages: evaporation, condensation, precipitation, collection. Each stage has a one-line plain-words definition and an icon (sun, cloud, rain, river), and the arrows run in a closed circle. One annotation on evaporation says the sun's heat starts the lift. The so-what is that you can enter the loop at any stage, because nothing in it is used up. No numbers are shown: the facts hold no sourced quantity or timescale per stage, so none is invented.",
+   "dashes": [
+    "Evaporation: heat turns liquid water from seas, lakes, soil and leaves into invisible vapour",
+    "Condensation: rising vapour cools and forms cloud droplets; precipitation returns it as rain or snow",
+    "Collection: water gathers in rivers, soil, groundwater and seas, and the next round of evaporation begins"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "The sun, wind and gravity power the loop, so no water is used up",
+   "section_no": "2",
+   "section_icon": "sun",
+   "title": "Sun heat lifts water, wind carries vapour inland and gravity brings it back down",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [],
+   "needs": "Three icon rows, one per force, with columns [Force, What it does, What it moves]. Row 1, the sun (icon: sun): heat drives evaporation, mostly from the open sea. Row 2, wind (icon: wind): air currents carry vapour and cloud from sea to land, which is how rain reaches places far from water. Row 3, gravity (icon: mountain): pulls rain and runoff downhill to rivers and back to the sea. Each cell has a bold lead sentence and 1-2 evidence lines in words only. A callout says the loop is powered by the sun and closed by gravity, so it needs no new water. No percentages: the ocean share of evaporation and rainfall is not in the facts, so the slide says the oceans are the main source and the main destination without a figure. This slide adds the forces; slide 1.1 owns the stages.",
+   "dashes": [
+    "Solar heat supplies the energy that turns liquid water into vapour",
+    "Wind moves moist air from sea to land, so rain can fall far from where the water evaporated",
+    "Gravity returns rain and runoff to rivers, lakes and the sea, which closes the loop"
+   ],
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The loop delivers water unevenly, so local rain decides local supply",
+   "section_no": "3",
+   "section_icon": "home",
+   "title": "Rain falls unevenly, so your tap, your flood risk and your dry spells all depend on local rain",
+   "archetype": "grid",
+   "visual": "big numbers page",
+   "intent": "argument",
+   "evidence": [],
+   "needs": "Label rows, each saying what the loop does in that place and what it means for the reader: tap water (rain or snowmelt collected upstream, treated, used, then returned to the loop), floods (heavy rain reaches rivers faster than they can carry it), droughts (dry spells where rain stops and stores run down), and why local water use matters locally (water used at home returns to the loop but not necessarily to the same place or time). A callout closes the deck with the implication: the loop never loses water, but it does not deliver it evenly, so what a reader sees at home is local rain, not the global total. No recommendation, plan or approval. The facts hold no sourced regional rainfall figures, so the slide makes the point in words and does not chart rainfall by place.",
+   "dashes": [
+    "Tap water is rain or snowmelt collected upstream, treated, and later returned to the loop",
+    "Heavy rain can reach rivers faster than they carry it away, which causes floods, while dry spells run stores down",
+    "Distance from the sea, mountains and wind direction shape how much rain a place gets"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": "big_numbers",
+    "pattern": "numbers:hero",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "big numbers page",
+    "confidence": 0.7,
+    "why": [
+     "argument fits big numbers page (0.35) (the storyline's own choice)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "text_points",
+      "kind": null,
+      "annotations": [],
+      "label": "Argument in words",
+      "visual": "text_points",
+      "pattern": "text:points",
+      "arch": "argument_only",
+      "why": "argument fits argument in words (0.70)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "argument fits two columns of words (0.50)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,1240 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 6.0,
+    "proof": 5.0,
+    "visuals": 5.67,
+    "craft": 6.0,
+    "language": 7.0
+   },
+   "overall": 5.78,
+   "calibrated": 5.78,
+   "verdict": "revise",
+   "headline": "The answer is on page 2 and the structure is sound, but a board cannot yet approve 'do not buy' because the deck never sizes what Pirelli is worth, what Ferrari would gain, or what a synergy would be.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "storyline (slides 2, 10-14)",
+     "issue": "There is no standalone value for Pirelli and no effect on Ferrari (EPS, margin, multiple, leverage). The price block is trading-range arithmetic: 52-week position, clearing the 52-week high, and a funding-cost bar. Slide 14 admits it: 'No standalone value, EPS effect or precedent is sourced, so the walk-away price is a rule, not yet a number'. A 'do not buy' call needs at least a bracketed value, or a plain statement that the paper is a screening view.",
+     "fix": "Add one page with a Pirelli value range from trading comps and precedents, and the EPS and leverage effect on Ferrari at 0%, 15% and 30% premium. If the data cannot be sourced, reframe the deck as a 'screening view' on the cover and on slide 2, and make the mandated valuation the first ask.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 title: 'control costs a premium that no synergy yet pays'",
+     "issue": "No page sizes a synergy. Slide 12 says only that 'no sourced synergy covers it'. Absence of a source is not evidence that no synergy pays. The headline claims more than the deck proves.",
+     "fix": "Retitle slide 2 'Control would need $0.17 a share of synergies we cannot yet source, so partner first'. Or size a procurement and development synergy range and compare it with the premium.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 2: 'Any offer must pass $6.98, 11.9% above the $6.24 close'",
+     "issue": "Pirelli's primary listing is Milan, in euros. The $ price is shown with no FX rate or date. A board reader cannot tell whether the figure is converted or is the wrong currency. The 'Source: Yahoo Finance' line does not settle it.",
+     "fix": "State the EUR price, the EUR/USD rate and its date in the footnote, or show Pirelli in euros throughout. Apply the same fix on slides 10-13.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 row 3: 'Shares would be issued near their top' vs slide 10 title: 'Ferrari's are the stronger currency'",
+     "issue": "The deck contradicts itself. Slide 5 says Ferrari stock is expensive and dilutive. Slide 10 says it is the stronger currency. The two pages use different measures: 6.0% below the high against 79% of the range. The reader is left to reconcile them.",
+     "fix": "Pick one reading and use one measure. Delete the 'currency cheap?' row on slide 5, since it does not test the volume claim, and let slide 10 carry the currency argument. Or reword slide 10 so it explains why 'strong relative to Pirelli' is not the same as 'cheap to issue'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 3, 4 and 8",
+     "issue": "Slide 3 gives the register and the two blocks. Slide 4 retells the same register as a timeline. Slide 8 says again that control needs both blocks, 60.3% together. Slide 2 and slide 6 (the 'Italian anchor' row) say it too. This is one point on four or five pages, and it is not MECE.",
+     "fix": "Merge 3, 4 and 8 into two pages. Page one: who holds what (slide 3 chart). Page two: whether either holder would sell, with the timeline as the evidence. Drop the repeated '60.3%' bullets.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4 title: 'register has shifted from Chinese state-linked holders toward Italian ones'; so-what: 'ownership is fluid and now Italian-anchored'",
+     "issue": "The page's own data shows Sinochem, a Chinese state-linked holder, still holds the largest block at 34.1%. 'Italian-anchored' overstates the shift. 'The register moved twice within 12 months' has no source on the page. The timeline has a vague '2024' step and no shares moved, in percent, for Silk Road Fund or Camfin.",
+     "fix": "Retitle 'Silk Road Fund has exited, but Sinochem still holds 34.1% and Camfin 26.2%, so Pirelli's owners are not settled'. Give the date and percentage for each step. Cut or source 'moved twice within 12 months'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slides 3, 4, 6 sources: 'Pirelli register as reported at en.wikipedia.org (holdings as of Jan 2025)'",
+     "issue": "A board paper dated December 2026 rests its ownership case on a Wikipedia register that is nearly two years old. Slide 3 notes it is 'not refreshed to 8 Dec 2026', and the so-what then says the register must be refreshed before any approach. The paper tells the reader its own central fact is stale.",
+     "fix": "Refresh the holdings from Pirelli's latest filing and Consob. Cite those. If that is not possible, put the staleness in the slide 2 caveat and move the Wikipedia source to a footnote.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "cover and slide 2: 'commit no equity now' vs 'bid for control only below a walk-away price'",
+     "issue": "The recommendation is 'do not buy', yet it also keeps a conditional bid for control. The walk-away price is undefined (slide 14 calls it 'a rule'). The board is asked to approve a ceiling that does not exist. The 'Joint venture' row is dismissed only as 'Not evidenced'.",
+     "fix": "Separate the two decisions. Decision 1 is to approve the supply and first-offer-right path now. Decision 2 is to set a walk-away price after the valuation, on a stated date. Say so in the slide 2 so-what. For the joint venture, say why it fails (no structure, no terms) or drop the row.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 6 (full text table) and slide 5 (text table)",
+     "issue": "Slide 6 is a table of sentences, with no visual carrying the neutrality point. Two of its five rows (Government, Italian anchor) are about control feasibility, not neutrality. One row concedes 'no customer data in the evidence'. The title also has a clumsy construction: 'Owning the supplier to the whole F1 grid and Ferrari's rivals'.",
+     "fix": "Retitle 'Owning Pirelli would make Ferrari the sole tyre supplier to every F1 team, rivals included'. Build a simple before/after diagram: today Ferrari is one customer of Pirelli; after, Ferrari owns Pirelli and rivals buy from it. Move the Government and Italian anchor rows to the control page. Drop the 'no customer data' row or ask for the data.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 2, right column; slide 5, right column and area under the table",
+     "issue": "Dead space. On slide 2 the 'Why partner' bullets end about 60% of the way down and leave the lower right empty. On slide 5 the table ends well above the so-what bar. The pages look unfinished, and the layout does not adapt to the content.",
+     "fix": "Size the tables to fill the body. On slide 2 add one headline number to the right column, such as '$0.17 a share, every year' as a large callout, above the bullets.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 2: '5.00% + 0.82 x 5.0% illustrative premium'",
+     "issue": "Cost-of-equity arithmetic is dropped into an executive-summary bullet without a label, and the term 'illustrative premium' is unexplained. A CEO will not parse it.",
+     "fix": "Write 'New shares cost about 9.1% a year (risk-free 5.00% + beta 0.82 x 5.0% equity premium)' on slide 13 and give only '9.1%' on slide 2.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 2 vs slide 11: '11.9%' and '12% premium'",
+     "issue": "The same premium is shown as 11.9% on slide 2 and 12% in the slide 11 title.",
+     "fix": "Use 11.9% everywhere, or round to 12% everywhere.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 3 chart",
+     "issue": "'Both blocks' (60.3) is a sum of the first two bars. It stands beside the parts as if it were a fourth shareholder. The reader must work out that the bars do not add to 100.",
+     "fix": "Use one stacked bar: 34.1 + 26.2 + 39.7 = 100, with a bracket labelled '60.3 = both blocks' and a 50% majority line.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 1, 2, 4 (typography)",
+     "issue": "On slide 1 the title leaves 'price' as an orphan on its own line. The orange rule sits a few pixels left of the text edge. The lower half of the cover is empty. On slide 4 the title leaves '2024' on its own line. On slide 2 the source note wraps and leaves '2026' alone. Titles run to one line on slides 2, 5 and 6 but two lines on slides 3 and 4, so the body starts at a different height.",
+     "fix": "Shorten the cover title to 'Partner with Pirelli, do not buy it' and move the rest into the subtitle. Align the rule to the text. Trim titles on slides 3 and 4 to one line, or fix the title box height. Shorten the slide 2 source.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 5: 'Judgement, not sourced: the evidence gives no Ferrari tyre spend, so any procurement saving is unquantified'",
+     "issue": "The gap in evidence is stated on the page but never closed. The synergy question, the main swing factor in the whole case, is left open in a footnote-style bullet.",
+     "fix": "Request Ferrari's annual tyre spend and Pirelli's share of its sales to Ferrari. Put the 'procurement saving' on slide 12 as a bar against the $0.17 hurdle.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "storyline (slides 10-14)",
+     "issue": "No valuation work supports 'control costs a premium that no synergy yet pays'. The price block is 52-week range position (slide 10), clearing the 52-week high (slide 11), a premium-times-cost-of-equity hurdle (slide 12) and a funding bar. There is no DCF, no comps, no precedent premiums, and nothing on Ferrari's EPS, margin, multiple or balance sheet. Slide 14 admits the walk-away price is 'a rule, not yet a number'. The board is asked to decide on a thesis the deck says it cannot price.",
+     "fix": "Add a standalone Pirelli range (DCF plus trading comps) and a precedent-premium set. Add one page on the effect on Ferrari: EPS, leverage, multiple. Until then, retitle the cover and slide 2 to 'Do not approach Pirelli for control until valuation is done', and drop the claim that a premium is 'not covered'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 12, title and so-what: 'no sourced synergy covers it'",
+     "issue": "No synergy is sized anywhere, so 'not covered' compares $0.17 with nothing. Absence of a number is presented as a finding. The same weakness runs through slide 8 ('neither is a confirmed seller') and slide 7 ('most benefit').",
+     "fix": "Size a synergy range, even an illustrative one, with its source, and compare it with the $0.17 to $0.23 hurdle. Otherwise retitle slide 12 'A 30% premium needs $0.17 a share a year; no synergy has been sized to test it'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slides 7, 10, 11, 12: '$6.24', '$6.98', '$8.11', '$0.17'",
+     "issue": "Pirelli is listed in Milan in euros. Slide 10's footnote says 'the source quotes dollars and no FX rate is given'. Every offer price and the $0.17 hurdle sit on an unexplained dollar figure. Slide 11 says 'convert... at a dated rate before any bid', which admits the numbers are not usable.",
+     "fix": "Pull the euro close and 52-week range from Borsa Italiana and show euros as the primary figure. If dollars are kept, state the EUR/USD rate and date in every footnote.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, title: 'gives Ferrari the most benefit for the least capital and risk'",
+     "issue": "The chart shows only the stake to buy (0, 26.2, 34.1, 60.3). It shows no capital in dollars ('Cost in dollars is not computed') and no benefit. The title claim is not on the page. The bar labelled 0.0 is decoration.",
+     "fix": "Chart the cost of each path using share count times price, or retitle 'Control needs 60.3% of votes; a supply deal needs none'. Add one benefit column for each path: volume, development, neutrality.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 9, title: 'a first-offer right answers it'",
+     "issue": "A first-offer right only gives Ferrari first call if a block holder chooses to sell. It does not stop a rival buying on the market or a holder selling elsewhere. The page also assumes both holders will grant it, with no evidence. The evidence column ('Register changed in May 2024 and April 2025') does not show a rival threat.",
+     "fix": "Say what a first-offer right does not protect against. Add the evidence that holders would grant one, or retitle 'A first-offer right gives Ferrari the first call, not a veto'. Replace the evidence cell with a named rival or a sourced bid signal.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 10, title: 'so Ferrari's are the stronger currency'",
+     "issue": "Position in a 52-week range says where a price sits in its past year, not how strong a share is as currency. Currency strength comes from relative multiples (P/E) and liquidity. The so-what also says Pirelli shows 'no discount to exploit', which the 48% figure cannot prove.",
+     "fix": "Replace the range bars with Ferrari and Pirelli P/E and EV/EBITDA. Title it with the multiple gap. Or demote this page to back-up and drop 'stronger currency'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 11, so-what: 'holders will not sell below $6.98'",
+     "issue": "This is asserted. A 52-week high is a reference point, not a legal or market floor. The ladder is arithmetic (each 10 points adds $0.62) and tells the reader nothing new. The title says '12%' while the bullets say '11.9%'.",
+     "fix": "Retitle to something decision-relevant, e.g. 'A 52-week-high floor means a premium of at least 11.9% (\u20ac price)'. Delete the 'holders will not sell' claim or back it with a precedent. Use 11.9% everywhere.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 12, '9.10% Cost of equity 5.00% + 0.82 x 5.0%'",
+     "issue": "This uses Ferrari's beta and an unsourced 5.0% equity risk premium to discount Pirelli synergies. A perpetuity of premium times cost of equity assumes no growth and a one-for-one risk match. A committee will challenge it.",
+     "fix": "Source the 5.0% premium. Say why Ferrari's beta applies. Show the result at two discount rates (e.g. 8% and 10%) so the $0.17 reads as a range, not a point.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slides 7, 9, 12: right-hand text column",
+     "issue": "Dead space. Slide 7's bullets stop mid-page. Slide 9 has a gap under the table and a short counter-argument column. Slide 12's bullets end well above the tiles. Slide 8's 'Not sourced' tile is a placeholder that fills a box with a gap.",
+     "fix": "Size text and charts to fill the page, or add the missing exhibit (cost in euros on slide 7, the Ferrari EPS effect on slide 12). Replace slide 8's 'Not sourced' tile with a real antitrust or timeline fact, or delete it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 10 title: '...so Ferrari's are the stronger currency'",
+     "issue": "The title wraps and leaves the orphan word 'currency'. Slide 12's wraps too, while slides 7, 8, 9 and 11 sit on one line.",
+     "fix": "Shorten to one line, e.g. 'Ferrari's shares sit at 79% of range, Pirelli's at 48%'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 8 table, row 1: 'Largest holder; board found its control ended in April 2025'",
+     "issue": "The text runs to the edge of its column and nearly touches 'Not a confirmed seller'. The Silk Road row ('Not stated') adds nothing to a bid.",
+     "fix": "Widen the middle column or shorten the cell to 'Largest holder; control ended April 2025'. Drop or merge the Silk Road row.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 8, tile 'DPCM'",
+     "issue": "Unexplained acronym used as a headline figure.",
+     "fix": "Write 'Italian government review (golden power)' and say what the review can block.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 9, heading 'The counter-argument'",
+     "issue": "It does not say whose argument it answers. The bullets are a mix of cost and risk points.",
+     "fix": "Rename it 'Why owning does not solve it' and keep one bullet each on cost, neutrality and option value.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "slide 14 (and storyline, slides 2, 11, 12)",
+     "issue": "The thesis is 'control costs a premium that no synergy yet pays'. Slide 14 admits the opposite of proof: 'No standalone value, EPS effect or precedent is sourced'. No synergy is sized, so 'no synergy pays' means 'we did not look'. The price pages are trading-range arithmetic (52-week range, clearing the high, funding cost). They are not a DCF, comps or precedents. This is the flaw earlier MDs flagged and it is still open.",
+     "fix": "Add one sourced estimate of Pirelli standalone value (comps or DCF range) and one synergy range, and compare it with the $0.17 hurdle on slide 12. If that cannot be done, soften slide 2 to 'we cannot yet justify a premium' and make the valuation mandate the lead recommendation, not the third step.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 14, 'The rule' bullet 1: 'Walk-away price = standalone value + sourced synergy, capped at the lower of the two'",
+     "issue": "The rule does not work. Standalone value plus synergy is always above standalone value, so 'capped at the lower of the two' collapses to standalone value. That means no premium is ever paid for synergy, which contradicts bullet 3 ('$0.10 of synergy supports $1.10 of premium'). A board cannot approve a rule it cannot apply.",
+     "fix": "Rewrite as 'Walk-away price = standalone value + the capitalised share of sourced synergy we keep (at 9.10%)'. State the share kept as a number or as a decision for the board. Then show one worked example on the page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 13 title and chart: 'Funding cost rises from 4.25% for cash to about 9.1% for new shares'",
+     "issue": "The headline 9.1% rests on an assumed 5.0% equity risk premium, which the footnote says is 'an assumption, not a sourced figure'. The title states it as fact. The bars also mix a 13-week US T-bill yield, a 10-year yield and a cost of equity, so they are not like-for-like. Ferrari's cash is in euros and the bar uses a US bill rate. The grey 10-year bar only feeds the formula and adds nothing to the message.",
+     "fix": "Title: 'On an assumed 5% risk premium, new shares cost about 9.1% against 4.25% for cash'. Drop the 10-year bar or show it as a build-up. Use a euro cash yield, or state why the US rate is the right one. Show a sensitivity of 4% to 6% on the risk premium so the conclusion is shown to hold.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slides 11, 14, 15: '$6.98', '$6.24 to $6.98', 'Floor for any offer: $6.98'",
+     "issue": "Pirelli's primary listing is Milan in euros. The deck quotes dollar prices from 'PIRC.MI' with no FX rate or date, and the footer of slide 14 does not say if the figure is converted. The floor, the premium and the $0.17 hurdle all depend on it. An earlier MD already flagged this.",
+     "fix": "State the native EUR price, the FX rate and its date in the slide 11 footnote and repeat it on 14 and 15. If prices are unconverted, restate them in EUR.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 15, bullet 2: 'owners and dates are for the CEO to assign'",
+     "issue": "The close has no owners and no dates. The deck asks for approval but hands the next steps back to the client. The four steps (Approve, Mandate, Refresh, Decide) carry no one's name and no deadline.",
+     "fix": "Add an owner and a date to each step, for example 'Valuation mandate: CFO + adviser, 6 weeks'. Mark them as proposed if needed, but do not leave them blank. Replace the dependencies bullet with the same table.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 1 title vs slide 15 step 4, slide 10 vs slide 13",
+     "issue": "The recommendation hedges. The cover says 'Partner\u2026 do not buy', then 'bid for control only below a walk-away price'. Slide 15 says 'commit no equity' and also 'Decide: bid'. Slide 10 argues Ferrari's shares are 'the stronger currency', while slide 13 says 'pay in cash'. The reader cannot tell if the answer is no or maybe.",
+     "fix": "Pick one line: 'Partner now; revisit control only if a sourced synergy clears $0.17 a share.' Drop the 'stronger currency' framing on slide 10, or retitle it to say shares are the costlier currency and cash is preferred. Make slides 10 and 13 agree.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 15",
+     "issue": "The chevron row starts at the far left, left of the title edge, and the fourth chevron runs past the right edge of the cards. A dead band sits between the three bullets and the so-what box. The KPI cards mix unrelated figures ('4.25% / 9.10%') under 'Refresh', which does not match the step name.",
+     "fix": "Align the chevrons and cards to the title margins. Fill the gap with the owner/date table. Make each card show the number that justifies its step, or drop the cards.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 14",
+     "issue": "The title wraps to two lines with the orphan 'a number'. The table row heights are uneven (the last row is shorter and its text sits unevenly). The 'Status' column is mostly 'not sourced' and repeated five times, so the page reads as a gap list.",
+     "fix": "Shorten the title to 'The walk-away price is a rule, not yet a number: five inputs are unsourced'. Equalise the row heights. Rank the five inputs by how much each moves the price and mark the top one.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 13, right-hand bullets 3 and 4",
+     "issue": "Bullet 4, 'Ferrari's cash balance, debt cost and share count are not in the sourced facts', is a disclaimer, not an insight. Bullet 3, the buyback, is a fact without a figure. The $0.08 vs $0.17 comparison is the real point and sits in the middle of the text.",
+     "fix": "Lead the right column with the bolded $0.08 vs $0.17 (53% less). Move the data gaps to the footnote or to slide 14. Add the buyback size if it is in the filing.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slides 11 and 14 vs 15",
+     "issue": "The premium is '12%' in the slide 11 title and '11.9%' on slides 14 and 15. 'Refresh' and 'Mandate' are loose labels.",
+     "fix": "Use 11.9% everywhere, or 12% everywhere with one exact figure on slide 11. Rename step 3 'Update the register and approval path'.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What are Pirelli's euro closing price and 52-week range on Borsa Italiana, and the EUR/USD rate on 8 Dec 2026?",
+     "why": "All offer prices and the $0.17 hurdle depend on a figure whose currency and conversion are unknown."
+    },
+    {
+     "question": "What are Pirelli's standalone DCF and trading-comps range, and the multiples of Ferrari and Pirelli?",
+     "why": "The walk-away price and the 'stronger currency' claim need a standalone value, not 52-week-range arithmetic."
+    },
+    {
+     "question": "What premiums were paid in comparable European auto-supplier and tyre control deals?",
+     "why": "The 30% test premium has no precedent behind it."
+    },
+    {
+     "question": "What is Pirelli's share count, and what are Ferrari's EPS, net debt and leverage?",
+     "why": "Cost in euros and the effect on Ferrari cannot be computed without them."
+    },
+    {
+     "question": "What synergy range is credible from supply, development and procurement links?",
+     "why": "'No synergy covers the premium' needs a synergy figure to compare against $0.17."
+    },
+    {
+     "question": "What is Pirelli's standalone value (trading comps and a DCF range) in EUR, and what are the control premiums paid in comparable auto-supplier or tyre deals (names, dates, multiples)?",
+     "why": "The walk-away price and the 'premium no synergy pays' claim need a value and precedents, not trading-range arithmetic."
+    },
+    {
+     "question": "What size of cost or revenue synergy is plausible for Ferrari and Pirelli, and from what source?",
+     "why": "The thesis compares the $0.17 hurdle with synergy. Without a sized synergy the comparison cannot be made."
+    },
+    {
+     "question": "What are Ferrari's cash, debt cost, share count, EPS and leverage from its latest filings, and what would a bid do to them?",
+     "why": "The effect on Ferrari is the missing core of slides 13 and 14."
+    },
+    {
+     "question": "What is the EUR/USD rate and date used for the $6.98 price, and what is Pirelli's native EUR price?",
+     "why": "The floor, the premium and the hurdle all hang on this conversion."
+    },
+    {
+     "question": "What euro cash yield and cost of equity apply to Ferrari, and what risk premium range is defensible?",
+     "why": "The 4.25% and 9.1% figures use US rates and an assumed 5% premium."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 3,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.67,
+    "consistency": 5.67,
+    "sourcing": 5.0,
+    "rigour": 4.33,
+    "honesty": 6.67,
+    "polish": 6.67
+   },
+   "overall": 5.75,
+   "calibrated": 5.75,
+   "verdict": "revise",
+   "headline": "The structure and the action titles are good, but a $6.98 price with no currency or FX rate, a two-year-old Wikipedia register, a 'control needs both blocks' claim the deck itself contradicts, and no valuation (slide 14 admits this) mean I would not put it in front of the CEO.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "Slides 2 and 11: '$6.98, 11.9% above the $6.24 close'; source line 'Yahoo Finance daily closes ... (RACE; PIRC.MI)'",
+     "issue": "Pirelli's primary listing is Milan, in euros (PIRC.MI). The deck quotes $6.98 and $6.24 with no FX rate or date. Either the figures are converted and the conversion is undisclosed, or the currency label is wrong. The $0.17 per share on slides 2 and 12 and the 'clear the 52-week high' test inherit the same problem. The 52-week high is also a converted-currency number whose FX moves would change the 'premium'.",
+     "fix": "State the native currency (EUR) and show Pirelli's close, 52-week high and low in EUR. If a USD view is wanted, give the FX rate and date in a footnote. Re-derive $6.98, 11.9%, the 48% range position and $0.17 on a single stated basis.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "Slide 2 title ('no synergy yet pays') and slides 12 and 14",
+     "issue": "The headline claims synergies do not cover the premium, but no synergy is sized anywhere. Slide 14 admits 'No standalone value, EPS effect or precedent is sourced'. The deck therefore has no DCF, no trading comps and no precedents. What it has is trading-range arithmetic (52-week position, clearing the high, a funding-cost bar), and it contains nothing on the effect on Ferrari (EPS, leverage, multiple, margin). 'Do not buy' is asserted, not demonstrated.",
+     "fix": "Either deliver a minimal valuation (standalone Pirelli DCF or comps, 3+ precedent tyre/auto-supplier deals with premiums, a Ferrari accretion/dilution at 0/15/30% premium) or retitle slide 2 to what is shown: 'The premium cannot be tested yet: no synergy is sized'. Do not claim 'no synergy pays' without a synergy figure to compare.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "Slide 2 ('Control needs both blocks ... = 60.3%'), slide 3 ('cannot deliver control without at least one block'), slide 4 ('No single seller can deliver control; any deal runs through two blocks'), slide 8 title ('Control needs both major blocks')",
+     "issue": "The deck says three different things about what control requires: 'at least one block' (slide 3), 'both blocks' (slides 2 and 8) and 'two blocks' (slide 4). Slide 3 itself shows Sinochem at 34.1% as 15.9 points short and Camfin at 26.2% as 23.8 short, while the other 39.7% is described as dispersed. That arithmetic does not prove that 50% is needed, nor that both blocks are needed. De facto control at well under 50% is possible with a dispersed float. Nothing is said about the Italian mandatory-offer rule that a block purchase would trigger. The costed 'full acquisition' (both blocks plus premium) may therefore be the wrong scenario.",
+     "fix": "Reconcile slides 2, 3, 4 and 8 on one claim. Test control at a stated threshold (50% of capital, or a majority of votes cast at the AGM) and show the stake each route actually needs. Add the mandatory-offer consequence. If the Sinochem\u2013Camfin governance arrangements are unknown, say so.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "Slide 4 title and So what: 'shifted from Chinese state-linked holders toward Italian ones'; 'ownership is fluid and now Italian-anchored'",
+     "issue": "The page's own data contradict the title. Sinochem, a Chinese state-owned group, is still the largest holder at 34.1%, against Camfin at 26.2%. The Silk Road Fund exit size is never given, and there is no before/after percentage for any holder. The timeline chevron '2024' has no month. The page therefore describes events and does not show a shift. 'Moved twice within 12 months' (29 May 2024 to Apr 2025) is loose.",
+     "fix": "Retitle to what the data show, for example 'Chinese state-linked holders are still the largest block (Sinochem 34.1%) even after Silk Road's exit; Camfin is not yet the anchor'. Add stake before and after for Silk Road, Camfin and Sinochem with dates. Cut 'Italian-anchored' unless a number supports it.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "Slides 3, 4 and 6 source line: 'Pirelli register as reported at en.wikipedia.org ... (holdings as of Jan 2025)'",
+     "issue": "The anchor of the whole deal argument (34.1% / 26.2% / 60.3%) comes from Wikipedia and is nearly two years old against an 8 December 2026 pricing date. Slide 3 concedes 'Holdings not refreshed to 8 Dec 2026'. A board paper cannot hinge on an unrefreshed secondary-source register. The April 2025 board determination is also second-hand ('as reported there').",
+     "fix": "Replace with Pirelli's current shareholder disclosures or CONSOB major-holdings filings, and the primary source for the April 2025 determination. Date every holding. Until refreshed, drop 'So what' certainty and mark 60.3% as 'as of Jan 2025, to be confirmed'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "Slide 5 title and first table row: 'Car sales are still below the cap set to preserve exclusivity' / 'Ferrari's own tyre demand is capped with its volume'",
+     "issue": "The sourced fact says Ferrari is below its cap, so volume is not capped yet. That does not support 'scale its own cars cannot use', and the claim is stronger than the evidence. The second row ('guidance raised after a Q2 miss ... mix') does not show that 'ownership adds none'. The third row (share price 6.0% below the high) is about currency, not volume. The 'Why scale does not transfer' bullets are judgement, as the page itself admits ('unquantified'). Ferrari's tyre spend is not in the deck, so the claim that procurement saving is zero or small is not sized.",
+     "fix": "Retitle to what is proven (for example 'Ferrari's growth is mix-led, so owning Pirelli adds little it can use'). Put the volume cap number and current volume side by side. Move the currency row to slide 10. Request Ferrari's annual tyre spend so the saving can be sized against the premium.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "Slide 2, minority-stake row: 'None; 15.9 pts short'",
+     "issue": "15.9 points is the shortfall for Sinochem's 34.1% only. Camfin's 26.2% is 23.8 points short (slide 3). The row says 'Sinochem's 34.1% or Camfin's 26.2% block' and then gives one shortfall, which is inconsistent. Slide 2 also lists the full-acquisition premium as 'at least 11.9%' while slide 11's title rounds it to '12%'; use one figure.",
+     "fix": "Show 'Sinochem: 15.9 pts short; Camfin: 23.8 pts short'. Use 11.9% (or 12%) identically on slides 2 and 11.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "Slides 7, 10, 11, 12 (and 13)",
+     "issue": "The currency is unresolved. Slide 10 labels the table 'US dollars per share, as quoted by the source' and footnotes 'Pirelli's primary listing is Milan in euros... no FX rate is given.' Yet slide 11's title is 'Any offer must pass $6.98, a 12% premium', and slides 7 and 12 build on '$6.24'. If the figures are euros, '$' is wrong in the headline. If they were converted at varying FX, the 52-week low/high, the 48.3% position and the 11.9% premium are distorted by the FX move. 'Premium percentages are currency-neutral' (slide 11) is true only if the high and the close are in the same currency at the same rate. This was already raised and is still open.",
+     "fix": "Pull Pirelli's closes and 52-week range in EUR from Borsa Italiana or Yahoo in EUR. Relabel every Pirelli price '\u20ac'. Recompute 48.3%, 10.6%, 11.9% and the ladder in euros. If a USD view is wanted, convert at one dated ECB rate and state it. Drop the 'currency-neutral' footnote.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "Slide 11 title and so-what: 'Any offer must pass $6.98'; 'holders will not sell below $6.98, so the premium floor is 11.9%'",
+     "issue": "This is asserted, not evidenced. A 52-week high is a reference point, not a legal or economic floor. The two blocks (60.3%) set the clearing price, not the market high, and no holder's cost basis or stated price is given. 'Floor' and 'will not sell' are overreach. The title also says '12%' while the body says '11.9%'.",
+     "fix": "Retitle: 'Pirelli's 52-week high is 11.9% above the close, so a bid below it would be a hard sell to holders'. Use 11.9% everywhere. Delete 'holders will not sell'. If a legal minimum-price rule is meant, cite the rule and source it.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "Slide 8 title 'Control needs both major blocks, 60.3% together' (also slide 3 title and slide 9 counter-argument 'needs both blocks (60.3%)')",
+     "issue": "The logic is wrong. Slide 7 itself shows 50% is the majority line: Sinochem's 34.1% is 15.9 points short and both blocks are 10.3 over. Control needs 15.9 points more than Sinochem holds, which could come from the other 39.7% of holders, and the board found no controlling holder at 34.1%. '60.3%' is the sum of two blocks, not a requirement. The title also hardens 'no confirmed seller' (absence of evidence) into a gate.",
+     "fix": "Retitle: 'A majority needs 15.9 points beyond Sinochem's 34.1%; both blocks (60.3%) are the cleanest route, and neither is a confirmed seller'. Add a row or line showing the alternative of Sinochem plus 15.9 points from the market.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "Slide 12: 'Cost of equity 5.00% + 0.82 x 5.0% = 9.10%', Ferrari beta",
+     "issue": "The 5.0% equity risk premium has no source. The synergy hurdle is Pirelli cash flow, but it is capitalised at Ferrari's cost of equity from Ferrari's beta, with no benchmark index or currency basis stated. The perpetuity assumes zero growth, no integration cost and no tax rate (the tax rate for 'after-tax' is not given). The hurdle ($0.17) moves with each of these and no sensitivity is shown. The aggregate dollar premium is also missing (it needs the share count), so a committee cannot see the total cheque.",
+     "fix": "Source the ERP. Show the hurdle at two or three discount rates (for example Pirelli-based and blended) and with growth of 0% and 2%. State the beta's index and currency. Obtain Pirelli's share count and show the total premium and the total synergy needed per year.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "Slide 10 title: 'so Ferrari's are the stronger currency'",
+     "issue": "Position in a 52-week price range (78.7% vs 48.3%) is momentum, not relative valuation. Currency strength depends on Ferrari's multiple against Pirelli's and the accretion/dilution that results, and no P/E or EV/EBITDA is shown. The so-what ('Pirelli's mid-range price shows no sign of a discount') also over-reads a range position. The analysis rests on three price points per stock.",
+     "fix": "Retitle to what the data supports ('Ferrari trades near its 52-week high, Pirelli mid-range'), and add P/E or EV/EBITDA for both and the implied exchange ratio. Otherwise cut the 'currency' claim.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "Slide 7 title: 'the most benefit for the least capital and risk'",
+     "issue": "The chart shows only stake size (0 / 26.2 / 34.1 / 60.3). 'Benefit' is not sized and the options are not compared on benefit. Capital is admitted to be 'not computed', and risk is not rated: slide 9 itself lists rival-takeover risk under partnering. The JV bullet says it 'cannot be priced or recommended', which undercuts a 'least capital' ranking. The 0.0 bar is a placeholder, not a finding.",
+     "fix": "Add a compact options matrix (supply agreement, minority, control) scored on benefit, capital, risk and reversibility, with only sourced figures. Retitle: 'A supply agreement needs no equity; any stake starts at 26.2% and control at 60.3%'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "Slide 9 table and so-what ('walking away from control is safe only if a first-offer right is secured')",
+     "issue": "The mitigation is not shown to be feasible. A first-offer right on 'both blocks' has to be granted by Sinochem and Camfin, not by Pirelli in a supply partnership, and slide 8 says neither is a confirmed seller. 'Sourced evidence' for the rival-takeover risk is only that the register changed. No rival is named and no probability or trigger is given. Row 2's 'response' ('refresh the register') is a task, not a response.",
+     "fix": "Name who grants the right and why they would. State what trigger or threshold would turn the risk on. Replace row 2's response with a real mitigant. Give a fallback if the right is refused.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "Slides 7, 8, 9 sources",
+     "issue": "Ownership rests on 'en.wikipedia.org' and 'holdings as of Jan 2025', while prices are dated 8 Dec 2026, a gap of about 23 months. The register on which the 60.3% and 34.1% arithmetic depends is stale. The 'April 2025 board determination' is cited without a document. Wikipedia is not a board-book source.",
+     "fix": "Replace with Pirelli's latest shareholder filing (Consob major-holdings or Pirelli's own register). Date the figures to within the quarter and cite the board determination document.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "Slide 12 so-what: 'the premium is not covered'",
+     "issue": "The title says 'no sourced synergy covers it' (absence of a source). The so-what says the premium 'is not covered', which asserts a conclusion. An unsized synergy is unproven, not zero.",
+     "fix": "Use 'the premium is not yet shown to be covered' in the so-what.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "Slides 8, 9, 12",
+     "issue": "Slides 8 and 9 are text tables with no icons or visual cues (status, risk and response could be coded). Slide 9 has a large empty band under the table, and slide 12's right column is sparse. Slide 8 uses 'Marco Polo' without saying it is Sinochem's vehicle.",
+     "fix": "Add status markers to the slide 8 and 9 tables, tighten the whitespace, and footnote the Marco Polo/Sinochem relationship.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "storyline / slides 2, 14, 15",
+     "issue": "The thesis 'Partner with Pirelli, do not buy it: control costs a premium that no synergy yet pays' rests on absence of evidence. Slide 14 concedes 'No standalone value, EPS effect or precedent is sourced'. Nothing is sized except trading-range arithmetic (52-week high, 30% premium, cost of equity). There is no DCF, no trading comps, no precedents, no synergy estimate and no Ferrari EPS or leverage effect. 'No synergy yet pays' is not a finding, because no synergy was ever sized. The slide 15 motion is 'commit no equity', so the ask is a supply deal, and nothing in the deck compares that deal with the alternatives.",
+     "fix": "Add at least one real valuation page before slide 11: Pirelli standalone range (DCF and trading comps, TV share of EV stated) plus 3+ dated precedent tyre/auto-supplier deals. Add one page sizing a synergy range against the $0.17 hurdle. If this cannot be sourced, retitle slide 2 'We cannot yet show control creates value' and drop the word 'pays'.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 14, 'The rule', bullet 1",
+     "issue": "'Walk-away price = standalone value + sourced synergy, capped at the lower of the two' is incoherent. Capping a sum at the lower of its own two components gives the smaller component and discards the other. Bullet 4, 'If the standalone value sits below the floor, walk away', then tests standalone alone, not standalone + synergy, so it contradicts bullet 1. The rule is the deck's decision instrument and it does not parse.",
+     "fix": "Rewrite as one testable rule, e.g. 'Walk-away = standalone value + the PV of sourced after-tax synergy, never above $X'. Say what the cap is, and test the floor ($6.98) against that same walk-away figure. Show a worked example with placeholder inputs.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 13, bullets 1-2 and chart",
+     "issue": "Mixed bases. Cash 'costs $0.08 a share' at 4.25%, a pre-tax T-bill yield. The shares figure of $0.17 is described on slides 12 and 14 as 'after-tax cash', and is a cost-of-equity charge that has no tax shield. The '53% less' comparison is therefore not like for like. The 10-year Treasury bar (5.00) is a CAPM input, not a funding option, so the three bars are not three comparable things.",
+     "fix": "State explicitly whether each leg is pre- or after-tax and put both on one basis. Drop the 10-year bar from the chart (move it to the footnote) or relabel it 'input'. Show only the two funding alternatives, plus a blended-mix line if Ferrari's debt cost can be sourced.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slide 13 footnote and source line",
+     "issue": "Cost of equity = 5.00% + 0.82 x 5.0%: the 5.0% ERP is admitted to be 'an assumption, not a sourced figure'. The beta is 'Yahoo Finance weekly closes to 7 Dec 2026' with no index or look-back window. The risk-free rate is a US Treasury, but Ferrari reports in euros and Pirelli is Milan-listed, so the currency of the discount rate is not justified. The 9.1% headline carries all the downstream arithmetic (slides 12, 14, 15).",
+     "fix": "Cite a named ERP source (e.g. a published annual survey) and the beta index and window. Use a euro risk-free rate if the deal is euro-denominated, or explain why USD is right. Add a 8% / 9.1% / 10% cost-of-equity sensitivity on the $0.17 hurdle.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slides 11, 14, 15 ('$6.98', '$6.24')",
+     "issue": "Pirelli's primary listing is Milan in euros (PIRC.MI) but prices are shown in dollars. Source lines on slides 14 and 15 name no FX rate or date. Either the figures are converted without disclosure or the currency label is wrong. Every premium and per-share hurdle in the deck hangs on this.",
+     "fix": "State the native currency and price, the FX rate and its date in a footnote on slides 11-15. Better, run the whole price block in euros.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 12-13, 15 ('$0.17 a share, a year')",
+     "issue": "The hurdle is only per share. There is no aggregate dollar figure, no Pirelli share count and no comparison with Ferrari's earnings, so the board cannot judge whether $0.17 is large or small. It also assumes the premium is paid on 100% of shares, while slide 8 says control needs 60.3%. Slide 13 itself says 'share count... not in the sourced facts'.",
+     "fix": "Source Pirelli shares outstanding and Ferrari net income. Show the hurdle in total $m a year at 60.3% and at 100% acquired, and as a % of Ferrari net income.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 3, 4, 8, 14, 15 (register 'as of Jan 2025', en.wikipedia.org)",
+     "issue": "The holder percentages (34.1%, 26.2%, 60.3%) are about 23 months older than the 8 Dec 2026 prices and come from Wikipedia. The control argument and the 'neither is a confirmed seller' claim depend on them. A board would not accept a secondary, stale source here.",
+     "fix": "Replace with Pirelli's latest filings, CONSOB major-holdings data or the company's own shareholder disclosure, with a date. Until then, mark the figures 'as of Jan 2025, unverified' on every page that uses them.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 10 vs slide 13",
+     "issue": "Slide 10 says 'Ferrari's are the stronger currency' because the shares sit at 79% of their 52-week range. Slide 13 says 'cash is the cheaper currency' and concludes 'pay in cash'. Range position says nothing about multiple or valuation, so 'stronger currency' is not shown. The two pages send the reader opposite ways without reconciling them.",
+     "fix": "Either support 'stronger currency' with a P/E or EV/EBITDA comparison, or retitle slide 10 to the neutral fact (79% vs 48% of range). Add one line on slide 13 saying why cash is preferred even though shares are 'strong'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 15, four chevrons and four KPI cards",
+     "issue": "The cards do not match their steps. '1 Approve now' sits over '11.9% Minimum premium', which has nothing to do with approving a partnership. '3 Refresh' sits over the funding rates, and '4 Decide' over 60.3%. Next steps carry no owners or dates ('owners and dates are for the CEO to assign'). The motion reads 'commit no equity', yet the title says 'set the walk-away price before any approach' while slide 14 says 'the board should not set a price today'.",
+     "fix": "Put one relevant number under each step (e.g. step 1: the partnership terms to approve; step 2: the five inputs with a due date). Add an owner and a week for each step, even if proposed. Reword the title to 'Approve the partnership now; set the walk-away price only after the valuation is delivered'.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 15",
+     "issue": "The fourth chevron runs past the right edge of the card row (about x=1075 against 1063). There is a large empty band between the bullets and the 'So what' box.",
+     "fix": "Align the chevron row to the card margins. Use the freed space for owners and dates.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 11 vs slides 14-15 ('12%' vs '11.9%')",
+     "issue": "Same figure shown at two precisions. The arithmetic ties ($6.98 / $6.24 = 1.119), but the figure should appear once.",
+     "fix": "Use 11.9% everywhere, or 12% everywhere with one footnote.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Pirelli shares outstanding, native-currency (EUR) price and the FX rate used for the $6.24 and $6.98 figures.",
+     "why": "Needed to confirm the currency and to convert the $0.17 per-share hurdle into an aggregate cost."
+    },
+    {
+     "question": "Ferrari's latest net income, net debt/cash, share count and EPS from its filings.",
+     "why": "Needed to size the EPS and leverage effect and to say whether cash is enough."
+    },
+    {
+     "question": "Pirelli's current shareholder register (CONSOB or company filing) and any change since Jan 2025 in Sinochem's 34.1% and Camfin's 26.2%.",
+     "why": "The control argument and the 60.3% depend on it and the current data is about 23 months old."
+    },
+    {
+     "question": "Dated precedent transactions in tyres/auto suppliers (name, date, EV/EBITDA, premium paid) and trading comps for Pirelli.",
+     "why": "Required for a standalone value, a defensible premium and any football field."
+    },
+    {
+     "question": "Source for the equity risk premium, and the index and window behind Ferrari's 0.82 beta.",
+     "why": "The 9.1% cost of equity drives slides 12-15."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 3,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "storyline (slides 2, 10-14)",
+   "issue": "There is no standalone value for Pirelli and no effect on Ferrari (EPS, margin, multiple, leverage). The price block is trading-range arithmetic: 52-week position, clearing the 52-week high, and a funding-cost bar. Slide 14 admits it: 'No standalone value, EPS effect or precedent is sourced, so the walk-away price is a rule, not yet a number'. A 'do not buy' call needs at least a bracketed value, or a plain statement that the paper is a screening view.",
+   "fix": "Add one page with a Pirelli value range from trading comps and precedents, and the EPS and leverage effect on Ferrari at 0%, 15% and 30% premium. If the data cannot be sourced, reframe the deck as a 'screening view' on the cover and on slide 2, and make the mandated valuation the first ask.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "storyline (slides 10-14)",
+   "issue": "No valuation work supports 'control costs a premium that no synergy yet pays'. The price block is 52-week range position (slide 10), clearing the 52-week high (slide 11), a premium-times-cost-of-equity hurdle (slide 12) and a funding bar. There is no DCF, no comps, no precedent premiums, and nothing on Ferrari's EPS, margin, multiple or balance sheet. Slide 14 admits the walk-away price is 'a rule, not yet a number'. The board is asked to decide on a thesis the deck says it cannot price.",
+   "fix": "Add a standalone Pirelli range (DCF plus trading comps) and a precedent-premium set. Add one page on the effect on Ferrari: EPS, leverage, multiple. Until then, retitle the cover and slide 2 to 'Do not approach Pirelli for control until valuation is done', and drop the claim that a premium is 'not covered'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 12, title and so-what: 'no sourced synergy covers it'",
+   "issue": "No synergy is sized anywhere, so 'not covered' compares $0.17 with nothing. Absence of a number is presented as a finding. The same weakness runs through slide 8 ('neither is a confirmed seller') and slide 7 ('most benefit').",
+   "fix": "Size a synergy range, even an illustrative one, with its source, and compare it with the $0.17 to $0.23 hurdle. Otherwise retitle slide 12 'A 30% premium needs $0.17 a share a year; no synergy has been sized to test it'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "slide 14 (and storyline, slides 2, 11, 12)",
+   "issue": "The thesis is 'control costs a premium that no synergy yet pays'. Slide 14 admits the opposite of proof: 'No standalone value, EPS effect or precedent is sourced'. No synergy is sized, so 'no synergy pays' means 'we did not look'. The price pages are trading-range arithmetic (52-week range, clearing the high, funding cost). They are not a DCF, comps or precedents. This is the flaw earlier MDs flagged and it is still open.",
+   "fix": "Add one sourced estimate of Pirelli standalone value (comps or DCF range) and one synergy range, and compare it with the $0.17 hurdle on slide 12. If that cannot be done, soften slide 2 to 'we cannot yet justify a premium' and make the valuation mandate the lead recommendation, not the third step.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slides 2 and 11: '$6.98, 11.9% above the $6.24 close'; source line 'Yahoo Finance daily closes ... (RACE; PIRC.MI)'",
+   "issue": "Pirelli's primary listing is Milan, in euros (PIRC.MI). The deck quotes $6.98 and $6.24 with no FX rate or date. Either the figures are converted and the conversion is undisclosed, or the currency label is wrong. The $0.17 per share on slides 2 and 12 and the 'clear the 52-week high' test inherit the same problem. The 52-week high is also a converted-currency number whose FX moves would change the 'premium'.",
+   "fix": "State the native currency (EUR) and show Pirelli's close, 52-week high and low in EUR. If a USD view is wanted, give the FX rate and date in a footnote. Re-derive $6.98, 11.9%, the 48% range position and $0.17 on a single stated basis.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 2 title ('no synergy yet pays') and slides 12 and 14",
+   "issue": "The headline claims synergies do not cover the premium, but no synergy is sized anywhere. Slide 14 admits 'No standalone value, EPS effect or precedent is sourced'. The deck therefore has no DCF, no trading comps and no precedents. What it has is trading-range arithmetic (52-week position, clearing the high, a funding-cost bar), and it contains nothing on the effect on Ferrari (EPS, leverage, multiple, margin). 'Do not buy' is asserted, not demonstrated.",
+   "fix": "Either deliver a minimal valuation (standalone Pirelli DCF or comps, 3+ precedent tyre/auto-supplier deals with premiums, a Ferrari accretion/dilution at 0/15/30% premium) or retitle slide 2 to what is shown: 'The premium cannot be tested yet: no synergy is sized'. Do not claim 'no synergy pays' without a synergy figure to compare.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "Slide 2 ('Control needs both blocks ... = 60.3%'), slide 3 ('cannot deliver control without at least one block'), slide 4 ('No single seller can deliver control; any deal runs through two blocks'), slide 8 title ('Control needs both major blocks')",
+   "issue": "The deck says three different things about what control requires: 'at least one block' (slide 3), 'both blocks' (slides 2 and 8) and 'two blocks' (slide 4). Slide 3 itself shows Sinochem at 34.1% as 15.9 points short and Camfin at 26.2% as 23.8 short, while the other 39.7% is described as dispersed. That arithmetic does not prove that 50% is needed, nor that both blocks are needed. De facto control at well under 50% is possible with a dispersed float. Nothing is said about the Italian mandatory-offer rule that a block purchase would trigger. The costed 'full acquisition' (both blocks plus premium) may therefore be the wrong scenario.",
+   "fix": "Reconcile slides 2, 3, 4 and 8 on one claim. Test control at a stated threshold (50% of capital, or a majority of votes cast at the AGM) and show the stake each route actually needs. Add the mandatory-offer consequence. If the Sinochem\u2013Camfin governance arrangements are unknown, say so.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slides 7, 10, 11, 12 (and 13)",
+   "issue": "The currency is unresolved. Slide 10 labels the table 'US dollars per share, as quoted by the source' and footnotes 'Pirelli's primary listing is Milan in euros... no FX rate is given.' Yet slide 11's title is 'Any offer must pass $6.98, a 12% premium', and slides 7 and 12 build on '$6.24'. If the figures are euros, '$' is wrong in the headline. If they were converted at varying FX, the 52-week low/high, the 48.3% position and the 11.9% premium are distorted by the FX move. 'Premium percentages are currency-neutral' (slide 11) is true only if the high and the close are in the same currency at the same rate. This was already raised and is still open.",
+   "fix": "Pull Pirelli's closes and 52-week range in EUR from Borsa Italiana or Yahoo in EUR. Relabel every Pirelli price '\u20ac'. Recompute 48.3%, 10.6%, 11.9% and the ladder in euros. If a USD view is wanted, convert at one dated ECB rate and state it. Drop the 'currency-neutral' footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "storyline / slides 2, 14, 15",
+   "issue": "The thesis 'Partner with Pirelli, do not buy it: control costs a premium that no synergy yet pays' rests on absence of evidence. Slide 14 concedes 'No standalone value, EPS effect or precedent is sourced'. Nothing is sized except trading-range arithmetic (52-week high, 30% premium, cost of equity). There is no DCF, no trading comps, no precedents, no synergy estimate and no Ferrari EPS or leverage effect. 'No synergy yet pays' is not a finding, because no synergy was ever sized. The slide 15 motion is 'commit no equity', so the ask is a supply deal, and nothing in the deck compares that deal with the alternatives.",
+   "fix": "Add at least one real valuation page before slide 11: Pirelli standalone range (DCF and trading comps, TV share of EV stated) plus 3+ dated precedent tyre/auto-supplier deals. Add one page sizing a synergy range against the $0.17 hurdle. If this cannot be sourced, retitle slide 2 'We cannot yet show control creates value' and drop the word 'pays'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 14, 'The rule', bullet 1",
+   "issue": "'Walk-away price = standalone value + sourced synergy, capped at the lower of the two' is incoherent. Capping a sum at the lower of its own two components gives the smaller component and discards the other. Bullet 4, 'If the standalone value sits below the floor, walk away', then tests standalone alone, not standalone + synergy, so it contradicts bullet 1. The rule is the deck's decision instrument and it does not parse.",
+   "fix": "Rewrite as one testable rule, e.g. 'Walk-away = standalone value + the PV of sourced after-tax synergy, never above $X'. Say what the cap is, and test the floor ($6.98) against that same walk-away figure. Show a worked example with placeholder inputs.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 title: 'control costs a premium that no synergy yet pays'",
+   "issue": "No page sizes a synergy. Slide 12 says only that 'no sourced synergy covers it'. Absence of a source is not evidence that no synergy pays. The headline claims more than the deck proves.",
+   "fix": "Retitle slide 2 'Control would need $0.17 a share of synergies we cannot yet source, so partner first'. Or size a procurement and development synergy range and compare it with the premium.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 2: 'Any offer must pass $6.98, 11.9% above the $6.24 close'",
+   "issue": "Pirelli's primary listing is Milan, in euros. The $ price is shown with no FX rate or date. A board reader cannot tell whether the figure is converted or is the wrong currency. The 'Source: Yahoo Finance' line does not settle it.",
+   "fix": "State the EUR price, the EUR/USD rate and its date in the footnote, or show Pirelli in euros throughout. Apply the same fix on slides 10-13.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 row 3: 'Shares would be issued near their top' vs slide 10 title: 'Ferrari's are the stronger currency'",
+   "issue": "The deck contradicts itself. Slide 5 says Ferrari stock is expensive and dilutive. Slide 10 says it is the stronger currency. The two pages use different measures: 6.0% below the high against 79% of the range. The reader is left to reconcile them.",
+   "fix": "Pick one reading and use one measure. Delete the 'currency cheap?' row on slide 5, since it does not test the volume claim, and let slide 10 carry the currency argument. Or reword slide 10 so it explains why 'strong relative to Pirelli' is not the same as 'cheap to issue'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 3, 4 and 8",
+   "issue": "Slide 3 gives the register and the two blocks. Slide 4 retells the same register as a timeline. Slide 8 says again that control needs both blocks, 60.3% together. Slide 2 and slide 6 (the 'Italian anchor' row) say it too. This is one point on four or five pages, and it is not MECE.",
+   "fix": "Merge 3, 4 and 8 into two pages. Page one: who holds what (slide 3 chart). Page two: whether either holder would sell, with the timeline as the evidence. Drop the repeated '60.3%' bullets.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4 title: 'register has shifted from Chinese state-linked holders toward Italian ones'; so-what: 'ownership is fluid and now Italian-anchored'",
+   "issue": "The page's own data shows Sinochem, a Chinese state-linked holder, still holds the largest block at 34.1%. 'Italian-anchored' overstates the shift. 'The register moved twice within 12 months' has no source on the page. The timeline has a vague '2024' step and no shares moved, in percent, for Silk Road Fund or Camfin.",
+   "fix": "Retitle 'Silk Road Fund has exited, but Sinochem still holds 34.1% and Camfin 26.2%, so Pirelli's owners are not settled'. Give the date and percentage for each step. Cut or source 'moved twice within 12 months'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slides 3, 4, 6 sources: 'Pirelli register as reported at en.wikipedia.org (holdings as of Jan 2025)'",
+   "issue": "A board paper dated December 2026 rests its ownership case on a Wikipedia register that is nearly two years old. Slide 3 notes it is 'not refreshed to 8 Dec 2026', and the so-what then says the register must be refreshed before any approach. The paper tells the reader its own central fact is stale.",
+   "fix": "Refresh the holdings from Pirelli's latest filing and Consob. Cite those. If that is not possible, put the staleness in the slide 2 caveat and move the Wikipedia source to a footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "cover and slide 2: 'commit no equity now' vs 'bid for control only below a walk-away price'",
+   "issue": "The recommendation is 'do not buy', yet it also keeps a conditional bid for control. The walk-away price is undefined (slide 14 calls it 'a rule'). The board is asked to approve a ceiling that does not exist. The 'Joint venture' row is dismissed only as 'Not evidenced'.",
+   "fix": "Separate the two decisions. Decision 1 is to approve the supply and first-offer-right path now. Decision 2 is to set a walk-away price after the valuation, on a stated date. Say so in the slide 2 so-what. For the joint venture, say why it fails (no structure, no terms) or drop the row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 6 (full text table) and slide 5 (text table)",
+   "issue": "Slide 6 is a table of sentences, with no visual carrying the neutrality point. Two of its five rows (Government, Italian anchor) are about control feasibility, not neutrality. One row concedes 'no customer data in the evidence'. The title also has a clumsy construction: 'Owning the supplier to the whole F1 grid and Ferrari's rivals'.",
+   "fix": "Retitle 'Owning Pirelli would make Ferrari the sole tyre supplier to every F1 team, rivals included'. Build a simple before/after diagram: today Ferrari is one customer of Pirelli; after, Ferrari owns Pirelli and rivals buy from it. Move the Government and Italian anchor rows to the control page. Drop the 'no customer data' row or ask for the data.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 2, right column; slide 5, right column and area under the table",
+   "issue": "Dead space. On slide 2 the 'Why partner' bullets end about 60% of the way down and leave the lower right empty. On slide 5 the table ends well above the so-what bar. The pages look unfinished, and the layout does not adapt to the content.",
+   "fix": "Size the tables to fill the body. On slide 2 add one headline number to the right column, such as '$0.17 a share, every year' as a large callout, above the bullets.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slides 7, 10, 11, 12: '$6.24', '$6.98', '$8.11', '$0.17'",
+   "issue": "Pirelli is listed in Milan in euros. Slide 10's footnote says 'the source quotes dollars and no FX rate is given'. Every offer price and the $0.17 hurdle sit on an unexplained dollar figure. Slide 11 says 'convert... at a dated rate before any bid', which admits the numbers are not usable.",
+   "fix": "Pull the euro close and 52-week range from Borsa Italiana and show euros as the primary figure. If dollars are kept, state the EUR/USD rate and date in every footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, title: 'gives Ferrari the most benefit for the least capital and risk'",
+   "issue": "The chart shows only the stake to buy (0, 26.2, 34.1, 60.3). It shows no capital in dollars ('Cost in dollars is not computed') and no benefit. The title claim is not on the page. The bar labelled 0.0 is decoration.",
+   "fix": "Chart the cost of each path using share count times price, or retitle 'Control needs 60.3% of votes; a supply deal needs none'. Add one benefit column for each path: volume, development, neutrality.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9, title: 'a first-offer right answers it'",
+   "issue": "A first-offer right only gives Ferrari first call if a block holder chooses to sell. It does not stop a rival buying on the market or a holder selling elsewhere. The page also assumes both holders will grant it, with no evidence. The evidence column ('Register changed in May 2024 and April 2025') does not show a rival threat.",
+   "fix": "Say what a first-offer right does not protect against. Add the evidence that holders would grant one, or retitle 'A first-offer right gives Ferrari the first call, not a veto'. Replace the evidence cell with a named rival or a sourced bid signal.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 10, title: 'so Ferrari's are the stronger currency'",
+   "issue": "Position in a 52-week range says where a price sits in its past year, not how strong a share is as currency. Currency strength comes from relative multiples (P/E) and liquidity. The so-what also says Pirelli shows 'no discount to exploit', which the 48% figure cannot prove.",
+   "fix": "Replace the range bars with Ferrari and Pirelli P/E and EV/EBITDA. Title it with the multiple gap. Or demote this page to back-up and drop 'stronger currency'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 11, so-what: 'holders will not sell below $6.98'",
+   "issue": "This is asserted. A 52-week high is a reference point, not a legal or market floor. The ladder is arithmetic (each 10 points adds $0.62) and tells the reader nothing new. The title says '12%' while the bullets say '11.9%'.",
+   "fix": "Retitle to something decision-relevant, e.g. 'A 52-week-high floor means a premium of at least 11.9% (\u20ac price)'. Delete the 'holders will not sell' claim or back it with a precedent. Use 11.9% everywhere.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 12, '9.10% Cost of equity 5.00% + 0.82 x 5.0%'",
+   "issue": "This uses Ferrari's beta and an unsourced 5.0% equity risk premium to discount Pirelli synergies. A perpetuity of premium times cost of equity assumes no growth and a one-for-one risk match. A committee will challenge it.",
+   "fix": "Source the 5.0% premium. Say why Ferrari's beta applies. Show the result at two discount rates (e.g. 8% and 10%) so the $0.17 reads as a range, not a point.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slides 7, 9, 12: right-hand text column",
+   "issue": "Dead space. Slide 7's bullets stop mid-page. Slide 9 has a gap under the table and a short counter-argument column. Slide 12's bullets end well above the tiles. Slide 8's 'Not sourced' tile is a placeholder that fills a box with a gap.",
+   "fix": "Size text and charts to fill the page, or add the missing exhibit (cost in euros on slide 7, the Ferrari EPS effect on slide 12). Replace slide 8's 'Not sourced' tile with a real antitrust or timeline fact, or delete it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 14, 'The rule' bullet 1: 'Walk-away price = standalone value + sourced synergy, capped at the lower of the two'",
+   "issue": "The rule does not work. Standalone value plus synergy is always above standalone value, so 'capped at the lower of the two' collapses to standalone value. That means no premium is ever paid for synergy, which contradicts bullet 3 ('$0.10 of synergy supports $1.10 of premium'). A board cannot approve a rule it cannot apply.",
+   "fix": "Rewrite as 'Walk-away price = standalone value + the capitalised share of sourced synergy we keep (at 9.10%)'. State the share kept as a number or as a decision for the board. Then show one worked example on the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 13 title and chart: 'Funding cost rises from 4.25% for cash to about 9.1% for new shares'",
+   "issue": "The headline 9.1% rests on an assumed 5.0% equity risk premium, which the footnote says is 'an assumption, not a sourced figure'. The title states it as fact. The bars also mix a 13-week US T-bill yield, a 10-year yield and a cost of equity, so they are not like-for-like. Ferrari's cash is in euros and the bar uses a US bill rate. The grey 10-year bar only feeds the formula and adds nothing to the message.",
+   "fix": "Title: 'On an assumed 5% risk premium, new shares cost about 9.1% against 4.25% for cash'. Drop the 10-year bar or show it as a build-up. Use a euro cash yield, or state why the US rate is the right one. Show a sensitivity of 4% to 6% on the risk premium so the conclusion is shown to hold.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slides 11, 14, 15: '$6.98', '$6.24 to $6.98', 'Floor for any offer: $6.98'",
+   "issue": "Pirelli's primary listing is Milan in euros. The deck quotes dollar prices from 'PIRC.MI' with no FX rate or date, and the footer of slide 14 does not say if the figure is converted. The floor, the premium and the $0.17 hurdle all depend on it. An earlier MD already flagged this.",
+   "fix": "State the native EUR price, the FX rate and its date in the slide 11 footnote and repeat it on 14 and 15. If prices are unconverted, restate them in EUR.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 15, bullet 2: 'owners and dates are for the CEO to assign'",
+   "issue": "The close has no owners and no dates. The deck asks for approval but hands the next steps back to the client. The four steps (Approve, Mandate, Refresh, Decide) carry no one's name and no deadline.",
+   "fix": "Add an owner and a date to each step, for example 'Valuation mandate: CFO + adviser, 6 weeks'. Mark them as proposed if needed, but do not leave them blank. Replace the dependencies bullet with the same table.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 1 title vs slide 15 step 4, slide 10 vs slide 13",
+   "issue": "The recommendation hedges. The cover says 'Partner\u2026 do not buy', then 'bid for control only below a walk-away price'. Slide 15 says 'commit no equity' and also 'Decide: bid'. Slide 10 argues Ferrari's shares are 'the stronger currency', while slide 13 says 'pay in cash'. The reader cannot tell if the answer is no or maybe.",
+   "fix": "Pick one line: 'Partner now; revisit control only if a sourced synergy clears $0.17 a share.' Drop the 'stronger currency' framing on slide 10, or retitle it to say shares are the costlier currency and cash is preferred. Make slides 10 and 13 agree.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 4 title and So what: 'shifted from Chinese state-linked holders toward Italian ones'; 'ownership is fluid and now Italian-anchored'",
+   "issue": "The page's own data contradict the title. Sinochem, a Chinese state-owned group, is still the largest holder at 34.1%, against Camfin at 26.2%. The Silk Road Fund exit size is never given, and there is no before/after percentage for any holder. The timeline chevron '2024' has no month. The page therefore describes events and does not show a shift. 'Moved twice within 12 months' (29 May 2024 to Apr 2025) is loose.",
+   "fix": "Retitle to what the data show, for example 'Chinese state-linked holders are still the largest block (Sinochem 34.1%) even after Silk Road's exit; Camfin is not yet the anchor'. Add stake before and after for Silk Road, Camfin and Sinochem with dates. Cut 'Italian-anchored' unless a number supports it.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "Slides 3, 4 and 6 source line: 'Pirelli register as reported at en.wikipedia.org ... (holdings as of Jan 2025)'",
+   "issue": "The anchor of the whole deal argument (34.1% / 26.2% / 60.3%) comes from Wikipedia and is nearly two years old against an 8 December 2026 pricing date. Slide 3 concedes 'Holdings not refreshed to 8 Dec 2026'. A board paper cannot hinge on an unrefreshed secondary-source register. The April 2025 board determination is also second-hand ('as reported there').",
+   "fix": "Replace with Pirelli's current shareholder disclosures or CONSOB major-holdings filings, and the primary source for the April 2025 determination. Date every holding. Until refreshed, drop 'So what' certainty and mark 60.3% as 'as of Jan 2025, to be confirmed'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 5 title and first table row: 'Car sales are still below the cap set to preserve exclusivity' / 'Ferrari's own tyre demand is capped with its volume'",
+   "issue": "The sourced fact says Ferrari is below its cap, so volume is not capped yet. That does not support 'scale its own cars cannot use', and the claim is stronger than the evidence. The second row ('guidance raised after a Q2 miss ... mix') does not show that 'ownership adds none'. The third row (share price 6.0% below the high) is about currency, not volume. The 'Why scale does not transfer' bullets are judgement, as the page itself admits ('unquantified'). Ferrari's tyre spend is not in the deck, so the claim that procurement saving is zero or small is not sized.",
+   "fix": "Retitle to what is proven (for example 'Ferrari's growth is mix-led, so owning Pirelli adds little it can use'). Put the volume cap number and current volume side by side. Move the currency row to slide 10. Request Ferrari's annual tyre spend so the saving can be sized against the premium.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 2, minority-stake row: 'None; 15.9 pts short'",
+   "issue": "15.9 points is the shortfall for Sinochem's 34.1% only. Camfin's 26.2% is 23.8 points short (slide 3). The row says 'Sinochem's 34.1% or Camfin's 26.2% block' and then gives one shortfall, which is inconsistent. Slide 2 also lists the full-acquisition premium as 'at least 11.9%' while slide 11's title rounds it to '12%'; use one figure.",
+   "fix": "Show 'Sinochem: 15.9 pts short; Camfin: 23.8 pts short'. Use 11.9% (or 12%) identically on slides 2 and 11.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "Slide 11 title and so-what: 'Any offer must pass $6.98'; 'holders will not sell below $6.98, so the premium floor is 11.9%'",
+   "issue": "This is asserted, not evidenced. A 52-week high is a reference point, not a legal or economic floor. The two blocks (60.3%) set the clearing price, not the market high, and no holder's cost basis or stated price is given. 'Floor' and 'will not sell' are overreach. The title also says '12%' while the body says '11.9%'.",
+   "fix": "Retitle: 'Pirelli's 52-week high is 11.9% above the close, so a bid below it would be a hard sell to holders'. Use 11.9% everywhere. Delete 'holders will not sell'. If a legal minimum-price rule is meant, cite the rule and source it.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "Slide 8 title 'Control needs both major blocks, 60.3% together' (also slide 3 title and slide 9 counter-argument 'needs both blocks (60.3%)')",
+   "issue": "The logic is wrong. Slide 7 itself shows 50% is the majority line: Sinochem's 34.1% is 15.9 points short and both blocks are 10.3 over. Control needs 15.9 points more than Sinochem holds, which could come from the other 39.7% of holders, and the board found no controlling holder at 34.1%. '60.3%' is the sum of two blocks, not a requirement. The title also hardens 'no confirmed seller' (absence of evidence) into a gate.",
+   "fix": "Retitle: 'A majority needs 15.9 points beyond Sinochem's 34.1%; both blocks (60.3%) are the cleanest route, and neither is a confirmed seller'. Add a row or line showing the alternative of Sinochem plus 15.9 points from the market.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 12: 'Cost of equity 5.00% + 0.82 x 5.0% = 9.10%', Ferrari beta",
+   "issue": "The 5.0% equity risk premium has no source. The synergy hurdle is Pirelli cash flow, but it is capitalised at Ferrari's cost of equity from Ferrari's beta, with no benchmark index or currency basis stated. The perpetuity assumes zero growth, no integration cost and no tax rate (the tax rate for 'after-tax' is not given). The hurdle ($0.17) moves with each of these and no sensitivity is shown. The aggregate dollar premium is also missing (it needs the share count), so a committee cannot see the total cheque.",
+   "fix": "Source the ERP. Show the hurdle at two or three discount rates (for example Pirelli-based and blended) and with growth of 0% and 2%. State the beta's index and currency. Obtain Pirelli's share count and show the total premium and the total synergy needed per year.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "Slide 10 title: 'so Ferrari's are the stronger currency'",
+   "issue": "Position in a 52-week price range (78.7% vs 48.3%) is momentum, not relative valuation. Currency strength depends on Ferrari's multiple against Pirelli's and the accretion/dilution that results, and no P/E or EV/EBITDA is shown. The so-what ('Pirelli's mid-range price shows no sign of a discount') also over-reads a range position. The analysis rests on three price points per stock.",
+   "fix": "Retitle to what the data supports ('Ferrari trades near its 52-week high, Pirelli mid-range'), and add P/E or EV/EBITDA for both and the implied exchange ratio. Otherwise cut the 'currency' claim.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "Slide 7 title: 'the most benefit for the least capital and risk'",
+   "issue": "The chart shows only stake size (0 / 26.2 / 34.1 / 60.3). 'Benefit' is not sized and the options are not compared on benefit. Capital is admitted to be 'not computed', and risk is not rated: slide 9 itself lists rival-takeover risk under partnering. The JV bullet says it 'cannot be priced or recommended', which undercuts a 'least capital' ranking. The 0.0 bar is a placeholder, not a finding.",
+   "fix": "Add a compact options matrix (supply agreement, minority, control) scored on benefit, capital, risk and reversibility, with only sourced figures. Retitle: 'A supply agreement needs no equity; any stake starts at 26.2% and control at 60.3%'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 9 table and so-what ('walking away from control is safe only if a first-offer right is secured')",
+   "issue": "The mitigation is not shown to be feasible. A first-offer right on 'both blocks' has to be granted by Sinochem and Camfin, not by Pirelli in a supply partnership, and slide 8 says neither is a confirmed seller. 'Sourced evidence' for the rival-takeover risk is only that the register changed. No rival is named and no probability or trigger is given. Row 2's 'response' ('refresh the register') is a task, not a response.",
+   "fix": "Name who grants the right and why they would. State what trigger or threshold would turn the risk on. Replace row 2's response with a real mitigant. Give a fallback if the right is refused.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "Slides 7, 8, 9 sources",
+   "issue": "Ownership rests on 'en.wikipedia.org' and 'holdings as of Jan 2025', while prices are dated 8 Dec 2026, a gap of about 23 months. The register on which the 60.3% and 34.1% arithmetic depends is stale. The 'April 2025 board determination' is cited without a document. Wikipedia is not a board-book source.",
+   "fix": "Replace with Pirelli's latest shareholder filing (Consob major-holdings or Pirelli's own register). Date the figures to within the quarter and cite the board determination document.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 13, bullets 1-2 and chart",
+   "issue": "Mixed bases. Cash 'costs $0.08 a share' at 4.25%, a pre-tax T-bill yield. The shares figure of $0.17 is described on slides 12 and 14 as 'after-tax cash', and is a cost-of-equity charge that has no tax shield. The '53% less' comparison is therefore not like for like. The 10-year Treasury bar (5.00) is a CAPM input, not a funding option, so the three bars are not three comparable things.",
+   "fix": "State explicitly whether each leg is pre- or after-tax and put both on one basis. Drop the 10-year bar from the chart (move it to the footnote) or relabel it 'input'. Show only the two funding alternatives, plus a blended-mix line if Ferrari's debt cost can be sourced.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 13 footnote and source line",
+   "issue": "Cost of equity = 5.00% + 0.82 x 5.0%: the 5.0% ERP is admitted to be 'an assumption, not a sourced figure'. The beta is 'Yahoo Finance weekly closes to 7 Dec 2026' with no index or look-back window. The risk-free rate is a US Treasury, but Ferrari reports in euros and Pirelli is Milan-listed, so the currency of the discount rate is not justified. The 9.1% headline carries all the downstream arithmetic (slides 12, 14, 15).",
+   "fix": "Cite a named ERP source (e.g. a published annual survey) and the beta index and window. Use a euro risk-free rate if the deal is euro-denominated, or explain why USD is right. Add a 8% / 9.1% / 10% cost-of-equity sensitivity on the $0.17 hurdle.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slides 11, 14, 15 ('$6.98', '$6.24')",
+   "issue": "Pirelli's primary listing is Milan in euros (PIRC.MI) but prices are shown in dollars. Source lines on slides 14 and 15 name no FX rate or date. Either the figures are converted without disclosure or the currency label is wrong. Every premium and per-share hurdle in the deck hangs on this.",
+   "fix": "State the native currency and price, the FX rate and its date in a footnote on slides 11-15. Better, run the whole price block in euros.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 12-13, 15 ('$0.17 a share, a year')",
+   "issue": "The hurdle is only per share. There is no aggregate dollar figure, no Pirelli share count and no comparison with Ferrari's earnings, so the board cannot judge whether $0.17 is large or small. It also assumes the premium is paid on 100% of shares, while slide 8 says control needs 60.3%. Slide 13 itself says 'share count... not in the sourced facts'.",
+   "fix": "Source Pirelli shares outstanding and Ferrari net income. Show the hurdle in total $m a year at 60.3% and at 100% acquired, and as a % of Ferrari net income.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 3, 4, 8, 14, 15 (register 'as of Jan 2025', en.wikipedia.org)",
+   "issue": "The holder percentages (34.1%, 26.2%, 60.3%) are about 23 months older than the 8 Dec 2026 prices and come from Wikipedia. The control argument and the 'neither is a confirmed seller' claim depend on them. A board would not accept a secondary, stale source here.",
+   "fix": "Replace with Pirelli's latest filings, CONSOB major-holdings data or the company's own shareholder disclosure, with a date. Until then, mark the figures 'as of Jan 2025, unverified' on every page that uses them.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 10 vs slide 13",
+   "issue": "Slide 10 says 'Ferrari's are the stronger currency' because the shares sit at 79% of their 52-week range. Slide 13 says 'cash is the cheaper currency' and concludes 'pay in cash'. Range position says nothing about multiple or valuation, so 'stronger currency' is not shown. The two pages send the reader opposite ways without reconciling them.",
+   "fix": "Either support 'stronger currency' with a P/E or EV/EBITDA comparison, or retitle slide 10 to the neutral fact (79% vs 48% of range). Add one line on slide 13 saying why cash is preferred even though shares are 'strong'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 15, four chevrons and four KPI cards",
+   "issue": "The cards do not match their steps. '1 Approve now' sits over '11.9% Minimum premium', which has nothing to do with approving a partnership. '3 Refresh' sits over the funding rates, and '4 Decide' over 60.3%. Next steps carry no owners or dates ('owners and dates are for the CEO to assign'). The motion reads 'commit no equity', yet the title says 'set the walk-away price before any approach' while slide 14 says 'the board should not set a price today'.",
+   "fix": "Put one relevant number under each step (e.g. step 1: the partnership terms to approve; step 2: the five inputs with a due date). Add an owner and a week for each step, even if proposed. Reword the title to 'Approve the partnership now; set the walk-away price only after the valuation is delivered'.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 2: '5.00% + 0.82 x 5.0% illustrative premium'",
+   "issue": "Cost-of-equity arithmetic is dropped into an executive-summary bullet without a label, and the term 'illustrative premium' is unexplained. A CEO will not parse it.",
+   "fix": "Write 'New shares cost about 9.1% a year (risk-free 5.00% + beta 0.82 x 5.0% equity premium)' on slide 13 and give only '9.1%' on slide 2.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 2 vs slide 11: '11.9%' and '12% premium'",
+   "issue": "The same premium is shown as 11.9% on slide 2 and 12% in the slide 11 title.",
+   "fix": "Use 11.9% everywhere, or round to 12% everywhere.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 3 chart",
+   "issue": "'Both blocks' (60.3) is a sum of the first two bars. It stands beside the parts as if it were a fourth shareholder. The reader must work out that the bars do not add to 100.",
+   "fix": "Use one stacked bar: 34.1 + 26.2 + 39.7 = 100, with a bracket labelled '60.3 = both blocks' and a 50% majority line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 1, 2, 4 (typography)",
+   "issue": "On slide 1 the title leaves 'price' as an orphan on its own line. The orange rule sits a few pixels left of the text edge. The lower half of the cover is empty. On slide 4 the title leaves '2024' on its own line. On slide 2 the source note wraps and leaves '2026' alone. Titles run to one line on slides 2, 5 and 6 but two lines on slides 3 and 4, so the body starts at a different height.",
+   "fix": "Shorten the cover title to 'Partner with Pirelli, do not buy it' and move the rest into the subtitle. Align the rule to the text. Trim titles on slides 3 and 4 to one line, or fix the title box height. Shorten the slide 2 source.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 5: 'Judgement, not sourced: the evidence gives no Ferrari tyre spend, so any procurement saving is unquantified'",
+   "issue": "The gap in evidence is stated on the page but never closed. The synergy question, the main swing factor in the whole case, is left open in a footnote-style bullet.",
+   "fix": "Request Ferrari's annual tyre spend and Pirelli's share of its sales to Ferrari. Put the 'procurement saving' on slide 12 as a bar against the $0.17 hurdle.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 10 title: '...so Ferrari's are the stronger currency'",
+   "issue": "The title wraps and leaves the orphan word 'currency'. Slide 12's wraps too, while slides 7, 8, 9 and 11 sit on one line.",
+   "fix": "Shorten to one line, e.g. 'Ferrari's shares sit at 79% of range, Pirelli's at 48%'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 8 table, row 1: 'Largest holder; board found its control ended in April 2025'",
+   "issue": "The text runs to the edge of its column and nearly touches 'Not a confirmed seller'. The Silk Road row ('Not stated') adds nothing to a bid.",
+   "fix": "Widen the middle column or shorten the cell to 'Largest holder; control ended April 2025'. Drop or merge the Silk Road row.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 8, tile 'DPCM'",
+   "issue": "Unexplained acronym used as a headline figure.",
+   "fix": "Write 'Italian government review (golden power)' and say what the review can block.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 9, heading 'The counter-argument'",
+   "issue": "It does not say whose argument it answers. The bullets are a mix of cost and risk points.",
+   "fix": "Rename it 'Why owning does not solve it' and keep one bullet each on cost, neutrality and option value.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 15",
+   "issue": "The chevron row starts at the far left, left of the title edge, and the fourth chevron runs past the right edge of the cards. A dead band sits between the three bullets and the so-what box. The KPI cards mix unrelated figures ('4.25% / 9.10%') under 'Refresh', which does not match the step name.",
+   "fix": "Align the chevrons and cards to the title margins. Fill the gap with the owner/date table. Make each card show the number that justifies its step, or drop the cards.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 14",
+   "issue": "The title wraps to two lines with the orphan 'a number'. The table row heights are uneven (the last row is shorter and its text sits unevenly). The 'Status' column is mostly 'not sourced' and repeated five times, so the page reads as a gap list.",
+   "fix": "Shorten the title to 'The walk-away price is a rule, not yet a number: five inputs are unsourced'. Equalise the row heights. Rank the five inputs by how much each moves the price and mark the top one.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 13, right-hand bullets 3 and 4",
+   "issue": "Bullet 4, 'Ferrari's cash balance, debt cost and share count are not in the sourced facts', is a disclaimer, not an insight. Bullet 3, the buyback, is a fact without a figure. The $0.08 vs $0.17 comparison is the real point and sits in the middle of the text.",
+   "fix": "Lead the right column with the bolded $0.08 vs $0.17 (53% less). Move the data gaps to the footnote or to slide 14. Add the buyback size if it is in the filing.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slides 11 and 14 vs 15",
+   "issue": "The premium is '12%' in the slide 11 title and '11.9%' on slides 14 and 15. 'Refresh' and 'Mandate' are loose labels.",
+   "fix": "Use 11.9% everywhere, or 12% everywhere with one exact figure on slide 11. Rename step 3 'Update the register and approval path'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "Slide 12 so-what: 'the premium is not covered'",
+   "issue": "The title says 'no sourced synergy covers it' (absence of a source). The so-what says the premium 'is not covered', which asserts a conclusion. An unsized synergy is unproven, not zero.",
+   "fix": "Use 'the premium is not yet shown to be covered' in the so-what.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "Slides 8, 9, 12",
+   "issue": "Slides 8 and 9 are text tables with no icons or visual cues (status, risk and response could be coded). Slide 9 has a large empty band under the table, and slide 12's right column is sparse. Slide 8 uses 'Marco Polo' without saying it is Sinochem's vehicle.",
+   "fix": "Add status markers to the slide 8 and 9 tables, tighten the whitespace, and footnote the Marco Polo/Sinochem relationship.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 15",
+   "issue": "The fourth chevron runs past the right edge of the card row (about x=1075 against 1063). There is a large empty band between the bullets and the 'So what' box.",
+   "fix": "Align the chevron row to the card margins. Use the freed space for owners and dates.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 11 vs slides 14-15 ('12%' vs '11.9%')",
+   "issue": "Same figure shown at two precisions. The arithmetic ties ($6.98 / $6.24 = 1.119), but the figure should appear once.",
+   "fix": "Use 11.9% everywhere, or 12% everywhere with one footnote.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What are Pirelli's euro closing price and 52-week range on Borsa Italiana, and the EUR/USD rate on 8 Dec 2026?",
+   "why": "All offer prices and the $0.17 hurdle depend on a figure whose currency and conversion are unknown."
+  },
+  {
+   "question": "What are Pirelli's standalone DCF and trading-comps range, and the multiples of Ferrari and Pirelli?",
+   "why": "The walk-away price and the 'stronger currency' claim need a standalone value, not 52-week-range arithmetic."
+  },
+  {
+   "question": "What premiums were paid in comparable European auto-supplier and tyre control deals?",
+   "why": "The 30% test premium has no precedent behind it."
+  },
+  {
+   "question": "What is Pirelli's share count, and what are Ferrari's EPS, net debt and leverage?",
+   "why": "Cost in euros and the effect on Ferrari cannot be computed without them."
+  },
+  {
+   "question": "What synergy range is credible from supply, development and procurement links?",
+   "why": "'No synergy covers the premium' needs a synergy figure to compare against $0.17."
+  },
+  {
+   "question": "What is Pirelli's standalone value (trading comps and a DCF range) in EUR, and what are the control premiums paid in comparable auto-supplier or tyre deals (names, dates, multiples)?",
+   "why": "The walk-away price and the 'premium no synergy pays' claim need a value and precedents, not trading-range arithmetic."
+  },
+  {
+   "question": "What size of cost or revenue synergy is plausible for Ferrari and Pirelli, and from what source?",
+   "why": "The thesis compares the $0.17 hurdle with synergy. Without a sized synergy the comparison cannot be made."
+  },
+  {
+   "question": "What are Ferrari's cash, debt cost, share count, EPS and leverage from its latest filings, and what would a bid do to them?",
+   "why": "The effect on Ferrari is the missing core of slides 13 and 14."
+  },
+  {
+   "question": "What is the EUR/USD rate and date used for the $6.98 price, and what is Pirelli's native EUR price?",
+   "why": "The floor, the premium and the hurdle all hang on this conversion."
+  },
+  {
+   "question": "What euro cash yield and cost of equity apply to Ferrari, and what risk premium range is defensible?",
+   "why": "The 4.25% and 9.1% figures use US rates and an assumed 5% premium."
+  },
+  {
+   "question": "Pirelli shares outstanding, native-currency (EUR) price and the FX rate used for the $6.24 and $6.98 figures.",
+   "why": "Needed to confirm the currency and to convert the $0.17 per-share hurdle into an aggregate cost."
+  },
+  {
+   "question": "Ferrari's latest net income, net debt/cash, share count and EPS from its filings.",
+   "why": "Needed to size the EPS and leverage effect and to say whether cash is enough."
+  },
+  {
+   "question": "Pirelli's current shareholder register (CONSOB or company filing) and any change since Jan 2025 in Sinochem's 34.1% and Camfin's 26.2%.",
+   "why": "The control argument and the 60.3% depend on it and the current data is about 23 months old."
+  },
+  {
+   "question": "Dated precedent transactions in tyres/auto suppliers (name, date, EV/EBITDA, premium paid) and trading comps for Pirelli.",
+   "why": "Required for a standalone value, a defensible premium and any football field."
+  },
+  {
+   "question": "Source for the equity risk premium, and the index and window behind Ferrari's 0.82 beta.",
+   "why": "The 9.1% cost of equity drives slides 12-15."
+  }
+ ],
+ "scores": {
+  "partner": 5.78,
+  "md": 5.75
+ },
+ "not_run": [],
+ "pages": 15,
+ "batches": 3
+}

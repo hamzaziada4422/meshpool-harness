@@ -556,8 +556,11 @@ class SimpleLedger:
             body["stream"] = True
             if not anthropic:
                 body["stream_options"] = {"include_usage": True}
-            idle = int(os.environ.get("MH_STREAM_IDLE_S", "60"))
-            timeout = int(os.environ.get("MH_STREAM_FIRST_S", "120"))   # longer wait for the first token
+            # a Claude model may think for minutes while the wire carries only keep-alives (the deck storyline timed out at
+            # 120 s, 8 Dec 2026), so its defaults are longer on every path: chat, sheets, docs, decks. The env still wins.
+            _claude = str(body.get("model") or "").lower().startswith(("claude", "anthropic"))
+            idle = int(os.environ.get("MH_STREAM_IDLE_S", "180" if _claude else "60"))
+            timeout = int(os.environ.get("MH_STREAM_FIRST_S", "300" if _claude else "120"))   # longer wait for the first token
         from meshpool_harness.core import endpoint as EP
         extra_h = {"X-Harness-Task-Id": task_id,
                    **({"session_id": task_id.split("-esc")[0]}

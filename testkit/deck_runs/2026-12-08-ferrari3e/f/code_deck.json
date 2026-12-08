@@ -1,0 +1,30 @@
+{
+ "pptx": "~/mh-deckbench-round/out/2026-12-08-ferrari3e/f/work/deck.pptx",
+ "script": "~/mh-deckbench-round/out/2026-12-08-ferrari3e/f/work/deck_best.py",
+ "issues": [
+  [
+   1,
+   "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"
+  ],
+  [
+   0,
+   "the deck has 14 slides; the brief and outline call for 15: one page per outline entry, plus the cover"
+  ],
+  [
+   0,
+   "no library layout was used although the skill named page types that have one (process): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"
+  ],
+  [
+   0,
+   "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"
+  ]
+ ],
+ "calls": 1,
+ "score": null,
+ "usage": {
+  "library_layouts": [],
+  "icons": [],
+  "charts": [],
+  "skill_asks": 14
+ }
+}

@@ -1,0 +1,69 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari10b/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "RuntimeError: storyline came back empty from claude-sonnet-5-5: HTTP 0: connection problem (timed out: only keep-alives for 120 s)",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/ferrari10b/code/testkit/deck_bench/run_deck.py\", line 69, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari10b/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari10b/code/app/engines/forge/engine.py\", line 1259, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari10b/code/app/engines/forge/build.py\", line 3151, in build\n    raise RuntimeError(f\"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}\")\nRuntimeError: storyline came back empty from claude-sonnet-5-5: HTTP 0: connection problem (timed out: only keep-alives for 120 s)\n",
+ "seconds": 737,
+ "spend_usd": 1.3667,
+ "calls": 25,
+ "tokens": {
+  "in": 191403,
+  "cached": 27503,
+  "cache_write": 163637,
+  "out": 49601,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.3667,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 25,
+   "cost": 1.3667,
+   "in": 191403,
+   "out": 49601
+  }
+ },
+ "totals_raw": {
+  "in": 191403,
+  "cached": 27503,
+  "cache_write": 163637,
+  "out": 49601,
+  "reasoning": 0,
+  "calls": 25,
+  "cost": 1.36669365,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.45831485000000005,
+  "list_calls": 25,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.36669365
+ },
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 2,
+  "facts": 9,
+  "failures": [
+   "{'what': 'search: \"Ferrari\" capex expansion plan', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Tavily: Tavily is rest",
+   "{'what': 'search: \"Ferrari\" Who Pirelli Sinochem Camfin holds shares', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Ta"
+  ]
+ }
+}

@@ -413,6 +413,35 @@ def learn_from_request(text: str) -> list[str]:
     return got
 
 
+# --- reference pages: worked examples shipped with the app (data/reference_pages.json), the closest one per slide type
+_REF: list | None = None
+
+
+def reference_pages() -> list:
+    global _REF
+    if _REF is None:
+        try:
+            _REF = json.loads((Path(__file__).parent / "data" / "reference_pages.json").read_text("utf-8"))
+        except (OSError, ValueError):
+            _REF = []
+    return _REF
+
+
+def example(slide_type: str, text: str = "") -> dict | None:
+    """The closest reference page for a slide type: same type first, then the most words in common with `text`, then the
+    densest. {"deck", "page", "type", "title", "layout": "kind WxH at x,y: text; ..."}. None when the set is empty."""
+    t = key_of(slide_type)
+    pool = [r for r in reference_pages() if r["type"] == t] or [r for r in reference_pages() if r["type"] == "chart"]
+    if not pool:
+        return None
+    w = set(re.findall(r"[a-z]{4,}", str(text).lower()))
+    best = max(pool, key=lambda r: (len(w & set(re.findall(r"[a-z]{4,}", r["title"].lower()))), r["words"]))
+    lay = "; ".join(f"{x['kind']} {x['w']}x{x['h']} at {x['x']},{x['y']}" + (f": {x['text'][:40]}" if x["text"] else "")
+                    for x in best["shapes"][:10])
+    return {"deck": best["deck"], "page": best["page"], "type": best["type"], "title": best["title"], "words": best["words"],
+            "layout": lay}
+
+
 class Skill:
     """Keyed lookups over a built skill. Every method is a dictionary get plus, at most, one library query."""
 

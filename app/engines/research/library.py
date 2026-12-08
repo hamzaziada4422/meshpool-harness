@@ -429,7 +429,8 @@ class Corpus:
                         max_new: int = 30, workers: int = 6) -> list[Source]:
         """Run the queries, open the top results (best first, interleaved across queries, skipping social sites and
         already-read URLs) in parallel, and add them. Returns the new sources."""
-        rows = [self.search(q, per_query, recency, site) for q in queries]
+        with ThreadPoolExecutor(max(1, min(len(queries), workers))) as ex:      # providers answer in parallel, in query order
+            rows = list(ex.map(lambda q: self.search(q, per_query, recency, site), queries))
         return self._read_rows(rows, max_new, workers)
 
     def _read_rows(self, rows: list[list[dict]], max_new: int = 30, workers: int = 6) -> list[Source]:
@@ -444,18 +445,27 @@ class Corpus:
                         continue
                     keys.add(k)
                     order.append(r[i])
-        order = order[:max_new]
+        order.sort(key=lambda r: -_primary_score(r.get("url") or ""))      # agencies, filings and papers first (stable)
+        spare, order = order[max_new:], order[:max_new]
         new = []
         fetch = self._fetch or _web().fetch
-        with ThreadPoolExecutor(max(1, workers)) as ex:
-            futs = {ex.submit(fetch, r["url"]): r for r in order}
-            got = {}
-            for f in as_completed(futs):
-                r = futs[f]
-                try:
-                    got[r["url"]] = f.result()
-                except Exception as e:                           # noqa: BLE001
-                    self.failures.append({"what": r["url"], "why": str(e)[:700]})
+        got = {}
+        todo = list(order)
+        for _wave in range(3):                                   # a refused page (403) is replaced by the next result
+            if not todo:
+                break
+            failed = 0
+            with ThreadPoolExecutor(max(1, workers)) as ex:
+                futs = {ex.submit(fetch, r["url"]): r for r in todo}
+                for f in as_completed(futs):
+                    r = futs[f]
+                    try:
+                        got[r["url"]] = f.result()
+                    except Exception as e:                       # noqa: BLE001
+                        failed += 1
+                        self.failures.append({"what": r["url"], "why": str(e)[:700]})
+            todo, spare = spare[:failed], spare[failed:]
+            order += todo
         for r in order:                                          # add in rank order so ids follow relevance
             page = got.get(r["url"])
             if not page:
@@ -785,6 +795,17 @@ def _skip_hosts():
         return _web().SKIP_HOSTS
     except Exception:                                           # noqa: BLE001
         return ("facebook.com", "instagram.com", "pinterest.", "tiktok.com")
+
+
+_PRIMARY = re.compile(r"(?i)\.(gov|edu|int)(\.[a-z]{2})?(/|$)|sec\.gov|usgs\.|ipcc\.|nasa\.|noaa\.|who\.int|worldbank\.|imf\.org|oecd\.|"
+                      r"un\.org|europa\.eu|nature\.com|science\.org|arxiv\.org|doi\.org|investor\.|ir\.|annualreport")
+_SECONDARY = re.compile(r"(?i)wikipedia|wikimedia|quora|reddit|medium\.com|blogspot|substack|investopedia")
+
+
+def _primary_score(url: str) -> int:
+    """Primary sources (agencies, filings, papers, the company's own site) rank above news and wiki pages."""
+    host = re.sub(r"^https?://", "", url or "").split("/")[0] + "/" + "/".join(url.split("/")[3:4])
+    return 2 if _PRIMARY.search(host) else (-2 if _SECONDARY.search(url or "") else 0)
 
 
 def _norm(u: str) -> str:

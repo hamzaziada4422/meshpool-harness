@@ -138,3 +138,52 @@ def simple_edit(task: str, run: Path, out_pptx: Path) -> dict | None:
         script.write_text(_re.sub(c.group(1), c.group(2), code, flags=_re.I))
     _sh.copyfile(out_pptx, Path(run) / "deck.pptx")
     return {"pptx": str(out_pptx), "changed": n, "issues": d.verify()}
+
+
+def strip_effects(path) -> int:
+    """No shadows or other effects anywhere: an empty effect list on every shape, and the style's effect reference set to
+    none (the theme's default shape style carries a shadow that some viewers draw). Returns the shapes changed."""
+    from pptx.oxml.ns import qn
+    from lxml import etree
+    d = Deck(path); n = 0
+    def walk(shapes):
+        nonlocal n
+        for sh in shapes:
+            el = sh._element
+            sp = el.find(qn("p:spPr"))
+            if sp is not None and sp.find(qn("a:effectLst")) is None and el.tag != qn("p:pic"):
+                eff = etree.SubElement(sp, qn("a:effectLst"))
+                for tag in ("a:scene3d", "a:sp3d", "a:extLst"):      # schema order: effectLst precedes these
+                    t = sp.find(qn(tag))
+                    if t is not None:
+                        sp.remove(eff); t.addprevious(eff); break
+                n += 1
+            st = el.find(qn("p:style"))
+            if st is not None:
+                ref = st.find(qn("a:effectRef"))
+                if ref is not None and ref.get("idx") not in (None, "0"):
+                    ref.set("idx", "0")
+            if sh.shape_type == 6:
+                walk(sh.shapes)
+    for sl in d.prs.slides:
+        walk(sl.shapes)
+    d.prs.save(str(d.path))
+    _strip_theme_shadows(d.path)
+    return n
+
+
+def _strip_theme_shadows(path) -> None:
+    """The default theme's effect styles carry an outer shadow that shapes inherit in some viewers: empty them."""
+    import re as _re
+    import shutil
+    import zipfile
+    tmp = Path(str(path) + ".tmp")
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename.startswith("ppt/theme/theme") and it.filename.endswith(".xml"):
+                x = data.decode("utf-8")
+                x = _re.sub(r"<a:effectStyle>.*?</a:effectStyle>", "<a:effectStyle><a:effectLst/></a:effectStyle>", x, flags=_re.S)
+                data = x.encode("utf-8")
+            zout.writestr(it, data)
+    shutil.move(str(tmp), str(path))

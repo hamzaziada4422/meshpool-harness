@@ -18,13 +18,14 @@ KIT = Path(__file__).with_name("kit.py")
 
 KIT_API = """KIT (import kit as K; every position in inches, slide 13.333 x 7.5):
 K.new_prs(); K.set_theme(primary='1B2A4A', accent='D96B00', font='Calibri')
-K.cover(prs, title, subtitle, footer='', logo=None) ; K.frame(prs, action_title, 'Source: ...', page_no, total) -> slide (title bar, rule, source line, page number)
+K.cover(prs, title, subtitle, footer='', logo=None, sections=[...]) ; K.frame(prs, action_title, 'Source: ...', page_no, total) -> slide (title bar, rule, source line, page number)
 K.tb(sl,x,y,w,h, paras, size=14, color, bold, align, anchor, fill, bullet, space)  paras: str | [str | [(text,bold,color),...]]
 K.bullets(sl,x,y,w,h, items, size=13, head=None) ; K.rect(sl,x,y,w,h,fill) ; K.badge(sl,x,y,d,'1') ; K.picture(sl,path,x,y,w,h)
 K.sowhat(sl, text, y=6.12) orange-marked takeaway bar ; K.kpi_cards(sl,x,y,w,[(big,label,note)],h=1.15) ; K.chevrons(sl,x,y,w,[(head,detail)])
 K.table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl={row idx},fmt={(r,c):dict(fill,bold,color)},align_right_from=col)  rows[0] is the header
 K.chart(sl,x,y,w,h,cats,[(name,[vals])],colors,fmt='0.0',stacked,horizontal,legend,point_colors,labels)  bar/column
 K.line_chart(sl,x,y,w,h,cats,[(name,[vals])],fmt='0.0',minv,maxv)  K.waterfall(sl,x,y,w,h,[(label,value,'start'|'delta'|'end')])
+K.library(sl,kind,[(head,detail)...],box=(x,y,w,h))  draw a LIBRARY layout (kind: cycle, process_flow, pyramid_funnel, venn_overlap, timeline_roadmap, matrix_framework, text_layout) as editable native shapes in the deck's colours; returns the library item id or None when none fits (then use the helpers below). TRY THIS FIRST for every cycle, process, funnel, pyramid, venn, roadmap or 2x2 page
 K.cycle(sl,x,y,w,h,[(head,detail)...],center='label')  a CIRCLE of numbered stages with arrows, last back to first: use for ANY loop or cycle (never chevrons or a list for a cycle)
 K.icon(sl,'meaning',x,y,d)  library icon in the deck colour; False when none fits (then place none)
 K.football_field(sl,x,y,w,h,[(method,low,high)],mark=current_price)  ; colours: K.NAVY K.ACC K.GREY K.LG K.MG K.WHITE K.BLUEG
@@ -32,6 +33,13 @@ prs.save(os.environ['DECK_OUT']) at the end. Call K.lint(prs) before saving and 
 
 SYSTEM = """You write a consulting deck as a python-pptx script. You are the author of every page: choose the exhibit that proves
 each title (chart, table, waterfall, football field, KPI cards, process, two-column evidence with a so-what bar). Rules:
+- DESIGN (consultant-powerpoint): one message per page; the accent colour marks the one series, bar or number that carries the
+  message and everything else is muted grey or navy; label values on the marks, a legend only when direct labels do not
+  fit; every data page has an action title, a chart subtitle with its unit, a visible so-what and a source line; body text
+  at least 14 pt, notes and sources at least 10 pt; the same title position, margins and footer on every content page,
+  gaps all 0.3 in; no shadows, no gradients, no accent lines, no clip art, no decoration that carries no information; a
+  page with no chart, diagram, icon or table is a failed page; use an icon (K.icon) for every step or card that stands
+  for a thing, or for none; use library layouts (K.library) and the kit's charts before drawing anything from scratch.
 - Slides are READ documents, dense with evidence: each carries a chart or table plus 3-5 supporting points with numbers
   and a "So what" bar. Never a slide of bullets alone, never a half-empty slide.
 - Each title is a full-sentence action title stating what the page proves; titles read in order tell the whole story.
@@ -65,6 +73,8 @@ WORKED PAGE (the shape every content page takes; real values come from the facts
   K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
 - When the content is a cycle or loop (water cycle, flywheel, feedback loop), draw it with K.cycle, one stage per node with its fact
   beside or under it. No shape may be empty: every box carries text or an exhibit. One font family only (the kit's).
+- Build each page in its own function `def slide_01(prs, F):` ... `def slide_NN(prs, F):` (F is the figures dict), then call them in
+  order in the main body, so one page can be rewritten without touching the others.
 - Keep the script compact (under about 700 lines): helper functions and loops for repeated page shapes, short strings.
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
@@ -79,6 +89,35 @@ where KITDIR is given in os.environ['KITDIR']), building every slide and saving 
 def _code(txt: str) -> str:
     m = re.search(r"```(?:python)?\n(.*?)```", txt or "", re.S)
     return (m.group(1) if m else txt or "").strip()
+
+
+_FN = re.compile(r"^def (slide_\d+)\(", re.M)
+
+
+def _functions(code: str) -> dict[str, str]:
+    """name -> source of every top-level `def slide_NN(...)` in a script."""
+    ms = list(_FN.finditer(code))
+    out = {}
+    for i, m in enumerate(ms):
+        end = len(code)
+        body = m.end() + code[m.end():].find("\n") + 1                       # from the next line on
+        nxt = re.search(r"^(?=\S)", code[body:], re.M)          # the next top-level statement
+        if nxt:
+            end = body + nxt.start()
+        out[m.group(1)] = code[m.start():end].rstrip() + "\n"
+    return out
+
+
+def splice(code: str, reply: str) -> str | None:
+    """Replace the slide functions of `code` with those in `reply` (a reply that holds only the corrected functions).
+    None when the reply has no slide function that the script also has (then the reply is read as a whole script)."""
+    new, old = _functions(reply), _functions(code)
+    hit = [n for n in new if n in old]
+    if not hit or re.search(r"^import |^prs\s*=|^K\.new_prs", reply, re.M):
+        return None
+    for n in hit:
+        code = code.replace(old[n], new[n].rstrip() + "\n", 1)
+    return code
 
 
 def _run(script: Path, out: Path, timeout: int = 150) -> tuple[bool, str]:
@@ -110,6 +149,59 @@ def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
         sys.path.remove(str(KIT.parent))
 
 
+def slide_dicts(path: Path) -> list[dict]:
+    """The deck read back as the structured pipeline's slide dicts (title, points, table, chart, takeaway), so the checks
+    written for that path (consistency, synthesis, repeats, dates, arithmetic) run on a code-built deck too: they were
+    bypassed by code mode (water9, Dec 2026)."""
+    from pptx import Presentation
+    out = []
+    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        d: dict = {"archetype": "cover" if i == 1 else "content", "title": "", "points": [], "parts": []}
+        for sh in sl.shapes:
+            if getattr(sh, "has_chart", False) and sh.has_chart:
+                try:
+                    ch = sh.chart
+                    cats = [str(c) for c in ch.plots[0].categories]
+                    ser = [{"name": s_.name, "values": list(s_.values)} for s_ in ch.plots[0].series]
+                    d["parts"].append({"type": "chart", "chart": {"categories": cats, "series": ser, "title": ""}})
+                except Exception:  # noqa: BLE001
+                    pass
+            elif getattr(sh, "has_table", False) and sh.has_table:
+                rows = [[c.text_frame.text for c in r.cells] for r in sh.table.rows]
+                if rows:
+                    d["parts"].append({"type": "table", "table": {"columns": rows[0], "rows": rows[1:]}})
+            elif sh.has_text_frame and sh.text_frame.text.strip():
+                t = sh.text_frame.text.strip()
+                if not d["title"]:
+                    d["title"] = t
+                elif re.match(r"(?i)so what", t):
+                    d["takeaway"] = re.sub(r"(?i)^so what[:\s-]*", "", t)
+                elif not re.match(r"(?i)source", t):
+                    d["points"].append(t)
+        out.append(d)
+    return out
+
+
+def structured_checks(path: Path) -> list[tuple[int, str]]:
+    """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
+    try:
+        slides = slide_dicts(path)
+        from engines.forge import build as B, consistency as CON, synthesis as SY
+    except Exception:  # noqa: BLE001
+        return []
+    found: list[tuple[int, str]] = []
+    runs = [CON.check, B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
+    if SY.checks_on():
+        runs.append(SY.deck_checks)
+    for fn in runs:
+        try:
+            for n, msgs in fn(slides).items():
+                found += [(n, m) for m in msgs]
+        except Exception:  # noqa: BLE001
+            continue
+    return found
+
+
 def slides_of(path: Path) -> list[dict]:
     """The deck's pages as the reviewers' outline expects them: archetype and title (the first text on the page)."""
     from pptx import Presentation
@@ -122,6 +214,54 @@ def slides_of(path: Path) -> list[dict]:
 
 _TYPE_WORDS = (("cycle", r"\b(cycle|loop|flywheel|circular|closed circuit)\b"), ("process", r"\b(steps?|stages?|process|workflow|timeline)\b"),
                ("chart", r"\b(grew|growth|revenue|share|trend|margin|%|cagr)\b"), ("table", r"\b(compare|comparison|versus|peers?|comps)\b"))
+
+
+LIB_TYPES = {"cycle": "cycle", "process": "process_flow", "funnel": "funnel", "pyramid": "pyramid", "venn": "venn",
+             "timeline": "timeline", "matrix": "matrix"}
+
+
+def page_types(outline: list[dict], want_slides: int = 0) -> list[tuple[int, str]]:
+    """[(slide number, slide type)] for the pages whose type the company skill says has a library layout: the index is
+    asked once per page, here, so the check below does not depend on the writer's memory."""
+    try:
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+    except Exception:  # noqa: BLE001
+        return []
+    has_cover = any(o.get("archetype") == "cover" for o in outline)
+    out = []
+    for i, x in enumerate(outline, 1):
+        if x.get("archetype") in ("cover", "agenda", "section_divider", "closing"):
+            continue
+        text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
+        st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
+        ex = x.get("exhibit") if isinstance(x.get("exhibit"), dict) else {}
+        want = str(ex.get("library_kind") or ex.get("kind") or "").lower()       # the MD author's own decision wins
+        for k, v in LIB_TYPES.items():
+            if want in (k, v):
+                st = k
+        for k, rx in _TYPE_WORDS:
+            if not st and re.search(rx, text):
+                st = k
+        if st in LIB_TYPES and sk.library(st):
+            out.append((i if has_cover else i + 1, st))
+    return out
+
+
+def library_findings(pairs: list[tuple[int, str]], usage: dict) -> list[tuple[int, str]]:
+    """Pages the skill typed as cycle/process/funnel... that were drawn without a library layout: each is a finding on that
+    page, so the per-page repair rebuilds it from the library (a plain table or loose shapes is not accepted)."""
+    lib = {u.get("page") for u in usage.get("library", [])}
+    drawn = {d.get("page") for d in usage.get("drawn", [])}
+    bad = []
+    for n, st in pairs:
+        if n in lib or n in drawn:              # drawn = K.cycle / K.chevrons, which ask the library first
+            continue
+        kind = LIB_TYPES[st]
+        extra = ""
+        bad.append((n, f"this is a {st} page and the library has {kind} layouts: draw it with K.library('{kind}', items, box) "
+                       f"and use K.cycle / K.chevrons only if it returns None{extra}"))
+    return bad
 
 
 def skill_notes(outline: list[dict]) -> str:
@@ -162,24 +302,31 @@ def skill_notes(outline: list[dict]) -> str:
             bits.append(f"chart kind {pl['chart']['kind']} ({pl['chart']['use']})")
         bits.append("icons " + ("allowed" if pl["icons"]["allowed"] else "none: " + pl["icons"]["why"]))
         lines.append("- " + "; ".join(bits))
+        try:
+            eg = CS.example(pl["slide_type"], text)
+        except Exception:  # noqa: BLE001
+            eg = None
+        if eg:                                          # the closest worked example: structure, density and look to match
+            lines.append(f"  closest reference page ({eg['deck']} p{eg['page']}, {eg['words']} words, title \"{eg['title'][:90]}\"): {eg['layout']}")
     return "\n".join(lines)
 
 
 def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], facts: list[dict], out_dir: Path,
-          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None) -> dict | None:
+          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None, want_slides: int = 0) -> dict | None:
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    skill = skill or skill_notes(outline)
+    skill = "\n\n".join(x for x in (skill_notes(outline), skill) if x)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
             + "DOT-DASH OUTLINE (dots are the action titles, dashes the supporting facts; write each page to prove its title):\n"
-            + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what")})
+            + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what", "exhibit")})
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
-    calls, best, best_issues, best_score, msgs = 0, None, None, None, user
+    calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
+    best_usage = {}
     budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
     t0 = time.monotonic()
     last = 0.0
@@ -193,6 +340,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
             try:
                 code = _code(chat(system, msgs, 40000))
+                if k and prev_code and (merged := splice(prev_code, code)):
+                    code = merged
                 break
             except Exception as e:  # noqa: BLE001
                 log(f"code deck: model call failed (attempt {attempt + 1}): {e}")
@@ -200,11 +349,32 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             break
         script.write_text(code)
         ok, err = _run(script, pptx)
+        usage = {}
+        try:
+            usage = json.loads(Path(str(pptx) + ".usage.json").read_text())
+        except Exception:  # noqa: BLE001
+            pass
         if not ok:
             log(f"code deck round {k}: script failed: {err[-200:]}")
             msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")
             continue
-        issues = lint_file(pptx, brief)
+        try:
+            from engines.forge import deckedit as _DE
+            _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
+        except Exception as e:  # noqa: BLE001
+            log(f"code deck: could not strip effects: {e}")
+        issues = lint_file(pptx, brief) + structured_checks(pptx)
+        from pptx import Presentation as _P
+        n_made = len(_P(str(pptx)).slides)
+        if want_slides and n_made != want_slides:
+            issues.append((0, f"the deck has {n_made} slides; the brief and outline call for {want_slides}: one page per outline entry, plus the cover"))
+        want = [m for m in re.findall(r"type (cycle|process|pyramid_funnel|venn_overlap|timeline_roadmap|matrix_framework)", skill)]
+        if want and not usage.get("library") and not usage.get("cycle_used"):
+            issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))
+                           + "): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"))
+        issues += library_findings(page_types(outline, want_slides), usage)
+        if re.search(r"icons allowed", skill) and not usage.get("icons"):
+            issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None
         if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
             try:
@@ -216,18 +386,33 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         better = best is None or (score or 0) > (best_score or 0) or (score == best_score and len(issues) <= len(best_issues))
         if better:
             best, best_issues, best_score = pptx.read_bytes(), issues, score
+            best_usage = {"library_layouts": usage.get("library", []), "icons": usage.get("icons", []), "charts": usage.get("charts", [])}
             (out_dir / "deck_best.py").write_text(code)
         last = time.monotonic() - t_round
         log(f"code deck round {k}: {len(issues)} findings in {last:.0f} s")
         if not issues or k == rounds:
             break
-        msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
-                "return the full script:\n" + "\n".join(f"- slide {n}: {t}" for n, t in issues[:25]))
+        bad_n = sorted({n for n, _ in issues if n})
+        fns = _functions(code)
+        if bad_n and all(n == 0 or n > 0 for n in bad_n) and not any(n == 0 for n, _ in issues) and fns:
+            names = [f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}" for n in bad_n]
+            pages = [n for n in names if n in fns]
+        else:
+            pages = []
+        listing = "\n".join(f"- slide {n}: {t}" for n, t in issues[:25])
+        if pages:                                   # rebuild only the flagged pages: the rest of the deck is kept as it is
+            msgs = (user + f"\n\nTHE CURRENT SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems:\n{listing}\n\n"
+                    f"Rewrite ONLY the functions {', '.join(pages)} (complete `def` blocks, changing the layout or exhibit where "
+                    "the problem is a weak visual, not just the wording). Return those functions in one code block and nothing else.")
+        else:
+            msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
+                    "return the full script:\n" + listing)
+        prev_code = code
     if best is None:
         return None
     pptx.write_bytes(best)
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
-            "score": best_score}
+            "score": best_score, "usage": {**best_usage, "skill_asks": skill.count("- page ")}}
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

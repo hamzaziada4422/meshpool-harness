@@ -2820,6 +2820,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
+    if str(STORY_MODEL).lower().startswith(("claude", "anthropic")) or str(MODEL).lower().startswith(("claude", "anthropic")):
+        # a Claude model may think for minutes while the wire sends only keep-alives: every stage waits for the first token
+        # (the author's storyline call timed out at 120 s in both Ferrari runs, 8 Dec 2026)
+        os.environ.setdefault("MH_STREAM_FIRST_S", "300")
+        os.environ.setdefault("MH_STREAM_IDLE_S", "180")
     try:        # the decision the client actually asked ("should Ferrari acquire Pirelli?") leads the whole build (gates.py)
         from engines.forge import gates as _GT
         _fr = _GT.decision_frame(brief)
@@ -2943,6 +2948,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     if not insert and not start and os.environ.get("MH_DOSSIER", "1") != "0":
         from engines.forge import critics as _CR, research as _RS
         ok_, why_ = _RS.allowed(client, rules, brief, research)
+        if not ok_:                                   # never silent: a deck with no researched numbers says why
+            print(f"RESEARCH: skipped ({why_})", file=sys.stderr)
+            (out / "research_skipped.json").write_text(json.dumps({"why": why_}))
+            TLN.fallback("research dossier", why_)
         if ok_:
             from engines.research.dossier import build_dossier
             dossier = build_dossier(brief, facts, client=client,
@@ -3099,6 +3108,36 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     frame = frame_brief(brief, slides_wanted)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
+    # MD AS AUTHOR (MH_DECK_AUTHOR=md; owner Dec 2026: the builder and the grader disagreed, so the grader writes the plan):
+    # the MD persona and its own rubric are the author of the storyline, page by page, including the exhibit and library
+    # layout of each page; the partner re-plan, storyboard loop and MD one-on-one are skipped because the author is the MD
+    author_md = os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert
+    if author_md:
+        from engines.review import personas as _PS
+        from engines.forge import md_playbook as _MDP
+        try:
+            from engines.forge import company_skill as _CS0
+            _skb = (_CS0.active() or _CS0.Skill(_CS0.build(None))).brief()[:2500]
+        except Exception:  # noqa: BLE001 - no skill index: the author plans without it, the code writer still asks it
+            _skb = ""
+        _who = (_PS.PERSONAS["md"]["who"] + " " + _PS.PERSONAS["md"]["voice"]
+                + "\n\nYou are not reviewing this deck, you are WRITING it: you author the page plan that you will later "
+                  "grade, so write the deck you would give 10/10. Your own checklist, which you apply to others, is the spec:\n"
+                if os.environ.get("MH_DECK_AUTHOR") == "md" else
+                "You are a vice president at a bulge-bracket bank who builds the decks an MD signs. The MD has handed you "
+                "everything they know: their full checklist below and what a 10 looks like. You are building a 10; a different "
+                "MD, who has not seen your work being made, will grade it. The MD's checklist is your spec:\n")
+        story_sys = (_who
+                     + _PS.rubric_text("storyboard") + "\n\nWHAT THE MD ALWAYS DEMANDS (from every past review, most frequent first):\n" + _MDP.load()
+                     + ("\n\nTHE HOUSE SKILL INDEX (slide types, library kinds, charts, icons):\n" + _skb if _skb else "")
+                     + "\n\n" + story_sys
+                     + '\nFor every slide ALSO decide its exhibit, in a field "exhibit": {"kind": one of cycle, process, '
+                       'timeline, funnel, pyramid, matrix, venn, chart, table, kpi, text, "library_kind": the library layout '
+                       'kind to draw it with when one fits (cycle, process_flow, funnel, pyramid, matrix, timeline, venn) or "", '
+                       '"chart_kind": the chart kind when a chart, "why": one line}. Prefer a library layout or a chart over '
+                       'a plain table on every page where the evidence allows; vary the exhibits so no two pages repeat a layout. '
+                       'Every number in a title or dash must carry a fact id from the facts; use primary sources over wiki pages; '
+                       'one quantity has one value on every page.')
     story, why = (start_story if start else {}), ""
     if not start:
         _stage("planning the storyline")
@@ -3123,7 +3162,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
         notes.append(f"plan exactly {narrative_n} slides; you planned {len(planned)}: add {short_by} slide(s) "
                      "from evidence the deck has not used yet, each with its own exhibit")
-    if notes and (len(story.get("slides") or []) >= 4 or short_by > 0):
+    if notes and not author_md and (len(story.get("slides") or []) >= 4 or short_by > 0):
         try:                                     # the partner's read of the storyboard, sent back once
             again = _call(client, STORY_MODEL, "You revise a consulting storyboard's visual plan. Keep the governing "
                           "thought, the number of slides, the order of the argument and the evidence; change archetypes, "
@@ -3153,7 +3192,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     research_steps = 0
     research_log: list[dict] = []
     sb: dict = {"rounds": [], "research_allowed": rs_ok, "why_no_research": rs_why or None}
-    if panel_on and not start:                         # a resumed run keeps its storyline; the deck panel still runs
+    if panel_on and not start and not author_md:       # a resumed run keeps its storyline; the deck panel still runs
         max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
         for rnd in range(1, max_sb + 1):
             if rnd > 1 and TLN.over_budget("storyboard review"):
@@ -3199,7 +3238,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     else:
         sb["off"] = "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)" if not insert else \
             "slides added to an existing deck"
-    if story.get("slides") and not insert:       # the MD sees the finished storyline with the whole engagement in view
+    if story.get("slides") and not insert and not author_md:       # the MD sees the finished storyline with the whole engagement in view
         try:
             from engines.review import deck_md as _DM
             from engines.review import engagement as _EG
@@ -3407,6 +3446,34 @@ built by the engine: do not write them.""",
         # CODE MODE: the model writes a python-pptx script against engines/forge/kit.py (engines/forge/codedeck.py); a
         # file always comes out, its lint findings go back for repair rounds and are reported, never block.
         from engines.forge import codedeck as CDK
+        if not insert and not fixed_pages and os.environ.get("MH_DOSSIER", "1") != "0":
+            # research is a pipeline step, not an option: a deck about facts starts only with sourced figures in hand
+            from engines.forge import research as _RS2, critics as _CR
+            _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+            if not _ok:                                        # skipped or thin (search runs differ: 3 vs 10 figures): once more
+                try:
+                    _why = _RS2.allowed(client, rules, brief, True)
+                    if _why[0]:
+                        from engines.research.dossier import build_dossier as _bd
+                        dossier = _bd(brief, facts, client=client, models=_CR.text_models(_CR.settings(rules)) or [MODEL],
+                                      out_dir=str(out), rules=rules, task_id=f"{task_id}-dossier2")
+                        _have_t = {str(f.get('text')) for f in facts}
+                        facts.extend(f for f in dossier["facts"] if str(f.get('text')) not in _have_t)
+                    else:
+                        TLN.fallback("research rescue", _why[1])
+                except Exception as _re:  # noqa: BLE001
+                    swallowed(_re, "forge.build.research_rescue")
+                _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+            (out / "facts_gate.json").write_text(json.dumps({"figures": _have, "need": _need, "ok": _ok}))
+            if not _ok:
+                # a file always comes out: build with the figures in hand, flag the gap for the team (never for the user
+                # as a failure), and tell the writer to leave unsourced numbers out rather than invent them
+                TLN.fallback("research gate", f"only {_have} sourced figures, {_need} wanted: built with what was found")
+                facts.append({"id": f"F{_RS2.next_fact_no(facts)}", "source": "build note",
+                              "text": f"Research found only {_have} sourced figures for this deck. Use only the figures given; "
+                                      "where a figure is missing say what would be measured and by when. Invent nothing."})
+                if os.environ.get("MH_DECK_STRICT_FACTS") == "1":
+                    raise _RS2.NeedFacts(f"Only {_have} sourced figures found, {_need} needed")
         _stage("writing the deck as code")
         def _cd_chat(system, user, mt):
             # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the
@@ -3436,10 +3503,35 @@ built by the engine: do not write them.""",
             if not [r_ for r_ in pn_.get("reviews") or [] if r_.get("status") == "ok"]:
                 raise RuntimeError(critics.why_not_run(pn_))
             (out / "code_review.json").write_text(json.dumps(pn_, indent=1, default=str))
+            try:                                  # the playbook counts every major objection, so frequency ranks the demands
+                from engines.forge import md_playbook as _MDP2
+                _MDP2.append(pn_.get("issues") or [])
+            except Exception:  # noqa: BLE001
+                pass
+            try:                                  # self-learning: what the partner and MD objected to becomes a stored rule
+                from engines.review import memory as _MEM2
+                got_ = _MEM2.learn("slides", pn_.get("reviews") or [], client, (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
+                if got_:
+                    (out / "learned.json").write_text(json.dumps(got_, indent=1))
+            except Exception as e_:  # noqa: BLE001 - a lesson that cannot be saved is reported, never fatal
+                print(f"LEARN: could not store lessons: {type(e_).__name__}", file=sys.stderr)
             found_ = [(critics.P.slide_of(i_.get("where", "")) or 0, f"({i_.get('persona')}, {i_.get('severity')}) {i_['issue']} -> {i_.get('fix') or ''}")
                       for i_ in pn_.get("issues") or [] if i_.get("severity") in ("blocking", "major")]
             return critics.score(pn_), found_
-        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
+        try:                                      # the team's stored rules (MD and user comments) are loaded into every deck
+            from engines.review import memory as _MEM3
+            lessons_ = "\n\n".join(x for x in (_MEM3.load("slides"), _MEM3.load("analyst")) if x)
+        except Exception:  # noqa: BLE001
+            lessons_ = ""
+        if author_md:                       # the builder never builds blind: the grader's own checklist and what a 10 is
+            from engines.review import personas as _PS2
+            lessons_ = (lessons_ + "\n\n" if lessons_ else "") + (
+                "YOU ARE BUILDING A 10/10. The reviewer who will grade this deck, independently and without seeing how it was "
+                "made, looks for exactly this; build to it:\n" + _PS2.rubric_text("deck")
+                + "\n\nWHAT THE MD ALWAYS DEMANDS (every past review, most frequent first):\n" + __import__("engines.forge.md_playbook", fromlist=["load"]).load()
+                + "\nThe reference pages in the notes above are what a 10 looks like: match their density, structure and "
+                  "evidence per page. Use each page's planned exhibit (library layout or chart) as written in the outline.")
+        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
             raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")

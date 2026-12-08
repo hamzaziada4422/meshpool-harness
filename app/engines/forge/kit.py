@@ -58,14 +58,13 @@ def rect(slide,x,y,w,h,fill,line=None):
 def frame(prs,title,source,page,total):
     sl=prs.slides.add_slide(prs.slide_layouts[6])
     tb(sl,0.5,0.28,12.33,1.0,title,size=22,bold=True,anchor=MSO_ANCHOR.MIDDLE)
-    rect(sl,0.55,1.32,12.23,0.04,ACC)
     tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
     tb(sl,12.1,6.95,0.8,0.3,f"{page}",size=10,color=GREY,align=PP_ALIGN.RIGHT)
     return sl
 
 def sowhat(sl,text,y=6.12,h=0.68):
-    rect(sl,0.55,y,0.08,h,ACC)
-    tb(sl,0.7,y,12.05,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
+    text = re.sub(r"(?i)^\s*so what\s*[:\-]?\s*", "", str(text))      # the bar prints the label itself
+    tb(sl,0.55,y,12.2,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
 
 def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align_right_from=None):
     """rows: list of lists of str. hl: set of row indexes highlighted. fmt: {(r,c):dict(fill,bold,color)}"""
@@ -96,7 +95,7 @@ def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align
             _runs(par,val,size,col,b)
     return gs
 
-def chart(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
+def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horizontal=False,title=None,
           legend=False,maxv=None,point_colors=None,gap=60,fsize=12,labels=True):
     cd=CategoryChartData(); cd.categories=cats
     for n,v in series: cd.add_series(n,v)
@@ -173,6 +172,9 @@ def _pal(n):
 
 
 # ------------------------------------------------------------------ more charts
+def chart(*a, **k):
+    USAGE["charts"].append("bar/column"); return _chart_impl(*a, **k)
+
 def line_chart(sl, x, y, w, h, cats, series, colors=None, fmt='0.0', title=None, legend=True, fsize=12, labels=True,
                minv=None, maxv=None):
     """Lines with markers; series = [(name, [values])]. Last point of each line is labelled."""
@@ -307,6 +309,7 @@ def picture(sl, path, x, y, w=None, h=None):
 
 def chevrons(sl, x, y, w, steps, h=0.85, size=12):
     """steps = [(heading, detail)]: a left-to-right process row, heading on the arrow, detail under it."""
+    _drawn(sl, "process")
     n = len(steps); cw = w / n
     for i, st in enumerate(steps):
         s = sl.shapes.add_shape(MSO_SHAPE.CHEVRON if i else MSO_SHAPE.PENTAGON, Inches(x + i * cw), Inches(y), Inches(cw + 0.12), Inches(h))
@@ -318,36 +321,133 @@ def chevrons(sl, x, y, w, steps, h=0.85, size=12):
             tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
 
 
+import atexit as _atexit, json as _json, os as _os
+def _page_of(sl):
+    try:
+        return list(sl.part.package.presentation_part.presentation.slides).index(sl) + 1
+    except Exception:
+        return 0
+
+
+USAGE = {"library": [], "icons": [], "charts": [], "skill_asks": [], "drawn": []}
+
+
+def _drawn(sl, kind):
+    USAGE["drawn"].append({"page": _page_of(sl), "kind": kind})
+
+
+class _Ctx:
+    """The little the library placer needs from a render context: counters for text it had to cut."""
+    def miss(self, *a, **k): pass
+    def track(self, *a, **k): pass
+    notes_top = None
+
+
+def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
+    """Library layout for these items; when none fits, the same items shortened (heading to 3 words, detail to 9) are tried
+    before giving up, so a strict slot size does not push the page back to hand-drawn shapes."""
+    got = _library(sl, kind, items, box, tries)
+    if got:
+        return got
+    short = [(" ".join(str(h).split()[:3]), " ".join(str(b or "").split()[:9])) for h, b in items]
+    if short != [(str(h), str(b or "")) for h, b in items]:
+        return _library(sl, kind, short, box, tries)
+    return None
+
+
+def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
+    """Draw a LIBRARY layout of this kind as native editable shapes, in the deck's colours: kind is a library category
+    (cycle, process_flow, funnel, pyramid, venn, timeline, matrix, text ...), items = [(heading, detail)], box = (x, y, w, h)
+    in inches. Walks the library's candidates for the kind and uses the first whose slots take these items; returns the
+    library item id, or None when nothing fits (then draw it with the other helpers). Each use is counted in USAGE."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import kb, library_pick as LP, component as CP
+        units = [{"head": str(h), "value": "", "body": str(b or ""), "prov": None} for h, b in items]
+        for row in kb.search(category=kind, scope="full_slide", limit=tries):
+            got = LP.fit(row["id"], units, box)
+            if not got:
+                continue
+            slots = {str(k): v["text"] for k, v in got["slots"].items()}
+            before = len(sl.shapes)
+            if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1):
+                USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
+                return row["id"]
+            for sh in list(sl.shapes)[before:]:
+                sh._element.getparent().remove(sh._element)
+    except Exception:
+        pass
+    return None
+
+
+def _all_have_icons(meanings) -> bool:
+    """True when the company skill's own concept table has an icon for EVERY meaning (the curated answers, not a fuzzy
+    search), so a diagram's icons are all there and all fit."""
+    import os, sys
+    try:
+        root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        if root not in sys.path:
+            sys.path.insert(0, root)
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+        return all((sk.icon(m) or {}).get("source") == "concepts" for m in meanings)
+    except Exception:
+        return False
+
+
 def cycle(sl, x, y, w, h, steps, center=None, size=12):
     """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
     last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
     import math
-    n = len(steps); cx, cy = x + w / 2, y + h / 2
-    rx, ry = w / 2 - 1.55, h / 2 - 0.62
-    nw, nh = 2.7, 0.95
-    pts = []
+    if library(sl, "cycle", [(st[0], st[1] if len(st) > 1 else "") for st in steps], box=(x, y, w, h)):
+        return                                    # a library cycle layout fitted: used as it is
+    USAGE["cycle_used"] = True
+    _drawn(sl, "cycle")
+    n = len(steps)
+    with_icons = _all_have_icons([st[0] for st in steps])        # all or none: a mixed set reads as an error
+    # A closed ring of boxes, clockwise: the top row left to right, the bottom row right to left, an arrow from each box's
+    # edge to the next box's edge and the last back to the first. Nodes never overlap by construction (water10b: a drawn
+    # ellipse put six boxes on top of each other with the arrows hidden between them).
+    top = math.ceil(n / 2); bot = n - top
+    cols = max(top, 1)
+    gap = 0.75
+    nw = min(3.2, (w - gap * (cols - 1)) / cols)
+    nh = min(1.25, max(0.8, (h - 1.0) / 2))
+    ytop, ybot = y, y + h - nh
+    pos = []
+    for i in range(top):
+        pos.append((x + i * (nw + gap) + nw / 2, ytop + nh / 2))
+    x0 = x + (w - (bot * nw + gap * max(bot - 1, 0))) / 2 if bot < cols else x
+    for j in range(bot):                                         # right to left
+        pos.append((x0 + (bot - 1 - j) * (nw + gap) + nw / 2, ybot + nh / 2))
+
+    def edge(cx, cy, tx, ty):
+        dx, dy = tx - cx, ty - cy
+        k = min((nw / 2) / abs(dx) if dx else 9e9, (nh / 2) / abs(dy) if dy else 9e9)
+        return cx + dx * k, cy + dy * k
     for i in range(n):
-        a = -math.pi / 2 + 2 * math.pi * i / n
-        pts.append((cx + rx * math.cos(a), cy + ry * math.sin(a)))
-    for i in range(n):
-        (x1, y1), (x2, y2) = pts[i], pts[(i + 1) % n]
-        mx, my = (x1 + x2) / 2, (y1 + y2) / 2
-        d = math.hypot(x2 - x1, y2 - y1) or 1
-        ux, uy = (x2 - x1) / d, (y2 - y1) / d
-        ln = sl.shapes.add_connector(1, Inches(mx - ux * 0.35), Inches(my - uy * 0.35), Inches(mx + ux * 0.35), Inches(my + uy * 0.35))
+        (ax, ay), (bx, by) = pos[i], pos[(i + 1) % n]
+        x1, y1 = edge(ax, ay, bx, by); x2, y2 = edge(bx, by, ax, ay)
+        ln = sl.shapes.add_connector(1, Inches(x1), Inches(y1), Inches(x2), Inches(y2))
         ln.line.color.rgb = ACC; ln.line.width = Pt(2.5)
         etree.SubElement(ln.line._get_or_add_ln(), qn('a:tailEnd'), type='triangle')
     for i, st in enumerate(steps):
-        px, py = pts[i]
+        px, py = pos[i]
         b = sl.shapes.add_shape(MSO_SHAPE.ROUNDED_RECTANGLE, Inches(px - nw / 2), Inches(py - nh / 2), Inches(nw), Inches(nh))
         b.fill.solid(); b.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; b.line.fill.background(); b.shadow.inherit = False
         tf = b.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf.margin_left = tf.margin_right = Inches(0.12)
+        if with_icons and icon(sl, st[0], px - nw / 2 + 0.1, py - 0.22, 0.44, color=WHITE):
+            tf.margin_left = Inches(0.62)
         _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         if len(st) > 1 and st[1]:
             p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
-    if center:
-        tb(sl, cx - 1.3, cy - 0.5, 2.6, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    if center and (ybot - ytop - nh) > 0.9:   # a centre label in the middle band, only when the rows leave room
+        tb(sl, x + w / 2 - 1.2, ytop + nh + 0.15, 2.4, ybot - ytop - nh - 0.3, center, size=size + 2, bold=True, color=NAVY,
+           align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
 
 
 def icon(sl, meaning, x, y, d=0.5, color=None):
@@ -360,22 +460,28 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
             sys.path.insert(0, root)
         from engines.forge import render as R
         name = R.icon_concept(meaning)
-        png = R._icon_png(name, str(color or NAVY).lstrip('#')) if name else None
+        dark = any(sh.width and sh.width > 12000000 and sh.height and sh.height > 6000000 for sh in sl.shapes)   # a full-bleed field
+        png = R._icon_png(name, str(color or (WHITE if dark else NAVY)).lstrip('#')) if name else None
         if not png:
             return False
         sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
+        USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:
         return False
 
 
-def cover(prs, title, subtitle, footer="", logo=None):
+def cover(prs, title, subtitle, footer="", logo=None, sections=None):
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
     tb(sl, 0.8, 1.2, 11.6, 1.8, title, size=34, bold=True, color=WHITE, anchor=MSO_ANCHOR.BOTTOM)
     tb(sl, 0.8, 3.3, 11.6, 1.2, subtitle, size=18, color=RGBColor(0xDD, 0xE3, 0xEC))
     if footer: tb(sl, 0.8, 6.6, 11.6, 0.4, footer, size=11, color=RGBColor(0xB8, 0xC2, 0xD0))
     picture(sl, logo, 11.3, 0.6, h=0.7)
+    if sections:                                  # "In this deck": the lower half carries the story, not empty navy
+        tb(sl, 0.8, 4.55, 5, 0.35, "In this deck", size=13, bold=True, color=RGBColor(0xB8, 0xC2, 0xD0))
+        rows = [str(x) for x in sections][:5]
+        tb(sl, 0.8, 4.95, 11.6, 1.5, [f"{i + 1}  {x}" for i, x in enumerate(rows)], size=14, color=WHITE, space=5)
     return sl
 
 
@@ -466,4 +572,61 @@ def lint(prs, min_words=45, max_title_words=30):
                     if x0 <= cx <= x1 and y0 <= cy <= y1: grid[r][c] = True
         fill = sum(map(sum, grid)) / 240.0
         if fill < 0.55: bad.append((i, f"the body is only {fill:.0%} filled: enlarge the exhibit or add evidence so no area sits empty"))
+    # --- checks that answer what MDs flagged, in the system (never as prompt text)
+    if len(prs.slides) >= 1:
+        c1 = prs.slides[0]
+        low = [sh for sh in c1.shapes if sh.has_text_frame and sh.text_frame.text.strip() and sh.top is not None and sh.top / 914400 > 4.3]
+        if len(prs.slides) > 2 and not low:
+            bad.append((1, "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"))
+    words_of = {}
+    for i, sl in enumerate(prs.slides, 1):
+        if i == 1:
+            continue
+        w_ = set(re.findall(r"[a-z]{5,}", " ".join(sh.text_frame.text.lower() for sh in sl.shapes if sh.has_text_frame)))
+        words_of[i] = w_
+    for i in words_of:
+        for j in words_of:
+            if j < i and min(len(words_of[i]), len(words_of[j])) >= 12:
+                ov_ = len(words_of[i] & words_of[j]) / min(len(words_of[i]), len(words_of[j]))
+                if ov_ >= 0.7:
+                    bad.append((i, f"page {i} repeats the content of page {j} ({ov_:.0%} of its words): each page adds something new, so merge or cut one"))
+    for i, sl in enumerate(prs.slides, 1):
+        txt = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+        if i > 1 and re.search(r"(?i)\b(confirm (the )?edition|before release|to be confirmed|tbc|todo|draft note|placeholder|lorem)\b", txt):
+            bad.append((i, "a draft note or placeholder is left on the page: resolve it or remove it"))
+        boxes = [(sh, sh.left / 914400, sh.top / 914400, sh.width / 914400, sh.height / 914400) for sh in sl.shapes
+                 if sh.has_text_frame and sh.text_frame.text.strip() and sh.width and not (sh.name or "").startswith("ov_")]
+        for a_ in range(len(boxes)):
+            for b_ in range(a_ + 1, len(boxes)):
+                A_, B_ = boxes[a_], boxes[b_]
+                ix = min(A_[1] + A_[3], B_[1] + B_[3]) - max(A_[1], B_[1])
+                iy = min(A_[2] + A_[4], B_[2] + B_[4]) - max(A_[2], B_[2])
+                if ix > 0.15 and iy > 0.15 and ix * iy > 0.25 * min(A_[3] * A_[4], B_[3] * B_[4]):
+                    bad.append((i, f"text overlaps text: '{A_[0].text_frame.text[:25]}' and '{B_[0].text_frame.text[:25]}'"))
+                    break
+            else:
+                continue
+            break
+        if i > 1:
+            iv = sorted((sh.top / 914400, (sh.top + sh.height) / 914400) for sh in sl.shapes
+                        if sh.width and sh.top is not None and 1.4 < sh.top / 914400 < 6.1 and
+                        (sh.has_chart or sh.has_table or (sh.has_text_frame and sh.text_frame.text.strip())))
+            reach, gap = 1.45, 0.0
+            for y0, y1 in iv:
+                gap = max(gap, y0 - reach); reach = max(reach, y1)
+            gap = max(gap, 6.1 - reach)
+            if iv and gap > 1.1:
+                bad.append((i, f"a dead band of {gap:.1f} in sits between blocks on the page: close it by sizing the exhibits up"))
     return bad
+
+
+def _dump_usage():
+    out = _os.environ.get("DECK_OUT")
+    if out:
+        try:
+            open(out + ".usage.json", "w").write(_json.dumps(USAGE))
+        except Exception:
+            pass
+
+
+_atexit.register(_dump_usage)

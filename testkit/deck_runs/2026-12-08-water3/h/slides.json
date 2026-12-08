@@ -1,0 +1,243 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "water",
+  "title": "The water cycle: the same water, moving in a loop between sea, sky and land",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with the answer in the subtitle: the sun and gravity keep one stock of water circulating. Dated December 2026, navy theme.",
+  "dashes": [
+   "Subtitle states the answer: water changes form and place, it is not used up (general science, source needed [GAP: source])",
+   "Date December 2026 (F2); navy theme and read density (F1)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "The water cycle is one closed loop with three claims behind it",
+  "section_no": "0",
+  "section_icon": "loop",
+  "title": "Water is never used up: the sun and gravity keep the same water circulating",
+  "archetype": "executive_summary",
+  "visual": "executive summary with one point per section",
+  "intent": "argument",
+  "evidence": [],
+  "needs": "Governing thought plus three numbered points that match the three sections: context (the loop and its engine), evidence (four stages you can see), meaning (why it touches daily life, with the sea holding most of the stock). No decision line, since the brief asks for none.",
+  "dashes": [
+   "Point 1: the loop is closed, the sun lifts water up and gravity brings it down [GAP: source]",
+   "Point 2: four stages (evaporation, condensation, precipitation, collection) can each be seen in daily life [GAP: source]",
+   "Point 3: because the loop is shared, weather, water supply and pollution are linked, and most of the stock sits in the sea [GAP: source]"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "Two forces, the sun and gravity, drive one closed loop of water",
+  "section_no": "1",
+  "section_icon": "sun",
+  "title": "The sun lifts water up and gravity pulls it back, so the loop never stops",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [],
+  "needs": "A loop diagram (sea, air, land, back to sea) with the sun as the engine on the upward side and gravity as the engine on the downward side. A side panel explains what 'closed' means: water changes form (liquid, vapour, ice) and place, but the amount in the system stays the same. A framed takeaway states what this means for the reader.",
+  "dashes": [
+   "Upward leg: solar heat turns liquid water into vapour, which rises into the air [GAP: source]",
+   "Downward leg: gravity returns water to the surface as rain, snow and run-off [GAP: source]",
+   "Three forms of the same water: liquid, vapour and ice, which swap into each other as heat is added or removed [GAP: source]"
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Four stages carry water from sea to sky to land and back, and you can see each",
+  "section_no": "2",
+  "section_icon": "stages",
+  "title": "Four everyday sights prove the loop: drying puddles, fogged glass, rain and rivers",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [],
+  "needs": "Four numbered rows, one per stage, in loop order. Columns: 'What happens in the stage' and 'What you can see'. Each cell has a bold lead and 2 to 3 short evidence lines, in full sentences. Rows: evaporation (puddle dries, icon sun), condensation (mist on a cold glass, icon cloud), precipitation (rain, snow, icon droplet), collection (rivers, lakes, groundwater, icon river). Footnote that rates and volumes are left out because no sourced figures are in the facts.",
+  "dashes": [
+   "Evaporation: heat turns surface water into vapour, so a wet puddle disappears without any drain [GAP: source]",
+   "Condensation: cooled vapour turns back into droplets, seen as mist on a cold glass and as clouds [GAP: source]",
+   "Precipitation: droplets grow heavy and fall as rain, snow or hail [GAP: source]",
+   "Collection: water gathers in rivers, lakes, oceans and soil, and the loop restarts [GAP: source]"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Because the loop is shared, weather, water supply and pollution are linked",
+  "section_no": "3",
+  "section_icon": "link",
+  "title": "Rain, tap water and pollution are one system, so what enters the loop travels with it",
+  "archetype": "grid",
+  "visual": "big numbers page",
+  "intent": "argument",
+  "evidence": [],
+  "needs": "Grid layout main_stack. Left half: a bar chart part headed 'Share of Earth's water by store, %' with four bars in descending order: Oceans 96.5, Ice caps and glaciers 1.7, Groundwater 1.7, Lakes, rivers, soil and air 0.1 (rounded textbook shares; the oceans bar is the highlighted one; no CAGR or delta annotations). Right top quarter: a badge_list of three numbered consequences, each with a 2 to 4 word header and one line: Weather (rain over land often comes from water that evaporated elsewhere), Supply (rivers, lakes and groundwater are refilled only by precipitation), Pollution (what reaches air, soil or water can be carried along the loop). Right bottom quarter: a callout that gives the so-what without repeating the chart figure: the stores people draw on are small beside the sea, so the water they drink and the rain they see are part of the same loop. No actions, recommendations or plans, since the brief asks for none. Footnote: shares are rounded and need a named source [GAP: source].",
+  "dashes": [
+   "Chart: oceans hold about 96.5% of Earth's water, ice and groundwater about 1.7% each, all other stores about 0.1% [GAP: verify against a named public source]",
+   "Weather: rain over land often comes from water that evaporated somewhere else, such as the sea [GAP: source]",
+   "Supply: rivers, lakes and groundwater are refilled by precipitation and run-off, so supply follows the loop [GAP: source]",
+   "Pollution: substances that enter air, soil or water can move through the loop with the water [GAP: source]"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "argument fits big numbers page (0.35) (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "text_points",
+     "kind": null,
+     "annotations": [],
+     "label": "Argument in words",
+     "visual": "text_points",
+     "pattern": "text:points",
+     "arch": "argument_only",
+     "why": "argument fits argument in words (0.70)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "argument fits two columns of words (0.50)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "halves",
+   "parts": [
+    "stats",
+    "text"
+   ]
+  }
+ }
+]
