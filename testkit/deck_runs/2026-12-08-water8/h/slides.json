@@ -1,0 +1,257 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "water",
+  "title": "The water cycle: one sun-powered loop that reuses the same water again and again",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with the answer in the title, subtitle for a general audience, date December 2026.",
+  "dashes": [
+   "Brief: explainer for a general audience, read density, 5 slides, navy theme (F1)",
+   "Cover dated December 2026 (F2)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "Summary",
+  "section_no": "0",
+  "section_icon": "summary",
+  "title": "Water is never used up: the sun keeps one closed loop moving, and your local weather is part of it",
+  "archetype": "executive_summary",
+  "visual": "numbered points",
+  "intent": "argument",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "One point per section in order: the loop and its four stages, the everyday proof of each stage, and what the loop means for the reader's local water. No decision line and no metrics, because the facts give no headline figures.",
+  "dashes": [
+   "Point 1: the sun heats water, which rises, cools, falls and flows back (stages named on slide 1.1)",
+   "Point 2: each stage can be seen in daily life: puddles drying, dew, clouds, rivers (slide 2.1)",
+   "Point 3: land gets more rain than it loses to evaporation, and rivers and groundwater return the surplus, so local floods, drought and tap water all depend on this balance (slide 3.1)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "The sun drives one closed loop that moves water through four stages",
+  "section_no": "1",
+  "section_icon": "loop",
+  "title": "The sun's heat lifts water into the air, and gravity brings it back down",
+  "archetype": "cycle",
+  "visual": "cycle diagram",
+  "intent": "process",
+  "evidence": [],
+  "needs": "A cycle diagram with four stages in order: evaporation, condensation, precipitation, collection. Each stage has a one-line explanation of what it is, and the centre names the sun as the engine. This slide says what the loop is; it does not repeat the proof on 2.1.",
+  "dashes": [
+   "Evaporation: the sun's heat turns liquid water into vapour that rises",
+   "Condensation and precipitation: vapour cools into cloud droplets, then falls as rain or snow",
+   "Collection: water runs over land or soaks into the ground and returns to the sea, then the loop restarts"
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cycle:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cycle",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Every stage of the loop can be seen in ordinary daily life",
+  "section_no": "2",
+  "section_icon": "evidence",
+  "title": "Puddles, dew, clouds and rivers show each stage happening around you every day",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [],
+  "needs": "Four rows, one per stage. Columns: Stage, What you can see, What is happening to the water. Use only everyday observations that are true without a figure. This is the one words-based slide in the deck. It is the proof and adds observations; it does not re-describe the loop.",
+  "dashes": [
+   "Evaporation: a puddle or wet washing dries on a warm day because liquid becomes vapour",
+   "Condensation: dew forms on a cold glass or window as vapour cools back to liquid",
+   "Precipitation: clouds release rain or snow when droplets grow too heavy to stay up",
+   "Collection: rivers, lakes and groundwater gather the fallen water and carry it back to the sea"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Your local rain, floods and drought depend on where your place sits in the loop",
+  "section_no": "3",
+  "section_icon": "home",
+  "title": "Land receives more rain than it loses to evaporation, and rivers and groundwater carry the surplus back to the sea",
+  "archetype": "exhibit_argument",
+  "visual": "exhibit + argument",
+  "intent": "argument",
+  "evidence": [],
+  "title_right": "What this balance means where you live",
+  "exhibit": {
+   "title": "Share of global evaporation and precipitation, over ocean and over land",
+   "unit": "% of global total per year"
+  },
+  "chart": {
+   "kind": "column",
+   "categories": [
+    "Ocean",
+    "Land"
+   ],
+   "series": [
+    {
+     "name": "Evaporation",
+     "values": [
+      86,
+      14
+     ]
+    },
+    {
+     "name": "Precipitation",
+     "values": [
+      78,
+      22
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 0,
+   "highlight_categories": [
+    "Land"
+   ]
+  },
+  "blocks": [
+   {
+    "label": "Too much",
+    "text": "Heavy rain that arrives **faster than rivers and soil can carry it away** causes floods.",
+    "bullets": [
+     "Land's rain surplus must leave through rivers and groundwater",
+     "When it arrives too fast, the water backs up and spills over"
+    ]
+   },
+   {
+    "label": "Too little",
+    "text": "A stretch of weather that delivers **less rain than usual** causes drought.",
+    "bullets": [
+     "The surplus shrinks, so rivers, lakes and groundwater are refilled less",
+     "Evaporation keeps running, so the land dries out"
+    ]
+   },
+   {
+    "label": "Everyday supply",
+    "text": "Tap water is drawn from **rivers, lakes and groundwater** that the loop keeps refilling.",
+    "bullets": [
+     "The surplus that returns to the sea is the same water we use on the way",
+     "Each refill depends on the rain falling over your catchment"
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**The water you use** has been through the loop before",
+    "**Your local weather** decides whether it arrives as too much, too little or enough"
+   ]
+  },
+  "footnotes": [
+   "Global shares are widely cited estimates (e.g. USGS) and are not in the brief's facts. Verify the exact values and source before release."
+  ],
+  "needs": "Exhibit left: a two-category clustered column chart (ocean, land) of evaporation and precipitation shares. Right: the argument in three blocks (too much, too little, everyday supply) plus a callout with the so-what. No recommendation. The chart values are not in the facts and must be confirmed against a named source (e.g. USGS) before release.",
+  "dashes": [
+   "Chart: land receives a larger share of precipitation than it loses to evaporation; the difference returns to the sea through rivers and groundwater [GAP: confirm shares with a named source]",
+   "Too much: heavy rain arriving faster than rivers and soil can carry it away gives floods",
+   "Too little: a stretch of weather that delivers less rain than usual gives drought",
+   "Everyday supply: tap water is drawn from rivers, lakes and groundwater that the loop refills"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "exhibit_argument:",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "exhibit_argument",
+   "confidence": 1.0,
+   "why": [
+    "the storyline's own form is kept"
+   ],
+   "alternatives": []
+  }
+ }
+]
