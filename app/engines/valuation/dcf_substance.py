@@ -448,7 +448,7 @@ def _named(bk, name):
 def _real_rates(bk):
     """Inflation consistency (r11: a 24.7% WACC and 18.8% terminal WACC on cash flows that grow 8.6% at the end, in an
     economy with 5.4% long-run inflation): the real terminal discount rate and the real terminal growth, read from the
-    Market check's own long-run CPI. Real terminal WACC above 12%, or real growth above 5%, is a nominal/real mismatch."""
+    Market check's own long-run CPI. Real terminal WACC above 8.5%, or real growth above 5%, is a nominal/real mismatch."""
     cpi = None
     for ws, r, lab in _rows(bk, r"market check"):
         if re.search(r"long-run cpi inflation, the country", lab, re.I):
@@ -460,12 +460,12 @@ def _real_rates(bk):
     real_w = (1 + wt) / (1 + cpi) - 1
     real_g = (1 + g) / (1 + cpi) - 1 if g is not None else None
     bad = []
-    if real_w > 0.12:
-        bad.append(f"the terminal WACC {wt:.1%} against long-run inflation {cpi:.1%} is a real rate of {real_w:.1%}, above the 12% a business can earn in perpetuity")
+    if real_w > 0.085:
+        bad.append(f"the terminal WACC {wt:.1%} against long-run inflation {cpi:.1%} is a real rate of {real_w:.1%}, above the 8% a business can earn in real terms in perpetuity")
     if real_g is not None and real_g > 0.05:
         bad.append(f"terminal growth {g:.1%} against inflation {cpi:.1%} is {real_g:.1%} real growth in perpetuity")
     if bad:       # a sovereign-risk-laden market can carry a high real rate: review it; fail only when it is not credible
-        return _item("real_rates", "fail" if real_w > 0.2 or (real_g or 0) > 0.08 else "review", "; ".join(bad))
+        return _item("real_rates", "fail", "; ".join(bad))
     return _item("real_rates", "pass", f"terminal WACC {wt:.1%} is {real_w:.1%} real against inflation {cpi:.1%}"
                  + (f"; terminal growth is {real_g:.1%} real" if real_g is not None else ""))
 
