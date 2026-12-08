@@ -1141,6 +1141,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             a = aset.get(k) or (aset.get("terminal_risk_free") if k == "risk_free_terminal" else None) or aset.get("risk_free")
             A[k], srcs[k] = round(v, 6), _research_note(a, aset, k)
     _terminal_rate(A, srcs, assumptions)
+    _rates_consistent(A, srcs, assumptions)
     rf_a0 = aset.get("risk_free")
     if rf_a0 is not None and rf_a0.method in ("local_bond_less_default_spread", "usd_peg", "us_treasury_10y") \
             and "risk_free" not in (assumptions or {}):
@@ -2532,6 +2533,24 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
 def stub_years(fin, market: dict) -> float:
     vd, fye = _valuation_dates(fin, market)
     return max(0.0, min(1.0, (vd - fye).days / 365.25))
+
+
+def _rates_consistent(A: dict, srcs: dict, given) -> None:
+    """Rates that were researched one after another can disagree once an answer moves one of them (Edita r6: risk-free
+    28.1% with a cost of debt of 25.5%, terminal growth 22.7% above the 18.4% terminal rate, so the Gordon value was #N/A
+    on 43 cells). A cost of debt is never under the risk-free rate, and growth in perpetuity never over the terminal
+    rate. A figure the user typed is left alone; the rest is set to the bound and says so."""
+    given = given or {}
+    rf, kd = A.get("risk_free"), A.get("cost_of_debt")
+    if kd is not None and rf is not None and "cost_of_debt" not in given and kd < rf + 0.005:
+        A["cost_of_debt"] = round(rf + 0.015, 6)
+        srcs["cost_of_debt"] = (f"Risk-free {rf:.1%} plus a 1.5% company spread: the researched {kd:.1%} was under the "
+                                "risk-free rate, which no borrower pays (convention; replace with the loan notes)")
+    rft, g = A.get("risk_free_terminal", rf), A.get("terminal_growth")
+    if g is not None and rft is not None and "terminal_growth" not in given and g > rft - 0.005:
+        A["terminal_growth"] = round(max(0.0, rft - 0.005), 6)
+        srcs["terminal_growth"] = (f"Capped half a point under the terminal risk-free rate ({rft:.1%}): the researched "
+                                   f"{g:.1%} would make the perpetuity worth more than the whole economy")
 
 
 def _terminal_rate(A: dict, srcs: dict, given) -> None:
