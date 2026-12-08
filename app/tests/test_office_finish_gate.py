@@ -259,3 +259,23 @@ def test_pi_gets_the_same_gate(tmp_path):
     p = Pi()
     note = PiAgent._office_finish(p)
     assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "Office checks: report.docx" in note
+
+
+def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
+    """A budget (not a model) is held to the same sourcing as a DCF: a blue typed input needs a Source (MD, Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Budget"
+    ws.append(["Item", "Amount", "Source"])
+    ws.append(["Rent", 1200, None])
+    ws["B2"].font = Font(color="0000FF")
+    ws.append(["Total", "=SUM(B2:B2)", None])
+    wb.save(str(tmp_path / "budget.xlsx"))
+    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
+    assert any(x["rule"] == "md:source_missing" for x in f["fails"])
+    ws["C2"] = "Lease, Jan 2026"
+    wb.save(str(tmp_path / "budget.xlsx"))
+    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
+    assert not any(x["rule"] == "md:source_missing" for x in f["fails"])

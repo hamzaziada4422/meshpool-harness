@@ -83,6 +83,12 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
                 model = is_model(wb.sheetnames)
             finally:
                 wb.close()
+            if os.environ.get("MH_DOC_MD", "1") != "0":      # any workbook, by any harness: typed inputs carry a Source
+                from engines.sheets import qa as _qa
+                gaps = _qa.missing_sources(str(p))
+                if gaps:
+                    out["fails"].append(_fail("md:source_missing", f"{len(gaps)} typed input(s) have no Source, for example "
+                                              f"{'; '.join(gaps[:3])}. Add a Source column (name, date) or mark each as an assumption."))
             if model:
                 from engines.sheets import qa
                 r = qa.check(str(p))
