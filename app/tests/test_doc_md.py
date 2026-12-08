@@ -1,0 +1,133 @@
+"""The MD's gate for Word documents (engines/review/doc_md.py) and the router (doc_kinds.py)."""
+import re
+
+import pytest
+from docx import Document
+
+from engines.review import doc_kinds as K
+from engines.review import doc_md as D
+
+
+def make(tmp_path, items, name="d.docx"):
+    d = Document()
+    for kind, val in items:
+        if kind == "h":
+            d.add_heading(val[1], level=val[0])
+        elif kind == "p":
+            d.add_paragraph(val)
+        elif kind == "t":
+            t = d.add_table(rows=len(val), cols=len(val[0]))
+            for i, r in enumerate(val):
+                for j, c in enumerate(r):
+                    t.cell(i, j).text = c
+    p = tmp_path / name
+    d.save(str(p))
+    return str(p)
+
+
+GOOD = [("h", (0, "Memo: expand the Cairo warehouse")),
+        ("p", "To: Board. From: Finance. Date: 3 December 2026. Subject: warehouse."),
+        ("h", (1, "Recommendation")),
+        ("p", "We recommend approving the Cairo warehouse expansion at a cost of $4.2m, which pays back in 3.1 years (Source: finance model, Nov 2026)."),
+        ("h", (1, "Costs")),
+        ("t", [["Item", "Cost ($m)"], ["Building", "3.0"], ["Racking", "1.2"], ["Total", "4.2"]]),
+        ("p", "Source: contractor quotes, October 2026."),
+        ("h", (1, "Next steps")),
+        ("p", "Board approves by 15 December; Operations signs the contract by 31 December.")]
+
+
+def rules(res):
+    return {f["rule"] for f in res["fails"]}
+
+
+def test_a_sound_memo_passes(tmp_path):
+    r = D.grade(make(tmp_path, GOOD), request="write a memo to the board")
+    assert r["kind"] == "memo" and r["passed"], D.fix_text(r)
+
+
+def test_total_that_does_not_add_up_fails(tmp_path):
+    items = [x for x in GOOD]
+    items[5] = ("t", [["Item", "Cost ($m)"], ["Building", "3.0"], ["Racking", "1.2"], ["Total", "5.0"]])
+    assert "W7" in rules(D.grade(make(tmp_path, items), kind="memo"))
+
+
+def test_unsourced_figures_fail(tmp_path):
+    items = [("h", (1, "Summary")), ("p", "We recommend entry. The market is $9bn and grows 14% a year."),
+             ("p", "Margins reach 31% by 2028 and customers double.")] + [("p", "word " * 40)]
+    assert "W5" in rules(D.grade(make(tmp_path, items), kind="report"))
+
+
+def test_placeholder_and_markdown_leak_fail(tmp_path):
+    items = GOOD + [("p", "Contact [Name] about **this** TBD.")]
+    r = D.grade(make(tmp_path, items), kind="memo")
+    assert "W3" in rules(r)
+
+
+def test_answer_not_first_fails_and_user_request_does_not_change_the_rule_for_others(tmp_path):
+    items = [("h", (0, "Annual review")), ("p", "Founded in 1990 the company has grown through many phases. " * 6),
+             ("p", "History continues here with more background and context for readers. " * 6),
+             ("h", (1, "Findings")), ("p", "Sales moved.")]
+    assert "W2" in rules(D.grade(make(tmp_path, items), kind="report"))
+
+
+def test_same_metric_two_values_fails(tmp_path):
+    items = GOOD + [("p", "Revenue in 2025 was $4.2m (Source: ledger)."), ("p", "Revenue in 2025 was $5.1m (Source: ledger).")]
+    assert "W6" in rules(D.grade(make(tmp_path, items), kind="memo"))
+
+
+def test_dangling_reference_and_empty_section(tmp_path):
+    items = GOOD + [("p", "See Table 7 for the breakdown."), ("h", (1, "Appendix")), ]
+    r = rules(D.grade(make(tmp_path, items), kind="memo"))
+    assert "W16" in r and "W4" in r
+
+
+def test_a_short_note_is_not_held_to_structure(tmp_path):
+    r = D.grade(make(tmp_path, [("p", "Meeting moved to 3pm on Thursday.")]), kind="report")
+    assert r["passed"]
+
+
+def test_unreadable_file_is_unchecked_not_failed(tmp_path):
+    p = tmp_path / "x.docx"
+    p.write_text("nope")
+    r = D.grade(str(p))
+    assert r.get("unchecked") and not r["fails"]
+
+
+def test_router_kinds():
+    assert K.classify("write a memo to the board", "word") == "memo"
+    assert K.classify("a proposal for the client", "word") == "proposal"
+    assert K.classify("monthly budget", "excel") == "budget"
+    assert K.classify("investment committee update", "deck") == "board"
+    assert K.classify("hello", "word") == "document"
+    assert K.office_of("a.xlsx") == "excel"
+
+
+def test_every_demand_names_a_gate_that_exists():
+    """A rubric demand with no gate behind it is a wish (DCF rubric 9.1, MD 5.8): each names a real rule or is 'judge'."""
+    src = open(D.__file__, encoding="utf-8").read()
+    for kind in K.KINDS:
+        for text, gate in K.demands(kind):
+            if gate.startswith("doc_md:"):
+                assert re.search(r'"%s"' % gate.split(":")[1], src), (kind, text, gate)
+            else:
+                assert gate in ("sheets", "forge", "judge"), (kind, text, gate)
+
+
+def test_open_gaps_are_listed_not_hidden():
+    assert K.open_gaps("contract") and "lawyer" in K.open_gaps("contract")[0]
+    assert "Every figure" in K.brief("memo") or "figure" in K.brief("memo")
+
+
+def test_make_document_tells_the_builder_what_the_md_would_send_back(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None: str(tmp_path / "x.docx"))
+    msg, err = O.make_document("# Update\n\nBackground first. " * 5 + "\n\nRevenue is $9bn and margins 31%. TBD\n", "x.docx", _clarity=False)
+    assert not err and "MD's check" in msg and "W3" in msg
+
+
+def test_lessons_reach_the_brief(tmp_path, monkeypatch):
+    from engines.review import memory as M
+    monkeypatch.setenv("MH_LESSONS_DIR", str(tmp_path))
+    (tmp_path / "lessons_docs.md").write_text("- Put the ask in the subject line (2026-12-08)\n")
+    assert "subject line" in K.brief("memo")
+    assert M.SCOPES["docs"] == "harness:documents"

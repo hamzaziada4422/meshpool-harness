@@ -323,6 +323,23 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
         return None
 
 
+def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
+    """The MD's build brief for this request ({"status": "not_run"} with no model, offline, or MH_MD_SUPERVISE=0)."""
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return {"status": "not_run"}
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.review import maker_md
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        return maker_md.plan(client, reviewer_models()[0], request, office, kind, project=_project()) if client else {"status": "not_run"}
+    except Exception as _e:  # noqa: BLE001 - the build goes ahead without the brief
+        swallowed(_e, "agent.office_mcp_server._md_plan")
+        return {"status": "not_run"}
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
@@ -628,6 +645,24 @@ def _chat_brief() -> str:
         return ""
 
 
+def _md_note(path, request: str = "") -> str:
+    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes)."""
+    # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
+    if os.environ.get("MH_DOC_MD", "1") == "0":
+        return ""
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.review import doc_md
+        res = doc_md.grade(str(path))
+        fix = doc_md.fix_text(res)
+        return ("\nThe MD's check of this document fails; fix each point in the text and save again with make_document before "
+                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix) if fix else ""
+    except Exception as _e:  # noqa: BLE001 - advice only
+        swallowed(_e, "agent.office_mcp_server._md_note")
+        return ""
+
+
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
                   _named: bool | None = None, paper: str | None = None, brand: str | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
@@ -744,7 +779,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     path = _dest(filename, "document.docx", ".docx", _named)
     doc.save(path)
-    return f"Saved the Word document: {path}.{clarity_note}", False
+    return f"Saved the Word document: {path}.{clarity_note}{_md_note(path, markdown)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -1296,7 +1331,20 @@ def ask_md(question: str, about: str | None = None):
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "The MD is not available offline.", True
     client = _SN._review_client()
-    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project()) if client else ""
+    extra = ""
+    try:
+        from engines.review import doc_kinds as _DK
+        off = _DK.office_of(about or "")
+        if re.match(r"\s*brief\b", question, re.I):          # "Brief for: <request>": the MD's build brief for any document
+            req = re.sub(r"^\s*brief( for)?\s*:?\s*", "", question, flags=re.I)
+            res = _md_plan(req, off or "word")
+            if res.get("status") == "ok":
+                from engines.review import maker_md
+                return maker_md.with_brief("Build to this brief.", res), False
+        extra = _DK.brief(_DK.classify(f"{question} {about or ''}", off)) if off else ""
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server.ask_md")
+    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project(), extra=extra) if client else ""
     return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
 
 

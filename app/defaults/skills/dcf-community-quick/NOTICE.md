@@ -1,0 +1,1 @@
+From dcf-skill by Christian Maurer (https://github.com/cmaurer/dcf-skill), MIT. Changes made for Meshpool: renamed `dcf-community-quick`; description limited to a quick check and set to run only when the user asks for it; a Meshpool overrides note added after the front matter. The rest is unchanged.
