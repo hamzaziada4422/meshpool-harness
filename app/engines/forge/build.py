@@ -330,6 +330,12 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
     msgs = []
     if len(slides) >= 6 and not any(x.get("archetype") == "executive_summary" for x in slides[:3]):
         msgs.append("slide 2 must be the executive_summary (the answer and the 3-5 claims that prove it)")
+    thin = [i for i, x in enumerate(slides, 1) if isinstance(x, dict) and x.get("archetype") not in
+            ("cover", "agenda", "section_divider", "end", "closing", "next_steps")
+            and len([d for d in x.get("dashes") or [] if str(d).strip()]) < 2]
+    if thin and len(slides) >= 4:
+        msgs.append(f"slides {', '.join(map(str, thin))} have fewer than 2 dashes: add the supporting facts (with fact ids) "
+                    "that prove each title, or merge the slide into a neighbour")
     vis = [(x.get("visual") or x.get("archetype") or "").strip().lower() for x in slides]
     arch = [x.get("archetype") for x in slides]
     for i in range(1, len(slides)):
@@ -3014,7 +3020,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
-"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
+"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show",
+"dashes": ["a supporting fact or number that proves the title, with its fact id, e.g. 'FCF margin 36% (F12)'"]}}]}}.
+This is a DOT-DASH: each title is a dot (the key message) and its dashes are the supporting facts under it. Make the logic tight here, before any slide is written: read the dots alone as the story, and check every dot is proved by its dashes. At least 2 dashes on every content slide.
 Section names are 2-5 plain words in sentence case ("Where the market is going"); they label the agenda. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
@@ -3027,8 +3035,8 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
-make the same point. Titles: one sentence with a verb, <= 15 words, stating the takeaway with a number where a fact
-supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
+make the same point. Titles are ACTION TITLES: one full sentence with a verb, <= 24 words, stating the conclusion the slide proves with a number where a fact
+supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
 {help_}"""
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = frame_brief(brief, slides_wanted)

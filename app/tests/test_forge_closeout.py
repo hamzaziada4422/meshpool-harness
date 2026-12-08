@@ -14,11 +14,11 @@ from engines.forge import build as B  # noqa: E402
 from engines.forge.common import load_rules  # noqa: E402
 
 LONG = ("North revenue reached $120m in 2025 and it is now by a very wide margin the largest and fastest "
-        "growing region of the group")
+        "growing region of the group, ahead of the south, the east and the west combined by a wide margin")
 
 
 def _short(body):
-    if len((body.get("title") or "").split()) > 15:
+    if len((body.get("title") or "").split()) > 24:
         body["title"] = "North revenue reached $120m in 2025"
     return body
 
@@ -39,12 +39,12 @@ def test_a_late_step_that_breaks_a_slide_is_sent_back_and_fixed(tmp_path, monkey
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
     stub = FP.Stub(FP._signoff, fix=_short)
-    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t")
+    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t", density="balanced")
     from pptx import Presentation
     deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(tmp_path.rglob("*.pptx"))
     titles = [sh.text_frame.text for s in Presentation(str(deck)).slides for sh in s.shapes
               if sh.has_text_frame and sh.text_frame.text.startswith("North revenue")]
-    assert titles and all(len(t.split()) <= 15 for t in titles), titles
+    assert titles and all(len(t.split()) <= 24 for t in titles), titles
     assert any(LONG in f for f in stub.fixes)          # the writer was told about the long title
     from engines.forge.integrity import final_gate
     assert "P10" not in final_gate(deck).get("why", "")
@@ -57,7 +57,7 @@ def test_close_out_is_off_with_zero_rounds_and_the_failure_is_reported(tmp_path,
     rules = load_rules()
     rules["repair"]["max_rounds"] = 0
     stub = FP.Stub(FP._signoff, fix=_short)
-    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t")
+    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t", density="balanced")
     deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(tmp_path.rglob("*.pptx"))
     from engines.forge.integrity import final_gate
     g = final_gate(deck)
@@ -149,12 +149,12 @@ def test_a_close_out_rewrite_that_makes_the_deck_worse_is_undone(tmp_path, monke
     rules["repair"]["max_rounds"] = 0
 
     def copy_next(body):
-        if len((body.get("title") or "").split()) > 15:
+        if len((body.get("title") or "").split()) > 24:
             body["title"] = "North grew 18% in 2025"
             body["bullets"] = []
         return body
     stub = FP.Stub(FP._signoff, fix=copy_next)
-    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t")
+    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=rules, task_id="t", density="balanced")
     deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(tmp_path.rglob("*.pptx"))
     assert stub.fixes
     qa = json.loads(next(tmp_path.rglob("qa.json")).read_text())

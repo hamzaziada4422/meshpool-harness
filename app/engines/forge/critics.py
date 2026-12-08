@@ -191,6 +191,7 @@ def storyboard_material(story: dict, facts: list[dict], brief: str, n_slides: in
                      + (f" | visual: {x['visual']}" if x.get("visual") else "") + f" | \"{x.get('title') or ''}\"")
         if x.get("needs"):
             lines.append(f"   must show: {x['needs']}")
+        lines += [f"   - {d}" for d in x.get("dashes") or [] if str(d).strip()]    # the dot-dash: dashes under each title
         if ev:
             lines += [f"   {e}: {by_id[e]['text'][:220]}" if e in by_id else f"   {e}: (not in the facts)" for e in ev]
         elif x.get("archetype") not in ("cover", "agenda", "section_divider"):
@@ -205,7 +206,7 @@ def storyboard_material(story: dict, facts: list[dict], brief: str, n_slides: in
             + (" (the engine adds an agenda slide after the executive summary, built from the sections)" if agenda else "")
             + ". A slide you add must replace one you cut or merge.\n\n"
             f"Governing thought: {story.get('governing_thought') or '(none stated)'}\n\n"
-            f"Storyboard ({len(slides)} slides):\n" + "\n".join(lines)
+            f"Storyboard ({len(slides)} slides; a dot-dash: each title is a dot, the '-' lines under it are its dashes):\n" + "\n".join(lines)
             + (f"\n\nFacts in hand that no slide uses yet:\n{spare_txt}" if spare_txt else ""))
 
 
