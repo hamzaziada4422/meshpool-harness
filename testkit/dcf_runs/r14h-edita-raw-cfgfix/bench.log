@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 2402, "state": "working", "error": null, "build_usd": 2.771, "workbook": "edita/Edita_DCF.xlsx", "deck": null, "rubric_score": null, "rubric_blocking": 0, "rubric_passed": null, "rubric_failed": [], "md_workbook": {"overall": 2.1, "verdict": "revise", "status": "ok", "error": null, "blocking": ["The brief is a DCF of Edita Food Industries. The workbook is a capital-allocation / cash-returns model (Cover: 'capital-allocation inputs (INCOMPLETE...'). The program check reads 'no DCF in this workbook'. There is no WACC, terminal 
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | None | - | 2.1 revise | None  | 2402s | $2.771 |
+
+Build spend (app usage): $2.77; reviewer calls not included.
