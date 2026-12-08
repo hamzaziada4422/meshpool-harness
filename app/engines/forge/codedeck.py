@@ -40,6 +40,12 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   that drive each) and a football field or equivalent; it sizes the position and names the exit trigger. A peer comparison
   states why the peer set is comparable and tests the conclusion with and without the weakest peers. Do not assign
   owners or dates that the facts do not give. Do not add yields on different bases (annualise or not, consistently).
+- Valuation and research decks lead with the answer (value range, point estimate, upside, three reasons), then the football
+  field, then the evidence in this order where the facts allow: company at a glance, business model, operations, edge,
+  market, competition, peer benchmarks, news and catalysts, history and forecast ratios, assumptions, revenue build,
+  margin bridge, capex and cash, leverage, WACC, DCF output, sensitivities and scenarios, comps, precedents, risks. Adapt
+  it to the facts in hand; a section the facts cannot support is left out, never padded. Each title carries its number.
+  Every deck number ties to the model's output sheet when a workbook is given.
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
 - Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.
