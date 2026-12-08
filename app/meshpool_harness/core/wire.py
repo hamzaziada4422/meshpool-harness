@@ -525,8 +525,8 @@ class SimpleLedger:
         body.update(extra or {})
         mode = os.environ.get("MH_SCRUB_PERSONAL", "").strip()
         if mode != "0" and isinstance(body.get("messages"), list):
-            from meshpool_harness.redact import scrub_messages     # "1": all personal data; unset: SSNs and card numbers
-            body["messages"] = scrub_messages(body["messages"], "all" if mode == "1" else "sensitive")
+            from meshpool_harness.redact import scrub_messages     # default and "1": all personal data; "2": SSNs and card numbers only; "0": off
+            body["messages"] = scrub_messages(body["messages"], "sensitive" if mode == "2" else "all")
         if body.get("max_completion_tokens"):            # the profile asked for the newer parameter name
             body.pop("max_tokens", None)
         if os.environ.get("MH_CACHE_KEY") == "1" and task_id:

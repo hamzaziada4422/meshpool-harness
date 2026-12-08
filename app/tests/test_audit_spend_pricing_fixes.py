@@ -420,16 +420,41 @@ def test_the_request_body_has_no_personal_data_when_the_scrub_is_on(monkeypatch)
         assert needle not in body, needle
 
 
-def test_by_default_requests_lose_ssn_and_card_numbers_but_keep_addresses(monkeypatch):
+def test_by_default_requests_have_no_personal_data(monkeypatch):
     monkeypatch.setenv("MH_STREAM", "0")
-    srv = _Echo()
+    srv = _Echo()                                    # MH_SCRUB_PERSONAL is not set: the scrub is on
     try:
-        _send(srv.base, "write to jane.doe@company.com, ssn 123-45-6789, card 4242424242424242, phone 415 555 1212")
+        _send(srv.base, SAMPLE)
     finally:
         srv.close()
     body = b"".join(srv.bodies).decode()
-    assert "jane.doe@company.com" in body and "415 555 1212" in body     # the model can still be asked to use an address
-    assert "123-45-6789" not in body and "4242424242424242" not in body and "[SSN]" in body and "[card]" in body
+    for needle in ("jane.doe@company.com", "415 555 1212", "123-45-6789", "4242424242424242", "/home/jane"):
+        assert needle not in body, needle
+    for tag in ("[email]", "[phone]", "[SSN]", "[card]"):
+        assert tag in body
+
+
+def test_mode_two_hides_only_ssn_and_card_numbers(monkeypatch):
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.setenv("MH_SCRUB_PERSONAL", "2")
+    srv = _Echo()
+    try:
+        _send(srv.base, "write to jane.doe@company.com, ssn 123-45-6789, card 4242424242424242")
+    finally:
+        srv.close()
+    body = b"".join(srv.bodies).decode()
+    assert "jane.doe@company.com" in body and "123-45-6789" not in body and "4242424242424242" not in body
+
+
+def test_tool_results_and_tool_call_arguments_are_scrubbed_too(monkeypatch):
+    from meshpool_harness import redact as R
+    msgs = [{"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {
+                "name": "write", "arguments": '{"text": "mail jane.doe@company.com ssn 123-45-6789"}'}}]},
+            {"role": "tool", "tool_call_id": "c1", "content": "file at /home/jane/notes.txt, card 4242424242424242"}]
+    out = json.dumps(R.scrub_messages(msgs))
+    for needle in ("jane.doe@company.com", "123-45-6789", "/home/jane", "4242424242424242"):
+        assert needle not in out, needle
+    assert '"id": "c1"' in out and "tool_call_id" in out and '"name": "write"' in out      # structure is left alone
 
 
 def test_the_scrub_can_be_turned_off(monkeypatch):
@@ -446,4 +471,4 @@ def test_the_scrub_can_be_turned_off(monkeypatch):
 def test_the_scrub_setting_is_a_documented_field():
     from meshpool_harness import config as C
     row = next(r for r in C.FIELDS if r[0] == "MH_SCRUB_PERSONAL")
-    assert row[2] == "" and "email" in row[3] and "card numbers" in row[3]
+    assert row[2] == "" and "email" in row[3] and "0: nothing is" in row[3]

@@ -309,7 +309,7 @@ class LiveClient:
                     res.close()
                     raise
                 usage.record(model, r.get("usage"), base=ubase, reservation=res, request_chars=req_chars,
-                             reply_chars=_reply_chars(r),
+                             reply_chars=_reply_chars(r), served=str(r.get("model") or ""),
                              source=os.environ.get("MH_USAGE_SOURCE")
                              or ("engine" if self.phase in MAIN_PHASES else "helper:" + self.phase))
                 self._n429 = 0                                    # a success resets the 429 backoff
