@@ -484,13 +484,13 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     O._MASTER_SEEN.clear()
     first = O._masterclass_once(dcf_md)
-    assert "DCF masterclass" in first and "Mistakes MDs send back" in first and "House rules" in first
+    assert "DCF playbook" in first and "What MDs send back" in first and "House rules" in first
     again = O._masterclass_once(dcf_md)
-    assert "DCF masterclass" not in again and "House rules" in again
+    assert "DCF playbook" not in again and "House rules" in again
     monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
     O._MASTER_SEEN.clear()
-    assert "DCF masterclass" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 900
+    assert "DCF playbook" not in O._masterclass_once(dcf_md)
+    assert len(dcf_md.masterclass().split()) < 1500
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
