@@ -202,6 +202,16 @@ def _codex_prompt(lean: bool = False, work: bool = False) -> str:
     return text
 
 
+def _licensed_data() -> str:
+    """The rule for using the user's connected data vendors (Capital IQ, FactSet, Bloomberg ...); empty when none."""
+    try:
+        from meshpool_harness import marketdata
+        g = marketdata.guidance()
+    except Exception:  # noqa: BLE001 - never stop a chat for it
+        return ""
+    return ("\n\n" + g) if g else ""
+
+
 def _c171_prompt() -> str:
     """Codex CLI 0.171's base instructions (app/defaults/engines/codex/prompt-171.md, Apache-2.0): the text after the
     NOTICE comment, exactly as the file has it (the comment is for readers of the file and is not sent)."""
@@ -4191,7 +4201,7 @@ class Agent(GuardsMixin):
             text += addon(route)
         from meshpool_harness.assistant import HONESTY, PLAIN
         extra = os.environ.get("MH_APPEND_PROMPT", "").strip()
-        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "")
+        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "") + _licensed_data()
 
     def set_route(self, route, text: str = "") -> None:
         """Run this chat as a specialised harness (hrouter). Only before the first message: afterwards the system

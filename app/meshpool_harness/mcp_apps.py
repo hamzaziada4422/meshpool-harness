@@ -175,6 +175,15 @@ CATALOG = [
        client_help=_OWN.format(name="Crunchbase", where="your Crunchbase API settings")),
     _c("morningstar", "Morningstar", "https://mcp.morningstar.com/mcp", "Fund, stock and market data from "
        "Morningstar.", "Finance and data"),
+    _c("sp-global", "S&P Capital IQ", "https://kfinance.kensho.com/integrations/mcp", "Capital IQ financials, estimates, "
+       "prices and company data from S&P Global (Kensho kFinance). Sign in with your S&P Global login.",
+       "Finance and data"),
+    _c("factset", "FactSet", "https://mcp.factset.com/content/v1", "FactSet fundamentals, estimates and market data. "
+       "Sign in with your FactSet login.", "Finance and data"),
+    _c("daloopa", "Daloopa", "https://mcp.daloopa.com/server/mcp", "Audited-to-the-source company financials and "
+       "KPIs from Daloopa. Sign in with your Daloopa login.", "Finance and data"),
+    _c("pitchbook", "PitchBook", "https://premium.mcp.pitchbook.com/mcp", "Deals, companies, investors and "
+       "comparables from PitchBook Premium. Sign in with your PitchBook login.", "Finance and data"),
     _c("exa", "Exa", "https://mcp.exa.ai/mcp", "Web search and page contents built for agents. No sign-in.",
        "Finance and data", auth="none"),
     _c("firecrawl", "Firecrawl", "https://mcp.firecrawl.dev/mcp", "Scrape and search the web into clean text. No "
@@ -226,6 +235,12 @@ _GROUPS = {
     "square": ("Finance and payments", "payments pos orders"),
     "crunchbase": ("Market data and research", "companies funding investors private markets"),
     "morningstar": ("Market data and research", "funds stocks equities market data"),
+    "sp-global": ("Market data and research", "capital iq capiq s&p spglobal kensho kfinance financials estimates "
+                                              "comps market data licensed"),
+    "factset": ("Market data and research", "factset financials estimates comps market data licensed"),
+    "daloopa": ("Market data and research", "daloopa financials kpis models market data licensed"),
+    "pitchbook": ("Market data and research", "pitchbook deals private markets comps venture licensed"),
+    "bloomberg": ("Market data and research", "bloomberg terminal blpapi bbg market data prices estimates licensed"),
     "exa": ("Market data and research", "web search research"),
     "firecrawl": ("Market data and research", "web scrape crawl research"),
     "zapier": ("Automation", "workflows integrations"),
@@ -262,6 +277,9 @@ LOCAL = [
     _c("microsoft-365", "Microsoft 365", "", "Outlook mail and calendar, OneDrive files, contacts, To Do and OneNote. "
        "Sign in with a short code; nothing to set up.", "Work and documents", auth="device"),
 ]
+LOCAL.append(_c("bloomberg", "Bloomberg Terminal", "", "Prices, fundamentals, consensus estimates and peers from the "
+                "Bloomberg Terminal on this computer. The Terminal must be open and logged in.", "Finance and data",
+                auth="terminal"))
 _group(CATALOG)
 _group(LOCAL)
 _LOCK = threading.Lock()
@@ -671,8 +689,8 @@ def _register(meta: dict, redirect: str, scopes: list | None = None) -> dict:
 def begin(cid: str, redirect: str) -> str:
     """Start signing in to a connector; returns the URL to open in the browser."""
     c = get(cid)
-    if c["auth"] == "device":
-        raise ValueError(f"{c['name']} signs in with a code: use its Connect button.")
+    if c["auth"] in ("device", "terminal"):
+        raise ValueError(f"{c['name']} connects with its own Connect button.")
     if c["auth"] != "oauth":
         raise ValueError(f"{c['name']} uses a token. Paste it in the connector's settings.")
     store = _read(_auth_file())
@@ -877,7 +895,7 @@ def listing() -> list[dict]:
             connected = bool(st.get(c["id"]))          # open servers: "connected" once turned on
         elif c["auth"] == "token":
             connected = bool(_token_for(c))
-        elif c["auth"] == "device":
+        elif c["auth"] in ("device", "terminal"):
             connected = bool(_read(_state_file()).get("device", {}).get(c["id"]))
         else:
             e = store.get(c["id"]) or {}
@@ -944,6 +962,10 @@ def disconnect(cid: str):
         _edit(_state_file(), lambda st: st.setdefault("device", {}).pop(cid, None))
         _ms365_run("--logout", timeout=60)           # the server's own token cache is cleared too
         return
+    if c["auth"] == "terminal":
+        _forget(cid, signed_in=False)
+        _edit(_state_file(), lambda st: st.setdefault("device", {}).pop(cid, None))
+        return
     _forget(cid, signed_in=True)
 
 
@@ -985,6 +1007,10 @@ def spec_for(cid: str) -> dict | None:
         if not _read(_state_file()).get("device", {}).get(cid):
             return None
         return {"command": _npx(), "args": ["-y", MS365_PKG, *MS365_ARGS], "env": _ms365_env()}
+    if c["auth"] == "terminal":
+        if not _read(_state_file()).get("device", {}).get(cid):
+            return None
+        return {"command": "python", "args": ["-m", "meshpool_harness.marketdata.bloomberg_mcp"]}
     tok = _token_for(c)
     if not tok:
         return None
@@ -1235,3 +1261,20 @@ def ms365_poll() -> dict:
                                      st.setdefault("disconnected", {}).pop("microsoft-365", None)))
     set_enabled("microsoft-365", True)
     return {"status": "done"}
+
+
+# ---------- Bloomberg Terminal: a local connector, no sign-in (the Terminal is the login) --------------------------
+
+def terminal_connect(install: bool = False) -> dict:
+    """Check the Terminal and Bloomberg's library; with install=True fetch the library first. Marks the connector
+    connected only when both are there. {"ok", "problem", "message"}."""
+    from meshpool_harness.marketdata import bloomberg as B
+    d = B.diagnose()
+    if not d["ok"] and d["problem"] == "library" and install:
+        err = B.install_blpapi()
+        d = B.diagnose() if not err else {"ok": False, "problem": "library", "message": err}
+    if d["ok"]:
+        _edit(_state_file(), lambda st: (st.setdefault("device", {}).__setitem__("bloomberg", time.time()),
+                                         st.setdefault("disconnected", {}).pop("bloomberg", None)))
+        set_enabled("bloomberg", True)
+    return d
