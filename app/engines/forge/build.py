@@ -3391,7 +3391,9 @@ built by the engine: do not write them.""",
         def _cd_chat(system, user, mt):
             # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the
             # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
-            os.environ.setdefault("MH_STREAM_FIRST_S", "90")      # one retry in codedeck.write; a simple deck must not stall
+            # DeepSeek answers at once, so 90 s of silence means a stall; Claude models may think for minutes while the wire only sends
+            # keep-alives (ferrari3: the 184 s Sonnet call was cut at 90 s twice and the build fell back, 8 Dec 2026)
+            os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
