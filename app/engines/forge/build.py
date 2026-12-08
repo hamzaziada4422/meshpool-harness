@@ -3501,7 +3501,7 @@ built by the engine: do not write them.""",
         if not insert and not fixed_pages and os.environ.get("MH_DOSSIER", "1") != "0":
             # research is a pipeline step, not an option: a deck about facts starts only with sourced figures in hand
             from engines.forge import research as _RS2, critics as _CR
-            _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+            _ok, _have, _need = _RS2.gate(client, facts, deck_kind, slides_wanted)
             if not _ok:                                        # skipped or thin (search runs differ: 3 vs 10 figures): once more
                 try:
                     _why = _RS2.allowed(client, rules, brief, True)
@@ -3515,7 +3515,7 @@ built by the engine: do not write them.""",
                         TLN.fallback("research rescue", _why[1])
                 except Exception as _re:  # noqa: BLE001
                     swallowed(_re, "forge.build.research_rescue")
-                _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+                _ok, _have, _need = _RS2.gate(client, facts, deck_kind, slides_wanted)
             (out / "facts_gate.json").write_text(json.dumps({"figures": _have, "need": _need, "ok": _ok}))
             if not _ok:
                 # a file always comes out: build with the figures in hand, flag the gap for the team (never for the user

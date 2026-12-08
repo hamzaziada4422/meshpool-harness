@@ -769,20 +769,23 @@ def figures(facts: list[dict]) -> int:
     return n
 
 
-def min_figures(kind: str = "") -> int:
+def min_figures(kind: str = "", slides: int = 0) -> int:
+    """Sourced figures a deck needs: the kind's floor, or about 12 per 5 pages when that is more (the deck that scored 8.0
+    stood on 205 facts, the 4-5 runs on 9 to 18)."""
     try:
         return int(os.environ["MH_DECK_MIN_FIGURES"])
     except (KeyError, ValueError):
-        return 8 if kind in ("decision", "diagnosis", "update", "results") else 5
+        base = 8 if kind in ("decision", "diagnosis", "update", "results") else 5
+        return max(base, int(round(slides * 2.4)))
 
 
-def require(facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+def require(facts: list[dict], kind: str = "", slides: int = 0) -> tuple[bool, int, int]:
     """(enough, have, need)."""
-    have, need = figures(facts), min_figures(kind)
+    have, need = figures(facts), min_figures(kind, slides)
     return have >= need, have, need
 
 
-def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+def gate(client, facts: list[dict], kind: str = "", slides: int = 0) -> tuple[bool, int, int]:
     """require() for a live client only: a stub client (tests, offline replay) has no research to run."""
     try:
         from meshpool_harness.core.client import LiveClient
@@ -790,7 +793,7 @@ def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
         return True, 0, 0
     if not isinstance(client, LiveClient):
         return True, 0, 0
-    return require(facts, kind)
+    return require(facts, kind, slides)
 
 
 DEEP_ASK = """You are the research lead for a deck that must score 10/10 with a managing director. List the research questions
