@@ -277,7 +277,7 @@ def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int =
     from meshpool_harness import pdfium_lock as PL
     with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
         try:
-            doc = pdfium.PdfDocument(str(pdf))
+            doc = PL.checkout(pdf)
         except Exception as e:  # noqa: BLE001
             raise ValueError("That PDF is damaged or protected, so it cannot be used as a reference.") from e
         res = []
@@ -291,7 +291,7 @@ def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int =
                     pg.close()
                 res.append(f)
         finally:
-            doc.close()
+            PL.checkin(doc)
     return res
 
 

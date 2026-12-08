@@ -127,7 +127,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
     pdf = Path(pdf_path) if pdf_path else soffice_convert(pptx_path, "pdf", str(out))
     from meshpool_harness import pdfium_lock as PL
     with PL.LOCK:                                   # PDFium is not thread-safe: the app-wide lock
-        doc = pdfium.PdfDocument(str(pdf))
+        doc = PL.checkout(pdf)
         try:
             res = []
             for i in _page_list(pages, len(doc)):
@@ -141,7 +141,7 @@ def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500
                 res.append((i + 1, p))
             return res
         finally:
-            doc.close()
+            PL.checkin(doc)
 
 
 def image_part(png: Path | bytes) -> dict:

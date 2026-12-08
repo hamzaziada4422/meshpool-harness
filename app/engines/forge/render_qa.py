@@ -135,7 +135,7 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
     out: list[dict] = []
     PL.LOCK.acquire()                                           # PDFium is not thread-safe: the app-wide lock
     try:
-        doc = pdfium.PdfDocument(str(pdf_path))
+        doc = PL.checkout(pdf_path)
     except BaseException:
         PL.LOCK.release()
         raise
@@ -302,6 +302,6 @@ def analyse(pdf_path: str, frames: list | None = None, slide_w_in: float | None 
             while len(_PAGES) > _PAGES_KEEP:
                 _PAGES.popitem(last=False)
     finally:
-        doc.close()
+        PL.checkin(doc)
         PL.LOCK.release()
     return out
