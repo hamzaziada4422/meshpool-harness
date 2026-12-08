@@ -1,0 +1,7 @@
+code deck round 0: script failed: own customers (page 13) and the closing motion (page 14) complete the deck, then it is linted and saved.
+                             ^
+SyntaxError: unterminated string literal (detected at line 252)
+
+code deck round 1: 1 findings in 63 s
+code deck: stopping repair after round 1: the 270 s time budget would be exceeded
+{"key": "f", "ok": false, "error": null, "seconds": 605, "spend_usd": 1.69, "calls": 7, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0], "research": {"dossier": "none written"}}
