@@ -3103,6 +3103,34 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     frame = frame_brief(brief, slides_wanted)
     frame_txt = frame_block(frame)
     (out / "frame.json").write_text(json.dumps(frame, indent=1))
+    # MD AS AUTHOR (MH_DECK_AUTHOR=md; owner Dec 2026: the builder and the grader disagreed, so the grader writes the plan):
+    # the MD persona and its own rubric are the author of the storyline, page by page, including the exhibit and library
+    # layout of each page; the partner re-plan, storyboard loop and MD one-on-one are skipped because the author is the MD
+    author_md = os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert
+    if author_md:
+        from engines.review import personas as _PS
+        try:
+            from engines.forge import company_skill as _CS0
+            _skb = (_CS0.active() or _CS0.Skill(_CS0.build(None))).brief()[:2500]
+        except Exception:  # noqa: BLE001 - no skill index: the author plans without it, the code writer still asks it
+            _skb = ""
+        _who = (_PS.PERSONAS["md"]["who"] + " " + _PS.PERSONAS["md"]["voice"]
+                + "\n\nYou are not reviewing this deck, you are WRITING it: you author the page plan that you will later "
+                  "grade, so write the deck you would give 10/10. Your own checklist, which you apply to others, is the spec:\n"
+                if os.environ.get("MH_DECK_AUTHOR") == "md" else
+                "You are a vice president at a bulge-bracket bank who builds the decks an MD signs. The MD has handed you "
+                "everything they know: their full checklist below and what a 10 looks like. You are building a 10; a different "
+                "MD, who has not seen your work being made, will grade it. The MD's checklist is your spec:\n")
+        story_sys = (_who
+                     + _PS.rubric_text("storyboard") + ("\n\nTHE HOUSE SKILL INDEX (slide types, library kinds, charts, icons):\n" + _skb if _skb else "")
+                     + "\n\n" + story_sys
+                     + '\nFor every slide ALSO decide its exhibit, in a field "exhibit": {"kind": one of cycle, process, '
+                       'timeline, funnel, pyramid, matrix, venn, chart, table, kpi, text, "library_kind": the library layout '
+                       'kind to draw it with when one fits (cycle, process_flow, funnel, pyramid, matrix, timeline, venn) or "", '
+                       '"chart_kind": the chart kind when a chart, "why": one line}. Prefer a library layout or a chart over '
+                       'a plain table on every page where the evidence allows; vary the exhibits so no two pages repeat a layout. '
+                       'Every number in a title or dash must carry a fact id from the facts; use primary sources over wiki pages; '
+                       'one quantity has one value on every page.')
     story, why = (start_story if start else {}), ""
     if not start:
         _stage("planning the storyline")
@@ -3127,7 +3155,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     if short_by > 0:                              # the brief's count is the count (P16): a short storyboard grows
         notes.append(f"plan exactly {narrative_n} slides; you planned {len(planned)}: add {short_by} slide(s) "
                      "from evidence the deck has not used yet, each with its own exhibit")
-    if notes and (len(story.get("slides") or []) >= 4 or short_by > 0):
+    if notes and not author_md and (len(story.get("slides") or []) >= 4 or short_by > 0):
         try:                                     # the partner's read of the storyboard, sent back once
             again = _call(client, STORY_MODEL, "You revise a consulting storyboard's visual plan. Keep the governing "
                           "thought, the number of slides, the order of the argument and the evidence; change archetypes, "
@@ -3157,7 +3185,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     research_steps = 0
     research_log: list[dict] = []
     sb: dict = {"rounds": [], "research_allowed": rs_ok, "why_no_research": rs_why or None}
-    if panel_on and not start:                         # a resumed run keeps its storyline; the deck panel still runs
+    if panel_on and not start and not author_md:       # a resumed run keeps its storyline; the deck panel still runs
         max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
         for rnd in range(1, max_sb + 1):
             if rnd > 1 and TLN.over_budget("storyboard review"):
@@ -3203,7 +3231,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     else:
         sb["off"] = "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)" if not insert else \
             "slides added to an existing deck"
-    if story.get("slides") and not insert:       # the MD sees the finished storyline with the whole engagement in view
+    if story.get("slides") and not insert and not author_md:       # the MD sees the finished storyline with the whole engagement in view
         try:
             from engines.review import deck_md as _DM
             from engines.review import engagement as _EG
@@ -3476,6 +3504,13 @@ built by the engine: do not write them.""",
             lessons_ = "\n\n".join(x for x in (_MEM3.load("slides"), _MEM3.load("analyst")) if x)
         except Exception:  # noqa: BLE001
             lessons_ = ""
+        if author_md:                       # the builder never builds blind: the grader's own checklist and what a 10 is
+            from engines.review import personas as _PS2
+            lessons_ = (lessons_ + "\n\n" if lessons_ else "") + (
+                "YOU ARE BUILDING A 10/10. The reviewer who will grade this deck, independently and without seeing how it was "
+                "made, looks for exactly this; build to it:\n" + _PS2.rubric_text("deck")
+                + "\nThe reference pages in the notes above are what a 10 looks like: match their density, structure and "
+                  "evidence per page. Use each page's planned exhibit (library layout or chart) as written in the outline.")
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck

@@ -235,6 +235,11 @@ def page_types(outline: list[dict], want_slides: int = 0) -> list[tuple[int, str
             continue
         text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
         st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
+        ex = x.get("exhibit") if isinstance(x.get("exhibit"), dict) else {}
+        want = str(ex.get("library_kind") or ex.get("kind") or "").lower()       # the MD author's own decision wins
+        for k, v in LIB_TYPES.items():
+            if want in (k, v):
+                st = k
         for k, rx in _TYPE_WORDS:
             if not st and re.search(rx, text):
                 st = k
@@ -316,7 +321,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     system = SYSTEM.replace("{kit}", KIT_API)
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
             + "DOT-DASH OUTLINE (dots are the action titles, dashes the supporting facts; write each page to prove its title):\n"
-            + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what")})
+            + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what", "exhibit")})
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))

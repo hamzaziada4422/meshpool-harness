@@ -489,3 +489,11 @@ def test_structured_checks_run_on_a_code_deck(tmp_path):
     d = CD.slide_dicts(p)
     assert d[1]["title"].startswith("Freshwater") and d[0]["archetype"] == "cover"
     assert isinstance(CD.structured_checks(p), list)
+
+
+def test_the_md_authors_exhibit_decides_the_library_page_type():
+    from engines.forge import codedeck as CD
+    outline = [{"archetype": "cover", "title": "x"},
+               {"archetype": "content", "title": "Revenue rose in every region", "dashes": [],
+                "exhibit": {"kind": "process", "library_kind": "process_flow"}}]
+    assert CD.page_types(outline) == [(2, "process")]
