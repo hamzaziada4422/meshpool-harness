@@ -534,6 +534,52 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     return _flat_ids(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
 
 
+def _close_open(t: str) -> str:
+    """A reply cut off at the output cap: drop the unfinished tail after the last complete item and close what is still open
+    (ferrari11b and ferrari12 lost a whole build to a storyline cut inside its last slide)."""
+    stack, in_str, esc, last_ok = [], False, False, 0
+    for i, ch in enumerate(t):
+        if in_str:
+            if esc:
+                esc = False
+            elif ch == "\\":
+                esc = True
+            elif ch == '"':
+                in_str = False
+            continue
+        if ch == '"':
+            in_str = True
+        elif ch in "{[":
+            stack.append("}" if ch == "{" else "]")
+        elif ch in "}]":
+            if stack:
+                stack.pop()
+            last_ok = i + 1
+            if not stack:
+                break
+    if not stack:
+        return t
+    head = t[:last_ok] if last_ok else t
+    # recompute the stack for the kept head
+    st2, in_s, es = [], False, False
+    for ch in head:
+        if in_s:
+            if es:
+                es = False
+            elif ch == "\\":
+                es = True
+            elif ch == '"':
+                in_s = False
+            continue
+        if ch == '"':
+            in_s = True
+        elif ch in "{[":
+            st2.append("}" if ch == "{" else "]")
+        elif ch in "}]" and st2:
+            st2.pop()
+    return re.sub(r",\s*$", "", head.rstrip()) + "".join(reversed(st2))
+
+
 def loads_lenient(txt: str):
     """json.loads that mends what models actually get wrong in long JSON: a missing comma between items, a trailing comma,
     an unclosed bracket at the end. Sonnet's 12 KB storyline had one missing comma and the whole build stopped (8 Dec
@@ -550,6 +596,12 @@ def loads_lenient(txt: str):
                     t = t[:e.pos] + "," + t[e.pos:]
                     continue
                 break
+        closed = _close_open(t)
+        if closed != t:
+            try:
+                return json.loads(closed)
+            except ValueError:
+                pass
         raise first
 
 

@@ -581,3 +581,12 @@ def test_planning_calls_on_claude_run_at_low_effort(monkeypatch):
     assert "reasoning_effort" not in B._planning_extra("deepseek-v4.1-flash")
     monkeypatch.setenv("MH_FORGE_EFFORT", "")
     assert "reasoning_effort" not in B._planning_extra("claude-sonnet-5-5")
+
+
+def test_a_storyline_cut_inside_its_last_slide_is_closed_not_lost():
+    from engines.forge.build import loads_lenient
+    cut = '{"governing_thought": "x", "slides": [{"node": "1", "title": "a", "dashes": ["d1"]}, {"node": "2", "title": "b", "dashes": ["d2", "d3'
+    got = loads_lenient(cut)
+    assert got["slides"][0]["node"] == "1" and len(got["slides"]) >= 1
+    ok = '{"a": [1, 2], "b": {"c": 3}}'
+    assert loads_lenient(ok) == {"a": [1, 2], "b": {"c": 3}}
