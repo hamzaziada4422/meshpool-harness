@@ -26,6 +26,11 @@ class Outcome:
         return sorted(p for p in self.proj.rglob("*") if p.is_file() and not any(
             part.startswith(".") for part in p.relative_to(self.proj).parts) and (not suffix or p.suffix in suffix))
 
+    def trace(self) -> list[dict]:
+        """The run's trace rows (core/runtrace.py), from the chat's session folder."""
+        from meshpool_harness.core import runtrace as RT
+        return RT.rows(self.s.agent.dir)
+
     def sent_to_model(self) -> str:
         """Everything the model was shown after its first request: the tool results and the agent's own notes."""
         out = []

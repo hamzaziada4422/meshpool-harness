@@ -29,6 +29,26 @@ def test_the_model_writes_the_workbook_in_one_go(proj, model):
     _check(out)
 
 
+def test_the_run_leaves_a_trace_that_names_every_step_and_the_file(proj, model):
+    """Hamza, 8 Dec 2026: nobody could see why a run went wrong. Every run's trace holds the input, each model call,
+    each tool call and the files it left with their hashes, and zips into one bundle to attach to a report."""
+    import json
+    import zipfile
+
+    from meshpool_harness.core import runtrace as RT
+    r = model(*_build_steps())
+    out = run_flow(proj, r, ASK)
+    rows = out.trace()
+    assert rows[0]["ev"] == "run" and "Edita" in rows[0]["input"]["text"] and rows[0]["model"]
+    assert sum(x["ev"] == "llm" for x in rows) >= 4 and all(x["ok"] for x in rows if x["ev"] == "llm")
+    tools = [x["name"] for x in rows if x["ev"] == "tool"]
+    assert any(t.endswith("check_workbook") for t in tools) and any(x["ev"] == "verdict" for x in rows)
+    assert FILE in [f["path"] for f in rows[-1]["files"]] and all(f["sha256"] for f in rows[-1]["files"])
+    z = RT.bundle(out.s.agent.dir, out.proj.parent / "report.zip")
+    with zipfile.ZipFile(z) as zf:
+        assert json.loads(zf.read("manifest.json"))["steps"]["tool"] == len(tools)
+
+
 def test_a_write_cut_off_at_the_output_limit_is_split_and_the_workbook_still_arrives(proj, model):
     """Edita, 8 Dec 2026: the one-shot write hit the 8192-token cap. The cut-off call must not run, the model must be told
     to split it, and the chat must end with the file."""
