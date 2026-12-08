@@ -77,7 +77,12 @@ ITEMS = [
     ("M30", "own_gates", "The model's own release gates are clear (no BLOCK, few open REVIEW)", "blocking"),
     ("M31", "history_tie", "D&A and capex tie to the historical base; the terminal year is not a solved plug",
      "blocking"),
-    ("M32", "gap_explained", "A large gap to the market price is decomposed, not left as a review flag", "major"),
+    ("M32", "gap_explained", "A value more than 25% from the market price is explained in writing with numbers, or fixed",
+     "blocking"),
+    ("M33", "spread_filled", "The historical spread carries revenue, operating profit, D&A, capex and working capital for "
+     "every historical year", "blocking"),
+    ("M34", "market_driven", "Revenue growth starts from a sourced market view or a driver build, never from the company's "
+     "own history alone", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -732,8 +737,16 @@ SCANNED_FIX = {
                  "and fix what it names before anything else.",
     "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
                    "terminal-year capex that is a multiple of history.",
-    "gap_explained": "add a line saying how much of the gap to the market price comes from share count, net debt, "
-                     "growth and WACC.",
+    "spread_filled": "the statements you pass must carry every core line for every historical year (revenue, operating "
+                     "income, da, capex, receivables, payables, inventory): research the missing years and call again.",
+    "market_driven": "research the market (size, growth, consensus, guidance) and call again with market_cagr + "
+                     "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
+                     "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
+                     "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
+    "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
+                     "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
+                     "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
+                     "reason_market in numbers.",
     "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
               "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
               "change terminal growth, and say in the reply which value you stand behind and why.",

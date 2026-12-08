@@ -264,7 +264,7 @@ def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
     g = integrity.final_gate(str(scanned["vp"]["path"]))
     assert g["status"] == "pass", g
     g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and len(g["problems"]) == 1 and "revenue_build" in g["problems"][0], g
+    assert g["status"] == "fail" and len(g["problems"]) == 2 and "revenue_build" in g["problems"][0], g
 
 
 # ---- researched financials: the engine builds a company with no scanned report ----------------------------------------
@@ -306,11 +306,12 @@ def test_researched_financials_build_a_dcf_that_passes_the_rubric_and_the_gate(t
     text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
                                            industry="Machinery", filename="ex.xlsx", financials=spec,
                                            revenue_build=dict(SPEC_BUILD), answers={
-        "exit_multiple": 5.3, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut"})
+        "exit_multiple": 8.5, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut"})
     assert not failed, text
     g = dcf_md.grade(str(proj / "ex.xlsx"))
     assert g["passed"] and not g["blocking"], dcf_md.report(g)
-    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+    fg = integrity.final_gate(str(proj / "ex.xlsx"))
+    assert fg["status"] == "pass", fg
     assert (proj / "Example Industrial Co statements.json").exists()
 
 
@@ -323,7 +324,8 @@ def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(
     assert failed and "financials=" in text and "revenue_build" in text and "make_spreadsheet" in text
 
 
-def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once():
+def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once(monkeypatch):
+    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")      # opt-in since Dec 8: the model builds freely by default
     from types import SimpleNamespace
     from meshpool_harness.agent.core import Agent
     a = SimpleNamespace(_asked_text="Build a DCF valuation of Example Industrial Co in Excel")
@@ -466,7 +468,8 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     assert "Damodaran US Machinery unlevered beta" in xml and "Peer median EV/EBITDA" in xml
 
 
-def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn():
+def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn(monkeypatch):
+    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")
     from types import SimpleNamespace
     from meshpool_harness.agent.core import Agent
     me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel, then a deck")
@@ -483,13 +486,13 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     O._MASTER_SEEN.clear()
     first = O._masterclass_once(dcf_md)
-    assert "DCF masterclass" in first and "Mistakes MDs send back" in first and "House rules" in first
+    assert "DCF playbook" in first and "What MDs send back" in first and "House rules" in first
     again = O._masterclass_once(dcf_md)
-    assert "DCF masterclass" not in again and "House rules" in again
+    assert "DCF playbook" not in again and "House rules" in again
     monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
     O._MASTER_SEEN.clear()
-    assert "DCF masterclass" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 900
+    assert "DCF playbook" not in O._masterclass_once(dcf_md)
+    assert len(dcf_md.masterclass().split()) < 2000
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
@@ -598,3 +601,94 @@ def test_a_sourced_ronic_and_peer_set_build_a_model_that_passes_every_gate(tmp_p
     g = dcf_md.grade(str(proj / "ex.xlsx"))
     assert not g["blocking"], dcf_md.report(g)
     assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+
+
+def test_only_figures_in_the_users_own_words_are_labelled_given_by_the_user():
+    from engines.valuation import partner as PT
+    from meshpool_harness.agent import office_mcp_server as O
+    asked = "Build a DCF for Autodesk with a 9.5x exit multiple and 5% terminal growth."
+    ug = O._user_given({"exit_multiple": 9.5, "terminal_growth": 0.05, "beta_unlevered": 1.04, "debt_m": 4703}, asked)
+    assert set(ug) == {"exit_multiple", "terminal_growth"}
+    ans = {"_user_given": ug, "debt_m": 4703, "debt_m_source": "10-K note 9 borrowings, 31 Jan 2026"}
+    assert PT.label("exit_multiple", ans) == "Given by the user"
+    assert PT.label("debt_m", ans).startswith("Researched by the agent, sourced: 10-K")
+    assert PT.label("debt_m", {"debt_m": 1}) == "Given by the user"          # a caller that sets no list is the user's own
+
+
+def test_a_researched_dcf_has_a_filled_spread_and_a_summary_first(tmp_path, monkeypatch):
+    import json
+    from openpyxl import load_workbook
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(SPEC_BUILD))
+    assert not failed, text
+    wb = load_workbook(proj / "ex.xlsx")
+    assert wb.sheetnames[:2] == ["Cover", "Summary"]
+    sp = wb["Spread"]
+    filled = [r for r in range(1, sp.max_row + 1) if any(isinstance(sp.cell(r, c).value, (int, float)) for c in range(3, 6))]
+    assert len(filled) >= 5
+    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "ex.xlsx"))["items"]}
+    assert st["spread_filled"] == "pass"
+    # an emptied spread is refused
+    for r in filled:
+        for c in range(3, 8):
+            sp.cell(r, c).value = None
+    wb.save(proj / "empty.xlsx")
+    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "empty.xlsx"))["items"]}
+    assert st["spread_filled"] == "fail"
+
+
+
+@lo
+def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned, tmp_path):
+    """Growth taken from the company's own past is the extrapolation an MD rejects; a blended, sourced market CAGR with
+    its method and triangulation replaces it."""
+    import copy
+    from engines.valuation import dcf_md
+    from engines.sheets import scanned as SN
+    import test_valuation_engine as TV
+    assert _status(dcf_md.grade(scanned["one"]["path"]))["market_driven"] == "fail"
+    mp = pytest.MonkeyPatch()
+    for k, v in OFFLINE.items():
+        mp.setenv(k, v)
+    try:
+        fin = copy.deepcopy(TV._report())
+        fin.currency = "USD"
+        ans = {"market_cagr": 0.05, "market_cagr_source": "Blend: industry report 4.5% (50%), consensus 5.5% (30%), guidance 5% (20%), Nov 2026",
+               "revenue_method": "Software: customers x ARPU x retention", "market_triangulation": "Top-down 4.8%, bottom-up 5.2%, consensus 5.5%"}
+        peers = {"exit_multiple": 4.8, "_why": {"exit_multiple": "Given by the user, sourced: peer median EV/EBITDA, Adobe 22.0x "
+                 "Intuit 21.0x Autodesk 19.0x, Nov 2026, Bloomberg; haircut for a smaller peer"}}
+        out = SN.build_dcf(fin, tmp_path / "mkt.xlsx", assumptions=peers, market={"country": "United States", "answers": ans,
+                                                               "industry": "Software (System & Application)"})
+    finally:
+        mp.undo()
+    g = dcf_md.grade(out["path"])
+    assert _status(g)["market_driven"] == "pass", dcf_md.report(g)
+
+
+def test_the_dcf_guards_are_off_by_default_so_the_model_can_always_write_a_file(monkeypatch):
+    """Dec 8: a raw model with a simple Excel write tool beat the guarded engine path, which often produced no file.
+    The engine stays a tool; make_spreadsheet and scripts are no longer refused on valuation turns."""
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    monkeypatch.delenv("MH_DCF_ENGINE_FIRST", raising=False)
+    me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel")
+    assert Agent._dcf_engine_first(me, "mcp__meshpool-office__make_spreadsheet") == ""
+    assert Agent._dcf_by_hand(me, "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('a.xlsx')") == ""
+
+
+def test_raw_arm_hides_the_valuation_engine_tools(monkeypatch):
+    """Bench arm A (MH_DCF_RAW=1) is the plain model with the plain Excel tools."""
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.delenv("MH_DCF_RAW", raising=False)
+    assert "dcf_from_scanned" in O.tools() and "make_spreadsheet" in O.tools()
+    monkeypatch.setenv("MH_DCF_RAW", "1")
+    t = O.tools()
+    assert "dcf_from_scanned" not in t and "ask_md" not in t and "make_spreadsheet" in t

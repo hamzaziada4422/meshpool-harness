@@ -151,6 +151,15 @@ def hide_lo_from_dock(dest: Path) -> bool:
     d = plistlib.loads(pl.read_bytes())
     d["LSUIElement"] = True
     pl.write_bytes(plistlib.dumps(d))
+    # The executable's own signature covers Info.plist: macOS kills the changed bundle's soffice the moment it starts
+    # ("Code Signature Invalid", SIGKILL), which stopped the 0.0.29 Intel Mac build at its LibreOffice check. Signing it
+    # again, ad hoc, binds the new plist (the app's final signature, sign.sh or repack.sh, replaces this one).
+    cs = shutil.which("codesign")
+    if cs:
+        r = subprocess.run([cs, "--force", "--deep", "--sign", "-", str(dest / "LibreOffice.app")],
+                           capture_output=True, text=True)
+        if r.returncode:
+            sys.exit(f"build_all: signing the LibreOffice.app whose Info.plist was changed failed: {(r.stderr or r.stdout)[-600:]}")
     return True
 
 

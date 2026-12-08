@@ -1706,6 +1706,15 @@ _ACT_DOING = re.compile(r"\b(?:I'm|I am)\s+(?:now\s+|just\s+|already\s+|currentl
                         r"building|re-?building|trying|retrying|adding|moving|redoing|regenerating|rendering|applying|"
                         r"testing|verifying|re-?checking|installing|starting|working on|correcting|patching|"
                         r"generating|converting|exporting|re-?doing)\b", re.I)
+# Edita, 0.0.29: "I have everything I need. Writing the model now." ended a 67-step turn with no file. A sentence that
+# starts with the verb and says the work is happening now ("Writing the model now.", "Now building the workbook.")
+# is a promise with no subject, which the I'll / I'm patterns above do not see.
+_ACT_VERBING = (r"(?:writing|building|creating|generating|assembling|drafting|starting|compiling|producing|"
+                r"putting together|preparing|constructing|running|saving|exporting)")
+_ACT_BARE = re.compile(r"^(?:(?:ok(?:ay)?|right|so|then|alright|done)[,.:]?\s+)?(?:"
+                       r"(?:now|next|first)[,]?\s+" + _ACT_VERBING + r"\b"
+                       r"|" + _ACT_VERBING + r"\b[^.!?]{0,120}?\b(?:now|next|shortly|in a (?:moment|second|minute))\b"
+                       r")|^(?:on it|here goes|going ahead|proceeding|let's go)\b", re.I)
 _ACT_OFFER = re.compile(r"\b(?:if you|would you|do you want|want me to|let me know|shall I|should I|once you|when you|"
                         r"if that|if needed|if it helps|happy to)\b", re.I)
 
@@ -1740,7 +1749,7 @@ def _announces_action(final: str) -> bool:
     for sent in sentences:
         if sent.rstrip().endswith("?") or _ACT_OFFER.search(sent):
             continue
-        if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent):
+        if _ACT_PROMISE.search(sent) or _ACT_DOING.search(sent) or _ACT_BARE.search(sent.strip()):
             return True
     return False
 
@@ -5211,6 +5220,18 @@ class Agent(GuardsMixin):
                        if cut_off and (not native or not _args_ok(c))}
                 calls = _sanitize_calls(msg.get("tool_calls") or [])
                 cut = {calls[i]["id"] for i in cut}
+                if cut:
+                    # Edita, 0.0.29: a one-shot apply_patch of a whole workbook hit the 8192-token limit; the "quick
+                    # request" clock then refused the retry and the turn ended with no file. A cut call is real work:
+                    # no quick budget, and the turn does not end until the same job runs in smaller pieces.
+                    self.pace_deadline = 0.0
+                    g["cut_pending"] = next((c["function"].get("name") or "a write" for c in calls
+                                             if c["id"] in cut and isinstance(c.get("function"), dict)), "a write")
+                elif g.get("cut_pending") and any(isinstance(c.get("function"), dict) and c["function"].get("name")
+                                                  in ("write_file", "apply_patch", "edit", "run_code", "shell", "bash",
+                                                      "dcf_from_scanned", "make_spreadsheet", "edit_office_file")
+                                                  for c in calls):
+                    g.pop("cut_pending", None)
                 for c in calls:                        # a call without a name makes every later request invalid
                     if not isinstance(c.get("function"), dict):
                         c["function"] = {"arguments": "{}"}
@@ -5271,6 +5292,16 @@ class Agent(GuardsMixin):
                             "stopped, without repeating anything.")})
                         continue
                     if self.has_steers():           # the user added something while this reply was written
+                        continue
+                    if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:
+                        g["cut_nudges"] = g.get("cut_nudges", 0) + 1
+                        what = g["cut_pending"]
+                        self.messages.append({"role": "user", "content": (
+                            f"[meshpool] Your {what} call was cut off at the output limit and did not run, so the file "
+                            "you were making does not exist. Do not stop and do not ask the user to say go. A DCF "
+                            "or valuation workbook is built with dcf_from_scanned (small arguments, the engine writes "
+                            "the file). Any other large file: write_file the first part, then write_file with "
+                            "append=true for each next part of about 150 lines or fewer, then check the file exists.")})
                         continue
                     if (self.mode == "auto" and not self.plan and self._turn_steps and g.get("auto_go", 0) < 2
                             and os.environ.get("MH_AUTO_CONTINUE", "1") != "0"
@@ -8263,7 +8294,7 @@ class Agent(GuardsMixin):
         """On a valuation turn the DCF engine's workbook is the deliverable: code that writes a workbook (openpyxl,
         xlsxwriter, pandas) is not run. In the app (Dec 2026, Autodesk round 3) the model made six engine workbooks, then
         overwrote the first with a script of its own: 103 error cells, no exit-multiple terminal value. MH_DCF_ENGINE_FIRST=0 off."""
-        if os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0" or not Agent._XLSX_CODE.search(text or ""):
+        if os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1" or not Agent._XLSX_CODE.search(text or ""):
             return ""
         try:
             from meshpool_harness.office_intent import valuation_job
@@ -8283,7 +8314,7 @@ class Agent(GuardsMixin):
         value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
         turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
         # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
-        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1":
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
         try:

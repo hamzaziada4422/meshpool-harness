@@ -359,7 +359,7 @@ def _build(tmp_path, market=None, fin=None, assumptions=None):
 def _advisory(wb):
     ch = wb["Checks"]
     start = next(r[0].row for r in ch.iter_rows() if r[1].value == "Measured")
-    return [(r[0].value, r[1].value, r[3].value, r[4].value) for r in ch.iter_rows(min_row=start + 1) if r[0].value]
+    return [(r[0].value, r[1].value, r[3].value, r[4].value) for r in ch.iter_rows(min_row=start + 1) if r[0].value and r[3].value]
 
 
 def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_is_given(tmp_path):

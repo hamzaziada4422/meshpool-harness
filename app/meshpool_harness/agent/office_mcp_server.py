@@ -31,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -921,6 +922,10 @@ def _local_filings(country, ticker) -> bool:
                           "qa", "qatar")
 
 
+_SAFE_RETRY: dict = {}
+_SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -944,7 +949,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                                                                "call dcf_from_scanned with financials and"), True)
         name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
         p = _project() / name
-        fin_spec, probs = _SN.financials_from_spec(financials, p)
+        try:
+            fin_spec, probs = _SN.financials_from_spec(financials, p)
+        except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
+            return f"Not built: the financials could not be read ({type(e).__name__}: {e}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
@@ -989,6 +997,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
+        ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
@@ -1003,7 +1012,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             if len(src_) < 30:
                 return (f"Not built: give {key_}_source: where {key_} comes from, in a sentence (the named peer set or "
                         "table, its date, and each peer's figure where there is one).", True)
-            given_a[key_], why_a[key_] = val_, f"Given by the user, sourced: {src_[:400]}"
+            who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
+            given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
         if why_a:
             given_a["_why"] = why_a
         for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
@@ -1025,7 +1035,38 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         else:
             res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
-        return f"Could not build the DCF from {p.name}: {e}", True
+        # Edita, 0.0.29: "list index out of range" on a big call, with nothing to say where. The failure is recorded
+        # with its place, and the build runs once more with the live research steps off, so the user gets a
+        # workbook (its gate flags what could not be researched) instead of a crash.
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        tb = traceback.extract_tb(e.__traceback__)[-1:] if e.__traceback__ else []
+        where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
+        # 0 stops a crashed DCF build being retried once with the live research steps off
+        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
+            return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
+        _SAFE_RETRY["on"] = True
+        saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
+        try:
+            for k in _SAFE_KNOBS:
+                os.environ[k] = "0"
+            res = _build(answers or {})
+            note = (f"The live research step failed ({type(e).__name__}: {e}{where}), so this workbook was built "
+                    "from the statements and the engine's defaults with the research steps off: say so to the user "
+                    "and treat every assumption flagged on the Assumption research tab as unresearched.")
+            res["_retry_note"] = note
+        except Exception as e2:  # noqa: BLE001
+            return f"Could not build the DCF from {p.name}: {type(e2).__name__}: {e2} (first error: {e}{where})", True
+        finally:
+            _SAFE_RETRY["on"] = False
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     if okey[1]:
         _ENGINE_OUT[okey] = res["path"]
         try:
@@ -1091,11 +1132,25 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
+    if res.get("_retry_note"):
+        out += " " + res["_retry_note"]
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
 
-_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic")
+def _user_given(answers: dict, text: str) -> list:
+    """The answer keys whose number the user's own words contain: only those may be labelled "Given by the user"."""
+    out, t = [], text.replace(",", "").lower()
+    for k, v in answers.items():
+        if k.startswith("_") or k.endswith("_source") or not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        forms = {f"{v:g}", f"{v:.1f}", f"{v:.2f}", f"{v * 100:g}", f"{v * 100:.1f}", f"{v * 100:.2f}"}
+        if any(re.search(r"(?<![\d.])" + re.escape(f) + r"(?![\d])", t) for f in forms if f not in ("0", "1")):
+            out.append(k)
+    return out
+
+
+_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic", "market_cagr")
 _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
@@ -1291,6 +1346,27 @@ def ask_md(question: str, about: str | None = None):
         swallowed(_e, "agent.office_mcp_server.ask_md")
     ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project(), extra=extra) if client else ""
     return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
+
+
+def research_pack(company: str, ticker: str = "", country: str = "", currency: str = "", industry: str = ""):
+    """The pre-DCF research: filings, earnings releases and calls, guidance, street targets and consensus, news and
+    events, every fact with its source and date. Saved beside the work; the reply is what the DCF stages read."""
+    from engines.valuation import research_pack as RPK
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
+    out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
+    r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    msg = [r["gate"], r["brief"]]
+    if r["dcf_args"]:
+        msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))
+    if r.get("answers"):
+        msg.append("Researched answers for the market gate (M34), pass in answers= (check them, add the bottom-up view): "
+                   + json.dumps(r["answers"]))
+    elif r.get("market_why"):
+        msg.append("Market view not built: " + "; ".join(r["market_why"]) + ". Research it yourself and cite, or say it is missing.")
+    msg.append(f"Saved: {r['paths'].get('markdown', '')} and {r['paths'].get('json', '')}. Cite these facts by their url and date; "
+               "anything under NOT FOUND stays missing and is said so, never guessed.")
+    return "\n".join(msg), False
 
 
 def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages: str | None = None,
@@ -2386,6 +2462,10 @@ TOOLS = {
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
+    "research_pack": (research_pack, "Run BEFORE any DCF, comps or deck on a company: filings, earnings releases and "
+                      "calls, management guidance, broker targets and consensus, news and events, each with source and "
+                      "date. Returns the anchors to build on and what was not found.",
+                      {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
     "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
                          "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
@@ -2549,6 +2629,8 @@ def tools() -> dict:
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
+    if os.environ.get("MH_DCF_RAW") == "1":          # bench arm A: the plain model with the plain Excel tools, no valuation engine
+        offered = {k: v for k, v in offered.items() if k not in ("dcf_from_scanned", "ask_md", "research_pack")}
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
             if only is None or k in only}
 

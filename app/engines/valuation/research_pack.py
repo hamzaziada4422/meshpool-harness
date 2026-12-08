@@ -1,0 +1,1175 @@
+"""The research pack: everything an analyst reads before touching a DCF, gathered once, every fact with its source and date.
+
+A banker does not open Excel first. They read the last filings, the last earnings release and call, what the street
+says (ratings, targets, consensus) and what has happened to the company in the last months. This module does that
+reading and returns it as one structured, cited pack that the DCF stages consume:
+
+    guidance anchors     -> stage 2: year 1 revenue / margin / free cash flow sit inside management's range or say why not
+    consensus            -> stage 8: the projections are checked against the street (revenue, EBITDA, EPS)
+    analyst targets      -> stage 8: low / median / high go on the football field
+    news, events, risks  -> stage 9: the conclusion names what moved the stock and what could break the case
+    filings, releases    -> stage 1: the statements the history is read from, with form, period and link
+
+    pack = build("Autodesk", ticker="ADSK", country="US")
+    pack.save("research/")                       # research_pack.json + research_pack.md
+    pack.guidance_anchors(); pack.analyst_targets(); pack.consensus(); pack.risks()
+    pack.check_projection({"revenue": 7120, "ebitda_margin": 0.37}, year=2027)     # findings against guidance / street
+
+Free sources only by default (keyless): SEC EDGAR for US names, the company's own investor pages and the exchange for
+others (filings.locate), Google News for headlines, the keyless search chain for broker notes and call transcripts.
+Licensed vendors (market-data connectors) are read first when a `vendor` callable is given and answer; the free
+sources fill what they leave. No model is needed: figures are read by patterns and each one is kept only when its quote
+is found word for word in the page and the number sits in the quote. A model client, when given, adds a second reader
+for guidance (guidance.guidance_from_text) under the same quote rule.
+
+Nothing is invented and nothing is labelled "user provided" here: a fact is either read from a page (url, date, quote)
+or it is missing, and a missing section is listed in `gaps` with the reason, so the analyst sees the hole.
+"""
+from __future__ import annotations
+
+import datetime as dt
+import json
+import re
+import statistics
+import time
+import urllib.parse
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+
+SCHEMA = 1
+SECTIONS = ("financials", "market", "filings", "earnings_releases", "transcripts", "guidance", "analyst_ratings", "price_targets", "consensus",
+            "news", "events", "risks")
+# what a pack must hold before the DCF may start (gate), each with the plain reason a reviewer reads
+REQUIRED = {"filings": 1, "news": 3, "price_targets": 1, "guidance": 1}
+TIER = {"filing": 1, "issuer": 1, "exchange": 1, "vendor": 1, "press": 2, "aggregator": 3, "search": 3}
+
+BROKERS = ("Goldman Sachs", "Morgan Stanley", "JPMorgan", "J.P. Morgan", "Citi", "Citigroup", "Bank of America", "BofA",
+           "Barclays", "UBS", "Deutsche Bank", "Wells Fargo", "Jefferies", "RBC", "Piper Sandler", "Needham", "Mizuho",
+           "Wedbush", "Evercore", "Bernstein", "Raymond James", "Stifel", "KeyBanc", "Truist", "BMO", "Oppenheimer",
+           "Cantor Fitzgerald", "Macquarie", "Nomura", "HSBC", "Credit Suisse", "Baird", "Loop Capital", "Morningstar",
+           "Argus", "CFRA", "Susquehanna", "DA Davidson", "Rosenblatt", "Canaccord", "Guggenheim", "Wolfe Research",
+           "EFG Hermes", "HC Securities", "Naeem", "Al Ahly Pharos", "Beltone", "CI Capital", "Arqaam", "Prime",
+           "Mubasher", "Al Rajhi Capital", "Jadwa", "SNB Capital", "Goldman")
+RATING = r"(strong buy|buy|outperform|overweight|accumulate|add|neutral|hold|market perform|equal[- ]weight|sector perform|" \
+         r"underperform|underweight|reduce|sell)"
+MONEY = r"(?:US\$|\$|USD|EGP|E£|SAR|AED|EUR|€|£|GBP)?\s?"
+NUM = r"(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)"
+TARGET_RE = re.compile(r"(?i)(?:price[- ]target|target price|PT|fair value|target)[^.\n]{0,60}?(?:to|of|at|is|:|=|→|->)\s*"
+                       + MONEY + NUM + r"(?![\d,]*\s?%)")
+TARGET_BROKER_RE = re.compile(r"(?i)(" + "|".join(re.escape(b) for b in BROKERS) + r")")
+UNIT_WORD = {"billion": 1000.0, "bn": 1000.0, "b": 1000.0, "million": 1.0, "mn": 1.0, "m": 1.0}
+METRIC_WORDS = {
+    "revenue": r"(?:total |net |full[- ]year |fiscal[- ]year |fy\d{2,4} )?(?:revenue|sales)",
+    "gaap_operating_margin": r"(?<!non-)(?<!non )gaap operating margin",
+    "operating_margin": r"(?:non-gaap )?operating margin",
+    "ebitda_margin": r"(?:adjusted )?ebitda margin",
+    "free_cash_flow": r"free cash flow",
+    "eps": r"(?:non-gaap |gaap |diluted )*(?:eps|earnings per share)",
+    "capex": r"(?:capital expenditures?|capex)",
+    "revenue_growth": r"(?:revenue|sales) growth",
+}
+EVENT_WORDS = {
+    "m&a": r"acqui(?:re|res|red|sition)|merger|takeover|divest|spin[- ]?off|buyout|stake in",
+    "guidance": r"guidance|outlook|forecast|raises? (?:its )?(?:target|view)|cuts? (?:its )?(?:target|view)|warns?",
+    "management": r"\b(?:ceo|cfo|chairman|chief executive|chief financial|steps? down|resign|appoint|names? new)\b",
+    "capital": r"dividend|buyback|repurchase|share offering|bond (?:issue|offering)|debt offering|convertible|rights issue|capital increase",
+    "legal": r"lawsuit|sues?|sued|investigation|probe|fine[sd]?\b|settle(?:s|ment)|antitrust|sec charges|class action|regulator",
+    "restructuring": r"layoffs?|job cuts|restructuring|reorgani[sz]|plant clos|write[- ]?down|impairment",
+    "analyst": r"upgrade[sd]?|downgrade[sd]?|price target|initiates? coverage|reiterate[sd]?",
+    "results": r"quarterly results|earnings|first[- ]quarter|second[- ]quarter|third[- ]quarter|fourth[- ]quarter|q[1-4]\b",
+}
+RISK_WORDS = r"(?i)\b(?:risk|warn|cuts? (?:its )?(?:forecast|guidance|outlook)|miss(?:es|ed)?|probe|investigation|lawsuit|" \
+             r"downgrad\w+|plunge[sd]?|slump|tumble[sd]?|shortfall|recall|breach|fine[sd]?|delay\w*|impairment|layoffs?)"
+ITEM_MEANING = {"1.01": "entered a material agreement", "1.02": "ended a material agreement", "2.01": "completed an acquisition or disposal",
+                "2.02": "reported results of operations", "2.03": "took on a direct financial obligation",
+                "2.05": "announced exit or restructuring costs", "2.06": "booked a material impairment",
+                "3.02": "sold unregistered equity", "4.02": "said prior financials should not be relied on",
+                "5.02": "changed a director or senior officer", "5.07": "reported a shareholder vote",
+                "7.01": "made a Regulation FD disclosure", "8.01": "reported another event"}
+MATERIAL_ITEMS = ("1.01", "1.02", "2.01", "2.03", "2.05", "2.06", "3.02", "4.02", "5.02")
+
+
+# --------------------------------------------------------------------------------------------------------- records
+@dataclass
+class Fact:
+    """One sourced fact. `quote` is the exact words on the page (empty only for structured feeds such as EDGAR)."""
+    section: str
+    text: str                       # one plain sentence a reviewer can read
+    date: str = ""                  # ISO date the fact describes or was published
+    url: str = ""
+    publisher: str = ""
+    kind: str = ""                  # filing form, event type, metric key, rating ...
+    value: float | None = None
+    low: float | None = None
+    high: float | None = None
+    unit: str = ""                  # "m" (currency millions), "pct", "per_share", "x", "text"
+    currency: str = ""
+    period: str = ""                # "FY2027", "Q3 FY26" ...
+    broker: str = ""
+    quote: str = ""
+    tier: int = 3
+    via: str = ""                   # which collector found it
+
+
+@dataclass
+class Pack:
+    company: str
+    ticker: str = ""
+    country: str = ""
+    currency: str = ""
+    built: str = ""
+    industry: str = ""
+    sections: dict = field(default_factory=lambda: {s: [] for s in SECTIONS})
+    gaps: list = field(default_factory=list)            # [{"section", "reason"}]: what could not be found and why
+    tried: list = field(default_factory=list)           # [(collector, detail, outcome)]
+    schema: int = SCHEMA
+
+    # ---- building
+    def add(self, f: Fact) -> bool:
+        rows = self.sections.setdefault(f.section, [])
+        key = (f.section, f.kind, f.url, f.text[:80], f.value, f.period)
+        if any((r.section, r.kind, r.url, r.text[:80], r.value, r.period) == key for r in rows):
+            return False
+        rows.append(f)
+        return True
+
+    def gap(self, section: str, reason: str):
+        if not any(g["section"] == section and g["reason"] == reason for g in self.gaps):
+            self.gaps.append({"section": section, "reason": reason})
+
+    def get(self, section: str) -> list:
+        return list(self.sections.get(section, []))
+
+    # ---- what the DCF stages read
+    def guidance_anchors(self) -> list:
+        """Management's own forward figures: {metric, low, high, mid, unit, period, quote, url, date}."""
+        out = []
+        for f in self.get("guidance"):
+            lo, hi = f.low if f.low is not None else f.value, f.high if f.high is not None else f.value
+            if lo is None:
+                continue
+            out.append({"metric": f.kind, "low": lo, "high": hi, "mid": round((lo + hi) / 2, 6), "unit": f.unit,
+                        "period": f.period, "quote": f.quote, "url": f.url, "date": f.date, "publisher": f.publisher})
+        out.sort(key=lambda a: (a["metric"], a["date"]), reverse=False)
+        latest: dict = {}
+        for a in out:                                  # newest statement per metric and period wins
+            k = (a["metric"], a["period"])
+            if k not in latest or a["date"] >= latest[k]["date"]:
+                latest[k] = a
+        return list(latest.values())
+
+    def analyst_targets(self) -> dict:
+        """{n, low, median, high, currency, rows, newest}: the football-field row, from dated, quoted broker targets."""
+        rows = [f for f in self.get("price_targets") if f.value]
+        if not rows:
+            return {"n": 0, "low": None, "median": None, "high": None, "currency": self.currency, "rows": [], "newest": ""}
+        xs = [f.value for f in rows]
+        cur = next((f.currency for f in rows if f.currency), self.currency)
+        return {"n": len(xs), "low": min(xs), "median": statistics.median(xs), "high": max(xs), "currency": cur,
+                "newest": max((f.date for f in rows), default=""),
+                "rows": [{"broker": f.broker or "unnamed", "target": f.value, "rating": f.kind, "date": f.date,
+                          "url": f.url, "quote": f.quote} for f in rows]}
+
+    def ratings(self) -> dict:
+        c: dict = {}
+        for f in self.get("analyst_ratings"):
+            k = _rating_bucket(f.kind)
+            c[k] = c.get(k, 0) + 1
+        return c
+
+    def consensus(self) -> list:
+        return [{"metric": f.kind, "period": f.period, "value": f.value, "unit": f.unit, "date": f.date, "url": f.url,
+                 "publisher": f.publisher, "quote": f.quote} for f in self.get("consensus")]
+
+    def base_revenue(self) -> tuple[float, str] | None:
+        """(latest fiscal-year revenue in currency millions, its period) from the filings' XBRL facts, when read."""
+        rows = [f for f in self.get("financials") if f.kind == "revenue" and f.value]
+        if not rows:
+            return None
+        f = max(rows, key=lambda f: f.period)
+        return f.value, f.period
+
+    def market_view(self, base_revenue: float | None = None) -> dict:
+        """The three views of forward growth the DCF's M34 gate wants, each with its source:
+        top-down (third-party market CAGR), consensus (street revenue against last year's), guidance (management's range
+        against last year's). Weights 40/35/25 renormalised over the views found. Nothing is filled when fewer than two
+        views exist: the answer is then None and the reasons are listed."""
+        br = base_revenue or (self.base_revenue() or (None,))[0]
+        views, why = [], []
+        cag = [f for f in self.get("market") if f.kind == "cagr"]
+        if cag:
+            v = statistics.median([f.value for f in cag])
+            views.append({"name": "top-down market growth", "value": v, "w": 0.40, "n": len(cag),
+                          "src": "; ".join(f"{f.publisher} {f.value:.1%} ({f.date or 'undated'})" for f in cag[:3])})
+        else:
+            why.append("no third-party market CAGR read from a free page")
+        cons = [c for c in self.consensus() if c["metric"] == "revenue" and c["value"]]
+        cg = [c for c in self.consensus() if c["metric"] == "revenue_growth" and c["value"] is not None]
+        if cons and br:
+            c = max(cons, key=lambda c: c["date"])
+            views.append({"name": "consensus revenue growth", "value": c["value"] / br - 1, "w": 0.35, "n": 1,
+                          "src": f"{c['publisher']} revenue {c['value']:g} against {br:g} last year ({c['date']})"})
+        elif cg:
+            views.append({"name": "consensus revenue growth", "value": cg[0]["value"], "w": 0.35, "n": 1,
+                          "src": f"{cg[0]['publisher']} ({cg[0]['date']})"})
+        else:
+            why.append("no consensus revenue found" + ("" if br else " and no last-year revenue to turn it into growth"))
+        g = [a for a in self.guidance_anchors() if a["metric"] in ("revenue", "revenue_growth")]
+        if g:
+            a = sorted(g, key=lambda a: a["date"])[-1]
+            if a["metric"] == "revenue_growth":
+                val = a["mid"]
+            elif br:
+                val = a["mid"] / br - 1
+            else:
+                val = None
+            if val is not None:
+                views.append({"name": "management guidance", "value": val, "w": 0.25, "n": 1,
+                              "src": f"{a['publisher']} {a['metric']} {a['low']:g}-{a['high']:g} ({a['date']})"})
+        if not g or (g and not any(v["name"] == "management guidance" for v in views)):
+            why.append("no usable management revenue guidance")
+        if len(views) < 2:
+            return {"answers": None, "views": views, "why": why or ["fewer than two growth views found"]}
+        tot = sum(v["w"] for v in views)
+        for v in views:
+            v["w"] = v["w"] / tot
+        cagr = sum(v["value"] * v["w"] for v in views)
+        lo, hi = min(v["value"] for v in views), max(v["value"] for v in views)
+        tri = "; ".join(f"{v['name']} {v['value']:.1%}" for v in views) + (
+            f". Spread {hi - lo:.1%} points" + ("; the views agree within 2 points." if hi - lo <= 0.02 else
+                                                 "; the widest gap is between " + max(views, key=lambda v: v["value"])["name"] +
+                                                 " and " + min(views, key=lambda v: v["value"])["name"] + ", explain it on the Summary."))
+        tri += " Bottom-up from the company's own drivers is built on the Revenue tab and compared there."
+        src = "Blend " + ", ".join(f"{v['name']} {v['value']:.1%} ({v['w']:.0%}: {v['src']})" for v in views) + f"; as of {self.built}"
+        return {"answers": {"market_cagr": round(cagr, 5), "market_cagr_source": src,
+                            "revenue_method": method_for(self.industry, self.company) + (f" ({self.industry})" if self.industry else ""),
+                            "market_triangulation": tri},
+                "views": views, "why": why}
+
+    def risks(self) -> list:
+        return [{"text": f.text, "date": f.date, "url": f.url, "publisher": f.publisher, "kind": f.kind}
+                for f in self.get("risks")]
+
+    def check_projection(self, proj: dict, year: int | None = None, tolerance: float = 0.05) -> list:
+        """Compare year-1 projections with guidance and consensus. proj keys: revenue, ebitda, ebitda_margin,
+        operating_margin, free_cash_flow, eps, capex (same units as the pack). Returns findings
+        {metric, status: inside | outside | no_anchor, projected, anchor, message, url}."""
+        out = []
+        anchors = self.guidance_anchors()
+        street = self.consensus()
+        for metric, val in proj.items():
+            if val is None:
+                continue
+            hit = [a for a in anchors if a["metric"] == metric and _period_ok(a["period"], year)]
+            if hit:
+                a = hit[0]
+                lo, hi = a["low"] * (1 - tolerance), a["high"] * (1 + tolerance)
+                ok = lo <= val <= hi
+                out.append({"metric": metric, "status": "inside" if ok else "outside", "projected": val,
+                            "anchor": f"{a['low']:g}-{a['high']:g}", "url": a["url"],
+                            "message": (f"{metric} {val:g} is {'inside' if ok else 'OUTSIDE'} management's range "
+                                        f"{a['low']:g}-{a['high']:g} ({a['period'] or 'period n/a'}, {a['date']}); "
+                                        + ("" if ok else "explain the gap on the Summary or move the forecast."))})
+            cs = [c for c in street if c["metric"] == metric and c["value"] and _period_ok(c["period"], year)]
+            if cs:
+                c = cs[0]
+                gap = val / c["value"] - 1
+                bad = abs(gap) > max(tolerance * 2, 0.10)
+                out.append({"metric": metric, "status": "outside" if bad else "inside", "projected": val,
+                            "anchor": f"consensus {c['value']:g}", "url": c["url"],
+                            "message": f"{metric} {val:g} is {gap:+.1%} against consensus {c['value']:g} ({c['date']})"
+                                       + ("; more than 10% away needs a reason on the Summary." if bad else ".")})
+            if not hit and not cs:
+                out.append({"metric": metric, "status": "no_anchor", "projected": val, "anchor": "", "url": "",
+                            "message": f"no guidance or consensus found for {metric}; say so beside the forecast."})
+        return out
+
+    def football_rows(self) -> list:
+        """Rows for the football field: analyst target range (low, median, high) with the dates."""
+        t = self.analyst_targets()
+        if not t["n"]:
+            return []
+        return [{"label": f"Analyst targets (n={t['n']}, newest {t['newest']})", "low": t["low"], "mid": t["median"],
+                 "high": t["high"], "currency": t["currency"],
+                 "sources": [r["url"] for r in t["rows"] if r["url"]][:6]}]
+
+    # ---- quality
+    def coverage(self) -> dict:
+        have = {s: len(self.sections.get(s, [])) for s in SECTIONS}
+        missing = {s: n for s, n in REQUIRED.items() if have.get(s, 0) < n}
+        undated = sum(1 for s in SECTIONS for f in self.sections.get(s, []) if not f.date)
+        unsourced = sum(1 for s in SECTIONS for f in self.sections.get(s, []) if not f.url and f.tier > 1)
+        return {"counts": have, "missing_required": missing, "undated": undated, "unsourced": unsourced,
+                "passes": not missing and not unsourced}
+
+    def gate_message(self) -> str:
+        c = self.coverage()
+        if c["passes"]:
+            return "Research pack passes: filings, news, targets and guidance are present and sourced."
+        bits = [f"{s}: {c['counts'].get(s, 0)} of {n} needed" for s, n in c["missing_required"].items()]
+        why = [f"{g['section']}: {g['reason']}" for g in self.gaps][:4]
+        return "Research pack is thin (" + "; ".join(bits) + ")." + (" Why: " + " | ".join(why) if why else "")
+
+    # ---- output
+    def to_dict(self) -> dict:
+        d = {"schema": self.schema, "industry": self.industry, "company": self.company, "ticker": self.ticker, "country": self.country,
+             "currency": self.currency, "built": self.built, "gaps": self.gaps,
+             "tried": [list(t) for t in self.tried],
+             "sections": {s: [asdict(f) for f in rows] for s, rows in self.sections.items()},
+             "coverage": self.coverage(), "guidance_anchors": self.guidance_anchors(),
+             "analyst_targets": self.analyst_targets(), "ratings": self.ratings(), "consensus": self.consensus()}
+        return d
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "Pack":
+        p = cls(d.get("company", ""), d.get("ticker", ""), d.get("country", ""), d.get("currency", ""), d.get("built", ""),
+                d.get("industry", ""))
+        for s, rows in (d.get("sections") or {}).items():
+            p.sections[s] = [Fact(**{k: v for k, v in r.items() if k in Fact.__dataclass_fields__}) for r in rows]
+        p.gaps = list(d.get("gaps") or [])
+        p.tried = [tuple(t) for t in d.get("tried") or []]
+        return p
+
+    def to_markdown(self, limit: int = 12) -> str:
+        t = self.analyst_targets()
+        L = [f"# Research pack: {self.company}{' (' + self.ticker + ')' if self.ticker else ''}",
+             f"Built {self.built}. {self.gate_message()}", ""]
+        a = self.guidance_anchors()
+        L += ["## Guidance (management)"] + ([f"- {x['metric']} {x['period']}: {x['low']:g} to {x['high']:g} {x['unit']} "
+                                             f"({x['date'] or 'undated'}, {x['url']}) \"{x['quote'][:160]}\"" for x in a[:limit]]
+                                            or ["- none found"])
+        L += ["", "## Analyst coverage"]
+        if t["n"]:
+            L.append(f"- Targets: low {t['low']:g}, median {t['median']:g}, high {t['high']:g} {t['currency']} from {t['n']} "
+                     f"brokers, newest {t['newest']}")
+            L += [f"  - {r['broker']}: {r['target']:g} ({r['rating'] or 'rating n/a'}, {r['date'] or 'undated'}) {r['url']}"
+                  for r in t["rows"][:limit]]
+        else:
+            L.append("- no broker targets found")
+        if self.ratings():
+            L.append("- Ratings seen: " + ", ".join(f"{k} {v}" for k, v in self.ratings().items()))
+        for c in self.consensus()[:limit]:
+            L.append(f"- Consensus {c['metric']} {c['period']}: {c['value']:g} {c['unit']} ({c['date']}, {c['url']})")
+        for title, sec in (("Earnings releases", "earnings_releases"), ("Earnings call transcripts", "transcripts"),
+                           ("Filings", "filings"), ("Material events", "events"), ("Risks in the news", "risks"),
+                           ("Recent news", "news")):
+            rows = sorted(self.get(sec), key=lambda f: f.date, reverse=True)
+            L += ["", f"## {title}"] + ([f"- {f.date or 'undated'} {f.text} ({f.publisher}) {f.url}" for f in rows[:limit]]
+                                        or ["- none found"])
+        if self.gaps:
+            L += ["", "## Gaps (not found)"] + [f"- {g['section']}: {g['reason']}" for g in self.gaps]
+        return "\n".join(L) + "\n"
+
+    def save(self, directory: str) -> dict:
+        d = Path(directory)
+        d.mkdir(parents=True, exist_ok=True)
+        j, m = d / "research_pack.json", d / "research_pack.md"
+        j.write_text(json.dumps(self.to_dict(), indent=1, ensure_ascii=False), encoding="utf-8")
+        m.write_text(self.to_markdown(), encoding="utf-8")
+        return {"json": str(j), "markdown": str(m)}
+
+    @classmethod
+    def load(cls, path: str) -> "Pack":
+        return cls.from_dict(json.loads(Path(path).read_text(encoding="utf-8")))
+
+    def brief(self, limit: int = 6) -> str:
+        """A short block for the builder's prompt: the anchors it must use and the checks it will be held to."""
+        t = self.analyst_targets()
+        L = [f"RESEARCH PACK for {self.company} ({self.built}); read it before stage 1. {self.gate_message()}"]
+        for a in self.guidance_anchors()[:limit]:
+            L.append(f"- Guidance {a['metric']} {a['period']}: {a['low']:g}-{a['high']:g} {a['unit']} ({a['date']}, {a['url']})")
+        if t["n"]:
+            L.append(f"- Street targets: low {t['low']:g} / median {t['median']:g} / high {t['high']:g} {t['currency']}, n={t['n']}; "
+                     f"put on the football field with the broker names")
+        for c in self.consensus()[:limit]:
+            L.append(f"- Consensus {c['metric']} {c['period']}: {c['value']:g} ({c['date']})")
+        mv = self.market_view()
+        if mv["answers"]:
+            L.append(f"- Market view (answers for M34): growth {mv['answers']['market_cagr']:.1%}; {mv['answers']['revenue_method']}")
+        else:
+            L.append("- Market view NOT BUILT: " + "; ".join(mv["why"]))
+        for r in self.risks()[:3]:
+            L.append(f"- Risk in the news: {r['text'][:140]} ({r['date']})")
+        for g in self.gaps[:4]:
+            L.append(f"- NOT FOUND {g['section']}: {g['reason']}; say so on the Summary, never fill it by guess")
+        return "\n".join(L)
+
+
+def _rating_bucket(r: str) -> str:
+    r = (r or "").lower()
+    if any(w in r for w in ("buy", "outperform", "overweight", "accumulate", "add")):
+        return "buy"
+    if any(w in r for w in ("sell", "underperform", "underweight", "reduce")):
+        return "sell"
+    return "hold"
+
+
+def _period_ok(period: str, year: int | None) -> bool:
+    if not year or not period:
+        return True
+    m = re.findall(r"(20\d\d|\d\d)\b", period)
+    ys = {int(x) + 2000 if int(x) < 100 else int(x) for x in m}
+    return not ys or year in ys
+
+
+# ------------------------------------------------------------------------------------------------- text readers
+def _norm(s: str) -> str:
+    return re.sub(r"\s+", " ", (s or "").replace(" ", " ")).strip()
+
+
+def _sentences(text: str):
+    for s in re.split(r"(?<=[.!?])\s+(?=[A-Z\"“(])|\n{2,}", text or ""):
+        s = _norm(s)
+        if 25 <= len(s) <= 600:
+            yield s
+
+
+def _amount(num: str, word: str = "") -> float:
+    v = float(num.replace(",", ""))
+    return v * UNIT_WORD.get((word or "").lower().strip(". "), 1.0) if word else v
+
+
+def _quoted(quote: str, text: str) -> bool:
+    return _norm(quote) in _norm(text)
+
+
+def read_targets(text: str, url: str = "", publisher: str = "", date: str = "", currency: str = "") -> list:
+    """Price targets and ratings stated in a page, each with the sentence it came from. A target is kept only when the
+    sentence names a broker, or the page is itself a broker note (then 'unnamed')."""
+    out = []
+    for s in _sentences(text):
+        for m in TARGET_RE.finditer(s):
+            try:
+                v = float(m.group(1).replace(",", ""))
+            except ValueError:
+                continue
+            if v <= 0 or (1900 <= v <= 2100 and "." not in m.group(1)):
+                continue
+            b = TARGET_BROKER_RE.search(s)
+            r = re.search(r"(?i)\b" + RATING + r"\b", s)
+            cur = currency or _currency_of(s)
+            out.append(Fact("price_targets", f"{b.group(1) if b else 'A broker'} price target {v:g}"
+                            + (f" {cur}" if cur else "") + (f", rating {r.group(1).lower()}" if r else ""),
+                            date=date, url=url, publisher=publisher, kind=(r.group(1).lower() if r else ""), value=v,
+                            unit="per_share", currency=cur, broker=b.group(1) if b else "", quote=s[:400], tier=2,
+                            via="targets"))
+    return out
+
+
+_ROW_DATE = re.compile(r"(?<!\d)(\d{1,2})/(\d{1,2})/(\d{2,4})(?!\d)")
+
+
+def read_table_targets(text: str, url: str = "", publisher: str = "", currency: str = "") -> list:
+    """Broker tables (TipRanks, MarketBeat style): '| analyst | Firm | buy | $355→$325 | +36% | Reiterated | 11/27/26 |'.
+    The target is the last figure of an arrow (the new one); the row's own date is used."""
+    out = []
+    for ln in (text or "").splitlines():
+        if ln.count("|") < 4:
+            continue
+        b = TARGET_BROKER_RE.search(ln)
+        t = re.search(r"\$\s?" + NUM + r"(?:\s?(?:\u2192|->|to)\s?\$?\s?" + NUM + r")?", ln)
+        if not (b and t):
+            continue
+        r = re.search(r"(?i)\b" + RATING + r"\b", ln)
+        d = _ROW_DATE.search(ln)
+        when = ""
+        if d:
+            mm, dd, yy = int(d.group(1)), int(d.group(2)), int(d.group(3))
+            yy += 2000 if yy < 100 else 0
+            try:
+                when = dt.date(yy, mm, dd).isoformat()
+            except ValueError:
+                when = ""
+        v = float((t.group(2) or t.group(1)).replace(",", ""))
+        cur = currency or "USD"
+        out.append(Fact("price_targets", f"{b.group(1)} price target {v:g} {cur}" + (f", rating {r.group(1).lower()}" if r else ""),
+                        date=when, url=url, publisher=publisher, kind=(r.group(1).lower() if r else ""), value=v,
+                        unit="per_share", currency=cur, broker=b.group(1), quote=_norm(ln)[:300], tier=2, via="targets_table"))
+    return out
+
+
+def _currency_of(s: str) -> str:
+    for sym, code in (("US$", "USD"), ("$", "USD"), ("USD", "USD"), ("EGP", "EGP"), ("E£", "EGP"), ("SAR", "SAR"),
+                      ("AED", "AED"), ("€", "EUR"), ("EUR", "EUR"), ("£", "GBP"), ("GBP", "GBP")):
+        if sym in s:
+            return code
+    return ""
+
+
+def read_ratings(text: str, url: str = "", publisher: str = "", date: str = "") -> list:
+    out = []
+    for s in _sentences(text):
+        if not re.search(r"(?i)upgrad|downgrad|initiat|reiterat|rating|rated|maintains|coverage", s):
+            continue
+        b = TARGET_BROKER_RE.search(s)
+        r = re.search(r"(?i)\b" + RATING + r"\b", s)
+        if b and r:
+            out.append(Fact("analyst_ratings", f"{b.group(1)} rates {r.group(1).lower()}", date=date, url=url,
+                            publisher=publisher, kind=r.group(1).lower(), broker=b.group(1), quote=s[:400], tier=2,
+                            via="ratings"))
+    return out
+
+
+_RANGE = (r"(?:between|of|in the range of|in a range of|to be|at|from|~|approximately|about)?\s*" + MONEY + NUM +
+          r"\s*(billion|million|bn|mn|b|m|%|percent)?\s*(?:to|and|-|–|—)\s*" + MONEY + NUM +
+          r"\s*(billion|million|bn|mn|b|m|%|percent)?")
+_POINT = r"(?:of|at|to be|around|approximately|about|~|:)\s*" + MONEY + NUM + r"\s*(billion|million|bn|mn|b|m|%|percent)?"
+_OTHER = re.compile(r"(?i)\b(growth|billings|bookings|cash flow|margin|capex|capital expenditures?|earnings per share|eps|ebitda|"
+                    r"backlog|arr|rpo|retention)\b")
+_FWD = re.compile(r"(?i)\b(expects?|expected|guid\w+|outlook|forecasts?|targets?|anticipates?|projects?|plans?|"
+                  r"on track|full[- ]year|fiscal[- ]year|fy\s?\d{2,4}|next year|for 20\d\d)\b")
+
+
+def _crosses(key: str, gap: str) -> bool:
+    """True when the words between the metric and its number name a different metric (billings, cash flow, growth ...)."""
+    own = key.replace("_", " ")
+    for m in _OTHER.finditer(gap):
+        w = m.group(1).lower()
+        if w not in own and not (w == "margin" and "margin" in own) and not (w in ("cash flow",) and "cash" in own):
+            return True
+    return False
+
+
+_SCOPE_STOP = {"we", "our", "the", "for", "fiscal", "year", "full", "total", "net", "company", "q1", "q2", "q3", "q4", "fy", "gaap",
+               "non", "now", "also", "and", "to", "in", "of", "on", "this", "next", "current", "expect", "expects", "outlook", "guidance",
+               "management", "overall", "consolidated", "group", "global", "annual", "adjusted", "underlying", "reported", "first", "second",
+               "third", "fourth", "quarter", "half", "operating", "gross", "free", "cash", "flow", "if", "with", "as", "a", "an", "is"}
+
+
+def _scope(sentence: str, pos: int) -> str:
+    """A segment or division named just before the metric ('Production & Precision Ag net sales'): such a figure is not the
+    company's total and is kept with that scope in its kind, so it never anchors the group forecast."""
+    pre = sentence[max(0, pos - 45):pos + 1]
+    words = re.findall(r"[A-Z][A-Za-z&]+", pre)
+    words = [w for w in words if w.lower() not in _SCOPE_STOP and not re.fullmatch(r"(?:FY|Q\d)\w*", w)]
+    return " ".join(words[-3:]) if words and pos > 12 else ""
+
+
+def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "", currency: str = "") -> list:
+    """Management's own forward figures: forward-looking sentences that carry a metric and a range or a point, each
+    kept with the exact sentence. Pure patterns, no model."""
+    out = []
+    for s in _sentences(text):
+        if not _FWD.search(s):
+            continue
+        per = _period_of(s)
+        for key, words in METRIC_WORDS.items():
+            m = re.search(r"(?i)(?:" + words + r")([^.%]{0,60}?)(?:" + _RANGE + r")", s)
+            lo = hi = None
+            unit = ""
+            if m and not _crosses(key, m.group(1)):
+                a, w1, b, w2 = m.group(2), m.group(3), m.group(4), m.group(5)
+                w = w2 or w1
+                lo, hi = _amount(a, w if w not in ("%", "percent") else ""), _amount(b, w if w not in ("%", "percent") else "")
+                unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
+            else:
+                p = re.search(r"(?i)(?:" + words + r")([^.%]{0,50}?)" + _POINT, s)
+                if p and not _crosses(key, p.group(1)):
+                    w = p.group(3)
+                    lo = hi = _amount(p.group(2), w if w not in ("%", "percent") else "")
+                    unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
+            if lo is None:
+                continue
+            if lo > hi:
+                lo, hi = hi, lo
+            if unit == "pct" and (hi > 100 or lo < -100):
+                continue
+            if unit == "pct":
+                lo, hi = lo / 100, hi / 100
+            k2 = "revenue_growth" if (key == "revenue" and unit == "pct") else key      # "net sales to increase 5%-15%"
+            scope = _scope(s, (m or p).start() if (m or p) else 0)
+            out.append(Fact("guidance", f"Management guides {k2.replace('_', ' ')} {per or ''}".strip() + (f" ({scope} only)" if scope else ""),
+                            date=date, url=url,
+                            publisher=publisher, kind=(k2 if not scope else k2 + ":" + scope.lower().replace(" ", "_")[:30]), low=lo, high=hi, unit=unit,
+                            currency="" if unit == "pct" else currency, period=per, quote=s[:400], tier=1, via="guidance"))
+    pers = [f.period for f in out if f.period]
+    if pers:                                     # the page's own fiscal year, for sentences that do not repeat it
+        modal = max(set(pers), key=pers.count)
+        for f in out:
+            if not f.period:
+                f.period = modal
+    return out
+
+
+def _period_of(s: str) -> str:
+    m = re.search(r"(?i)\b(fy\s?'?(\d{2,4})|fiscal(?: year)?\s?(20\d\d)|full[- ]year\s?(20\d\d)|(?:q[1-4])\s?(?:fy)?\s?'?(\d{2,4})|"
+                  r"for (20\d\d)|in (20\d\d))\b", s)
+    if not m:
+        return ""
+    y = next((g for g in m.groups()[1:] if g), "")
+    q = re.search(r"(?i)\bq([1-4])\b", s)
+    y = ("20" + y) if y and len(y) == 2 else y
+    return (f"Q{q.group(1)} " if q else "FY") + y if y else ""
+
+
+def read_consensus(text: str, url: str = "", publisher: str = "", date: str = "", currency: str = "") -> list:
+    out = []
+    for s in _sentences(text):
+        if not re.search(r"(?i)consensus|analysts? (?:expect|forecast|polled|estimate)|street (?:expects|estimates)|"
+                         r"LSEG|refinitiv|factset|visible alpha", s):
+            continue
+        per = _period_of(s)
+        for key, words in METRIC_WORDS.items():
+            p = re.search(r"(?i)(?:" + words + r")([^.%]{0,50}?)" + _POINT, s)
+            if not p or _crosses(key, p.group(1)):
+                continue
+            w = p.group(3)
+            v = _amount(p.group(2), w if w not in ("%", "percent") else "")
+            unit = "pct" if (w in ("%", "percent") or key.endswith(("margin", "growth"))) else ("per_share" if key == "eps" else "m")
+            if unit == "pct":
+                v /= 100
+            out.append(Fact("consensus", f"Street expects {key.replace('_', ' ')} {per}".strip(), date=date, url=url,
+                            publisher=publisher, kind=key, value=v, unit=unit, currency="" if unit == "pct" else currency,
+                            period=per, quote=s[:400], tier=2, via="consensus"))
+    return out
+
+
+def read_kpis(text: str, url: str = "", publisher: str = "", date: str = "") -> list:
+    """Operating KPIs management quotes on the call (net revenue retention, ARR, backlog, subscribers, same-store sales...)."""
+    out = []
+    pat = re.compile(r"(?i)(net revenue retention|net retention|nrr|annual recurring revenue|arr|remaining performance obligation|"
+                     r"rpo|backlog|billings|subscribers?|same[- ]store sales|churn|gross margin|book[- ]to[- ]bill|order intake)"
+                     r"[^.%]{0,60}?(?:of|at|was|were|to|grew|increased|rose|up|down)?\s*(?:about|approximately|around)?\s*"
+                     + MONEY + NUM + r"\s*(%|percent|billion|million|bn|mn)?")
+    for s in _sentences(text):
+        m = pat.search(s)
+        if m:
+            w = m.group(3) or ""
+            v = _amount(m.group(2), "" if w in ("%", "percent", "") else w)
+            out.append(Fact("transcripts", f"KPI {m.group(1).lower()}: {m.group(2)}{w}", date=date, url=url,
+                            publisher=publisher, kind="kpi:" + m.group(1).lower(), value=v / (100 if w in ("%", "percent") else 1),
+                            unit="pct" if w in ("%", "percent") else "m", period=_period_of(s), quote=s[:400], tier=2,
+                            via="kpis"))
+    return out
+
+
+_CAGR = re.compile(r"(?i)(?:cagr|compound annual growth(?: rate)?|grow(?:s|ing|th)?(?: at)?(?: an?)?(?: annual| yearly)?(?: rate)?(?: of)?|expand(?:s|ed)?)"
+                   r"[^.%]{0,60}?(\d{1,2}(?:\.\d+)?)\s?(?:%|percent)")
+_SIZE = re.compile(r"(?i)(?:market|industry|sector)[^.]{0,80}?(?:valued at|worth|size of|reached|estimated at|was|is)\s*(?:about|approximately|around)?\s*"
+                   + MONEY + NUM + r"\s*(billion|million|trillion|bn|mn)")
+_YEARS = re.compile(r"(20\d\d)\s?(?:-|to|\u2013|through)\s?(20\d\d)")
+
+
+def read_market(text: str, url: str = "", publisher: str = "", date: str = "", industry: str = "") -> list:
+    """Market growth (CAGR) and size statements from industry pages: the sentence must name a market, industry or
+    sector word and carry a growth percentage; the sentence is kept as the quote."""
+    out = []
+    for s in _sentences(text):
+        if not re.search(r"(?i)\b(market|industry|sector|demand|spending)\b", s):
+            continue
+        m = _CAGR.search(s)
+        if m and re.search(r"(?i)cagr|compound|annual|per year|forecast|expected|projected|through|by 20\d\d|20\d\d", s):
+            v = float(m.group(1)) / 100
+            if 0 < v < 0.5:
+                y = _YEARS.search(s)
+                seg = re.search(r"(?i)\b(segment|channel|end[- ]use|by (?:type|product|application|region|distribution|material|technology)|"
+                                r"held|share|captured|expanded|fastest|online|residential|commercial|asia|europe|north america)\b", s)
+                out.append(Fact("market", f"{industry or 'Market'} growth {v:.1%} a year" + (f" ({y.group(0)})" if y else "")
+                                + (" [sub-segment]" if seg else ""),
+                                date=date, url=url, publisher=publisher, kind="cagr_segment" if seg else "cagr", value=v, unit="pct",
+                                period=y.group(0) if y else "", quote=s[:400], tier=2, via="market"))
+        z = _SIZE.search(s)
+        if z:
+            w = z.group(2).lower()
+            mult = {"trillion": 1e6, "billion": 1e3, "bn": 1e3, "million": 1.0, "mn": 1.0}[w]
+            out.append(Fact("market", f"{industry or 'Market'} size {z.group(1)} {w}", date=date, url=url, publisher=publisher,
+                            kind="size", value=float(z.group(1).replace(",", "")) * mult, unit="m",
+                            currency=_currency_of(s), quote=s[:400], tier=2, via="market"))
+    return out
+
+
+METHODS = (
+    (r"(?i)software|saas|cloud|subscription|internet|information technology|computer", "SaaS: customers x ARPU x net revenue retention"),
+    (r"(?i)telecom|wireless|mobile|broadband|cable", "Telecom: population x penetration x ARPU"),
+    (r"(?i)bank|insurance|credit|finance|lending|mortgage", "Financials: loans x yield (valued on excess return)"),
+    (r"(?i)retail|restaurant|stores|grocery|apparel|e-?commerce", "Retail: stores (or orders) x sales per store (or order value)"),
+    (r"(?i)electric|utilit|power|water|gas|pipeline|plant|cement|steel|mining|oil", "Plants: capacity x utilisation x price"),
+    (r"(?i)pharma|biotech|drug|medical|health|hospital", "Healthcare: patients or units x price, plus pipeline risk-adjusted"),
+    (r"(?i)machinery|equipment|industrial|manufactur|textile|carpet|rug|furnish|chemical|auto|aerospace|semiconductor|consumer|food|beverage|tobacco", "Industrial or consumer: volume x price, with end-market growth"),
+)
+
+
+def method_for(industry: str, name: str = "") -> str:
+    for rx, m in METHODS:
+        if re.search(rx, industry or "") or (not industry and re.search(rx, name or "")):
+            return m
+    return "Volume x price by the segments the company reports, with end-market growth as the cross-check"
+
+
+def classify_headline(title: str) -> list:
+    return [k for k, rx in EVENT_WORDS.items() if re.search(r"(?i)(?:" + rx + r")", title or "")]
+
+
+def _iso_date(s: str) -> str:
+    s = (s or "").strip()
+    if not s:
+        return ""
+    m = re.search(r"(20\d\d)-(\d\d)-(\d\d)", s)
+    if m:
+        return m.group(0)
+    for fmt in ("%a, %d %b %Y", "%d %b %Y", "%b %d, %Y", "%B %d, %Y", "%d/%m/%Y"):
+        for cut in (len(s), 16, 12):
+            try:
+                return dt.datetime.strptime(s[:cut].strip(), fmt).date().isoformat()
+            except ValueError:
+                continue
+    m = re.search(r"(\d{1,2}) (\w{3}) (20\d\d)", s)
+    if m:
+        try:
+            return dt.datetime.strptime(" ".join(m.groups()), "%d %b %Y").date().isoformat()
+        except ValueError:
+            return ""
+    return ""
+
+
+def _host(u: str) -> str:
+    return urllib.parse.urlparse(u).netloc.lower().removeprefix("www.")
+
+
+# ------------------------------------------------------------------------------------------------- collectors
+class Sources:
+    """Everything the collectors reach out to, injectable so tests and offline runs need no network."""
+
+    def __init__(self, search=None, fetch=None, news=None, sec_json=None, locate=None, vendor=None, client=None, models=None):
+        from meshpool_harness import web
+        self.search = search or (lambda q, n=8: web.search(q, n=n))
+        self.fetch = fetch or web.fetch
+        self.sec_json = sec_json or web._sec_json
+        self._news = news
+        self._locate = locate
+        self.vendor = vendor            # callable(kind, ticker) -> marketdata.Result-like or None
+        self.client, self.models = client, models
+
+    def news(self, q: str, n: int = 12) -> list:
+        if self._news:
+            return self._news(q, n)
+        from meshpool_harness import open_data
+        return open_data.news(q, n)
+
+    def locate(self, company: str, ticker: str, country: str, year: int | None):
+        if self._locate:
+            return self._locate(company, ticker=ticker, country=country, year=year)
+        from . import filings
+        return filings.locate(company, ticker=ticker, country=country, year=year,
+                              search=self.search, fetch=self.fetch)
+
+
+def _try(pack: Pack, name: str, fn, *a, **k):
+    t0 = time.time()
+    try:
+        r = fn(*a, **k)
+        pack.tried.append((name, "", f"ok {time.time() - t0:.1f}s"))
+        return r
+    except Exception as e:  # noqa: BLE001 - one source failing never stops the pack; the gap is recorded
+        pack.tried.append((name, "", f"failed: {type(e).__name__}: {str(e)[:140]}"))
+        return None
+
+
+_CIK: dict = {}
+
+
+def sec_cik(ticker: str, src: Sources) -> tuple[int, str] | None:
+    key = ticker.upper()
+    if key in _CIK:
+        return _CIK[key]
+    data = src.sec_json("https://www.sec.gov/files/company_tickers.json")
+    for row in (data or {}).values():
+        if str(row.get("ticker", "")).upper() == key:
+            _CIK[key] = (int(row["cik_str"]), str(row.get("title", "")))
+            return _CIK[key]
+    return None
+
+
+def _fetch_all(pack: Pack, src: Sources, urls: list, name: str, workers: int = 4) -> list:
+    """Fetch pages in parallel (each host is still paced by web); results come back in the order of `urls`, None for a
+    page that failed (recorded in pack.tried)."""
+    from concurrent.futures import ThreadPoolExecutor
+    if not urls:
+        return []
+    with ThreadPoolExecutor(max_workers=min(workers, len(urls))) as ex:
+        return list(ex.map(lambda u: _try(pack, name, src.fetch, u), urls))
+
+
+def collect_sec(pack: Pack, src: Sources, days: int, today: dt.date):
+    """US names: the filings feed (10-K, 10-Q, 8-K, 20-F, 6-K) with 8-K item codes read as material events, earnings 8-Ks
+    (item 2.02) as earnings releases, whose press release exhibit is read for guidance."""
+    hit = sec_cik(pack.ticker, src) if pack.ticker else None
+    if not hit:
+        pack.gap("filings", f"{pack.ticker or pack.company} is not in SEC's company list (not a US filer); using the issuer and exchange pages")
+        return False
+    cik, title = hit
+    sub = src.sec_json(f"https://data.sec.gov/submissions/CIK{cik:010d}.json")
+    if not pack.industry and sub.get("sicDescription"):
+        pack.industry = str(sub["sicDescription"])
+    _try(pack, "sec:revenue", _sec_revenue, pack, src, cik)
+    recent = (sub.get("filings") or {}).get("recent") or {}
+    cols = {k: recent.get(k, []) for k in ("form", "accessionNumber", "primaryDocument", "filingDate", "reportDate", "items",
+                                           "primaryDocDescription")}
+    n = len(cols["form"])
+    cutoff = (today - dt.timedelta(days=days)).isoformat()
+    k10 = k10q = 0
+    pulled = 0
+    for i in range(n):
+        form, adsh = cols["form"][i], cols["accessionNumber"][i]
+        doc = cols["primaryDocument"][i] if i < len(cols["primaryDocument"]) else ""
+        day = cols["filingDate"][i] if i < len(cols["filingDate"]) else ""
+        rep = cols["reportDate"][i] if i < len(cols["reportDate"]) else ""
+        items = (cols["items"][i] if i < len(cols["items"]) else "") or ""
+        base = f"https://www.sec.gov/Archives/edgar/data/{cik}/{adsh.replace('-', '')}"
+        url = f"{base}/{doc}" if doc else base
+        if form in ("10-K", "20-F", "40-F") and k10 < 3:
+            k10 += 1
+            pack.add(Fact("filings", f"{title} {form} for period ended {rep or 'n/a'}, filed {day}", date=day, url=url,
+                          publisher="SEC EDGAR", kind=form, period=rep, tier=1, via="sec"))
+        elif form in ("10-Q",) and k10q < 4:
+            k10q += 1
+            pack.add(Fact("filings", f"{title} {form} for period ended {rep or 'n/a'}, filed {day}", date=day, url=url,
+                          publisher="SEC EDGAR", kind=form, period=rep, tier=1, via="sec"))
+        elif form in ("8-K", "6-K") and day >= cutoff:
+            codes = [c.strip() for c in items.split(",") if c.strip()]
+            if "2.02" in codes or (form == "6-K" and re.search(r"(?i)result|earnings", cols["primaryDocDescription"][i] if i < len(cols["primaryDocDescription"]) else "")):
+                pack.add(Fact("earnings_releases", f"{title} reported results (8-K item 2.02), filed {day}", date=day, url=url,
+                              publisher="SEC EDGAR", kind=form, period=rep, tier=1, via="sec"))
+                if pulled < 3:
+                    pulled += 1
+                    _try(pack, "sec:release", _read_release, pack, src, base, url, day)
+            for c in codes:
+                if c in MATERIAL_ITEMS:
+                    pack.add(Fact("events", f"{title} {ITEM_MEANING.get(c, 'filed an event')} (8-K item {c}), filed {day}",
+                                  date=day, url=url, publisher="SEC EDGAR", kind=f"8-K {c}", tier=1, via="sec"))
+    if not pack.get("filings"):
+        pack.gap("filings", "SEC's feed listed no annual or quarterly report for this ticker")
+    return True
+
+
+REVENUE_TAGS = ("RevenueFromContractWithCustomerExcludingAssessedTax", "Revenues", "SalesRevenueNet",
+                "RevenueFromContractWithCustomerIncludingAssessedTax")
+
+
+def _sec_revenue(pack: Pack, src: Sources, cik: int):
+    """Last fiscal years' revenue from SEC's XBRL facts (annual 10-K values): the base the growth views are measured on."""
+    for tag in REVENUE_TAGS:
+        try:
+            d = src.sec_json(f"https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/us-gaap/{tag}.json")
+        except Exception:  # noqa: BLE001
+            continue
+        rows = [r for r in ((d.get("units") or {}).get("USD") or []) if r.get("form") in ("10-K", "10-K/A") and r.get("fp") == "FY"
+                and r.get("start") and r.get("end")]
+        rows = [r for r in rows if 330 <= (dt.date.fromisoformat(r["end"]) - dt.date.fromisoformat(r["start"])).days <= 380]
+        by_end = {}
+        for r in rows:
+            by_end[r["end"]] = r
+        for end in sorted(by_end)[-3:]:
+            r = by_end[end]
+            pack.add(Fact("financials", f"Revenue {r['val'] / 1e6:,.0f}m USD for fiscal year ended {end} (XBRL {tag})", date=r.get("filed", ""),
+                          url=f"https://data.sec.gov/api/xbrl/companyconcept/CIK{cik:010d}/us-gaap/{tag}.json", publisher="SEC EDGAR (XBRL)",
+                          kind="revenue", value=r["val"] / 1e6, unit="m", currency="USD", period=end, tier=1, via="sec"))
+        if by_end:
+            return
+
+
+def _read_release(pack: Pack, src: Sources, base: str, main_url: str, day: str):
+    """The press release behind an earnings 8-K: its exhibit 99 (from the filing index) carries guidance and consensus
+    language. Falls back to the 8-K body itself."""
+    urls = []
+    try:
+        idx = src.sec_json(base + "/index.json")
+        for it in (idx.get("directory") or {}).get("item", []):
+            nm = it.get("name", "")
+            if re.search(r"(?i)(ex[-_]?99|exhibit99|press|release)", nm) and nm.lower().endswith((".htm", ".html", ".txt")):
+                urls.append(f"{base}/{nm}")
+    except Exception:  # noqa: BLE001
+        pass
+    for u in (urls[:2] or [main_url]):
+        d = src.fetch(u)
+        text = d.get("text", "") if isinstance(d, dict) else str(d)
+        for f in read_guidance(text, u, "SEC EDGAR (company press release)", day, pack.currency) + \
+                read_consensus(text, u, "SEC EDGAR (company press release)", day, pack.currency) + \
+                read_kpis(text, u, "SEC EDGAR (company press release)", day):
+            pack.add(f)
+
+
+def collect_issuer(pack: Pack, src: Sources, year: int | None):
+    """Any country: the company's investor pages and the exchange's disclosures (filings.locate). Annual and interim
+    statements go to filings, presentations and releases to earnings_releases; their text is read for guidance."""
+    res = src.locate(pack.company, pack.ticker, pack.country, year)
+    items = getattr(res, "filings", None) or (res.get("filings") if isinstance(res, dict) else []) or []
+    read = 0
+    for f in items[:12]:
+        def g(k, d=""):
+            return f.get(k, d) if isinstance(f, dict) else getattr(f, k, d)
+        url, title, kind = g("url") or "", g("title") or "", g("kind") or ""
+        when = _iso_date(title) or _iso_date(urllib.parse.unquote(url)) or ""
+        pres = kind == "presentation" or re.search(r"(?i)presentation|earnings|release|عرض|نتائج", title + " " + url)
+        sec = "earnings_releases" if pres and kind != "annual" else "filings"
+        pack.add(Fact(sec, title or url.rsplit("/", 1)[-1], date=when, url=url, publisher=_host(url) or "issuer",
+                      kind=str(kind or sec), period=str(g("year") or ""), tier=1, via="issuer"))
+        if sec == "earnings_releases" and read < 3:
+            read += 1
+            d = _try(pack, "issuer:read", src.fetch, url)
+            text = d.get("text", "") if isinstance(d, dict) else str(d or "")
+            for fact in read_guidance(text, url, _host(url), when, pack.currency) + read_consensus(text, url, _host(url), when, pack.currency) + read_kpis(text, url, _host(url), when):
+                pack.add(fact)
+    if not items:
+        pack.gap("filings", "no investor-relations or exchange documents found by the locator")
+
+
+def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int = 40):
+    name = pack.company
+    qs = [f'"{name}"', f"{name} earnings guidance", f"{name} analyst price target", f"{name} lawsuit OR investigation OR downgrade"]
+    if pack.ticker:
+        qs.append(f"{pack.ticker} stock news")
+    seen = set()
+    cutoff = (today - dt.timedelta(days=days)).isoformat()
+    toks = [t for t in re.findall(r"[a-z0-9]{3,}", name.lower()) if t not in ("the", "inc", "corp", "company", "group", "plc", "ltd", "for")]
+    for q in qs:
+        rows = _try(pack, f"news:{q[:30]}", src.news, q, 12) or []
+        for r in rows:
+            title = _norm(r.get("title", ""))
+            url = r.get("url", "")
+            when = _iso_date(r.get("date", "") or r.get("snippet", ""))
+            key = re.sub(r"\W+", "", title.lower())[:70]
+            if not title or key in seen or (when and when < cutoff):
+                continue
+            if toks and not any(t in title.lower() for t in toks) and (pack.ticker.lower() not in title.lower()):
+                continue
+            seen.add(key)
+            pub = _norm(re.sub(r",?\s*\w{3}, \d.*$", "", r.get("snippet", ""))) or _host(url)
+            kinds = classify_headline(title)
+            pack.add(Fact("news", title, date=when, url=url, publisher=pub, kind=kinds[0] if kinds else "news", tier=2, via="news"))
+            if set(kinds) - {"results", "analyst"}:
+                pack.add(Fact("events", title, date=when, url=url, publisher=pub, kind=",".join(kinds), tier=2, via="news"))
+            if re.search(RISK_WORDS, title):
+                pack.add(Fact("risks", title, date=when, url=url, publisher=pub, kind="headline", tier=2, via="news"))
+            if len(pack.get("news")) >= limit:
+                return
+    if len(pack.get("news")) < 3:
+        pack.gap("news", "Google News feed returned fewer than 3 recent headlines for this name")
+
+
+def collect_analysts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 8, max_age_days: int = 270):
+    name = pack.company
+    qs = [f"{name} price target analyst", f"{name} analysts rating upgrade downgrade",
+          f"{name} consensus estimates revenue EPS"]
+    if pack.ticker:
+        qs += [f"{pack.ticker} price target consensus", f"{pack.ticker} analyst ratings"]
+    if (pack.country or "").upper() in ("EG", "EGYPT"):
+        qs += [f"{name} السعر المستهدف", f"{name} target price EFG Hermes OR HC OR Naeem OR Beltone"]
+    urls, snippets = [], []
+    for q in qs:
+        for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
+            u = r.get("url", "")
+            if u and u not in urls:
+                urls.append(u)
+            if r.get("description") or r.get("snippet"):
+                snippets.append((r.get("description") or r.get("snippet") or "", u, r.get("title", "")))
+    # snippets already carry many "Goldman raises PT to $X" lines: read them before spending a fetch
+    for text, u, title in snippets:
+        when = _iso_date(text) or ""
+        for f in read_targets(f"{title}. {text}", u, _host(u), when, pack.currency) + read_ratings(f"{title}. {text}", u, _host(u), when):
+            if f.broker or f.section == "analyst_ratings":
+                pack.add(f)
+    urls = urls[:max_pages]
+    for u, d in zip(urls, _fetch_all(pack, src, urls, "analyst:read")):
+        if not d:
+            continue
+        text = d.get("text", "") if isinstance(d, dict) else str(d)
+        when = _iso_date(d.get("date", "") if isinstance(d, dict) else "") or _iso_date(text[:400]) or ""
+        pub = _host(u)
+        for f in read_table_targets(text, u, pub, pack.currency) + read_targets(text, u, pub, when, pack.currency) + \
+                read_ratings(text, u, pub, when) + read_consensus(text, u, pub, when, pack.currency):
+            if f.section == "price_targets" and not f.broker:
+                continue                              # a target with no broker named is not evidence
+            pack.add(f)
+    cutoff = (today - dt.timedelta(days=max_age_days)).isoformat()
+    pack.sections["price_targets"] = [f for f in pack.sections["price_targets"] if not f.date or f.date >= cutoff]
+    # one target per broker: the newest
+    best: dict = {}
+    for f in pack.sections["price_targets"]:
+        k = (f.broker or f.url).lower()
+        if k not in best or f.date > best[k].date:
+            best[k] = f
+    pack.sections["price_targets"] = list(best.values())
+    if not pack.sections["price_targets"]:
+        pack.gap("price_targets", "no dated broker target with a named broker found on free pages; a licensed connector would fill this")
+    if not pack.sections["consensus"]:
+        pack.gap("consensus", "no consensus estimate stated on a free page; do not invent one, say the street check was not possible")
+
+
+def collect_transcripts(pack: Pack, src: Sources, today: dt.date, max_pages: int = 3):
+    name = pack.company
+    y = today.year
+    qs = [f"{name} earnings call transcript {y}", f"{name} earnings call transcript {y - 1}"]
+    if pack.ticker:
+        qs.append(f"{pack.ticker} earnings call transcript Q")
+    urls = []
+    for q in qs:
+        for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
+            u, t = r.get("url", ""), r.get("title", "")
+            if re.search(r"(?i)transcript|earnings call|conference call", t + " " + u) and u not in [x[0] for x in urls]:
+                urls.append((u, t, r.get("description", "")))
+    got = 0
+    urls = urls[:max_pages + 2]
+    for (u, t, desc), d in zip(urls, _fetch_all(pack, src, [x[0] for x in urls], "transcript:read")):
+        if got >= max_pages:
+            break
+        text = d.get("text", "") if isinstance(d, dict) else str(d or "")
+        if len(text) < 1500:
+            continue
+        when = _iso_date(d.get("date", "") if isinstance(d, dict) else "") or _iso_date(text[:600]) or _iso_date(t) or ""
+        got += 1
+        pub = _host(u)
+        per = _period_of(t + " " + text[:400])
+        pack.add(Fact("transcripts", t or "Earnings call transcript", date=when, url=u, publisher=pub, kind="transcript",
+                      period=per, tier=2, via="transcript"))
+        for f in read_guidance(text, u, pub + " (call)", when, pack.currency) + read_kpis(text, u, pub + " (call)", when):
+            pack.add(f)
+        for s in _sentences(text):                          # management commentary: forward sentences, the first dozen
+            if re.search(r"(?i)we (?:expect|anticipate|are (?:confident|on track|seeing|raising|lowering|reiterating))|"
+                         r"going forward|headwinds?|tailwinds?|demand|pipeline|visibility", s) and len(pack.get("transcripts")) < 40:
+                pack.add(Fact("transcripts", "Management says: " + s[:220], date=when, url=u, publisher=pub, kind="commentary",
+                              period=per, quote=s[:400], tier=2, via="transcript"))
+                if sum(1 for f in pack.get("transcripts") if f.url == u and f.kind == "commentary") >= 8:
+                    break
+    if not got:
+        pack.gap("transcripts", "no transcript page readable on free sources (Seeking Alpha, Motley Fool, Investing.com often block scripts); "
+                                "read the company's own call webcast page or use a licensed connector")
+
+
+def collect_market(pack: Pack, src: Sources, today: dt.date, max_pages: int = 6):
+    """Third-party market size and growth for the company's industry (the top-down view of the DCF's market gate)."""
+    ind = pack.industry
+    if not ind:
+        pack.gap("market", "industry unknown: pass industry, or the SEC industry description was not read")
+        return
+    ind_q = re.sub(r"^(Services|Retail|Wholesale)-", "", ind)
+    qs = [f"{ind_q} market size CAGR forecast {today.year}-{today.year + 5}", f"{ind_q} industry growth forecast {today.year + 1}",
+          f"{pack.company} {ind_q} market growth rate"]
+    urls = []
+    for q in qs:
+        for r in _try(pack, f"search:{q[:30]}", src.search, q, 8) or []:
+            u = r.get("url", "")
+            if u and u not in urls:
+                urls.append(u)
+            for f in read_market(f"{r.get('title', '')}. {r.get('description', '')}", u, _host(u), _iso_date(r.get("description", "")), ind_q):
+                pack.add(f)
+    urls = urls[:max_pages]
+    for u, d in zip(urls, _fetch_all(pack, src, urls, "market:read")):
+        if not d:
+            continue
+        text = d.get("text", "") if isinstance(d, dict) else str(d)
+        when = _iso_date(d.get("date", "") if isinstance(d, dict) else "") or _iso_date(text[:400])
+        for f in read_market(text, u, _host(u), when, ind_q)[:4]:
+            pack.add(f)
+    if not [f for f in pack.get("market") if f.kind == "cagr"]:
+        pack.gap("market", f"no market growth rate for '{ind_q}' read on free pages; the DCF's top-down view is then missing, say so")
+
+
+def collect_vendor(pack: Pack, src: Sources):
+    """Licensed data first when a connector answers: estimates (consensus, targets) as rows with the vendor's own label."""
+    if not src.vendor or not pack.ticker:
+        return False
+    ok = False
+    for kind in ("estimates",):
+        res = _try(pack, f"vendor:{kind}", src.vendor, kind, pack.ticker)
+        if not res:
+            continue
+        label = getattr(res, "source", "") or "vendor"
+        when = getattr(res, "retrieved", "") or ""
+        for d in getattr(res, "rows", []) or []:
+            name = str(getattr(d, "name", "")).lower()
+            v = getattr(d, "value", None)
+            if not isinstance(v, (int, float)):
+                continue
+            per, as_of = getattr(d, "period", ""), getattr(d, "as_of", "") or when
+            if "target" in name:
+                sect, kd = "price_targets", ("low" if "low" in name else "high" if "high" in name else "mean" if "mean" in name or "avg" in name else "median")
+                f = Fact(sect, f"{label}: {name}", date=as_of, url="vendor:" + label, publisher=label, kind=kd, value=float(v),
+                         unit="per_share", currency=pack.currency, broker=f"consensus ({kd})", tier=1, via="vendor", quote=f"{name}={v}")
+            else:
+                key = next((k for k in METRIC_WORDS if k.replace("_", " ") in name or k in name), "")
+                if not key:
+                    continue
+                f = Fact("consensus", f"{label}: {name} {per}", date=as_of, url="vendor:" + label, publisher=label, kind=key,
+                         value=float(v), unit=getattr(d, "unit", "") or "m", period=per, tier=1, via="vendor", quote=f"{name}={v}")
+            ok = pack.add(f) or ok
+        txt = getattr(res, "text", "")
+        if txt and not getattr(res, "rows", None):
+            for f in read_consensus(txt, "vendor:" + label, label, when, pack.currency):
+                f.tier = 1
+                ok = pack.add(f) or ok
+    return ok
+
+
+def collect_model_guidance(pack: Pack, src: Sources):
+    """Second reader for guidance under the same quote rule: the model reads the earnings text the patterns left."""
+    if not src.client:
+        return
+    from . import guidance as G
+    from .records import SourceRef
+    for f in (pack.get("earnings_releases")[:2]):
+        if not f.url or f.url.startswith("vendor:"):
+            continue
+        d = _try(pack, "model:read", src.fetch, f.url)
+        text = d.get("text", "") if isinstance(d, dict) else str(d or "")
+        figs = _try(pack, "model:guidance", G.guidance_from_text, text, src.client,
+                    SourceRef("issuer_ir", url=f.url, as_of=f.date or dt.date.today().isoformat()), src.models) or []
+        for key, fig in figs:
+            v = fig.value
+            if not isinstance(v, (int, float)):
+                continue
+            pack.add(Fact("guidance", fig.note[:200], date=f.date, url=f.url, publisher=_host(f.url), kind=key or "other",
+                          value=float(v), unit=fig.unit, quote=fig.note[:300], tier=1, via="model"))
+
+
+# ------------------------------------------------------------------------------------------------------- build
+def build(company: str, ticker: str = "", country: str = "", currency: str = "", *, industry: str = "", days: int = 270, year: int | None = None,
+          sources: Sources | None = None, today: dt.date | None = None, deadline_s: float = 150.0, vendor=None,
+          client=None, models=None) -> Pack:
+    """Collect the whole pack. Every collector runs under its own guard; a source that fails becomes a gap, never an
+    exception. Order: licensed vendor, SEC (US), issuer and exchange pages (all), news, analysts, transcripts."""
+    today = today or dt.date.today()
+    src = sources or Sources(vendor=vendor, client=client, models=models)
+    pack = Pack(company=company, ticker=ticker, country=country, currency=currency, built=today.isoformat(), industry=industry)
+    t0 = time.time()
+
+    def left() -> bool:
+        return time.time() - t0 < deadline_s
+
+    us = (country or "US").upper() in ("US", "USA", "UNITED STATES", "")
+    _try(pack, "vendor", collect_vendor, pack, src)
+    if us and ticker:
+        _try(pack, "sec", collect_sec, pack, src, days, today)
+    if left() and (not us or not pack.get("filings")):
+        _try(pack, "issuer", collect_issuer, pack, src, year)
+    if left():
+        _try(pack, "news", collect_news, pack, src, days, today)
+    if left():
+        _try(pack, "analysts", collect_analysts, pack, src, today)
+    if left():
+        _try(pack, "transcripts", collect_transcripts, pack, src, today)
+    if left():
+        _try(pack, "market", collect_market, pack, src, today)
+    if left():
+        _try(pack, "model_guidance", collect_model_guidance, pack, src)
+    if not pack.get("guidance"):
+        pack.gap("guidance", "no management guidance read from the latest releases, presentations or calls; "
+                             "the year-1 anchor is then history plus the stated drivers, and the Summary must say so")
+    for s in ("earnings_releases",):
+        if not pack.get(s):
+            pack.gap(s, "no earnings release found on SEC, the issuer's investor pages or the exchange")
+    return pack
+
+
+def run(company: str, ticker: str = "", country: str = "", out_dir: str = "", **kw) -> dict:
+    """The tool's body: build, save, and return what the builder needs (paths, gate, anchors, ready-made DCF arguments)."""
+    pack = build(company, ticker=ticker, country=country, **kw)
+    paths = pack.save(out_dir) if out_dir else {}
+    t = pack.analyst_targets()
+    args = {}
+    if t["n"]:
+        args = {"consensus_target": t["median"], "consensus_date": t["newest"],
+                "consensus_source": f"median of {t['n']} broker targets in the research pack (low {t['low']:g}, high {t['high']:g})"}
+    mv = pack.market_view()
+    return {"paths": paths, "gate": pack.gate_message(), "coverage": pack.coverage(), "brief": pack.brief(),
+            "dcf_args": args, "answers": mv["answers"], "market_views": mv["views"], "market_why": mv["why"], "football_rows": pack.football_rows(), "gaps": pack.gaps}
