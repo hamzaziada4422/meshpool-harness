@@ -63,10 +63,8 @@ _HELPER_RX = re.compile(r"_mcp_server\b|connector_bridge|mcp[-_]server|server-[\
 
 
 def park_after_s() -> float:
-    try:
-        return float(os.environ.get("MH_HARNESS_PARK_S") or C.read().get("MH_HARNESS_PARK_S") or 120)
-    except (TypeError, ValueError, OSError):
-        return 120.0
+    from meshpool_harness import lowmem
+    return lowmem.idle("MH_HARNESS_PARK_S", 120.0, floor=30.0)
 
 
 def watch_idle(agent) -> None:

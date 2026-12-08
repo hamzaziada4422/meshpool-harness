@@ -4286,7 +4286,8 @@ def _reap_once(idle_s: float) -> list:
 
 def _start_reaper():
     """MH_IDLE_CLOSE_S (default 900; 0 = never): how long an unused thread keeps its helper processes."""
-    idle_s = float(os.environ.get("MH_IDLE_CLOSE_S", "900") or 0)
+    from meshpool_harness import lowmem
+    idle_s = lowmem.idle("MH_IDLE_CLOSE_S", 900.0, floor=120.0)
     if _REAPER:
         return
     purge_due()                                    # chats deleted before the app last closed
