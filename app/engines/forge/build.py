@@ -3393,9 +3393,10 @@ built by the engine: do not write them.""",
             # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
             os.environ.setdefault("MH_STREAM_FIRST_S", "420")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
+            long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
                 {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
-                temperature=0.2, task_id=f"{task_id}-code", role="worker")
+                temperature=0.2, task_id=f"{task_id}-code", role="worker", **long_)
             return r_["choices"][0]["message"].get("content") or ""
         def _cd_review(pp):                       # the partner and MD read the rendered pages, as on every other path
             if not panel_on:
@@ -3409,9 +3410,15 @@ built by the engine: do not write them.""",
             return critics.score(pn_), found_
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
+        if not cd:                       # never silent: the structured writers take over, and the run says so
+            TLN.fallback("code-mode deck writer", "no script ran after the model call(s); the structured slide writers were used")
+            print("FALLBACK: code-mode deck writer produced no deck; using the structured slide writers", file=sys.stderr)
+            (out / "fallback.json").write_text(json.dumps({"from": "code", "to": "structured",
+                                                           "model": os.environ.get("MH_DECK_WRITER_MODEL") or MODEL}))
         if cd:
             calls += cd["calls"]
             (out / "code_deck.json").write_text(json.dumps({k: v for k, v in cd.items()}, indent=1, default=str))
+            TLN.write(out)                                                                  # the run's timeline, as on every path
             (out / "facts.json").write_text(json.dumps(facts, indent=1))        # so a later "change slide 3" finds this run
             (out / "storyline.json").write_text(json.dumps({"slides": plan}, indent=1))   # (engine.source_run) and edits
             (out / "slides.json").write_text(json.dumps(plan, indent=1))                  # its script, not a rebuild

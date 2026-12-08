@@ -201,3 +201,31 @@ def test_a_dropped_model_call_is_retried_once(tmp_path):
         return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
     res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[], out_dir=tmp_path, rounds=0)
     assert res and len(calls) == 2
+
+
+def test_a_failed_code_writer_falls_back_loudly(live, tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+
+    class Dead(FP.Stub):
+        def chat(self, *, model, messages, **kw):
+            if kw.get("task_id", "").endswith("-code"):
+                raise RuntimeError("timed out")
+            return super().chat(model=model, messages=messages, **kw)
+    stub = Dead(lambda who, target, text, n: FP._signoff(who, target, text, n))
+    B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
+    fb = json.loads((tmp_path / "fallback.json").read_text())
+    assert fb["from"] == "code" and fb["to"] == "structured"
+    tl = json.loads((tmp_path / "timeline.json").read_text())
+    assert tl["fallbacks"][0]["what"] == "code-mode deck writer" and "structured" in tl["fallbacks"][0]["why"]
+    assert (tmp_path / "deck.pptx").exists()      # and the deck still comes out
+
+
+def test_the_guard_lets_a_long_call_run_past_its_short_limit():
+    from engines.forge import timeline as T
+
+    class Slow:
+        def chat(self, **kw):
+            import time
+            time.sleep(0.3)
+            return {"ok": kw}
+    assert T.GuardedClient(Slow(), call_s=0.05).chat(_call_s=5, x=1) == {"ok": {"x": 1}}

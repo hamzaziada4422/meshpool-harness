@@ -36,6 +36,12 @@ def mark(text: str) -> None:
     _T["steps"].append({"stage": text, "kind": _kind(text), "at": round(now - _T["t0"], 2), "_t": now})
 
 
+def fallback(what: str, why: str) -> None:
+    """A path that did not work and was replaced by another one: always recorded (timeline.json 'fallbacks'), never silent."""
+    if _T is not None:
+        _T.setdefault("fallbacks", []).append({"what": what, "why": str(why)[:300], "at": round(elapsed(), 1) if _T else 0.0})
+
+
 def elapsed() -> float:
     return time.monotonic() - _T["t0"] if _T else 0.0
 
@@ -60,7 +66,7 @@ def report() -> dict:
         d["count"] += 1
         d["secs"] = round(d["secs"] + s.get("secs", 0), 2)
     return {"total_s": round(elapsed(), 2), "budget_s": _T["budget"], "cut": list(_T["cut"]),
-            "timeouts": list(_T.get("timeouts", [])), "steps": steps,
+            "timeouts": list(_T.get("timeouts", [])), "fallbacks": list(_T.get("fallbacks", [])), "steps": steps,
             "by_kind": by}
 
 
@@ -96,7 +102,9 @@ class GuardedClient:
     def chat(self, **kw):
         import contextvars
         import threading
-        limit = self._call_s if self._call_s is not None else float(os.environ.get("MH_DECK_CALL_S") or DEFAULT_CALL_S)
+        own = kw.pop("_call_s", None)                      # a call that is known to be long (the whole deck as code)
+        limit = own if own is not None else self._call_s if self._call_s is not None else float(
+            os.environ.get("MH_DECK_CALL_S") or DEFAULT_CALL_S)
         if not limit:
             return self._inner.chat(**kw)
         last = None
