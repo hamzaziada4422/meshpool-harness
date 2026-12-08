@@ -438,7 +438,7 @@ def soffice_convert(src: str, to: str, out_dir: str, timeout: int = 240) -> Path
         from meshpool_harness import lo_run
         r = lo_run.run_soffice([exe, f"-env:UserInstallation={Path(profile).as_uri()}", "--headless", "--norestore",
                                 "--nologo", "--nodefault", "--convert-to", to, "--outdir", str(out_dir), str(src)],
-                               max(60, int(timeout - (time.time() - t_all))))   # one deadline for both tries
+                               max(min(60, int(timeout)), int(timeout - (time.time() - t_all))))   # the caller's deadline; 60 s at least only where it allows that much
         if r.returncode != 0 and not out.exists():
             profile_slot.discard(profile)                  # a run that failed may have left its profile half written
     if not out.exists():
