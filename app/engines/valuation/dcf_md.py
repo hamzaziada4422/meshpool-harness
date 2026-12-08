@@ -87,6 +87,7 @@ ITEMS = [
      "already past is labelled an estimate", "blocking"),
     ("M36", "structure", "The workbook has the tabs a sound model has: summary, inputs, history, DCF, reverse DCF, multiples or "
      "comps, and a weighted triangulation of the methods", "major"),
+    ("M37", "primary_method", "The conclusion names a primary method and says why, not an unexplained average of methods", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -750,6 +751,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "primary_method": "state on the Summary which method is primary and why (answers primary_method and "
+                      "primary_method_reason): for example DCF primary because the company is mid-expansion and multiples "
+                      "do not capture the new capacity.",
     "structure": "add the missing tabs (see the playbook's workbook structure): a multiples tab and a precedent comps tab "
                  "applied to latest actual EBITDA, and on the summary the weights you give DCF, multiples and precedents "
                  "with the weighted intrinsic value against the market price.",

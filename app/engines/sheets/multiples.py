@@ -93,6 +93,10 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
         return r
     w = dict(DEFAULT_WEIGHTS)
     w.update({k: float(v) for k, v in (answers.get("method_weights") or {}).items() if k in w and isinstance(v, (int, float))})
+    if answers.get("primary_method") and len(str(answers.get("primary_method_reason") or "")) >= 30:
+        ws.cell(row=r, column=1, value="Primary method")
+        ws.cell(row=r, column=2, value=f"{answers['primary_method']}: {answers['primary_method_reason']}")
+        r += 2
     B.section(ws, r, "Triangulation: the methods and the weights assigned to them (judgement, change them here)", 4)
     r += 1
     B.header(ws, r, ["Method", "Value per share", "Weight", "Weighted"])

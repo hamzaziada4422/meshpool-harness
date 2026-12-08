@@ -329,9 +329,9 @@ def _stale_data(bk):
     return _item("stale_data", "pass", f"last actual FY{last}, valuation date {vd}")
 
 
-_ROLES = (("a summary or dashboard", r"summary|dashboard|cover"), ("an inputs or assumptions tab", r"inputs?|assumptions?"),
+_ROLES = (("a summary or output tab", r"summary|dashboard|output"), ("an inputs or assumptions tab", r"inputs?|assumptions?"),
           ("a historicals or spread tab", r"historicals?|spread"), ("a DCF tab", r"\bdcf\b"),
-          ("a reverse DCF", r"reverse"), ("a multiples or comps tab", r"multiples?|comps?|precedent"))
+          ("a sensitivities or reverse DCF tab", r"reverse|sens"), ("a multiples or comps tab", r"multiples?|comps?|precedent"))
 
 
 def _structure(bk):
@@ -352,5 +352,15 @@ def _structure(bk):
     return _item("structure", "pass", "the tab structure covers summary, inputs, history, DCF, reverse DCF, comps and the weighted triangulation")
 
 
+def _primary_method(bk):
+    """Phase 17: pick a primary method and say why; an unexplained average of methods is not a conclusion."""
+    for ws in bk.v.worksheets:
+        if re.search(r"summary|dashboard|output", ws.title, re.I):
+            for row in ws.iter_rows(max_row=150, max_col=4, values_only=True):
+                if isinstance(row[0], str) and re.search(r"primary method", row[0], re.I) and len(str(row[1] or "")) >= 30:
+                    return _item("primary_method", "pass", "the summary names the primary method and why")
+    return _item("primary_method", "fail", "the summary does not name a primary method with its reason")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method)

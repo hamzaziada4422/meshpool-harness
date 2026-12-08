@@ -171,7 +171,7 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k == "method_weights" and isinstance(v, dict):
             out[k] = {a: float(b) for a, b in v.items() if a in ("dcf", "multiples", "precedents") and _num(b) is not None and 0 <= _num(b) <= 1}
             continue
-        if k in ("revenue_method", "market_triangulation") and isinstance(v, str):
+        if k in ("revenue_method", "market_triangulation", "primary_method", "primary_method_reason") and isinstance(v, str):
             out[k] = v.strip()          # why this build for this business; top-down vs bottom-up vs consensus, in words
             continue
         if k == "market_cagr":
