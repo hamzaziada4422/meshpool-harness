@@ -2581,6 +2581,8 @@ def tools() -> dict:
         return d.replace(" (OCR for scans)", " (no OCR in this install: a scan's text is not read)") \
             if plain and k == "read_document" else d
     offered = {**TOOLS, **HELPERS} if only else TOOLS      # the edit helpers come with the edit set
+    if os.environ.get("MH_DCF_RAW") == "1":          # bench arm A: the plain model with the plain Excel tools, no valuation engine
+        offered = {k: v for k, v in offered.items() if k not in ("dcf_from_scanned", "ask_md", "research_pack")}
     return {k: Tool(_as_mcp(fn, p or {}), desc(k, d), p, r) for k, (fn, d, p, r) in offered.items()
             if only is None or k in only}
 

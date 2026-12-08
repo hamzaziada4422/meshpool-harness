@@ -682,3 +682,13 @@ def test_the_dcf_guards_are_off_by_default_so_the_model_can_always_write_a_file(
     me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel")
     assert Agent._dcf_engine_first(me, "mcp__meshpool-office__make_spreadsheet") == ""
     assert Agent._dcf_by_hand(me, "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('a.xlsx')") == ""
+
+
+def test_raw_arm_hides_the_valuation_engine_tools(monkeypatch):
+    """Bench arm A (MH_DCF_RAW=1) is the plain model with the plain Excel tools."""
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.delenv("MH_DCF_RAW", raising=False)
+    assert "dcf_from_scanned" in O.tools() and "make_spreadsheet" in O.tools()
+    monkeypatch.setenv("MH_DCF_RAW", "1")
+    t = O.tools()
+    assert "dcf_from_scanned" not in t and "ask_md" not in t and "make_spreadsheet" in t
