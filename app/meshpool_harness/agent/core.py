@@ -2706,6 +2706,45 @@ def _recent_files(root, since: float, suffixes: tuple, cap: int = 20000) -> list
     return [p for _, p in sorted(found, key=lambda x: -x[0])]
 
 
+_OFFICE_EXT = (".xlsx", ".xlsm", ".pptx", ".docx")
+_WRITES_OFFICE = re.compile(r"\.(?:xlsx|xlsm|pptx|docx)|openpyxl|pptx|docx|python", re.I)
+
+
+def _generic_office_before(agent, name: str, args) -> set | None:
+    """For a command a model may use to write an Office file itself (a script run with bash): the generic-named Office
+    files already in the folder, so a file the command makes under one of those names (model.xlsx, deck.pptx) is told
+    from one it only changed. None for any other tool: nothing is scanned."""
+    if name not in ("bash", "bash_many") or not _WRITES_OFFICE.search(str(args or "")):
+        return None
+    from meshpool_harness import outname
+    try:
+        return {str(p) for p in _recent_files(agent.root, 0, _OFFICE_EXT) if outname.is_generic(p.name)}
+    except OSError:
+        return set()
+
+
+def _rename_generic_outputs(agent, since: float, pre: set) -> str:
+    """A file a script just made under a generic name (model.xlsx, deck.pptx) is renamed after the request, in the folder's
+    own style, and the agent is told the new name to use from here on. A name the user typed, and any file that was
+    there before the command, is left alone (meshpool_harness/outname.py). Returns the note for the tool result, or ""."""
+    from meshpool_harness import outname
+    asked = str(getattr(agent, "_asked_text", "") or "").lower()
+    notes = []
+    try:
+        for p in _recent_files(agent.root, since - 1, _OFFICE_EXT):
+            if str(p) in pre or not outname.is_generic(p.name) or p.name.lower() in asked or p.name.startswith("~$"):
+                continue
+            dest, _n = outname.choose(p.parent, p.name, p.suffix, getattr(agent, "_asked_text", "") or "")
+            os.replace(p, dest)
+            outname.remember(dest)
+            notes.append(f"{p.name} is now {dest.name}")
+    except OSError as e:
+        swallowed(e, "core.rename_generic_outputs")
+    if not notes:
+        return ""
+    return "\nRenamed because a file name must say what it is: " + "; ".join(notes) + ". Use the new name from now on."
+
+
 _SLIDES = re.compile(r"\b(\d{1,2})\s*(?:to|-|–|or)\s*(\d{1,2})[\s-]+slides?\b|\b(\d{1,2})[\s-]+slides?\b", re.I)
 
 
@@ -9410,11 +9449,14 @@ class Agent(GuardsMixin):
             a = json.loads(f.get("arguments") or "{}") if isinstance(f.get("arguments"), str) else f.get("arguments")
         except ValueError:
             a = {"raw": str(f.get("arguments"))[:500]}
+        pre = _generic_office_before(self, f.get("name", ""), f.get("arguments"))
         try:
             out = self._run_tool_raw(c, cut)
         except BaseException as e:
             RT.tool(self, f.get("name", ""), a, "", t0, e)
             raise
+        if pre is not None and isinstance(out, str):
+            out += _rename_generic_outputs(self, t0, pre)
         RT.tool(self, f.get("name", ""), a, out, t0)
         return out
 

@@ -85,3 +85,27 @@ def test_no_generic_file_name_reaches_the_status_line(tool, args):
     r = core.plain_step(tool, args)
     for line in (r["base"], r["run"], r["done"]):
         assert "model.xlsx" not in line and "deck.pptx" not in line, line
+
+
+def test_a_file_a_script_wrote_under_a_generic_name_is_renamed_and_the_agent_told(tmp_path):
+    import time
+
+    from meshpool_harness.agent import core
+
+    class A:
+        root = tmp_path
+        _asked_text = "Make an Excel budget for a small cafe"
+    (tmp_path / "model.xlsx").write_bytes(b"old")                  # there before the command: not ours to rename
+    pre = core._generic_office_before(A, "bash", '{"command": "python build.py  # saves model.xlsx and deck.pptx"}')
+    assert core._generic_office_before(A, "read_file", "x.xlsx") is None and pre == {str(tmp_path / "model.xlsx")}
+    t0 = time.time()
+    (tmp_path / "deck.pptx").write_bytes(b"new")
+    (tmp_path / "model.xlsx").write_bytes(b"changed")
+    note = core._rename_generic_outputs(A, t0, pre)
+    assert "deck.pptx is now" in note and "model.xlsx" not in note
+    assert (tmp_path / "model.xlsx").read_bytes() == b"changed" and not (tmp_path / "deck.pptx").exists()
+    assert [p.name for p in tmp_path.glob("*.pptx")] and not ON.is_generic(next(tmp_path.glob("*.pptx")).name)
+    A._asked_text = "save it as report.docx"                       # the user's own name stays
+    (tmp_path / "report.docx").write_bytes(b"x")
+    (tmp_path / "model.xlsx").unlink()
+    assert core._rename_generic_outputs(A, 0, set()) == "" and (tmp_path / "report.docx").exists()
