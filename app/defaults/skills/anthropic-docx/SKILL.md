@@ -1,13 +1,13 @@
 ---
 name: anthropic-docx
-description: "Editing or reading an EXISTING Word file (tracked changes, comments, templates); a new document goes to make_document. Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads. Also use when extracting or reorganizing content from .docx or .dotx files, inserting or replacing images in documents, performing find-and-replace in Word files, working with tracked changes or comments, or converting content into a polished Word document. If the user asks for a 'report', 'memo', 'letter', 'template', or similar deliverable as a Word or .docx file, use this skill. Do NOT use for PDFs, spreadsheets, Google Docs, or general coding tasks unrelated to document generation."
+description: "Creating, editing or reading Word documents with docx-js or python-docx (tracked changes, comments, templates, structure). Use this skill whenever the user wants to create, read, edit, or manipulate Word documents (.docx files) or Word templates (.dotx files). Triggers include: any mention of 'Word doc', 'word document', '.docx', '.dotx', or requests to produce professional documents with formatting like tables of contents, headings, page numbers, or letterheads. Also use when extracting or reorganizing content from .docx or .dotx files, inserting or replacing images in documents, performing find-and-replace in Word files, working with tracked changes or comments, or converting content into a polished Word document. If the user asks for a 'report', 'memo', 'letter', 'template', or similar deliverable as a Word or .docx file, use this skill. Do NOT use for PDFs, spreadsheets, Google Docs, or general coding tasks unrelated to document generation."
 license: Complete terms in LICENSE.txt
 ---
 
 > **Meshpool overrides (read first; they win over everything below).**
-> 1. A NEW Word document the user asks for goes to Meshpool's own engine (the make_document tool, after ask_md with "Brief for: ..."); this skill is for editing an existing .docx (tracked changes, comments, templates, find and replace) and for what make_document cannot do. The user's own instructions win over this skill.
+> 1. Build the document yourself with this skill's methods (docx-js or python-docx, its style and structure rules); make_document is a quick alternative for plain memos and letters. The user's own instructions win over this skill.
 > 2. LibreOffice: never start your own. `soffice` on your PATH is Meshpool's shared instance; `scripts/office/soffice.py` here only forwards to it. 
-> 3. Quality bar: the MD standard in `ask_md` ("Brief for: <request>") applies to every file: answer first, every figure sourced, totals tie, no placeholders.
+> 3. Quality bar: the MD standard applies to every file (answer first, every figure sourced, totals tie, no placeholders). Meshpool checks the file when you finish and the MD may send fixes back: fix them, but a file always comes out. If a check or the MD cannot run, finish and deliver anyway, and say what was not checked.
 
 
 # DOCX creation, editing, and analysis

@@ -5,9 +5,9 @@ license: Complete terms in LICENSE.txt
 ---
 
 > **Meshpool overrides (read first; they win over everything below).**
-> 1. A NEW PDF the user asks for goes to Meshpool's own engine (make_pdf); this skill is for filling forms, extracting from, merging and splitting existing PDFs. The user's own instructions win over this skill.
+> 1. Use this skill's methods directly; make_pdf is a quick alternative. The user's own instructions win over this skill.
 > 2. LibreOffice: never start your own. `soffice` on your PATH is Meshpool's shared instance; `scripts/office/soffice.py` here only forwards to it. 
-> 3. Quality bar: the MD standard in `ask_md` ("Brief for: <request>") applies to every file: answer first, every figure sourced, totals tie, no placeholders.
+> 3. Quality bar: the MD standard applies to every file (answer first, every figure sourced, totals tie, no placeholders). Meshpool checks the file when you finish and the MD may send fixes back: fix them, but a file always comes out. If a check or the MD cannot run, finish and deliver anyway, and say what was not checked.
 
 
 # PDF Processing Guide
