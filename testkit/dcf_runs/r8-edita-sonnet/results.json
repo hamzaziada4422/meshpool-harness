@@ -1,0 +1,29 @@
+{
+ "build_usd": 1.18,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 478,
+   "state": "idle",
+   "error": null,
+   "build_usd": 1.18,
+   "workbook": null,
+   "deck": null,
+   "md_workbook": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
