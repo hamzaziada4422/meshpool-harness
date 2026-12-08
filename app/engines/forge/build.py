@@ -2949,6 +2949,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+    from engines.forge import synthesis as SY
     if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client):
         try:                                     # filings, guidance, street targets, news with source and date (packfacts.py)
             from engines.forge import packfacts as _PK

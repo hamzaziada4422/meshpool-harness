@@ -3,7 +3,7 @@ and the script is run, so every shape is placed by the author instead of a fixed
 plain-model decks were built with in the 8 Dec 2026 head-to-head (blind MD 7.75 against the pipeline's 5.25).
 Everything is in inches on a 13.333 x 7.5 slide. set_theme() swaps the palette and font for a client's colours."""
 from pptx import Presentation
-from pptx.util import Inches, Pt, Emu
+from pptx.util import Inches, Pt
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.chart.data import CategoryChartData
