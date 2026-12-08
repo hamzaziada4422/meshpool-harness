@@ -248,3 +248,45 @@ def test_segment_cagrs_do_not_set_the_market_growth():
            "Online retailers expanded at a 7.5% CAGR through 2031 in the carpets and rugs market.")
     ms = RP.read_market(txt, "u", "p", "d")
     assert [f.value for f in ms if f.kind == "cagr"] == [0.047] and any(f.kind == "cagr_segment" for f in ms)
+
+
+def test_period_end_reads_titles_and_file_names():
+    pe = RP.period_end
+    assert pe("OW-Consolidated-Financial-30-Sep-2024.pdf") == "2024-09-30"
+    assert pe("Consolidated financial statements 31-12-2025") == "2025-12-31"
+    assert pe("3_Q_2026_Investors_Presentation.pdf") == "2026-09-30"
+    assert pe("9M 2026 results") == "2026-09-30" and pe("H1 2026") == "2026-06-30" and pe("FY2025 annual report") == "2025-12-31"
+    assert pe("no period here") == ""
+
+
+class _F:
+    def __init__(self, url, title, kind, year=None):
+        self.url, self.title, self.kind, self.year = url, title, kind, year
+
+
+def test_stale_pack_chases_the_latest_results_and_labels_them():
+    """Edita on 8 Dec 2026: the first search stops at FY2024; the pack must find FY2025 and 9M 2026 and say so."""
+    calls = []
+
+    def locate(c, ticker="", country="", year=None):
+        calls.append(year)
+        if year in (None, 2024):
+            return type("R", (), {"filings": [_F("https://i/edita-fs-31-12-2024.pdf", "Consolidated financial statements 31-12-2024", "annual", 2024)]})()
+        return type("R", (), {"filings": [_F("https://i/edita-fs-31-12-2025.pdf", "Consolidated financial statements 31-12-2025", "annual", 2025),
+                                            _F("https://i/edita-q3-30-9-2026.pdf", "Interim financial statements 30-9-2026", "interim", 2026)]})()
+    src = RP.Sources(search=lambda q, n=8: [], fetch=lambda u: {"text": ""}, news=lambda q, n=12: [], sec_json=fake_sec, locate=locate)
+    p = RP.build("Edita Food Industries", ticker="EFID.CA", country="EG", currency="EGP", sources=src, today=TODAY, year=2024)
+    fr = p.freshness()
+    assert fr["latest_annual"]["label"] == "FY2025" and fr["latest_interim"]["label"] == "9M FY2026" and not fr["stale"]
+    assert "never an estimate" in fr["message"] and set(calls) >= {2024, 2025}
+
+
+def test_pack_flags_stale_actuals_more_than_15_months_old():
+    p = RP.Pack("Edita", built="2026-12-08")
+    p.add(RP.Fact("filings", "FS 2025", url="u", kind="annual", period="2025-12-31", tier=1))
+    fr = p.freshness()
+    assert fr["stale"] is False and fr["annual_behind"] is False        # 11 months: fine
+    p2 = RP.Pack("Edita", built="2026-12-08")
+    p2.add(RP.Fact("filings", "FS 2024", url="u", kind="annual", period="2024-06-30", tier=1))
+    assert p2.freshness()["stale"] and "STALE" in p2.freshness()["message"] and not p2.coverage()["passes"]
+    assert RP.Pack("Z", built="2026-12-08").freshness()["stale"]
