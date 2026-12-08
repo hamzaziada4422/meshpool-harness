@@ -497,3 +497,14 @@ def test_the_md_authors_exhibit_decides_the_library_page_type():
                {"archetype": "content", "title": "Revenue rose in every region", "dashes": [],
                 "exhibit": {"kind": "process", "library_kind": "process_flow"}}]
     assert CD.page_types(outline) == [(2, "process")]
+
+
+def test_md_playbook_ships_and_learns_by_frequency(tmp_path, monkeypatch):
+    from engines.forge import md_playbook as MP
+    monkeypatch.setenv("MH_LESSONS_DIR", str(tmp_path))
+    assert "One quantity, one value" in MP.load()
+    issue = {"severity": "major", "issue": "The sources are Wikipedia pages, not primary datasets", "fix": "cite USGS"}
+    assert MP.append([issue]) == 1
+    assert "seen 2 times" not in MP.load()
+    MP.append([issue, {"severity": "minor", "issue": "x"}])
+    assert "seen 2 times" in MP.load()

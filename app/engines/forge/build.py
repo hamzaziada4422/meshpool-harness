@@ -3109,6 +3109,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     author_md = os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert
     if author_md:
         from engines.review import personas as _PS
+        from engines.forge import md_playbook as _MDP
         try:
             from engines.forge import company_skill as _CS0
             _skb = (_CS0.active() or _CS0.Skill(_CS0.build(None))).brief()[:2500]
@@ -3122,7 +3123,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                 "everything they know: their full checklist below and what a 10 looks like. You are building a 10; a different "
                 "MD, who has not seen your work being made, will grade it. The MD's checklist is your spec:\n")
         story_sys = (_who
-                     + _PS.rubric_text("storyboard") + ("\n\nTHE HOUSE SKILL INDEX (slide types, library kinds, charts, icons):\n" + _skb if _skb else "")
+                     + _PS.rubric_text("storyboard") + "\n\nWHAT THE MD ALWAYS DEMANDS (from every past review, most frequent first):\n" + _MDP.load()
+                     + ("\n\nTHE HOUSE SKILL INDEX (slide types, library kinds, charts, icons):\n" + _skb if _skb else "")
                      + "\n\n" + story_sys
                      + '\nFor every slide ALSO decide its exhibit, in a field "exhibit": {"kind": one of cycle, process, '
                        'timeline, funnel, pyramid, matrix, venn, chart, table, kpi, text, "library_kind": the library layout '
@@ -3489,6 +3491,11 @@ built by the engine: do not write them.""",
             if not [r_ for r_ in pn_.get("reviews") or [] if r_.get("status") == "ok"]:
                 raise RuntimeError(critics.why_not_run(pn_))
             (out / "code_review.json").write_text(json.dumps(pn_, indent=1, default=str))
+            try:                                  # the playbook counts every major objection, so frequency ranks the demands
+                from engines.forge import md_playbook as _MDP2
+                _MDP2.append(pn_.get("issues") or [])
+            except Exception:  # noqa: BLE001
+                pass
             try:                                  # self-learning: what the partner and MD objected to becomes a stored rule
                 from engines.review import memory as _MEM2
                 got_ = _MEM2.learn("slides", pn_.get("reviews") or [], client, (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
@@ -3509,6 +3516,7 @@ built by the engine: do not write them.""",
             lessons_ = (lessons_ + "\n\n" if lessons_ else "") + (
                 "YOU ARE BUILDING A 10/10. The reviewer who will grade this deck, independently and without seeing how it was "
                 "made, looks for exactly this; build to it:\n" + _PS2.rubric_text("deck")
+                + "\n\nWHAT THE MD ALWAYS DEMANDS (every past review, most frequent first):\n" + __import__("engines.forge.md_playbook", fromlist=["load"]).load()
                 + "\nThe reference pages in the notes above are what a 10 looks like: match their density, structure and "
                   "evidence per page. Use each page's planned exhibit (library layout or chart) as written in the outline.")
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
