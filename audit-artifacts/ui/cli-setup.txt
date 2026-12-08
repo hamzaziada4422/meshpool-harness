@@ -1,0 +1,27 @@
+
+     ▄████▄   ▄███▄     
+    ▄███████▄███████▄      meshpool
+   ▄█████████████████▄     v0.0.29 · meshpool.ai
+   ████████████████████    
+  ███████▀▀█████████████   Welcome to meshpool.
+  ██████▀   ▀▀▀█████████   Three quick steps and you can start.
+   ▀▀▀▀          ▀████▀ 
+
+  ● ○ ○  Step 1 of 3
+  Choose how meshpool runs
+  You can change this any time with `meshpool setup`.
+
+
+  Your key stays on this computer, in ~/meshpool.config
+
+  No key yet? Sign up at https://meshpool.ai/auth/signup. Every model on one key, below provider list prices.
+  Press Enter with nothing typed to open it.
+
+  › Paste your API key (hidden as you type) 
+    Opened https://meshpool.ai/auth/signup. Copy your key there, then paste it here.
+  › Paste your API key (hidden as you type) [5466:5494:1208/145148.800789:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Failed to connect to socket /run/dbus/system_bus_socket: Connection refused
+[5466:5494:1208/145148.801071:ERROR:dbus/bus.cc:406] Failed to connect to the bus: Could not parse server address: Unknown address type (examples of valid types are "tcp" and on UNIX "unix")
+Authorization required, but no authorization protocol specified
+
+[5466:5466:1208/145148.801926:ERROR:ui/ozone/platform/x11/ozone_platform_x11.cc:257] Missing X server or $DISPLAY
+[5466:5466:1208/145148.801937:ERROR:ui/aura/env.cc:253] The platform failed to initialize.  Exiting.
