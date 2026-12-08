@@ -1,0 +1,8 @@
+code deck round 0: 4 findings in 35 s
+code deck round 1: script failed: ^^^^^^^^^^^^^^^^^^
+  File "/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/enum.py", line 1170, in __new__
+    raise ve_exc
+ValueError: 'middle' is not a valid MSO_VERTICAL_ANCHOR
+
+code deck round 2: 3 findings in 18 s
+{"key": "h", "ok": true, "error": null, "seconds": 189, "spend_usd": 0.8622, "calls": 7, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0], "research": {"dossier": "none written"}}
