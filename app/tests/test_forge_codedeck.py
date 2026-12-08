@@ -590,3 +590,11 @@ def test_a_storyline_cut_inside_its_last_slide_is_closed_not_lost():
     assert got["slides"][0]["node"] == "1" and len(got["slides"]) >= 1
     ok = '{"a": [1, 2], "b": {"c": 3}}'
     assert loads_lenient(ok) == {"a": [1, 2], "b": {"c": 3}}
+
+
+def test_secondary_sources_are_dropped_when_enough_primary_facts_remain():
+    from engines.forge import research as RS
+    new = [{"text": "a 1", "source": "USGS Water Science School"}, {"text": "b 2", "source": "Wikipedia, Water cycle"},
+           {"text": "c 3", "source": "Safekipedia"}, {"text": "d 4", "source": "NOAA"}]
+    assert len(RS.drop_secondary(new, 2)) == 2
+    assert len(RS.drop_secondary(new, 3)) == 4

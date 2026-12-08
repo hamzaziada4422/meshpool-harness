@@ -827,3 +827,14 @@ def deep_rules(rules: dict | None, n: int = 24) -> dict:
                           max_sources_per_question=5, time_budget_s=540, enabled=True)
     r["review"] = rv
     return r
+
+
+_SECONDARY = re.compile(r"(?i)wiki|safekipedia|britannica|encyclopedia|quora|reddit|medium\.com|blogspot|substack|investopedia|"
+                        r"answers\.com|study\.com|brainly|chegg|slideshare|scribd")
+
+
+def drop_secondary(new: list[dict], keep_min: int = 0) -> list[dict]:
+    """Facts from wiki mirrors, encyclopedias and forums are dropped when enough primary ones remain (blind MD: defensibility
+    3/10, the core claims rested on Safekipedia and Wikipedia). Never below keep_min facts: a thin deck is flagged, not emptied."""
+    primary = [f for f in new if not _SECONDARY.search(str(f.get("source") or f.get("src") or ""))]
+    return primary if len(primary) >= keep_min else new
