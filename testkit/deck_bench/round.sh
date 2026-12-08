@@ -5,7 +5,7 @@
 # Uses the installed Meshpool app's Python, saved model settings and bundled LibreOffice. Never prints the key.
 set -u
 ROUND="${1:?round name}"
-BASE="$HOME/mh-deckbench-round"
+BASE="${BASE:-$HOME/mh-deckbench-round}"
 REPO="https://github.com/hamzaziada4422/meshpool-harness.git"
 INT="${INT:-claude/project-thread-o5iqjy}"
 DECK="${DECK:-claude/project-thread-v0v8yd}"
