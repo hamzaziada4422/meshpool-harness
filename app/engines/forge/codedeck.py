@@ -18,7 +18,7 @@ KIT = Path(__file__).with_name("kit.py")
 
 KIT_API = """KIT (import kit as K; every position in inches, slide 13.333 x 7.5):
 K.new_prs(); K.set_theme(primary='1B2A4A', accent='D96B00', font='Calibri')
-K.cover(prs, title, subtitle, footer='', logo=None) ; K.frame(prs, action_title, 'Source: ...', page_no, total) -> slide (title bar, rule, source line, page number)
+K.cover(prs, title, subtitle, footer='', logo=None, sections=[...]) ; K.frame(prs, action_title, 'Source: ...', page_no, total) -> slide (title bar, rule, source line, page number)
 K.tb(sl,x,y,w,h, paras, size=14, color, bold, align, anchor, fill, bullet, space)  paras: str | [str | [(text,bold,color),...]]
 K.bullets(sl,x,y,w,h, items, size=13, head=None) ; K.rect(sl,x,y,w,h,fill) ; K.badge(sl,x,y,d,'1') ; K.picture(sl,path,x,y,w,h)
 K.sowhat(sl, text, y=6.12) orange-marked takeaway bar ; K.kpi_cards(sl,x,y,w,[(big,label,note)],h=1.15) ; K.chevrons(sl,x,y,w,[(head,detail)])
