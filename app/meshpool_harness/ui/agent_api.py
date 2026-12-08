@@ -1693,7 +1693,7 @@ class Session:
         typed = text                                 # what the user wrote, before attachments are added (auto goals)
         if files:                                    # saved first: if it fails, nothing was emitted or started
             text = self._save_files(text, files)
-            if getattr(self, "agent", None) is not None:
+            with contextlib.suppress(AttributeError):             # the run trace lists the attachments (core/runtrace.py)
                 self.agent._trace_files = [n.get("path") for n in (getattr(self, "_attached", None) or []) if n.get("path")]
         if images:
             self._last_images = [dict(im) for im in images if isinstance(im, dict)]     # Try again sends them again

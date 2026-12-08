@@ -113,7 +113,7 @@ def test_the_agent_loops_tool_runner_logs_the_traceback():
     """Agent._run_tool is the last catch-all for every built-in and MCP tool: "ERROR: IndexError: ..." alone was the
     Edita failure. It must go through describe."""
     src = (APP / "agent" / "core.py").read_text(encoding="utf-8")
-    body = src[src.index("    def _run_tool("):]
+    body = src[src.index("    def _run_tool_raw("):]
     body = body[:body.index("\n    def ", 10)]
     assert "except Exception as e:" in body and "describe(e, name)" in body
     assert 'f"ERROR: {type(e).__name__}: {e}"' not in body
