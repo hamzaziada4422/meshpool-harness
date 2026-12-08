@@ -1441,7 +1441,14 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
         if name in (assumptions or {}):
-            book.add(lab, A[name], fmt, name, _ans_label(name, answers))
+            book.add(lab, A[name], fmt, name, _ans_label(name, answers), str(((assumptions or {}).get("_why") or {}).get(name, "")))
+        elif name == "exit_multiple" and name not in srcs and _developed_country(market, answers):
+            # no developed-market peer multiple was given: the exit method stands on the multiple the Gordon value implies, so
+            # the two methods cannot disagree by construction until a named peer set replaces it (audit M46, M27 flags it)
+            book.link(lab, '=IF(ISNUMBER(impl_mult),impl_mult,8)', fmt, name, "placeholder, not researched",
+                      "The Emerging Markets industry multiple does not apply to a developed-market company, and no named peer "
+                      "set was given, so this is the multiple the Gordon value implies. Replace it with a peer median "
+                      "(answers exit_multiple and exit_multiple_source).")
         elif name in srcs:
             rk = "terminal_risk_free" if name == "risk_free_terminal" else name
             a = aset.get(rk)
@@ -3135,6 +3142,11 @@ def _forecast_of(R: dict, assumptions: dict | None) -> dict:
     if "tax_rate" in R and "tax_rate" not in (assumptions or {}):
         fc["tax"] = R["tax_rate"]
     return fc
+
+
+def _developed_country(market, answers) -> bool:
+    from engines.valuation import derive as _D
+    return _D.developed_market(str((market or {}).get("country") or ""))
 
 
 def _preview(aset, fin, names, A, assumptions, forecast_years, mkt) -> dict:

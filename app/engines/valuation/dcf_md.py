@@ -386,7 +386,8 @@ def _beta_source(bk):
                     src_col = c.column
             lab = row[0].value
             if src_col and isinstance(lab, str) and re.search(r"\bbeta\b", lab, re.I):
-                s = str(ws.cell(row=row[0].row, column=src_col).value or "")
+                s = str(ws.cell(row=row[0].row, column=src_col).value or "") + " " + str(
+                    ws.cell(row=row[0].row, column=src_col + 1).value or "")      # the source, and the reasoning beside it
                 if re.search(r"peer|damodaran|bloomberg|capital iq|factset|refinitiv|regression|barra|industry|"
                              r"yahoo|median", s, re.I):
                     return _item("beta_source", "pass", s[:120], f"{ws.title}!A{row[0].row}")
@@ -707,8 +708,11 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
     if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
         score = round(min(score, 7.5 - 0.2 * blocking), 1)
         score = max(score, 0.0)
-    return {"applicable": True, "items": items, "score": score, "blocking": blocking,
-            "passed": blocking == 0 and (score or 0) >= 8.5, "recalculated": bk.recalculated}
+    # two terminal values more than half apart is the reviewer's first objection (M19): never a pass (audit M47: 9.2 and 9.7
+    # passed while the cover said "Not ready to send")
+    split = any(it["key"] == "sanity" and it["status"] == "fail" for it in items)
+    return {"applicable": True, "items": items, "score": score, "blocking": blocking, "terminal_split": split,
+            "passed": blocking == 0 and (score or 0) >= 8.5 and not split, "recalculated": bk.recalculated}
 
 
 def report(res: dict) -> str:
@@ -791,7 +795,9 @@ def tool_note(res: dict, fixes: dict | None = None) -> str:
         return ""
     bad = [it for it in res["items"] if it["status"] in ("fail", "review")]
     head = (f"MD rubric for the DCF: {res['score']}/10, "
-            + ("passes." if res.get("passed") else f"{res['blocking']} blocking item(s) to fix before it goes out."))
+            + ("passes." if res.get("passed") else
+               (f"{res['blocking']} blocking item(s) to fix before it goes out." if res["blocking"] else
+                "does not pass yet: the two terminal values disagree by more than half, so there is no single answer.")))
     if not bad:
         return head
     parts = []

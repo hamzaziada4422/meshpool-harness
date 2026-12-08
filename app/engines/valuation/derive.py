@@ -68,6 +68,18 @@ def _done(ctx: Context, key: str):
     return None if a is None or a.status == Status.MISSING or a.blocked else a
 
 
+DEVELOPED = {"US", "CA", "GB", "DE", "FR", "IT", "ES", "NL", "BE", "CH", "SE", "NO", "DK", "FI", "AT", "IE", "PT", "AU",
+             "NZ", "JP", "SG", "LU", "IS"}
+
+
+def developed_market(country: str) -> bool:
+    """A developed-market company. The research snapshot carries Emerging Markets industry rows only (Damodaran), so for
+    these the beta, debt weight, margin and exit multiple of that table are not applied (audit M46: a US machinery
+    company was valued on an Emerging Markets beta of 1.50, a 10.9% debt weight, a margin walked from 23% to 9%, and a
+    23x exit multiple against a 5.2x Gordon-implied one)."""
+    return country_code(country or "") in DEVELOPED
+
+
 def money_country(ctx: Context) -> str:
     """The country whose currency the cash flows are in: the company's own when the reporting currency is its
     currency, the US for dollars, Germany for euros. The risk-free rate and long-run growth follow this country."""
@@ -368,6 +380,8 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
 
 @register("beta_unlevered")
 def beta_unlevered(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # an Emerging Markets beta does not apply: the agent researches one (answers beta_unlevered)
     figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry)
     if not figs:
         return None
@@ -438,6 +452,8 @@ def cost_of_debt(ctx: Context):
 
 @register("debt_weight")
 def debt_weight(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # the Emerging Markets industry average does not apply to a developed-market company
     figs = ctx.fetch("debt_weight", industry=ctx.company.industry)
     if not figs:
         return None
@@ -626,7 +642,7 @@ def ebitda_margin(ctx: Context):
     flags = dict(ctx.route.get("flags") or [])
     start = _median(hist[-RECENT:])
     last = hist[-1].value
-    ind = ctx.fetch("industry_margin", industry=ctx.company.industry)
+    ind = [] if developed_market(ctx.company.country) else ctx.fetch("industry_margin", industry=ctx.company.industry)
     im = ind[0].value if ind else None
     if "trough" in flags:
         start = _median(hist)
@@ -637,7 +653,8 @@ def ebitda_margin(ctx: Context):
         how = (f"a third of the way to the Emerging Markets industry margin ({_pc(im)}) by year {n}: margins are "
                "persistent, so convergence is partial")
     else:
-        end, how = start, "flat (no industry margin was found)"
+        end, how = start, ("flat: the Emerging Markets industry margin does not apply to a developed-market company"
+                           if developed_market(ctx.company.country) else "flat (no industry margin was found)")
     path = _ramp(start, end, n)
     approx = next((h.note[h.note.index("(no operating"):] for h in hist if "(no operating" in h.note), "")
     a = _A("ebitda_margin", path, "pct", "history_toward_industry",
@@ -722,6 +739,8 @@ def nwc_pct_revenue(ctx: Context):
 
 @register("exit_multiple")
 def exit_multiple(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # needs a named peer set (answers exit_multiple and exit_multiple_source)
     figs = ctx.fetch("exit_multiple", industry=ctx.company.industry)
     if not figs:
         return None

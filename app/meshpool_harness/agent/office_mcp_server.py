@@ -341,9 +341,7 @@ def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None,
         company, ticker, country = valuation_target(request)
     if not company:
         return None, ""
-    local = _local_filings(country, ticker) and (country or not ticker or str(ticker).upper().endswith(
-        (".CA", ".SR", ".AD", ".DU", ".KW", ".QA")))
-    if local:
+    if country or ticker:                     # no country and no ticker: nothing is searched on a guess (audit M45)
         try:
             r = dcf_from_scanned(company=company, ticker=ticker or None, country=country or None)
             out, err = (r if isinstance(r, tuple) else (r, False))
@@ -943,7 +941,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
     read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
     from engines.valuation import filings as FL
     try:
-        res = FL.locate(company, ticker=ticker or "", country=country or "EG", year=year)
+        res = FL.locate(company, ticker=ticker or "", country=country or "", year=year)
     except Exception as e:  # noqa: BLE001
         return None, None, f"Could not search for {company}'s financial statements: {e}"
     tried = []
@@ -978,6 +976,22 @@ SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool 
             "sensitivities, checks) with live formulas. Format: " + "{fmt}")
 
 
+def _sec_statements(company, ticker, country) -> tuple:
+    """(financials spec, "") for a US filer from the SEC's company facts, or (None, one short question). A company with
+    no country and no ticker is asked for them: nothing is searched on a guess (audit M44, M45)."""
+    c = str(country or "").strip().lower()
+    t = str(ticker or "").strip()
+    foreign = c and c not in ("us", "usa", "united states", "united states of america", "u.s.", "america")
+    if foreign or (t and "." in t):
+        return None, (f"I cannot find {company}'s statements by myself outside the US and the Gulf yet. Attach its latest "
+                      "annual report as a PDF or Excel file and I will build the valuation from it.")
+    if not (c or t):
+        return None, f"Which country or exchange is {company} listed on, and what is its ticker?"
+    from engines.sheets import sec_financials as _SF
+    spec, ask = _SF.statements_spec(company, t, cache_dir=str(_project() / "sec"))
+    return (spec, "") if spec else (None, ask)
+
+
 def _local_filings(country, ticker) -> bool:
     """Whether the filings finder covers the company: Egypt and the Gulf exchanges it knows (engines/valuation/
     filings.py). Elsewhere (a US 10-K) the agent researches the statements and passes them as financials."""
@@ -985,8 +999,8 @@ def _local_filings(country, ticker) -> bool:
     t = str(ticker or "").upper()
     if t.endswith((".CA", ".SR", ".AD", ".DU", ".KW", ".QA")):
         return True
-    return not c or c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
-                          "qa", "qatar")
+    return c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
+                 "qa", "qatar")        # a blank country is not Egypt (audit M45)
 
 
 _SAFE_RETRY: dict = {}
@@ -1008,8 +1022,17 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
     statements_url = src_url = ""
     from engines.sheets import scanned as _SN
+    sec_auto = False
+    if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
+        got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
+        if got is None:
+            return ask_, True
+        financials, sec_auto = got, True
+        country = country or "United States"
+        statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
+        src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if not (revenue_build or revenue_mix):
+        if not (revenue_build or revenue_mix) and not sec_auto:
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
                     + _masterclass_once(_MD, f"{brief or ''} {company or ''}") + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
@@ -1023,7 +1046,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
-        hold = _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
+        hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
         if hold:
             return hold, True
     elif not (path or "").strip():
@@ -1188,14 +1211,19 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         out += f" The revenue_build was not used: {rb['why']}."
     try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
         from engines.valuation import dcf_md as _MD
-        note = _MD.tool_note(_MD.grade(res["path"]), _MD.SCANNED_FIX)
+        graded = _MD.grade(res["path"])
+        res["rubric_passed"] = graded.get("passed") is not False
+        note = _MD.tool_note(graded, _MD.SCANNED_FIX)
         if note:
             out += " " + note
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
-    out += (f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
-            "better inputs, never by editing its cells or building another by hand."
+    ready = bool((res.get("gate") or {}).get("passed", True)) and bool(res.get("rubric_passed", True))
+    out += ((f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
+             "better inputs, never by editing its cells or building another by hand." if ready else
+             f" This workbook ({Path(res['path']).name}) is a draft, not ready to send (the cover says so): tell the user what "
+             "is open, then fix it by calling dcf_from_scanned again with better inputs and sourced answers.")
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
@@ -1222,6 +1250,7 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
+    "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
