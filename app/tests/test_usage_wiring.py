@@ -168,6 +168,19 @@ def test_a_chat_stops_after_the_call_that_crosses_the_limit(serve, monkeypatch, 
     assert a.budget_stopped is True and srv.chats <= 4
 
 
+def test_a_chat_does_not_send_a_call_whose_estimate_already_passes_the_limit(serve, monkeypatch, tmp_path):
+    """M06: the limit is checked against what the call could cost, so a call that cannot fit is never sent (the test
+    above keeps the other half: a call that fit its estimate and cost more is recorded, and the next one is refused)."""
+    monkeypatch.setenv("MH_BUDGET_USD", "0.0001")
+    srv = serve(reply=lambda n, body: {"role": "assistant", "content": "Done."})
+    events = []
+    a = _agent(tmp_path, events)
+    a.send("hello there")
+    assert srv.chats == 0 and a.budget_stopped is True
+    errs = [e["text"] for e in events if e["type"] == "error"]
+    assert errs and errs[0].startswith("Spending limit reached. Stopped at your $0.0001 limit"), errs
+
+
 def test_a_shared_task_keeps_counting_across_turns(serve, monkeypatch, tmp_path):
     srv = serve(prompt=2_000_000)
     a = _agent(tmp_path)

@@ -1,7 +1,9 @@
-"""Hides keys, tokens and passwords in what the chat shows: tool output, tool cards (command, diff) and approval
-details, on screen and in the saved transcript the app shows. What the model reads (and the agent's own session
-file, which holds it) is not changed: an agent that has to fix a broken .env still sees it. The model's own words
-are not filtered. MH_REDACT=0 turns this off."""
+"""Hides keys, tokens and passwords, and personal data (email addresses, phone numbers, US social security numbers,
+card numbers, the name in a home folder path), in what the chat shows: tool output, tool cards (command, diff) and
+approval details, on screen and in the saved transcript the app shows, in incident logs and in support reports. What
+the model reads (and the agent's own session file, which holds it) is not changed unless MH_SCRUB_PERSONAL=1, which
+hides the personal data (not the secrets an agent may need to fix a broken .env) in every request before it leaves
+this computer (``scrub_messages``). The model's own words are not filtered. MH_REDACT=0 turns this off."""
 from __future__ import annotations
 
 import os
@@ -26,8 +28,59 @@ _BEARER = re.compile(r"(?i)\b((?:authorization|proxy-authorization)\s*:\s*(?:bea
 _URL_PASS = re.compile(r"(://[^/\s:@]+:)([^@\s/]{3,})(@)")
 
 
+# ---- personal data
+_EMAIL = re.compile(r"(?<![\w.+-])([\w.+-]+)@((?:[A-Za-z0-9-]+\.)+[A-Za-z]{2,})\b")
+_EMAIL_KEEP = {"git", "noreply", "no-reply", "root", "user"}            # a git remote, a bot address: not a person's
+_EMAIL_KEEP_DOMAIN = ("example.com", "example.org", "example.net", "localhost")
+_SSN = re.compile(r"(?<![\w-])\d{3}-\d{2}-\d{4}(?![\w-])")
+_CARD = re.compile(r"(?<![\w-])(?<!\d\.)\d(?:[ -]?\d){12,18}(?![\w-])(?!\.\d)")
+_PHONE_US = re.compile(r"(?<![\w.+-])(?:\+?1[ .-]?)?\(?\d{3}\)?[ .-]\d{3}[ .-]\d{4}(?![\w-])")
+_PHONE_INTL = re.compile(r"(?<![\w.+-])\+\d{1,3}(?:[ .-]?\(?\d{1,5}\)?){2,5}(?![\w-])")
+_HOME_POSIX = re.compile(r"(?<![\w.~])/(?:home|Users)/(?!Shared\b|runner\b|user\b)[^/\s'\"<>|:;,()]+")
+_HOME_WIN = re.compile(r"(?i)(?<![\w.])[A-Z]:[\\/]Users[\\/](?!Public\b|Default\b)[^\\/\s'\"<>|:;,()]+")
+
+
+def _luhn(digits: str) -> bool:
+    total, alt = 0, False
+    for ch in reversed(digits):
+        d = int(ch)
+        if alt:
+            d = d * 2 - 9 if d * 2 > 9 else d * 2
+        total += d
+        alt = not alt
+    return total % 10 == 0
+
+
+def _card(m: "re.Match") -> str:
+    digits = re.sub(r"\D", "", m.group(0))
+    return "[card]" if 13 <= len(digits) <= 19 and _luhn(digits) else m.group(0)
+
+
+def _email(m: "re.Match") -> str:
+    if m.group(1).lower() in _EMAIL_KEEP or m.group(2).lower().endswith(_EMAIL_KEEP_DOMAIN):
+        return m.group(0)
+    return "[email]"
+
+
+def scrub_personal(text: str) -> str:
+    """text with email addresses, phone numbers, US social security numbers, card numbers (13 to 19 digits that pass
+    the Luhn check) and the user name in a home folder path (/home/jane, /Users/jane, C:\\Users\\jane becomes ~)
+    replaced. Keys and passwords are ``redact``'s job."""
+    s = str(text or "")
+    if not s:
+        return s
+    s = _EMAIL.sub(_email, s)
+    s = _SSN.sub("[SSN]", s)
+    s = _CARD.sub(_card, s)
+    s = _PHONE_US.sub("[phone]", s)
+    s = _PHONE_INTL.sub("[phone]", s)
+    s = _HOME_POSIX.sub("~", s)
+    s = _HOME_WIN.sub("~", s)
+    return s
+
+
 def redact(text: str) -> str:
-    """text with secrets replaced by [hidden]."""
+    """text with secrets replaced by [hidden] and personal data by [email], [phone], [SSN], [card] and ~."""
     if not text or os.environ.get("MH_REDACT") == "0":
         return text
     s = str(text)
@@ -36,4 +89,35 @@ def redact(text: str) -> str:
     s = _BEARER.sub(lambda m: m.group(1) + HIDDEN, s)
     s = _ASSIGN.sub(lambda m: m.group(1) + (m.group(2) if m.group(2) == HIDDEN else HIDDEN), s)
     s = _URL_PASS.sub(lambda m: m.group(1) + HIDDEN + m.group(3), s)
-    return s
+    return scrub_personal(s)
+
+
+_STRUCTURAL = frozenset({"role", "id", "type", "name", "tool_call_id", "tool_use_id", "model", "url", "image_url",
+                         "media_type", "mime_type", "finish_reason", "call_id"})
+
+
+def scrub_sensitive(text: str) -> str:
+    """Only what no model needs to do a task: US social security numbers and card numbers. This is the default for
+    requests (MH_SCRUB_PERSONAL unset); ``scrub_personal`` is the full set (MH_SCRUB_PERSONAL=1)."""
+    s = str(text or "")
+    if not s:
+        return s
+    return _CARD.sub(_card, _SSN.sub("[SSN]", s))
+
+
+def scrub_messages(messages, level: str = "all"):
+    """A copy of chat ``messages`` with personal data removed from every text a request carries (message text, text
+    parts, tool results). Secrets stay as they are: an agent may need them to do the work, and they are not personal
+    data. Used when MH_SCRUB_PERSONAL=1."""
+    def one(v):
+        if isinstance(v, str):
+            return scrub_personal(v) if level == "all" else scrub_sensitive(v)
+        if isinstance(v, list):
+            return [one(x) for x in v]
+        if isinstance(v, dict):
+            return {k: (x if k in _STRUCTURAL else one(x)) for k, x in v.items()}
+        return v
+    out = []
+    for m in messages or []:
+        out.append({k: (v if k in _STRUCTURAL else one(v)) for k, v in m.items()} if isinstance(m, dict) else m)
+    return out

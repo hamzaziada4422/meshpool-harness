@@ -23,12 +23,6 @@ const SET_ADV = [["agents", "Agents", "cpu", ["harnesses"]], ["caps", "Features"
 const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
 const SET_ABOUT = ["about", "About and updates", "help", ["about"]];
 const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
-const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
-  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
-  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
-// company.js adds "Company and brand" to this list, as it did before.
-const SECTIONS = Object.entries(SET_NAMES);
 // What each page holds, in the words people search with: Search matched page names only, so "folder", "approval" or
 // "ask before" found nothing and "ask" found Scheduled tasks (UX audit 0.0.18). A query matches when each of its words
 // starts a word of a page's name or keywords.
@@ -50,15 +44,21 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   mcp: "mcp tools server servers",
   office: "office word excel powerpoint add-in",
   terminal: "terminal shell command",
-  advanced: "advanced options",
+  advanced: "advanced options budget spend spending limit cap dollars stop task",
   scheduled: "schedule scheduled task tasks routine",
   about: "about update updates version",
   usage: "usage cost spend tokens",
-  billing: "billing plan budget",
+  billing: "billing plan budget spend spending limit cap dollars stop task per task maximum",
   web: "web search browse internet",
   suggest: "suggestion suggestions next steps",
   profile: "profile name account",
   privacy: "data delete export history incognito"};
+const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
+  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
+  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
+// company.js adds "Company and brand" to this list, as it did before.
+const SECTIONS = Object.entries(SET_NAMES);
 const setWords = k => (setName(k) + " " + (SET_WORDS[k] || "")).toLowerCase();
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
@@ -153,6 +153,18 @@ function appearancePage(b, close) {
 /* ---------- Models and providers > Connection ---------- */
 // Plan and billing: what this computer runs on. The key field holds any provider's key, so "A Meshpool key is saved"
 // was shown to someone using another provider's key or a ChatGPT plan.
+// The spending limit per task (MH_BUDGET_USD): unset, blank, text or a negative number mean the default, 5. Only 0 means none.
+function spendCap() {
+  const f = (S.settings?.fields || []).find(x => x.key === "MH_BUDGET_USD") || {};
+  const raw = String(f.value != null && String(f.value).trim() !== "" ? f.value : (f.default != null ? f.default : "5")).trim();
+  const n = Number(raw);
+  return raw !== "" && Number.isFinite(n) && n >= 0 ? n : 5;
+}
+function capLine() {
+  const c = spendCap();
+  return c > 0 ? `meshpool stops each task at ${fmtCost(c)}, so a mistake cannot run up a bill. You can change this in Settings, Plan and billing.`
+    : "No spending limit is set. You can set one in Settings, Plan and billing.";
+}
 function billingText(key) {
   const prov = S.settings?.provider || "meshpool";
   if (prov === "chatgpt") return "meshpool runs on your ChatGPT subscription, so its usage is billed on your ChatGPT plan by OpenAI. A meshpool account is only needed for a meshpool key.";
@@ -584,9 +596,19 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
           ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row"><button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button><button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>`;
+          <div class="row"><button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button><button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
+        <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
+          <p class="muted">Each message you send is one task. meshpool stops it at this amount (US dollars), and does not send a call that could take it past the limit. Checks you run with /grade and helpers a task starts share its money. Type 0 only if you want no limit.</p>
+          <label class="field"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
+          <div class="pvact"><button class="btn primary" id="bCapSave">Save</button><span class="pvres" id="bCapRes" role="status"></span></div></div>`;
       $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
+      $("#bCapSave").onclick = async () => {
+        const raw = $("#bCap").value.trim(), n = Number(raw), res = $("#bCapRes");
+        if (raw === "" || !Number.isFinite(n) || n < 0) { res.className = "pvres bad"; res.textContent = "Type an amount in dollars, like 5. Type 0 for no limit."; return; }
+        try { await post("/api/settings", {values: {MH_BUDGET_USD: String(n)}}); await loadSettings(); res.className = "pvres ok"; res.textContent = n > 0 ? `Saved. Each task stops at ${fmtCost(n)}.` : "Saved. There is no spending limit."; }
+        catch (e) { res.className = "pvres bad"; res.textContent = e.message; }
+      };
     } else if (sec === "data") {
       const d = await api("/api/data");
       b.innerHTML = `${close}<h3>${T('settings.your_data')}</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
@@ -655,15 +677,15 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
         const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
           d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
-          d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
-        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
+          d.key_cost != null ? `${money(d.key_cost)} on the key (gateway running total, not this call)` : ""].filter(Boolean).join(" · ");
+        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
           <p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}${cl.unknown ? ` <button class="btn" id="spOpen" type="button">Open my account</button>` : ""}</p>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
           ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
-          ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
+          ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }
     } else {

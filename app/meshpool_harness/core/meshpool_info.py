@@ -11,7 +11,7 @@ import os
 import time
 import urllib.request
 
-FALLBACK = "Every model on one key, below provider list prices."
+FALLBACK = "Every model on one key, at the prices on meshpool.ai/pricing."
 TTL = 24 * 3600
 TIMEOUT = 3
 _cache: dict = {}        # {"at": float, "note": str}

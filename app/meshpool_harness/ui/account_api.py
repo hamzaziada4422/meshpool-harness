@@ -319,7 +319,7 @@ def usage_by_day(days: int = 30) -> list[dict]:
     key_cost = U.key_cost_by_day(recs)                 # N3: what the key itself was charged that day, where it said
     for day, b in U.summarize(recs)["by_day"].items():
         buckets[day] = {"day": day, "in": b["in"], "out": b["out"], "calls": b["calls"], "cost": round(b["cost"], 6),
-                        "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6),
+                        "unpriced_calls": b["unpriced_calls"], "saved": round(b.get("saved", 0.0), 6), "list_calls": b.get("list_calls", 0),
                         "key_cost": key_cost.get(day)}
     first_day = time.strftime("%Y-%m-%d", time.localtime(first)) if first else ""
     for p in SESSIONS.glob("*/session.json") if SESSIONS.exists() else []:

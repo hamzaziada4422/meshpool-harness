@@ -257,7 +257,7 @@ def _pricing_note():
         from meshpool_harness.core import meshpool_info as MI
         return MI.pricing_note()
     except Exception:  # noqa: BLE001 - setup text must never break the settings
-        return "Every model on one key, below provider list prices."
+        return "Every model on one key, at the prices on meshpool.ai/pricing."
 
 
 def _policy_view() -> dict:

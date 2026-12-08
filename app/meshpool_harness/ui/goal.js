@@ -9,7 +9,7 @@
                  paused: "Paused", met: "Met", stopped: "Stopped", cleared: "Cleared"};
   const MARK = {met: "Met", not_met: "Not met", unverified: "Could not check", none: "Not checked yet"};
   const fmtN = x => { const v = Math.round(Number(x || 0) * 10) / 10; return Number.isInteger(v) ? String(v) : v.toFixed(1); };
-  const money = x => { const v = Number(x || 0); return v > 0 && v < 0.01 ? "under $0.01" : "$" + v.toFixed(2); };
+  const money = x => fmtCost(Number(x || 0));
   const dur = s => { s = Math.floor(Number(s || 0)); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`; };
   const e = s => window.meshEsc(s);        // the one escaping helper (app.js)
 
