@@ -19,6 +19,13 @@ risks and events feed the conclusion (stage 9). Anything the pack lists as NOT F
 Summary, never fill it by guess and never label it "user provided".
 Gate: the pack is saved; every guidance, consensus or target figure you use cites its url and date.
 
+## Stage 0c. Today's date and the timeline (gate: M35)
+The valuation date is today's system date, never your own sense of the date. Find the latest annual results and the
+latest interim or LTM results (company site, exchange filings, earnings releases). The timeline rolls: last actual year,
+LTM to the latest reported quarter, forecast from the current year with a stub from the valuation date. A year already
+past is never labelled an estimate. If the latest actual year is more than about 15 months before today, research again;
+the build is refused until you do.
+
 ## Stage 1. Inputs and history (gate: M2, M33)
 Research (start from the research_pack output, stage 0b; research only what it marks as a gap): 3 to 5 fiscal years of revenue, operating profit, D&A, capex, working capital, SBC, cash taxes, shares, debt,
 cash, leases from the filing (10-K, annual report, XBRL), plus the latest quarter and year-to-date.
