@@ -433,5 +433,15 @@ def _wacc_build(bk):
     return _item("wacc_build", "pass", "tax counted once, the cost of debt above the risk-free rate, the WACC between its parts", where)
 
 
+def _reference_depth(bk):
+    """Each sheet read against the closest reference sheet (reference_index): what a strong model's sheet carries and this
+    one does not. Advisory: a missing block is a REVIEW line for the builder and the MD, not a failed gate."""
+    from . import reference_index as RI
+    gaps = RI.gaps(bk.v)
+    if not gaps:
+        return _item("reference_depth", "pass", "every sheet carries the blocks of its closest reference sheet")
+    return _item("reference_depth", "review", "; ".join(f"{t} ({role}) lacks {', '.join(m)}" for t, role, m in gaps[:6]))
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth)

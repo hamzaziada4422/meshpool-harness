@@ -155,3 +155,26 @@ def test_three_named_peers_set_the_exit_multiple_as_their_median(tmp_path, monke
     item = next(x for x in g["items"] if x["key"] == "exit_peers")
     assert item["status"] == "ok" or item["status"] == "pass", item
     assert "peers named" in item["detail"], item
+
+
+def test_reference_index_names_the_blocks_a_sheet_lacks(tmp_path):
+    from openpyxl import Workbook
+    from engines.valuation import reference_index as RI
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "DCF"
+    for i, lab in enumerate(["Revenue", "EBITDA", "Depreciation", "EBIT", "Tax", "Capex", "Free cash flow", "Terminal value"], 1):
+        ws.cell(i, 1, lab)
+    got = {t: (role, miss) for t, role, miss in RI.gaps(wb)}
+    role, miss = got["DCF"]
+    assert role == "dcf" and "discount factor" in miss and "present value" in miss and "revenue" not in miss
+    assert "terminal value" not in miss
+
+
+def test_the_rubric_carries_the_reference_depth_item(tmp_path):
+    import test_sheets_statements as TS
+    from engines.valuation import dcf_md
+    p = tmp_path / "m.xlsx"
+    TS.build_model(p)
+    items = {i["key"] if "key" in i else i["id"]: i for i in dcf_md.grade(str(p))["items"]}
+    assert any(k == "reference_depth" or v.get("id") == "M40" for k, v in items.items())
