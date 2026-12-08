@@ -44,7 +44,14 @@ It builds on open-source agents: the memory layer of Hermes Agent, the long-task
 | Windows 10 or 11 | [Meshpool-Setup.exe](https://github.com/hamzaziada4422/meshpool-harness/releases/latest/download/Meshpool-Setup.exe) |
 | Linux, 64-bit Intel or AMD | [Meshpool-Linux-x64.tar.gz](https://github.com/hamzaziada4422/meshpool-harness/releases/latest/download/Meshpool-Linux-x64.tar.gz) |
 
-meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once: the [setup guide](docs/SETUP.md) shows each step with pictures. On first launch, paste your meshpool API key ([meshpool.ai](https://meshpool.ai)).
+meshpool is not yet signed by Apple or Microsoft, so your computer asks you to confirm it once: the [setup guide](docs/SETUP.md) shows each step with pictures. On first launch, paste a key: a meshpool API key ([meshpool.ai](https://meshpool.ai)) or any OpenAI-compatible key you already have ("Another API key").
+
+**Linux app.** Unpack the download and set it up (menu entry and the `meshpool` command, for your user only):
+
+```sh
+tar -xzf ~/Downloads/Meshpool-Linux-x64.tar.gz -C ~/.local/share
+~/.local/share/Meshpool/install.sh
+```
 
 **Command line** (macOS, Linux, Windows): install, then type `meshpool` in any project folder.
 
@@ -55,6 +62,10 @@ curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/mai
 ```powershell
 irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex
 ```
+
+The command line install is the terminal version: it cannot recalculate Excel formulas or render decks, because it does not carry LibreOffice. The app does. To install the app with a command instead of the download button, on a Mac add `| bash -s -- --app` to the line above (use `bash`, not `sh`), and on Windows run `$env:MESHPOOL_APP = "1"; irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex`. On Linux the app is the tar.gz above. To remove the terminal install: `meshpool uninstall` (your data stays).
+
+**No key yet?** `meshpool shadow` prices usage offline: no key, no account, no model call. It reads a file of token counts or your own usage ledger and never invents numbers; `meshpool shadow --sample` shows an example, clearly labelled as one.
 
 ## What it does
 
@@ -92,7 +103,7 @@ Same model (DeepSeek V4.1 Flash), gateway, tasks and graders, against Codex CLI 
 | Coding | Coding tasks, dev set | 39 vs 38 of 42 | **0.79x** | 0.99x |
 | Coding | Coding tasks, eval set | 144 vs 145 of 156 | **0.71x** | 1.03x |
 | Data | Data analysis (DABench) | 45 vs 44 of 54 | **0.51x** | 0.81x |
-| Office | Office-7: Word, Excel, PowerPoint, PDF | 42 vs 41 of 42 | **0.94x** | 0.76x |
+| Office | Office-7: Word, Excel, PowerPoint, PDF (0.0.16 route; the later route is in [docs/COST.md](docs/COST.md)) | 42 vs 41 of 42 | **0.94x** | 0.76x |
 | Office | Decks: read, edit, add, reorder | 13 vs 11 of 15 | **0.77x** | 1.31x |
 | Office | SpreadsheetBench (public sample) | 10 vs 9 of 12 | **0.76x** | 0.98x |
 | Office | OfficeBench (public sample) | 11 vs 12 of 12 | **0.84x** | 1.20x |
@@ -110,7 +121,7 @@ Any model on the meshpool endpoint, or any OpenAI-compatible key you bring. In t
 They stay on your computer. Chats, memory and files live in meshpool's data folder. The model you choose sees what you send it.
 
 ### Do I need a meshpool account?
-No. A meshpool key gives you every model on one key, but your own OpenAI-compatible key works too.
+No. A meshpool key gives you every model on one key, but your own OpenAI-compatible key works too, and `meshpool shadow` needs no key at all.
 
 ## Honest limits
 

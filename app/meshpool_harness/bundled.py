@@ -395,6 +395,10 @@ def speech_status() -> dict:
     if packaged():
         return {"ok": False, "detail": "missing from this install", "fix": "Missing from this install; reinstall meshpool."}
     what = "the faster-whisper package" if not pkg else "the speech model"
+    if pkg:                # the package is installed: only the model weights are missing, so do not say to install it again
+        return {"ok": False, "detail": "the speech model is not here",
+                "fix": "faster-whisper is installed. Set MESHPOOL_WHISPER_MODEL to a faster-whisper model folder "
+                       "(Systran/faster-whisper-base), or use the desktop app, which includes the model."}
     return {"ok": False, "detail": f"{what} is not here",
             "fix": "The desktop app includes speech to text. In a terminal install: pip install faster-whisper, then set "
                    "MESHPOOL_WHISPER_MODEL to a faster-whisper model folder (Systran/faster-whisper-base)."}

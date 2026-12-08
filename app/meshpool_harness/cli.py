@@ -178,7 +178,7 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
 COMMANDS = {"run-due", "scheduler", "route", "run", "work", "ui", "check", "install-browser", "agent", "mcp", "app",
             "acp", "login", "setup", "import", "connect", "disconnect", "worktree", "permissions", "chats",
             "projects", "memory", "skills", "plugins", "schedule", "agents", "models", "usage", "settings", "help",
-            "trust", "office", "completion", "doctor", "library"}
+            "trust", "office", "completion", "doctor", "library", "shadow", "uninstall"}
 
 
 def _agent_parser():
@@ -190,6 +190,8 @@ def _agent_parser():
                "  setup            the first-run walkthrough: key, folder, permissions, your skills\n"
                "  import           bring your old chats and sessions (ChatGPT, Claude, Claude Code, Codex) and context\n"
                "  login            save your meshpool API key\n"
+               "  shadow           price token usage offline: no key, no model call (shadow --sample shows an example)\n"
+               "  uninstall        remove the terminal install (your data folder is kept)\n"
                "  check            show settings and installed tools (--live sends one tiny model call)\n"
                "  doctor           find problems in settings, hooks, rules, MCP servers, skills and sub-agents\n"
                "  completion       print a shell completion script (bash, zsh or fish)\n"
@@ -572,6 +574,11 @@ def _main(argv=None):
         if argv and argv[0] == "agent":
             argv = argv[1:]
         a = _agent_parser().parse_args(argv)
+        if (len(argv) == 1 and a.request and re.fullmatch(r"[a-z][a-z0-9-]{1,30}", a.request)
+                and not Path(a.request).exists()):         # one bare word that is no command: a typo, not a request
+            print(f"meshpool: unknown command \"{a.request}\". Run meshpool help for the commands, or put a request "
+                  f"in quotes: meshpool \"{a.request} ...\"", file=sys.stderr)
+            return 2
         if a.settings:                       # first, so the flags below still win
             try:
                 for k, v in _settings_file(a.settings).items():
@@ -706,6 +713,12 @@ def _main(argv=None):
             print("Usage: meshpool disconnect <name>")
             return 1
         return connect_cli.disconnect(argv[1])
+    if argv[0] == "shadow":                    # meshpool shadow [PATH]: price usage offline, no key and no model call
+        from meshpool_harness import shadow as SH
+        return SH.main(argv[1:])
+    if argv[0] == "uninstall":                # meshpool uninstall: remove the terminal install, keep the data
+        from meshpool_harness import uninstall as UN
+        return UN.main(argv[1:])
     if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files
         if "--failures" in argv[1:]:           # meshpool doctor --failures [--days N] [--json]: the incident log
             from meshpool_harness import incidents as IN

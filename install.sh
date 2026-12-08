@@ -3,6 +3,10 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | sh
 #
+# `--uninstall` removes the terminal install again and keeps your data folder:
+#
+#   curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | sh -s -- --uninstall
+#
 # On macOS, `--app` installs the meshpool app itself instead, the same one the download button gives you:
 #
 #   curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | bash -s -- --app
@@ -72,11 +76,23 @@ find_python() {
     c_path="$(command -v "$c" 2>/dev/null)" || continue
     # on a Mac without the Command Line Tools /usr/bin/python3 is a stub that opens an install dialog: never run it
     if [ "$(uname -s)" = Darwin ] && [ "$c_path" = /usr/bin/python3 ] && ! xcode-select -p >/dev/null 2>&1; then continue; fi
-    if "$c" -c 'import sys, venv, ensurepip; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1; then
+    "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1 || continue
+    if "$c" -c 'import venv, ensurepip' >/dev/null 2>&1; then
       command -v "$c"; return 0
     fi
   done
   return 1
+}
+
+# The version of a Python 3.10 or later that is here but has no venv or pip part (Debian and Ubuntu ship that
+# separately as python3-venv). Empty when there is none. Used only to say the true reason before a private copy is used.
+python_without_venv() {
+  for c in python3.13 python3.12 python3.11 python3.10 python3; do
+    command -v "$c" >/dev/null 2>&1 || continue
+    "$c" -c 'import sys; sys.exit(0 if sys.version_info >= (3, 10) else 1)' >/dev/null 2>&1 || continue
+    "$c" -c 'import platform; print(platform.python_version())' 2>/dev/null && return 0
+  done
+  return 0
 }
 
 sha256() {
@@ -131,7 +147,7 @@ release_source() {
 # opens normally. This is how Homebrew and rustup install, and it is the stopgap until the app is signed and
 # notarized (then the download button works on its own and this is just a second way in).
 app_mac() {
-  [ "$(uname -s)" = Darwin ] || die "--app installs the macOS app. On Linux, download Meshpool-Linux-x64.tar.gz from https://github.com/$REPO/releases/latest (unpack it, run its install.sh), or install the terminal version: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
+  [ "$(uname -s)" = Darwin ] || die "--app installs the macOS app. On Linux, download Meshpool-Linux-x64.tar.gz from https://github.com/$REPO/releases/latest, then: tar xzf Meshpool-Linux-x64.tar.gz && cd Meshpool && ./install.sh. Or install the terminal version: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
   command -v hdiutil >/dev/null 2>&1 || die "hdiutil is missing, so the disk image cannot be opened."
 
   case "$(uname -m)" in
@@ -274,10 +290,19 @@ main() {
   # --app installs the meshpool app itself (macOS), not the terminal version.
   case "${1:-}" in
     --app|-a) app_mac; return 0 ;;
+    --uninstall)
+      if [ -f "$DIR/app/meshpool_launch.py" ] && [ -x "$DIR/venv/bin/python" ]; then
+        PYTHONPATH="$DIR/app" "$DIR/venv/bin/python" "$DIR/app/meshpool_launch.py" uninstall; return $?
+      fi
+      rmdir "$DIR" 2>/dev/null || true
+      say "  No meshpool terminal install was found in $DIR. Nothing was removed."
+      say "  ${DIM}Your data is in $(dirname "$(settings_file)") and is never touched by this.${OFF}"
+      return 0 ;;
     --help|-h)
       say "meshpool installer"
       say "  (no arguments)  install meshpool for the terminal"
       say "  --app           install the meshpool app (macOS)"
+      say "  --uninstall     remove the terminal install (your data is kept)"
       return 0 ;;
     "") ;;
     *) die "Unknown option \"$1\". Use --app for the app, or no option for the terminal version." ;;
@@ -292,7 +317,13 @@ main() {
   elif [ -x "$DIR/python/bin/python3" ]; then
     PY="$DIR/python/bin/python3"; ok "Python (meshpool's own copy)"
   else
-    step "Downloading Python (your computer does not have 3.10 or later)..."
+    NOPIP="$(python_without_venv)"
+    if [ -n "$NOPIP" ]; then
+      step "Your Python $NOPIP is missing its venv part, so meshpool uses its own copy of Python instead."
+      say "  ${DIM}To use yours next time, install it first (Debian or Ubuntu: sudo apt install python3-venv).${OFF}"
+    else
+      step "Downloading Python (your computer does not have 3.10 or later)..."
+    fi
     PY="$(private_python)"; ok "Python (meshpool's own copy, in $(echo "$DIR" | sed "s|^$HOME|~|"))"
   fi
 
@@ -325,7 +356,6 @@ import runpy
 
 runpy.run_module("meshpool_harness", run_name="__main__", alter_sys=True)
 PY
-  rm -rf "$DIR/app" && mv "$DIR/app.new" "$DIR/app"
   ok "meshpool"
 
   step "Installing its Python packages..."
@@ -334,7 +364,9 @@ PY
   fi
   "$DIR/venv/bin/python" -m pip install -q --disable-pip-version-check --upgrade pip >/dev/null 2>&1 || true
   "$DIR/venv/bin/python" -m pip install -q --disable-pip-version-check -r "$SRC/packaging/requirements-cli.txt" ||
-    die "Installing the Python packages failed (see above). Run this again."
+    { rm -rf "$DIR/app.new"; die "Installing the Python packages failed (see above). Run this again. Your earlier meshpool install, if any, was not changed."; }
+  # Only now, with the packages in, does the new app replace the old one: a failed install keeps what worked.
+  rm -rf "$DIR/app" && mv "$DIR/app.new" "$DIR/app"
   ok "Packages"
 
   mkdir -p "$BIN"
@@ -359,6 +391,14 @@ PYTHONPATH=\"$DIR/app\" exec \"$DIR/venv/bin/python\" \"$DIR/app/meshpool_launch
     say "  ${BLUE}meshpool is ready.${OFF} Go to a project folder and type ${BLUE}meshpool${OFF}"
   else
     say "  ${BLUE}meshpool is installed.${OFF} Type ${BLUE}meshpool${OFF} to set it up and start."
+    say ""
+    say "  ${DIM}No key needed to look around. This prices an example, offline, with no model call:${OFF}"
+    "$BIN/meshpool" shadow --sample || true
+    say "  ${DIM}Price your own usage: meshpool shadow FILE.jsonl${OFF}"
+  fi
+  if [ "$(uname -s)" = Linux ]; then
+    say "  ${DIM}This terminal install cannot recalculate Excel formulas or render decks. The desktop app can:${OFF}"
+    say "  ${DIM}download Meshpool-Linux-x64.tar.gz from https://github.com/$REPO/releases/latest${OFF}"
   fi
   if [ -n "$NEW_WINDOW" ]; then
     say "  ${DIM}Open a new terminal window first, or run this once here:${OFF} export PATH=\"$BIN:\$PATH\""

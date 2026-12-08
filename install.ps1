@@ -2,15 +2,23 @@
 #
 #   irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex
 #
-# With -App it installs the meshpool app itself instead, the same one the download button gives you:
+# To install the meshpool app itself instead, the same one the download button gives you, set MESHPOOL_APP first
+# (the `irm | iex` form cannot take a switch):
+#
+#   $env:MESHPOOL_APP = "1"; irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex
+#
+# or pass the switch:
 #
 #   & ([scriptblock]::Create((irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1))) -App
+#
+# Remove the terminal install again (your data is kept): set MESHPOOL_UNINSTALL=1 the same way, or run `meshpool uninstall`.
 #
 # It installs into %USERPROFILE%\.meshpool-cli and adds the `meshpool` command to your PATH, in this window too. It uses
 # your Python 3.10 or later if you have one; otherwise it downloads a private copy of Python into .meshpool-cli.
 # It installs the latest release, checked against the release's SHA256SUMS.txt before anything is copied.
 # Settings: MESHPOOL_REF (a branch or tag, for testing: that code as it is now, not checked against a checksum),
-# MESHPOOL_DIR, MESHPOOL_NO_SETUP=1 (do not start setup).
+# MESHPOOL_DIR, MESHPOOL_NO_SETUP=1 (do not start setup), MESHPOOL_SRC (install from a local checkout instead of
+# downloading).
 #
 # Everything runs inside one script block: under `irm | iex` this script runs in the user's own PowerShell session,
 # so its settings ($ErrorActionPreference and the rest) stay local, and a failure prints a message and returns
@@ -136,13 +144,16 @@ function Install-App {
   }
 
   Say ""
+  $App = Join-Path $ExeDir "Meshpool.exe"
+  if (-not (Test-Path $App)) { Die "The installer finished, but Meshpool.exe is not in $ExeDir. Open meshpool from the Start menu, or download it again from https://github.com/$Repo/releases/latest." }
+  Say ""
   Say "  ${Blue}meshpool is installed.$Off Opening it now."
   Say "  ${Dim}You can also open it from the Start menu.$Off"
   Say ""
-  $App = Join-Path $ExeDir "Meshpool.exe"
-  if (Test-Path $App) { Start-Process $App } else { Start-Process "shell:AppsFolder" }
+  Start-Process $App
 }
 
+$Failed = $false
 $Tmp = Join-Path $env:TEMP ("meshpool-" + [guid]::NewGuid())
 try {
 Say ""
@@ -156,7 +167,7 @@ Say "   $E[38;2;52;143;252m▀$E[0m$E[38;2;46;127;255m▀$E[0m$E[38;2;45;119;251
 Say ""
 
 # -App installs the meshpool app itself, not the terminal version.
-if ($args -contains "-App" -or $args -contains "--app" -or $args -contains "-a") {
+if ($args -contains "-App" -or $args -contains "--app" -or $args -contains "-a" -or $env:MESHPOOL_APP -eq "1") {
   New-Item -ItemType Directory -Path $Tmp | Out-Null
   Install-App
   return
@@ -166,7 +177,25 @@ Say ""
 if ($args -contains "-Help" -or $args -contains "--help" -or $args -contains "-h") {
   Say "meshpool installer"
   Say "  (no arguments)  install meshpool for the terminal"
-  Say "  -App            install the meshpool app"
+  Say "  -App            install the meshpool app (or set MESHPOOL_APP=1)"
+  Say "  -Uninstall      remove the terminal install (or set MESHPOOL_UNINSTALL=1); your data is kept"
+  return
+}
+
+if ($args -contains "-Uninstall" -or $args -contains "--uninstall" -or $env:MESHPOOL_UNINSTALL -eq "1") {
+  if ((Test-Path "$Dir\app\meshpool_launch.py") -and (Test-Path "$Dir\venv\Scripts\python.exe")) {
+    $env:PYTHONPATH = "$Dir\app"
+    if ((Run "$Dir\venv\Scripts\python.exe" @("$Dir\app\meshpool_launch.py", "uninstall")) -ne 0) { Die "meshpool could not remove itself. Delete $Dir by hand." }
+    # The command was removed from PATH here, in this window too; the stored PATH entry goes with the folder.
+    $Key = [Microsoft.Win32.Registry]::CurrentUser.CreateSubKey("Environment")
+    try {
+      $UserPath = [string]$Key.GetValue("Path", "", [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+      $Kept = @($UserPath -split ";" | Where-Object { $_ -and $_ -ne (Join-Path $Dir "bin") })
+      $Key.SetValue("Path", ($Kept -join ";"), [Microsoft.Win32.RegistryValueKind]::ExpandString)
+    } finally { $Key.Close() }
+  } else {
+    Say "  No meshpool terminal install was found in $Dir. Nothing was removed."
+  }
   return
 }
 
@@ -186,6 +215,9 @@ if ($PyExe) {
 } elseif (Test-Path "$Dir\python\python.exe") {
   $PyExe = "$Dir\python\python.exe"; Ok "Python (meshpool's own copy)"
 } else {
+  if ($env:PROCESSOR_ARCHITECTURE -eq "ARM64" -or $env:PROCESSOR_ARCHITEW6432 -eq "ARM64") {
+    Die "This computer is Windows on ARM and has no Python 3.10 or later. Install Python from python.org (the ARM64 build), then run this again. meshpool's own copy of Python is for Intel and AMD PCs only."
+  }
   Step "Downloading Python (this computer does not have 3.10 or later)..."
   try { Invoke-WebRequest -UseBasicParsing $PyUrl -OutFile "$Tmp\python.tgz" } catch { Die "Could not download Python. Check your internet connection." }
   if ((Get-FileHash "$Tmp\python.tgz" -Algorithm SHA256).Hash.ToLower() -ne $PySum) { Die "The Python download did not match its checksum. Run this again." }
@@ -198,7 +230,10 @@ if ($PyExe) {
 # ---------- meshpool ----------
 $SrcDir = Join-Path $Tmp "src"
 New-Item -ItemType Directory -Force -Path $SrcDir | Out-Null
-if ($Ref) {
+if ($env:MESHPOOL_SRC) {
+  # A local checkout, for testing this installer: copied in as a folder named meshpool-harness.
+  Copy-Item -Recurse $env:MESHPOOL_SRC (Join-Path $SrcDir "meshpool-harness")
+} elseif ($Ref) {
   # A branch or tag, for testing: not a release, so there is no checksum to check it against.
   Step "Downloading meshpool ($Ref)..."
   Say "  ${Dim}MESHPOOL_REF is set: this is $Ref as it is now, not a release, so it is not checked against a checksum.$Off"
@@ -221,15 +256,15 @@ if ($Ref) {
 # meshpool-harness\ in a release archive, meshpool-harness-<ref>\ from a branch or tag
 $Src = Get-ChildItem $SrcDir -Directory | Where-Object Name -like "meshpool-harness*" | Select-Object -First 1
 if (-not $Src) { Die "The download was incomplete. Run this again." }
-if (Test-Path "$Dir\app") { Remove-Item -Recurse -Force "$Dir\app" }
-Copy-Item -Recurse "$($Src.FullName)\app" "$Dir\app"
-Copy-Item "$($Src.FullName)\THIRD_PARTY_NOTICES.md" "$Dir\app\"
+if (Test-Path "$Dir\app.new") { Remove-Item -Recurse -Force "$Dir\app.new" }
+Copy-Item -Recurse "$($Src.FullName)\app" "$Dir\app.new"
+Copy-Item "$($Src.FullName)\THIRD_PARTY_NOTICES.md" "$Dir\app.new\"
 # The package list this copy is installed from: the in-app update compares it with a new release's list.
-Copy-Item "$($Src.FullName)\packaging\requirements-cli.txt" "$Dir\app\requirements-cli.txt"
+Copy-Item "$($Src.FullName)\packaging\requirements-cli.txt" "$Dir\app.new\requirements-cli.txt"
 # The command runs this file rather than `python -m`: Python then puts the app folder first on sys.path, never the
 # folder the command is typed in, so a project's own json.py or argparse.py is not imported in place of Python's.
 # (`python -P` does the same, but only from Python 3.11, and this installer accepts 3.10.)
-Set-Content -Encoding ASCII "$Dir\app\meshpool_launch.py" "import runpy`r`n`r`nrunpy.run_module(`"meshpool_harness`", run_name=`"__main__`", alter_sys=True)"
+Set-Content -Encoding ASCII "$Dir\app.new\meshpool_launch.py" "import runpy`r`n`r`nrunpy.run_module(`"meshpool_harness`", run_name=`"__main__`", alter_sys=True)"
 Ok "meshpool"
 
 Step "Installing its Python packages..."
@@ -243,8 +278,12 @@ if (-not (Test-Path $VPy) -or (Run $VPy @("-c", "import sys") -Quiet) -ne 0) {
 }
 Run $VPy @("-m", "pip", "install", "-q", "--disable-pip-version-check", "--upgrade", "pip") -Quiet | Out-Null   # best effort
 if ((Run $VPy @("-m", "pip", "install", "-q", "--disable-pip-version-check", "-r", "$($Src.FullName)\packaging\requirements-cli.txt")) -ne 0) {
-  Die "Installing the Python packages failed (see above). Run this again."
+  if (Test-Path "$Dir\app.new") { Remove-Item -Recurse -Force "$Dir\app.new" }
+  Die "Installing the Python packages failed (see above). Run this again. Your earlier meshpool install, if any, was not changed."
 }
+# Only now, with the packages in, does the new app replace the old one: a failed install keeps what worked.
+if (Test-Path "$Dir\app") { Remove-Item -Recurse -Force "$Dir\app" }
+Move-Item "$Dir\app.new" "$Dir\app"
 Ok "Packages"
 
 # ---------- the command, on PATH now and in new windows ----------
@@ -271,18 +310,37 @@ if (($env:Path -split ";") -notcontains $Bin) { $env:Path = "$env:Path;$Bin" }
 Ok "The meshpool command"
 Say ""
 
-$Config = Join-Path $Dir "meshpool.config"
-function Ready { (Test-Path $Config) -and (Select-String -Path $Config -Pattern '^(MESHPOOL_API_KEY=.|OPENAI_API_KEY=.|MH_PROVIDER=chatgpt)' -Quiet) }
+# Where the meshpool command keeps its settings: the same rule as config_path() in config.py, not the install folder.
+function Get-SettingsFile {
+  if ($env:MESHPOOL_CONFIG) { return $env:MESHPOOL_CONFIG }
+  if ($env:MESHPOOL_HOME) { return (Join-Path $env:MESHPOOL_HOME "meshpool.config") }
+  $Roaming = if ($env:APPDATA) { $env:APPDATA } else { Join-Path $env:USERPROFILE "AppData\Roaming" }
+  $Folder = if (Test-Path (Join-Path $Roaming "Meshpool")) { "Meshpool" } else { "meshpool" }   # an older install kept "Meshpool"
+  return (Join-Path (Join-Path $Roaming $Folder) "meshpool.config")
+}
+function Ready {
+  $f = Get-SettingsFile
+  # An older install kept its settings in $Dir; the first run copies them to the data folder, so they count until then.
+  if (-not (Test-Path $f) -and -not $env:MESHPOOL_CONFIG -and -not $env:MESHPOOL_HOME) { $f = Join-Path $Dir "meshpool.config" }
+  (Test-Path $f) -and (Select-String -Path $f -Pattern '^(MESHPOOL_API_KEY=.|OPENAI_API_KEY=.|MH_PROVIDER=chatgpt)' -Quiet)
+}
 
 # Straight into setup: pick how meshpool runs, where it works, and what it may do. Then the session starts.
 if (-not $env:MESHPOOL_NO_SETUP -and -not (Ready)) {
   $env:MESHPOOL_FROM_INSTALLER = "1"
-  try { & "$Bin\meshpool.cmd" setup } catch {}
+  try { & "$Bin\meshpool.cmd" setup } catch { Say "  ${Dim}Setup did not finish ($($_.Exception.Message)). Run meshpool setup to try again.$Off" }
   Remove-Item Env:\MESHPOOL_FROM_INSTALLER -ErrorAction SilentlyContinue
   Say ""
 }
 if (Ready) { Say "  ${Blue}meshpool is ready.$Off Go to a project folder and type ${Blue}meshpool$Off" }
-else { Say "  ${Blue}meshpool is installed.$Off Type ${Blue}meshpool$Off to set it up and start." }
+else {
+  Say "  ${Blue}meshpool is installed.$Off Type ${Blue}meshpool$Off to set it up and start."
+  Say ""
+  Say "  ${Dim}No key needed to look around. This prices an example, offline, with no model call:$Off"
+  & "$Bin\meshpool.cmd" shadow --sample
+  Say "  ${Dim}Price your own usage: meshpool shadow FILE.jsonl$Off"
+}
+Say "  ${Dim}This terminal install cannot recalculate Excel formulas or render decks. The desktop app can: run this with MESHPOOL_APP set to 1.$Off"
 Say "  ${Dim}meshpool ui opens the full app in your browser. meshpool setup changes your choices.$Off"
 Say ""
 } catch {
@@ -290,7 +348,11 @@ Say ""
   Write-Host "  $Red✗$Off $m"
   Write-Host ""
   $global:LASTEXITCODE = 1
+  $Failed = $true
 } finally {
   if (Test-Path $Tmp) { Remove-Item -Recurse -Force $Tmp -ErrorAction SilentlyContinue }
 }
+# A failed install must not look like a successful one to `$?`: a silenced non-terminating error sets it to false
+# without printing anything (the message was shown above) and without closing the user's window.
+if ($Failed) { Write-Error "meshpool was not installed." -ErrorAction SilentlyContinue }
 } @args
