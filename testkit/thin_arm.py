@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -45,17 +46,38 @@ TOOL = {"type": "function", "function": {"name": "run_python", "description": "R
 
 
 def chat(base: str, key: str, body: dict) -> dict:
-    req = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
-                                 {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
-    with urllib.request.urlopen(req, timeout=600) as r:
-        return json.loads(r.read())
+    """One model call; a 5xx or a dropped connection is tried again (the first comparison run died on a single 502)."""
+    last = None
+    for wait in (0, 3, 10, 30, 60):
+        time.sleep(wait)
+        req = urllib.request.Request(base.rstrip("/") + "/chat/completions", json.dumps(body).encode(),
+                                     {"Content-Type": "application/json", "Authorization": f"Bearer {key}"})
+        try:
+            with urllib.request.urlopen(req, timeout=600) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            last = e
+            if e.code < 500 and e.code != 429:
+                raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            last = e
+    raise last
+
+
+def thin(msgs: list, keep: int = 4, cap: int = 1500) -> list:
+    """The history sent back each turn with all but the last `keep` tool results cut to `cap` characters: the full
+    history re-sent every turn is what spent the whole budget in 40 turns (comparison run, 8 Dec 2026)."""
+    tool_idx = [i for i, m in enumerate(msgs) if m.get("role") == "tool"]
+    old = set(tool_idx[:-keep]) if keep else set(tool_idx)
+    return [dict(m, content=str(m["content"])[:cap] + " ...[older output cut]") if i in old and len(str(m["content"])) > cap
+            else m for i, m in enumerate(msgs)]
 
 
 def run_python(code: str, work: Path, timeout: int = 300) -> str:
     env = dict(os.environ, PYTHONPATH=os.pathsep.join([str(REPO / "app"), os.environ.get("PYTHONPATH", "")]))
     try:
         p = subprocess.run([sys.executable, "-c", code], cwd=work, env=env, capture_output=True, text=True, timeout=timeout)
-        out = (p.stdout + ("\n[stderr]\n" + p.stderr if p.stderr else ""))[-6000:]
+        out = (p.stdout + ("\n[stderr]\n" + p.stderr if p.stderr else ""))[-3500:]
         rc = f"\n[exit {p.returncode}]"
     except subprocess.TimeoutExpired:
         out, rc = "", f"\n[timed out after {timeout}s]"
@@ -85,7 +107,7 @@ def main() -> int:
     base, key, model = os.environ["MESHPOOL_BASE_URL"], os.environ["MESHPOOL_API_KEY"], os.environ["MH_MODEL"]
     spent, t0, trace = 0.0, time.time(), (work / "trace.jsonl").open("a")
     for turn in range(a.max_turns):
-        r = chat(base, key, {"model": model, "messages": msgs, "tools": [TOOL], "max_tokens": 16000})
+        r = chat(base, key, {"model": model, "messages": thin(msgs), "tools": [TOOL], "max_tokens": 12000})
         u = r.get("usage") or {}
         spent += (u.get("prompt_tokens", 0) * a.price_in + u.get("completion_tokens", 0) * a.price_out) / 1e6
         m = r["choices"][0]["message"]
