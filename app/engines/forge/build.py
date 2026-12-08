@@ -2943,6 +2943,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     if not insert and not start and os.environ.get("MH_DOSSIER", "1") != "0":
         from engines.forge import critics as _CR, research as _RS
         ok_, why_ = _RS.allowed(client, rules, brief, research)
+        if not ok_:                                   # never silent: a deck with no researched numbers says why
+            print(f"RESEARCH: skipped ({why_})", file=sys.stderr)
+            (out / "research_skipped.json").write_text(json.dumps({"why": why_}))
+            TLN.fallback("research dossier", why_)
         if ok_:
             from engines.research.dossier import build_dossier
             dossier = build_dossier(brief, facts, client=client,

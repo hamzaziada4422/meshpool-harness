@@ -216,7 +216,9 @@ def test_a_failed_code_writer_falls_back_loudly(live, tmp_path, monkeypatch):
     fb = json.loads((tmp_path / "fallback.json").read_text())
     assert fb["from"] == "code" and fb["to"] == "structured"
     tl = json.loads((tmp_path / "timeline.json").read_text())
-    assert tl["fallbacks"][0]["what"] == "code-mode deck writer" and "structured" in tl["fallbacks"][0]["why"]
+    cw = [f for f in tl["fallbacks"] if f["what"] == "code-mode deck writer"]
+    assert cw and "structured" in cw[0]["why"]
+    assert any(f["what"] == "research dossier" for f in tl["fallbacks"])        # a deck without research says why
     assert (tmp_path / "deck.pptx").exists()      # and the deck still comes out
 
 
