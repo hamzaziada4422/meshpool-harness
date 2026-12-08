@@ -118,11 +118,17 @@ def log_line(n: int, m: int, mine: int = 0) -> str:
 
 def default_slots_dir() -> str:
     """The folder every Meshpool process shares for its slot lock files unless MH_SLOTS_DIR names another."""
+    import hashlib
     import tempfile
     try:                                # per user: another user's folder in a shared /tmp cannot be written
         tag = str(os.getuid())
     except AttributeError:              # Windows: the temp folder is already per user
         tag = ""
+    # A run with its own data folder (a bench, a test, a second install) keeps its own slots: Dec 2026, seven bench runs
+    # on the user's Mac shared his folder and took the slots his chat needed ("1 of 1 in use" for 20 minutes)
+    home = os.environ.get("MESHPOOL_HOME") or ""
+    if home:
+        tag += "-" + hashlib.sha1(os.path.realpath(home).encode()).hexdigest()[:8]
     return os.path.join(tempfile.gettempdir(), "meshpool-gateway-slots" + (f"-{tag}" if tag else ""))
 
 
@@ -206,6 +212,8 @@ class Gate:
             self.host = ""
         self._live: int | None = None                # lowered after a 429; None: at the cap
         self._ups = 0                                # good calls in a row since it was lowered
+        self._t_degraded = 0.0                       # when it was degraded / throttled: the limit comes back with time too
+        self._t_throttled = 0.0
 
     @property
     def cap(self) -> int:
@@ -213,8 +221,37 @@ class Gate:
         fixed = _fixed_inflight()
         return self.base_cap if fixed is None else fixed
 
+    def _recover(self) -> None:
+        """Dec 2026: a few failures left an app at one call at a time, and the way back needed calls to finish, which
+        the one slot never let happen while a chat waited. The limit now also comes back with time."""
+        try:
+            wait = float(os.environ.get("MH_GATE_RECOVER_S") or 45)    # seconds before a lowered limit steps back up
+        except ValueError:
+            wait = 45.0
+        now = time.time()
+        if self.degraded and now - self._t_degraded > wait:
+            self.degraded, self.ok_streak = False, 0
+        if self._live is not None and now - self._t_throttled > wait:
+            self._live = min(self.cap, self._live * 2)
+            self._t_throttled = now
+            if self._live >= self.cap:
+                self._live = None
+
+    def reason(self) -> str:
+        """Why a call is waiting, in plain words (never the numbers; those go to the log)."""
+        if self.degraded:
+            return "the model service had errors, so calls go one at a time for a moment"
+        if self._live is not None:
+            return "the model service asked this app to slow down, so fewer calls run at once"
+        if _fixed_inflight() is not None:
+            return f"your settings allow {self.cap} model call{'s' if self.cap != 1 else ''} at a time"
+        if self.slots is not None and self.slots.held > self.mine:
+            return "other Meshpool work on this computer is using the model"
+        return "the model is busy with other requests"
+
     @property
     def limit(self) -> int:
+        self._recover()
         if self.degraded:
             return 1
         cap = self.cap
@@ -223,12 +260,14 @@ class Gate:
     def degrade(self):
         with self.cond:
             self.degraded, self.ok_streak = True, 0  # while something recovers: one call at a time
+            self._t_degraded = time.time()
 
     def throttled(self):
         """The endpoint said 429 or "too many concurrent requests": halve the live limit."""
         with self.cond:
             cur = self.cap if self._live is None else min(self.cap, self._live)
             self._live, self._ups = max(1, cur // 2), 0
+            self._t_throttled = time.time()
 
     def acquire(self, check_stop, emit=None):
         t0 = time.time()
@@ -238,7 +277,8 @@ class Gate:
             st["waited"] = True
             if emit and not st["told"]:
                 st["told"] = True
-                emit({"type": "gate", "state": "waiting", "inflight": self.inflight, "limit": self.limit})
+                emit({"type": "gate", "state": "waiting", "inflight": self.inflight, "limit": self.limit,
+                      "reason": self.reason()})
 
         def tick():
             check_stop()

@@ -41,3 +41,35 @@ def test_the_threads_model_is_set_under_each_harnesss_own_id(ids, want):
     a._request = lambda method, params, timeout=0: sent.append(params["modelId"])
     a._apply_model()
     assert sent == [want]
+
+
+def test_an_outside_harness_server_never_inherits_one_chats_check_run(tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_CHECK_RUN", "chatA:1")
+    assert "MH_CHECK_RUN" not in ACP.passthrough_env()
+    assert "MH_CHECK_RUN" not in _env(ACP.office_server([str(tmp_path)]))
+
+
+def test_a_tool_server_follows_its_own_chats_newest_turn(tmp_path, monkeypatch):
+    from meshpool_harness import checks as CK
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path))
+    monkeypatch.delenv("MH_CHECK_RUN", raising=False)
+    CK.begin("chatA:100")
+    CK.begin("chatB:101")                                       # another chat began a turn later
+    monkeypatch.setenv("MH_CHAT_ID", "chatA")
+    CK._RUN.set("")                                             # the server process has no context of the app's
+    monkeypatch.setenv("MH_CHECK_RUN", "chatB:101")             # even with the other chat's run baked in
+    assert CK.current() == "chatA:100"
+    CK.begin("chatA:102")
+    assert CK.current() == "chatA:102"
+    CK.end("chatA:102"), CK.end("chatB:101"), CK.end("chatA:100")
+
+
+def test_the_router_picks_meshpool_unless_outside_harnesses_are_switched_on(monkeypatch):
+    from meshpool_harness.hrouter import harness_select as HS
+    monkeypatch.setattr(HS, "pick", lambda *a, **k: {"harness": "opencode", "reason": "scored best"})
+    monkeypatch.setattr(HS, "load_scorecard", lambda: {})
+    monkeypatch.setattr(HS, "log_decision", lambda *a, **k: None)
+    monkeypatch.delenv("MH_OUTSIDE_HARNESSES", raising=False)
+    assert HS.base_id(HS.select("make a deck about the water cycle", model="m")["harness"]) == HS.DEFAULT
+    monkeypatch.setenv("MH_OUTSIDE_HARNESSES", "1")
+    assert HS.select("make a deck about the water cycle", model="m")["harness"] == "opencode"

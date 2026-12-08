@@ -102,3 +102,22 @@ def test_a_deck_still_ships_when_every_model_call_hangs(live, tmp_path, monkeypa
     except Exception as e:                                            # a clear failure, never a hang
         assert "did not answer" in str(e) or "no JSON" in str(e), str(e)[:200]
     assert time.monotonic() - t0 < 60
+
+
+def test_a_simple_deck_gets_one_review_round_and_a_short_budget(live, tmp_path, monkeypatch):
+    monkeypatch.delenv("MH_REVIEW_ROUNDS", raising=False)
+    monkeypatch.delenv("MH_DECK_BUDGET_S", raising=False)
+    res = B.build(BRIEF + "\n[simple deck]", str(tmp_path), slides_wanted=4, client=Stub(_improving), rules=live, task_id="t")
+    rv = json.loads((tmp_path / "review.json").read_text())
+    assert len(rv["rounds"]) == 1 and res["timeline"]["budget_s"] == 420
+    assert "[simple deck]" not in json.dumps(json.loads((tmp_path / "slides.json").read_text()))
+
+
+def test_make_deck_marks_only_a_plain_short_ask_as_simple(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    sent = []
+    monkeypatch.setattr(O, "_engine", lambda kind, brief, files, save_as=None: sent.append(brief) or ("ok", False))
+    monkeypatch.setenv("MH_ASK_AUTO", "1")
+    O.make_deck("Make a PowerPoint about the water cycle", brief_ok=True)
+    O.make_deck("Make a deck on Q3 revenue of 120m", brief_ok=True)
+    assert "[simple deck]" in sent[0] and "[simple deck]" not in sent[1]

@@ -185,7 +185,7 @@ def test_a_waiting_call_says_so_and_the_snapshot_shows_it(env, monkeypatch):
     assert snap == [{"endpoint": "llm.meshpool.ai", "inflight": 1, "limit": 1, "cap": 1, "waiting": 1,
                      "degraded": False, "down_models": []}]
     assert KEY not in json.dumps(snap)
-    assert {"type": "gate", "state": "waiting", "inflight": 1, "limit": 1} in events
+    assert any(e.get("type") == "gate" and e.get("state") == "waiting" and e.get("inflight") == 1 and e.get("limit") == 1 and e.get("reason") for e in events)
     assert [e["text"] for e in events if e["type"] == "status"] == [
         GW.wait_line(1, 1)]
     h.release(True, first)

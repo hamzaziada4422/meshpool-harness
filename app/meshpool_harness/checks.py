@@ -87,8 +87,14 @@ def begin(run_id: str) -> None:
         _file(run_id).write_text("", encoding="utf-8")
         _pointer().write_text(json.dumps({"run": str(run_id), "ts": time.time()}), encoding="utf-8")
         os.environ["MH_CHECK_RUN"] = str(run_id)
+        chat = str(run_id).split(":", 1)[0]               # a tool server started for this chat finds its run by MH_CHAT_ID
+        _chat_pointer(chat).write_text(json.dumps({"run": str(run_id), "ts": time.time()}), encoding="utf-8")
     except OSError:
         pass
+
+
+def _chat_pointer(chat: str) -> Path:
+    return _dir() / f"chat-{_safe(chat)}.json"
 
 
 def end(run_id: str) -> None:
@@ -114,6 +120,14 @@ def current() -> str:
             live = own in _ACTIVE             # bound here and not ended (a thread reused after end() falls through)
         if live and (C.home() / "checks" / f"{_safe(own)}.jsonl").is_file():   # and its record is in this data folder
             return own
+    chat = os.environ.get("MH_CHAT_ID", "")               # a server started for one chat: that chat's newest turn
+    if chat:
+        try:
+            d = json.loads(_chat_pointer(chat).read_text(encoding="utf-8"))
+            if time.time() - float(d.get("ts", 0)) < STALE_S:
+                return str(d.get("run", ""))
+        except (OSError, ValueError):
+            pass
     rid = os.environ.get("MH_CHECK_RUN", "")
     if rid:
         return rid

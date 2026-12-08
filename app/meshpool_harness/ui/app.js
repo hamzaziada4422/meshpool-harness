@@ -2330,7 +2330,7 @@ function applyEvRaw(ev) {
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !cur.gateEl.isConnected) cur.gateEl = null;
       if (ev.state === "waiting") {
-        const t = `Waiting for a free model slot (${ev.inflight ?? "?"} of ${ev.limit ?? "?"} in use)...`;
+        const t = ev.reason ? `Waiting: ${ev.reason}. Yours starts as soon as there is room.` : "Waiting: the model is busy with other requests right now. Yours starts as soon as there is room.";
         if (cur.gateEl) cur.gateEl.innerHTML = esc(t); else cur.gateEl = add(esc(t), "note gate");
       } else if (cur.gateEl) { cur.gateEl.remove(); cur.gateEl = null; }
       break; }

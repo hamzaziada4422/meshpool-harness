@@ -330,7 +330,10 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
         ask = _peers_gate(request, files, "make_deck")
         if ask:
             return ask, False
-    return _engine("slides", BR.complete(request, files, fields), files, save_as)
+    # a short ask with no files and no figures of its own (water cycle, 8 slides at most): one review round, 7 minutes
+    plain = (len(request or "") < 300 and not files and int(slides or 8) <= 8
+             and not any(ch.isdigit() for ch in request or ""))
+    return _engine("slides", BR.complete(request, files, fields) + ("\n[simple deck]" if plain else ""), files, save_as)
 
 
 def add_slides(deck: str, request: str, slides: int = 1, files: list | None = None):

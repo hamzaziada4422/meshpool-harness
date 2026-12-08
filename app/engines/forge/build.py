@@ -2798,7 +2798,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     from engines.forge import timeline as TLN
-    TLN.begin()
+    # A simple deck (a short ask, few slides, no figures or files given) gets one review round and a 7-minute budget:
+    # the water-cycle deck took 9.5 minutes and 243 model calls (Dec 2026). MH_SIMPLE_DECK=0 gives it the full loop.
+    simple = os.environ.get("MH_SIMPLE_DECK", "1") != "0" and "[simple deck]" in (brief or "") and not insert
+    brief = (brief or "").replace("[simple deck]", "").strip()
+    TLN.begin(420 if simple else None)
     client = TLN.GuardedClient(client)              # every model call has a deadline: one retry, then a clear failure
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
@@ -3097,7 +3101,7 @@ supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if s
     research_log: list[dict] = []
     sb: dict = {"rounds": [], "research_allowed": rs_ok, "why_no_research": rs_why or None}
     if panel_on and not start:                         # a resumed run keeps its storyline; the deck panel still runs
-        max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
+        max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or (1 if simple else cfg["max_storyboard_rounds"]))))
         for rnd in range(1, max_sb + 1):
             if rnd > 1 and TLN.over_budget("storyboard review"):
                 break
@@ -3903,7 +3907,7 @@ slide JSON.
 
         best = None
         stall = 0
-        max_rv = _cap(max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or cfg["max_review_rounds"])))
+        max_rv = _cap(max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or (1 if simple else cfg["max_review_rounds"]))))
         for rnd in range(1, max_rv + 1):
             if rnd > 1 and TLN.over_budget("deck review"):
                 break

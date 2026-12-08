@@ -164,10 +164,14 @@ def select(prompt: str, workdir: str | None = None, model: str | None = None, *,
     card = card if card is not None else load_scorecard()
     got = pick(card, model or os.environ.get("MH_MODEL") or "", cat, avail,
                tie=TIE if tie is None else tie, min_tasks=MIN_TASKS if min_tasks is None else min_tasks)
+    # MH_OUTSIDE_HARNESSES=1: the router may choose OpenCode, Codex, Hermes or Pi. Off by default: one agent, meshpool's
+    # own loop (Hamza, Dec 8: the same prompt went to OpenCode in one chat and to meshpool in another)
+    if got and base_id(got["harness"]) != DEFAULT and os.environ.get("MH_OUTSIDE_HARNESSES") != "1":
+        got = None
     if got:
         harness, why = got["harness"], got["reason"]
     else:
-        harness, why = DEFAULT, "no scorecard evidence for this category: meshpool's own harness"
+        harness, why = DEFAULT, "meshpool's own harness (the only agent unless MH_OUTSIDE_HARNESSES=1, or no scorecard evidence)"
     profile = ""
     if base_id(harness) == DEFAULT:
         profile = harness.split(":", 1)[1] if ":" in harness else default_profile(cat, cl.get("route"))

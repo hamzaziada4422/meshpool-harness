@@ -286,8 +286,10 @@ NET_ENV = ("HTTPS_PROXY", "HTTP_PROXY", "ALL_PROXY", "NO_PROXY", "https_proxy", 
 def passthrough_env() -> dict:
     """The network settings and Meshpool's own settings (MH_*, MESHPOOL_*) of this process, for a Meshpool server
     that an outside agent starts."""
+    # MH_CHECK_RUN is one chat's turn: a server that outlives the turn with it baked in records every later check of
+    # every chat into that first run (Dec 2026: the failed deck chat showed another chat's stage lines)
     return {k: v for k, v in os.environ.items()
-            if v and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
+            if v and k != "MH_CHECK_RUN" and (k in NET_ENV or k.startswith("MH_") or k.startswith("MESHPOOL_"))}
 
 
 def mcp_servers_for_acp(roots: list[str], chat: str = "") -> list[dict]:
