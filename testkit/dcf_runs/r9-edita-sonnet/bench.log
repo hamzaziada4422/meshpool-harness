@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 1580, "state": "working", "error": null, "build_usd": 3.51, "workbook": "edita/Edita_DCF (2).xlsx", "deck": null, "rubric_score": 7.1, "rubric_blocking": 2, "rubric_passed": false, "rubric_failed": ["M1 revenue_build", "M32 gap_explained", "M36 structure", "M38 football_complete"], "md_workbook": {"overall": 4.85, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Revenue is last year's figure grown at one rate: B7 =rev_start, F7 =E7*(1+F6), with rev_start =revenue_base*(1+rev_growth). The 20.0% to 8.6% fade is
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | 7.1 | M1 revenue_build, M32 gap_explained, M36 structure, M38 football_complete | 4.85 revise | None  | 1580s | $3.51 |
+
+Build spend (app usage): $3.51; reviewer calls not included.

@@ -1,0 +1,36 @@
+{
+ "currency": "EGP",
+ "units": "millions",
+ "source": "Edita FY2025 and 3Q2026 earnings releases (IFRS)",
+ "years": {
+  "2024": {
+   "revenue": 16146.5,
+   "gross_profit": 4906.3,
+   "operating_income": 2164.0,
+   "da": 373.5,
+   "capex": 1201,
+   "net_income": 1415.4,
+   "inventory": 3034.0,
+   "receivables": 338.4,
+   "payables": 923.6,
+   "cash": 1324.2
+  },
+  "2025": {
+   "revenue": 20915.1,
+   "gross_profit": 7085.6,
+   "operating_income": 3542.1,
+   "da": 478.0,
+   "capex": 1392.8,
+   "net_income": 2442.3,
+   "pretax_income": 3450.8,
+   "income_tax": 1008.5,
+   "interest_expense": 139.4,
+   "inventory": 2315.1,
+   "receivables": 358.1,
+   "payables": 1515,
+   "cash": 4741.1,
+   "short_debt": 771.4,
+   "long_debt": 4474.6
+  }
+ }
+}
