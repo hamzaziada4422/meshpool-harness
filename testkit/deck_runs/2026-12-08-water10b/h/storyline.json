@@ -1,0 +1,325 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "Sun and gravity recycle water endlessly, but only 2.5% is freshwater and warming strains when it arrives",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F7",
+    "F9",
+    "F12",
+    "F2"
+   ],
+   "needs": "Cover with the answer in the title, subtitle 'The water cycle explained for a general reader', dated December 2026.",
+   "dashes": [
+    "Only 2.5% of Earth's water is freshwater (F7)",
+    "Energy from the sun and gravity drive the continual movement of water between pools (F9)",
+    "Cover date: December 2026 (F2)"
+   ],
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Cover carries the answer"
+   },
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Executive summary",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "Sun and gravity recycle water endlessly, but only 2.5% is freshwater and warming strains when it arrives",
+   "archetype": "executive_summary",
+   "visual": "executive summary with three points and three big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F5",
+    "F12",
+    "F13",
+    "F14"
+   ],
+   "needs": "Governing thought as title; one point per section in order (1 two forces over and under ground; 2 scarcity is storage, 0.025% in sight; 3 warming gives more rain, less snow, risk of floods and droughts); metrics 96.5%, 2.5%, 0.025%; no decision line.",
+   "dashes": [
+    "Point 1: sun lifts water and gravity returns it, and some soaks underground and comes back to rivers and springs (F9, F5)",
+    "Point 2: oceans hold 96.5% of water, freshwater is 2.5%, and lakes, rivers, air and life hold about 0.025% of all water (F6, F7, F8)",
+    "Point 3: higher temperatures increase evaporation and precipitation, with less snow, more rain, and floods and droughts that may grow more frequent and severe (F12, F14, F13)",
+    "Metrics: 96.5% of water is in the oceans (F6); 2.5% is freshwater (F7); 0.025% is derived as 1% of 2.5% (F7, F8)"
+   ],
+   "insight": "The cycle never stops, but the share people can use is tiny and its timing is changing.",
+   "implication": "Readers should hold three ideas: two forces drive the loop, usable water is a sliver, and warming changes its timing.",
+   "why_it_matters": "It answers the reader's fear that their water is less secure than it looks.",
+   "exhibit": {
+    "kind": "kpi",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Three big numbers beside three one-line arguments"
+   },
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Two forces, sun and gravity, run the whole cycle above and below ground",
+   "section_no": "1",
+   "section_icon": "sun",
+   "title": "Two forces run the whole cycle: the sun lifts water and gravity brings it back, over and under ground",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "One loop labelled 'sun lifts, gravity returns': evaporation and transpiration up (sun), condensation into clouds, precipitation down (gravity), surface runoff to rivers and sea, and a below-ground branch (infiltration, recharge, subsurface flow, discharge to rivers, ocean and springs). The eight named fluxes appear as small labels, not in the headline. Footnote: the sources give no annual flow volumes or residence times for any store.",
+   "dashes": [
+    "Sun lifts: the sun's energy turns liquid water into vapor, which forms clouds when it condenses (F10, F4)",
+    "Gravity returns: it makes rain, snow and hail fall from clouds and water flow downhill on land (F11)",
+    "Below ground: water soaks in through infiltration and recharge, then returns to rivers, the ocean and springs (F5)",
+    "Eight named fluxes sort into these two forces: evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff, subsurface flow (F3)",
+    "Sun and gravity together drive the continual movement of water between pools (F9)"
+   ],
+   "insight": "Eight named processes reduce to one idea: the sun lifts water and gravity returns it, on the surface and underground.",
+   "implication": "Rain that soaks in is stored, not lost, so the water under our feet is part of the same cycle as rivers and clouds.",
+   "why_it_matters": "A general reader keeps a simple model instead of a glossary, and sees that hidden groundwater feeds the rivers and springs they know.",
+   "exhibit": {
+    "kind": "cycle",
+    "library_kind": "cycle",
+    "chart_kind": "",
+    "why": "The structure of the message is a loop that feeds itself, with a second route below ground"
+   },
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Almost all water is salty, frozen or underground; only 0.025% sits in lakes, rivers, air and life",
+   "section_no": "2",
+   "section_icon": "drop",
+   "title": "Only 0.025% of Earth's water sits in lakes, rivers, air and living things",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "part_whole",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "needs": "Panel 1 (share of all water): oceans 96.5%, freshwater 2.5%, other water 1.0% (derived as 100 less 96.5 less 2.5). Panel 2 (share of freshwater): glaciers and permanent snow 69%, groundwater 30%, lakes, rivers, atmosphere and biota 1%. Panel 3: callout showing the arithmetic, 69% + 30% = 99% of freshwater locked in ice or underground; 1% x 2.5% = 0.025% of all water. Each panel labels its own base. Source lines name USGS for F6 and F7 and the Wikipedia 'Water' article for the freshwater split (F8).",
+   "dashes": [
+    "Oceans hold about 96.5% of Earth's water; about 71% of the surface is water-covered (F6)",
+    "Only 2.5% of Earth's water is freshwater (F7)",
+    "Of freshwater, 69% is in glaciers and permanent snow, 30% is groundwater and 1% is in lakes, rivers, the atmosphere and biota (F8)",
+    "Derived: 69% + 30% = 99% of freshwater is ice or groundwater; 1% of 2.5% is about 0.025% of all water (F7, F8)"
+   ],
+   "insight": "Scarcity is about where water is stored, not how much exists: nearly all of it is salty, frozen or underground.",
+   "implication": "Water security depends on the ice and groundwater stores as well as on rainfall, and any shift in timing acts on a very small visible base.",
+   "why_it_matters": "It shows the reader why a cycle that never loses water can still leave little to drink.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "Nested part-of-whole bars with the derivation shown"
+   },
+   "_viz": {
+    "intent": "part_whole",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "part_whole fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Warming intensifies the cycle: more rain, less snow, and riskier floods and droughts",
+   "section_no": "3",
+   "section_icon": "thermometer",
+   "title": "Warming speeds up the cycle, but more rain does not mean more usable water",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F12",
+    "F13",
+    "F14",
+    "F17",
+    "F8"
+   ],
+   "needs": "Four rows, two columns (what the sources say; what it means for the reader). Row 1 Heat: higher temperatures increase evaporation and precipitation (F12). Row 2 Snow to rain: generally less snowfall and more rainfall in a warmer climate (F14), while snow and ice are the largest freshwater store at 69% (F8). Row 3 Extremes: droughts and floods may both become more frequent and severe, in different regions at different times (F13). Row 4 Land use: urbanization, agricultural expansion and deforestation also change the cycle (F17), with no effect on infiltration claimed. The link to usable supply is labelled as our reading, once, in plain words. No decision or recommendation; the slide reports what the sources say.",
+   "dashes": [
+    "Rising temperatures will increase evaporation and lead to increases in precipitation (F12)",
+    "There will generally be less snowfall and more rainfall in a warmer climate (F14)",
+    "Droughts and floods may both become more frequent and more severe, in different regions at different times (F13)",
+    "Land use changes such as urbanization, agricultural expansion and deforestation also alter the cycle (F17)"
+   ],
+   "insight": "Warming makes the cycle more intense rather than more generous: total rain rises, but snow storage shrinks and swings between flood and drought may widen.",
+   "implication": "What matters for supply is when and how water arrives and where it is stored, not only how much falls.",
+   "why_it_matters": "It tells the reader that the water they depend on is less secure than a rising rainfall total suggests, because the usable share is already about 0.025%.",
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Parallel changes, each with its source claim and meaning, drawn as icon rows"
+   },
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  }
+ ]
+}

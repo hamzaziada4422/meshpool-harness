@@ -1,0 +1,432 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 7.0,
+    "proof": 7.0,
+    "visuals": 6.0,
+    "craft": 5.0,
+    "language": 7.0
+   },
+   "overall": 6.4,
+   "calibrated": 6.4,
+   "verdict": "revise",
+   "headline": "The argument is right and the order is right, but slide 3's diagram is broken and slide 5 ends on 'pay attention' instead of a call to act.",
+   "issues": [
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, loop diagram",
+     "issue": "Box '4 Water runs downhill' overlaps boxes 3 and 5. The only connectors are two short vertical lines on the sides, so the top and bottom links have no connector and no arrow shows direction. A loop with no arrows does not read as a loop.",
+     "fix": "Redraw as a clean ring of six equal boxes with arrowheads from 1 to 6 and back to 1. Leave gaps between boxes. Use no overlaps.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, box colours vs subtitle",
+     "issue": "The subtitle says 'the sun lifts (steps 1 and 2), gravity returns (steps 3 to 6)'. The boxes alternate dark and grey (1, 3, 5 dark; 2, 4, 6 grey). The colour contradicts the claim and has no legend.",
+     "fix": "Colour steps 1-2 in one colour (sun) and steps 3-6 in another (gravity). Add a two-item legend. Mark the below-ground branch (steps 5-6) with an outline or label.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, right column bullets",
+     "issue": "Two bullets talk to the author, not the reader: 'Eight named fluxes sort into these two forces, so a reader needs the model, not the glossary' and 'Flow volumes and residence times for the two routes are not covered here'. The other three bullets repeat the diagram boxes.",
+     "fix": "Cut the 'needs the model' bullet. Move the volumes disclaimer to the footnote, where it already sits. Use the column to show which of the eight terms sit under 'sun' and which under 'gravity'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 5, close of deck",
+     "issue": "The deck ends on 'pay attention to how water is stored and managed, not only to how much falls.' That is an observation, not an ask. The machine check says there is no recommendation. I only half agree: the thesis is on slide 2 and the so-whats are real. But a reader leaves with nothing to do or watch. There are no next steps.",
+     "fix": "Add a closing row or box on slide 5 that says what the reader should watch or ask, for example 'ask how your local supply is stored (snowpack, groundwater, reservoir), not only how much it rains'. Use only claims already in the sources.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 1, slide 2, slide 4 (lead number)",
+     "issue": "The cover leads with '2.5% is freshwater'. Slide 2 and slide 4 lead with '0.025%'. The third scope label also drifts: slide 2 title says 'lakes, rivers and air', slide 4 title says 'lakes, rivers, air and living things', and the slide 4 card says 'surface and air'. A reader cannot tell which number is the headline or what it covers.",
+     "fix": "Pick 0.025% as the lead and carry it on the cover. Use one phrase everywhere: 'lakes, rivers, air and living things'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2, title",
+     "issue": "'Water recycles forever, but 0.025% of it is in lakes, rivers and air, and warming changes when it arrives' wraps to two lines with the orphan 'arrives'. 'changes when it arrives' is vague. It nearly duplicates the cover. The machine flag that the page only describes data is overdone: the page does carry the thesis. The title just does not say the so-what.",
+     "fix": "Retitle: 'Only 0.025% of water is easy to reach, and warming makes its arrival more erratic: judge security by storage, not rainfall'. Trim it to fit two balanced lines or shorten it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4, chart and cards",
+     "issue": "The page has two 1% figures that mean different things. 'Other water 1.0%' (left chart) is the remainder of all water. '1%' (right chart) is the share of freshwater. The reader will conflate them. The key number, 0.025%, is in a card and not in a chart. The three cards repeat the chart numbers. The right column ends in empty space beside the cards, and the card row stops at about x=735 while the So-what box runs full width.",
+     "fix": "Rename 'Other water' to 'Saline and other, 1.0%' or drop that bar. Show the 0.025% as a callout bar or bracket on the right chart. Drop the 2.5% and 99% cards. Make the card and So-what edges line up.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "research",
+     "where": "slide 4, bullet 1",
+     "issue": "'cover about 71% of the surface' is not in the footnote's derivations or in the fact base I can see. It is also not needed for the argument.",
+     "fix": "Cite it to USGS or cut it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5, 'Land use' row",
+     "issue": "The right column says 'the sources do not say how it changes soaking in'. That is an admission, not a supply implication. The row does not support the title and carries no so-what. Elsewhere the right column is honest, but it is all inference with no number. 'Faster cycle' only restates the title.",
+     "fix": "Fold land use into a footnote or into the floods and droughts row. Give 'Faster cycle' a sharper consequence tied to the 0.025% base, or merge it with the title claim.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 2, 3 and 4 titles",
+     "issue": "Titles wrap to two lines with a one-word orphan ('arrives', 'ground'). Slides 4 and 5 sit at one line, and the gap below the title differs.",
+     "fix": "Shorten titles to fit one line or break them evenly. Fix the title-to-body gap on every page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1, cover",
+     "issue": "The title sits mid-page and the bottom half is empty. The subtitle 'The water cycle explained' is a topic label. The date is December 2026.",
+     "fix": "Anchor the title block lower or higher. Keep the subtitle short. Check the date.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 2, rows 1-3",
+     "issue": "Three text boxes under the number cards. There is no visual for the argument. The three cards duplicate slide 4.",
+     "fix": "Keep one hero number. Turn rows 1-3 into a simple three-step chain (cycle, storage, warming) with a figure per step.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Is the 'about 71% of the surface' ocean cover figure on slide 4 in the USGS source, and what exactly does it say?",
+     "why": "The figure appears only in a bullet, with no citation. It should be sourced or cut."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 1,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.0,
+    "consistency": 6.0,
+    "sourcing": 5.0,
+    "rigour": 6.0,
+    "honesty": 7.0,
+    "polish": 6.0
+   },
+   "overall": 5.95,
+   "calibrated": 5.95,
+   "verdict": "revise",
+   "headline": "The storyline is clean and the 2.5% / 99% / 0.025% arithmetic ties, but the hero number is labelled more narrowly than its derivation supports, groundwater is called 'out of reach' on one page and 'feeds the rivers we see' on the next, and a general-public deck leans on Wikipedia.",
+   "issues": [
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slides 2 and 4, the 0.025% card ('of all water is in lakes, rivers, air and life' / 'of all water is surface and air')",
+     "issue": "The 0.025% is derived as 1% x 2.5%. The 1% is the residual after 69% ice and 30% groundwater, and the deck labels it 'lakes, rivers, air and life'. A residual is not an itemised sum. It may also contain soil moisture, swamps and ground ice/permafrost, which the sources do not break out. Slide 4 already admits that 'Other = ... not itemised' for the other 1.0%, but applies no such caveat here. The headline number of slides 2 and 4 therefore rests on a label the sources do not support.",
+     "fix": "Check the USGS component table. Either relabel the residual as 'all other freshwater (lakes, rivers, soil moisture, atmosphere, living things, ground ice)' and keep 0.025%, or sum the itemised components and use that figure. Use one label for the 0.025% on slides 2 and 4, and make the derivation footnote say the 1% is a residual.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, 'What it means' bullets 1-2 and slide 2 point 2 ('locked in ice or underground')",
+     "issue": "Bullet 1 says water is 'stored out of reach'. Bullet 2 says groundwater 'also feeds the rivers and springs we see'. Slide 3 says the ground 'releases it' to rivers and springs. Groundwater cannot be both out of reach and part of the supply. 'Locked' is accurate for ice but not for the 30% held as groundwater. The title's 'Only 0.025%...' implies that is all anyone can use, and the deck gives nothing that supports that.",
+     "fix": "Split the stores. Ice is locked. Groundwater is stored and renewed through infiltration, and it is accessible only through wells and springs. Reword slide 4 bullet 1 to 'most freshwater is in ice or underground, not in rivers and lakes', and reword slide 2 point 2 to 'locked in ice or stored underground'. Drop any wording that says people cannot use the 99%.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, left diagram and bullet 4 ('Eight named fluxes sort into these two forces')",
+     "issue": "The diagram groups step 2, condensation, under 'the sun lifts'. Condensation is vapour cooling into clouds and is neither solar lifting nor gravity. The claim that all eight fluxes sort cleanly into two forces is stated as fact. It was the analysis's own reasoning, and the deck does not show the sorting. The page also uses three counts (two forces, six steps, eight fluxes) with no map between them.",
+     "fix": "Add a small mapping: evaporation, transpiration and sublimation = sun; condensation = the hand-off; precipitation, runoff, infiltration and subsurface flow = gravity. Retitle step 2 'Vapor cools and condenses' and place it as the turning point. Soften bullet 4 to 'the other fluxes are lifted by the sun or returned by gravity'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, loop diagram",
+     "issue": "Box 4 ('Water runs downhill') overlaps the lower edges of boxes 3 and 5. The only connectors are two orange vertical lines (6-5 and 2-3), and there are no arrows. The direction of a circular flow is therefore not drawn, and the steps are text boxes with no icons. For a general-public deck the diagram is the exhibit.",
+     "fix": "Rebuild the loop with equal spacing, no overlaps, and arrows from 1 to 6 and back to 1. Put an icon on each step (sun, cloud, rain, river, soil, spring) and tint steps by driver (sun / gravity) with a legend.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slides 2-5 source lines",
+     "issue": "Wikipedia is cited four times (Water; Water cycle; Effects of climate change on the water cycle (2021); Water). The 2021 page is old for a deck dated December 2026, and the claims on slide 5 are climate science that should be cited to IPCC or USGS. Slide 4 says oceans 'cover about 71% of the surface' and no source line gives it. The source line on slide 2 mixes USGS and Wikipedia without saying which supports which figure.",
+     "fix": "Replace the Wikipedia citations with primary sources (USGS water-science pages, IPCC AR6 WG1 water-cycle chapter) and add the access date. Source the 71% or drop it. On slides 2 and 4, tag each figure to its source (96.5%, 2.5%, 69%, 30%).",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 5 and the close of the deck",
+     "issue": "The close is 'pay attention to how water is stored and managed, not only to how much falls'. That is an observation, not a next step. The machine check that the deck ends without a recommendation is only partly right: the so-what is present, but nothing tells this audience what to do, what to watch, or where to look. The fear in the brief is that water is 'less secure than it looks', and the deck does not say what a reader could do about it.",
+     "fix": "Add a closing row or box with 2-3 concrete actions or indicators a general reader can use, for example 'check your local supply source (river, reservoir or groundwater)' and 'watch snowpack and groundwater levels, not rainfall totals alone'. Use only what the sources support, and mark the rest as an inference.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 4, left chart: 'Other water 1.0%' beside right chart: 'Lakes, rivers, air, life 1%'",
+     "issue": "Two different 1% bars sit side by side. One is 1% of all water, with the oceans bar showing no breakdown. The other is 1% of freshwater. 'Other water' is unexplained in the chart itself, and the figures are formatted '1.0%' and '1%'.",
+     "fix": "Relabel the left bar 'Saline groundwater, saline lakes and other (not itemised)' and move the footnote text next to the bar. Use one number format and put the bases in the axis titles ('% of all water', '% of freshwater').",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 2, headline",
+     "issue": "'warming changes when it arrives' is vague. The headline also drops 'living things' from the 0.025% list, while the card on the same page includes 'life'. The cover says 'strains when it arrives'. I disagree with the machine flags that slide 2 has no thesis or only describes the data. It is the executive summary, with three arguments and a so-what. The headline is just too loose and too long.",
+     "fix": "Retitle: 'Water never runs out, but only 0.025% sits in lakes, rivers, air and life, and warming makes its arrival more erratic'. Keep it to two lines and use the same list of reservoirs as slide 4.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 2 and 4",
+     "issue": "Slide 2's three numbered arguments and slide 4's 'What it means' bullets carry no icons or pictures, while slide 5 does have them. The visual language is uneven across the deck.",
+     "fix": "Give slide 2's three arguments matching icons (sun/droplet, layers or ice, thermometer) and use the same icon family on slides 3-5.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What does the USGS 'freshwater other than ice and groundwater' (about 1% of freshwater) consist of: lakes, soil moisture, swamps, rivers, atmosphere, biota, ground ice/permafrost?",
+     "why": "The deck's headline 0.025% is labelled 'lakes, rivers, air and life'. The label must match what the residual contains."
+    },
+    {
+     "question": "What does IPCC AR6 (or USGS) say about the direction and confidence of changes in precipitation extremes, snowpack and drought frequency?",
+     "why": "Slide 5 relies on a 2021 Wikipedia page for its climate claims, and a primary source with confidence levels would replace it."
+    },
+    {
+     "question": "What share of human freshwater use comes from groundwater versus surface water?",
+     "why": "It would test the claim that the 0.025% is what people 'see and use', and it would support the groundwater point on slides 3 and 4."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 1,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, loop diagram",
+   "issue": "Box '4 Water runs downhill' overlaps boxes 3 and 5. The only connectors are two short vertical lines on the sides, so the top and bottom links have no connector and no arrow shows direction. A loop with no arrows does not read as a loop.",
+   "fix": "Redraw as a clean ring of six equal boxes with arrowheads from 1 to 6 and back to 1. Leave gaps between boxes. Use no overlaps.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, box colours vs subtitle",
+   "issue": "The subtitle says 'the sun lifts (steps 1 and 2), gravity returns (steps 3 to 6)'. The boxes alternate dark and grey (1, 3, 5 dark; 2, 4, 6 grey). The colour contradicts the claim and has no legend.",
+   "fix": "Colour steps 1-2 in one colour (sun) and steps 3-6 in another (gravity). Add a two-item legend. Mark the below-ground branch (steps 5-6) with an outline or label.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, right column bullets",
+   "issue": "Two bullets talk to the author, not the reader: 'Eight named fluxes sort into these two forces, so a reader needs the model, not the glossary' and 'Flow volumes and residence times for the two routes are not covered here'. The other three bullets repeat the diagram boxes.",
+   "fix": "Cut the 'needs the model' bullet. Move the volumes disclaimer to the footnote, where it already sits. Use the column to show which of the eight terms sit under 'sun' and which under 'gravity'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 5, close of deck",
+   "issue": "The deck ends on 'pay attention to how water is stored and managed, not only to how much falls.' That is an observation, not an ask. The machine check says there is no recommendation. I only half agree: the thesis is on slide 2 and the so-whats are real. But a reader leaves with nothing to do or watch. There are no next steps.",
+   "fix": "Add a closing row or box on slide 5 that says what the reader should watch or ask, for example 'ask how your local supply is stored (snowpack, groundwater, reservoir), not only how much it rains'. Use only claims already in the sources.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 1, slide 2, slide 4 (lead number)",
+   "issue": "The cover leads with '2.5% is freshwater'. Slide 2 and slide 4 lead with '0.025%'. The third scope label also drifts: slide 2 title says 'lakes, rivers and air', slide 4 title says 'lakes, rivers, air and living things', and the slide 4 card says 'surface and air'. A reader cannot tell which number is the headline or what it covers.",
+   "fix": "Pick 0.025% as the lead and carry it on the cover. Use one phrase everywhere: 'lakes, rivers, air and living things'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2, title",
+   "issue": "'Water recycles forever, but 0.025% of it is in lakes, rivers and air, and warming changes when it arrives' wraps to two lines with the orphan 'arrives'. 'changes when it arrives' is vague. It nearly duplicates the cover. The machine flag that the page only describes data is overdone: the page does carry the thesis. The title just does not say the so-what.",
+   "fix": "Retitle: 'Only 0.025% of water is easy to reach, and warming makes its arrival more erratic: judge security by storage, not rainfall'. Trim it to fit two balanced lines or shorten it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4, chart and cards",
+   "issue": "The page has two 1% figures that mean different things. 'Other water 1.0%' (left chart) is the remainder of all water. '1%' (right chart) is the share of freshwater. The reader will conflate them. The key number, 0.025%, is in a card and not in a chart. The three cards repeat the chart numbers. The right column ends in empty space beside the cards, and the card row stops at about x=735 while the So-what box runs full width.",
+   "fix": "Rename 'Other water' to 'Saline and other, 1.0%' or drop that bar. Show the 0.025% as a callout bar or bracket on the right chart. Drop the 2.5% and 99% cards. Make the card and So-what edges line up.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, 'Land use' row",
+   "issue": "The right column says 'the sources do not say how it changes soaking in'. That is an admission, not a supply implication. The row does not support the title and carries no so-what. Elsewhere the right column is honest, but it is all inference with no number. 'Faster cycle' only restates the title.",
+   "fix": "Fold land use into a footnote or into the floods and droughts row. Give 'Faster cycle' a sharper consequence tied to the 0.025% base, or merge it with the title claim.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slides 2 and 4, the 0.025% card ('of all water is in lakes, rivers, air and life' / 'of all water is surface and air')",
+   "issue": "The 0.025% is derived as 1% x 2.5%. The 1% is the residual after 69% ice and 30% groundwater, and the deck labels it 'lakes, rivers, air and life'. A residual is not an itemised sum. It may also contain soil moisture, swamps and ground ice/permafrost, which the sources do not break out. Slide 4 already admits that 'Other = ... not itemised' for the other 1.0%, but applies no such caveat here. The headline number of slides 2 and 4 therefore rests on a label the sources do not support.",
+   "fix": "Check the USGS component table. Either relabel the residual as 'all other freshwater (lakes, rivers, soil moisture, atmosphere, living things, ground ice)' and keep 0.025%, or sum the itemised components and use that figure. Use one label for the 0.025% on slides 2 and 4, and make the derivation footnote say the 1% is a residual.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, 'What it means' bullets 1-2 and slide 2 point 2 ('locked in ice or underground')",
+   "issue": "Bullet 1 says water is 'stored out of reach'. Bullet 2 says groundwater 'also feeds the rivers and springs we see'. Slide 3 says the ground 'releases it' to rivers and springs. Groundwater cannot be both out of reach and part of the supply. 'Locked' is accurate for ice but not for the 30% held as groundwater. The title's 'Only 0.025%...' implies that is all anyone can use, and the deck gives nothing that supports that.",
+   "fix": "Split the stores. Ice is locked. Groundwater is stored and renewed through infiltration, and it is accessible only through wells and springs. Reword slide 4 bullet 1 to 'most freshwater is in ice or underground, not in rivers and lakes', and reword slide 2 point 2 to 'locked in ice or stored underground'. Drop any wording that says people cannot use the 99%.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, left diagram and bullet 4 ('Eight named fluxes sort into these two forces')",
+   "issue": "The diagram groups step 2, condensation, under 'the sun lifts'. Condensation is vapour cooling into clouds and is neither solar lifting nor gravity. The claim that all eight fluxes sort cleanly into two forces is stated as fact. It was the analysis's own reasoning, and the deck does not show the sorting. The page also uses three counts (two forces, six steps, eight fluxes) with no map between them.",
+   "fix": "Add a small mapping: evaporation, transpiration and sublimation = sun; condensation = the hand-off; precipitation, runoff, infiltration and subsurface flow = gravity. Retitle step 2 'Vapor cools and condenses' and place it as the turning point. Soften bullet 4 to 'the other fluxes are lifted by the sun or returned by gravity'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, loop diagram",
+   "issue": "Box 4 ('Water runs downhill') overlaps the lower edges of boxes 3 and 5. The only connectors are two orange vertical lines (6-5 and 2-3), and there are no arrows. The direction of a circular flow is therefore not drawn, and the steps are text boxes with no icons. For a general-public deck the diagram is the exhibit.",
+   "fix": "Rebuild the loop with equal spacing, no overlaps, and arrows from 1 to 6 and back to 1. Put an icon on each step (sun, cloud, rain, river, soil, spring) and tint steps by driver (sun / gravity) with a legend.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slides 2-5 source lines",
+   "issue": "Wikipedia is cited four times (Water; Water cycle; Effects of climate change on the water cycle (2021); Water). The 2021 page is old for a deck dated December 2026, and the claims on slide 5 are climate science that should be cited to IPCC or USGS. Slide 4 says oceans 'cover about 71% of the surface' and no source line gives it. The source line on slide 2 mixes USGS and Wikipedia without saying which supports which figure.",
+   "fix": "Replace the Wikipedia citations with primary sources (USGS water-science pages, IPCC AR6 WG1 water-cycle chapter) and add the access date. Source the 71% or drop it. On slides 2 and 4, tag each figure to its source (96.5%, 2.5%, 69%, 30%).",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 5 and the close of the deck",
+   "issue": "The close is 'pay attention to how water is stored and managed, not only to how much falls'. That is an observation, not a next step. The machine check that the deck ends without a recommendation is only partly right: the so-what is present, but nothing tells this audience what to do, what to watch, or where to look. The fear in the brief is that water is 'less secure than it looks', and the deck does not say what a reader could do about it.",
+   "fix": "Add a closing row or box with 2-3 concrete actions or indicators a general reader can use, for example 'check your local supply source (river, reservoir or groundwater)' and 'watch snowpack and groundwater levels, not rainfall totals alone'. Use only what the sources support, and mark the rest as an inference.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "research",
+   "where": "slide 4, bullet 1",
+   "issue": "'cover about 71% of the surface' is not in the footnote's derivations or in the fact base I can see. It is also not needed for the argument.",
+   "fix": "Cite it to USGS or cut it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 2, 3 and 4 titles",
+   "issue": "Titles wrap to two lines with a one-word orphan ('arrives', 'ground'). Slides 4 and 5 sit at one line, and the gap below the title differs.",
+   "fix": "Shorten titles to fit one line or break them evenly. Fix the title-to-body gap on every page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1, cover",
+   "issue": "The title sits mid-page and the bottom half is empty. The subtitle 'The water cycle explained' is a topic label. The date is December 2026.",
+   "fix": "Anchor the title block lower or higher. Keep the subtitle short. Check the date.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 2, rows 1-3",
+   "issue": "Three text boxes under the number cards. There is no visual for the argument. The three cards duplicate slide 4.",
+   "fix": "Keep one hero number. Turn rows 1-3 into a simple three-step chain (cycle, storage, warming) with a figure per step.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 4, left chart: 'Other water 1.0%' beside right chart: 'Lakes, rivers, air, life 1%'",
+   "issue": "Two different 1% bars sit side by side. One is 1% of all water, with the oceans bar showing no breakdown. The other is 1% of freshwater. 'Other water' is unexplained in the chart itself, and the figures are formatted '1.0%' and '1%'.",
+   "fix": "Relabel the left bar 'Saline groundwater, saline lakes and other (not itemised)' and move the footnote text next to the bar. Use one number format and put the bases in the axis titles ('% of all water', '% of freshwater').",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 2, headline",
+   "issue": "'warming changes when it arrives' is vague. The headline also drops 'living things' from the 0.025% list, while the card on the same page includes 'life'. The cover says 'strains when it arrives'. I disagree with the machine flags that slide 2 has no thesis or only describes the data. It is the executive summary, with three arguments and a so-what. The headline is just too loose and too long.",
+   "fix": "Retitle: 'Water never runs out, but only 0.025% sits in lakes, rivers, air and life, and warming makes its arrival more erratic'. Keep it to two lines and use the same list of reservoirs as slide 4.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 2 and 4",
+   "issue": "Slide 2's three numbered arguments and slide 4's 'What it means' bullets carry no icons or pictures, while slide 5 does have them. The visual language is uneven across the deck.",
+   "fix": "Give slide 2's three arguments matching icons (sun/droplet, layers or ice, thermometer) and use the same icon family on slides 3-5.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "Is the 'about 71% of the surface' ocean cover figure on slide 4 in the USGS source, and what exactly does it say?",
+   "why": "The figure appears only in a bullet, with no citation. It should be sourced or cut."
+  },
+  {
+   "question": "What does the USGS 'freshwater other than ice and groundwater' (about 1% of freshwater) consist of: lakes, soil moisture, swamps, rivers, atmosphere, biota, ground ice/permafrost?",
+   "why": "The deck's headline 0.025% is labelled 'lakes, rivers, air and life'. The label must match what the residual contains."
+  },
+  {
+   "question": "What does IPCC AR6 (or USGS) say about the direction and confidence of changes in precipitation extremes, snowpack and drought frequency?",
+   "why": "Slide 5 relies on a 2021 Wikipedia page for its climate claims, and a primary source with confidence levels would replace it."
+  },
+  {
+   "question": "What share of human freshwater use comes from groundwater versus surface water?",
+   "why": "It would test the claim that the 0.025% is what people 'see and use', and it would support the groundwater point on slides 3 and 4."
+  }
+ ],
+ "scores": {
+  "partner": 6.4,
+  "md": 5.95
+ },
+ "not_run": [],
+ "pages": 5,
+ "batches": 1
+}
