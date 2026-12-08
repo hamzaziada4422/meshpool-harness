@@ -4,7 +4,7 @@
  "onb.another_api_key": "مفتاح API آخر",
  "onb.a_key_from_openai_or": "مفتاح من OpenAI أو من خدمة نماذج أخرى.",
  "onb.chatgpt_subscription": "اشتراك ChatGPT",
- "onb.your_chatgpt_plus_pro_or": "خطتك في ChatGPT Plus أو Pro أو Business، لوكلاء meshpool وPi وHermes وCodex. لا حاجة إلى مفتاح API.",
+ "onb.your_chatgpt_plus_pro_or": "خطتك في ChatGPT Plus أو Pro أو Business، لـ meshpool. لا حاجة إلى مفتاح API.",
  "onb.choose_what_meshpool_runs_on": "اختر ما يعمل عليه meshpool",
  "onb.connect_your_meshpool_account": "اربط حساب meshpool",
  "onb.it_stays_on_this_computer": "يبقى على هذا الكمبيوتر، ويمكنك تغييره في أي وقت من الإعدادات.",
@@ -340,5 +340,6 @@
  "drop.prompt_deck": "رتّب العرض المرفق: صحّح الصياغة والتنسيق، وأبقِ كل رقم كما هو، وأعطني العرض المحدّث.",
  "drop.prompt_company": "ابنِ نموذج تقييم DCF في Excel لشركة {company}. ابحث عن الأرقام بنفسك وبيّن مصدر كل رقم، مع إظهار افتراضاتي في مكان واحد والنتيجة في الورقة الأولى.",
  "drop.what_to_do": "ماذا تريد أن أفعل بهذه الملفات؟",
- "calm.retrying": "ما زلت أعمل على ذلك. الأمر يستغرق وقتًا أطول قليلًا من المعتاد."
+ "calm.retrying": "ما زلت أعمل على ذلك. الأمر يستغرق وقتًا أطول قليلًا من المعتاد.",
+ "composer.recommended_tag": "موصى به"
 }

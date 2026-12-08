@@ -4084,12 +4084,12 @@ function showOnboarding() {
   document.body.appendChild(o);
   let prov = "meshpool";
   const res = RES("oRes");
-  const sub = () => SIGNIN[prov] && (S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
+  const sub = () => SIGNIN[prov] && (S.allHarnesses || S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
   const drawSub = () => {
     const h = sub(); const name = SIGNIN[prov]?.name || "";
-    const what = " meshpool code, meshpool work, Pi, Hermes and Codex all run on it.";
+    const what = " meshpool runs on it.";
     $("#oSign").hidden = !h || h.signed_in || h.available === false;
-    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} needs Codex, which is not part of the meshpool app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
+    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} is not available in this app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
       : (h.signed_in ? `You are signed in to ${name} on this computer. Usage comes out of your plan.` : `Sign in with your ${name} account. Usage comes out of your plan, not an API key.`) + what;
     $("#oGo").disabled = !(h && h.signed_in);
   };

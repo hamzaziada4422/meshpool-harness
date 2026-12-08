@@ -391,3 +391,4 @@ body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body
 .dropzone:hover,.dropzone:focus-visible,.dropzone.over{border-color:var(--accent);background:var(--hover)}
 .dropzone .dzname{display:block;width:100%;max-width:320px;margin-top:8px}
 .dropzone .dzname input{width:100%;box-sizing:border-box;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);text-align:center}
+.sel.mdl em.rectag{font-size:11px;opacity:.7;margin-inline-start:8px}

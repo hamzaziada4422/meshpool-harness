@@ -147,3 +147,20 @@ def test_calm_ux_hides_machinery_for_chat_users_and_offers_a_drop_zone():
     en, ar = _strings("en"), _strings("ar")
     for k in ("drop.title", "drop.sub", "drop.name_ph", "drop.prompt_deck", "drop.prompt_company", "drop.what_to_do", "calm.retrying"):
         assert k in en and k in ar and ar[k] != en[k], k
+
+
+def test_model_pill_shows_the_model_name_with_recommended_only_as_a_small_tag():
+    comp = _src("composer.js")
+    assert 'auto && mid ? modelName(mid)' in comp                       # the label is the model, not the word "Recommended"
+    assert 'class="rectag"' in comp and 'composer.recommended_tag' in comp
+    assert "composer.recommended_tag" in _strings("en") and "composer.recommended_tag" in _strings("ar")
+
+
+def test_only_the_meshpool_agent_is_offered_and_old_picks_move_to_it():
+    shell, comp, app = _src("shell.js"), _src("composer.js"), _src("app.js")
+    body = shell.split("async function loadHarnesses", 1)[1].split("S.defaults = r.defaults", 1)[0]
+    assert 'S.allHarnesses.filter(userAgent)' in body and 'store("harness_default", null)' in body
+    assert 'S.draft.harness = "meshpool-auto"' in body and 'h.id === "meshpool-auto" ? "meshpool"' in body
+    assert "...(devOn() ? [agent] : [])" in comp                          # no "Other agents" outside developer mode
+    for text in (app, _src("settings.js"), json.dumps(_strings("en")), json.dumps(_strings("ar"))):
+        assert "Pi, Hermes" not in text and "Hermes and Codex" not in text and "وHermes" not in text

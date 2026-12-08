@@ -199,11 +199,23 @@ async function loadThreads() {
   const t = S.cur?.view && S.threads.find(x => x.id === S.cur.id);
   if (t && t.title && t.title !== S.cur.view.title && !$("#ttl[contenteditable=true]")) { S.cur.view.title = t.title; renderTop(); }
 }
-async function loadHarnesses() { const r = await api("/api/harnesses"); S.harnesses = (r.harnesses || []).map(h => ({...h, name: lowBrand(h.name)})); S.defaults = r.defaults; S.hInfo = r; }
+// One agent for people: meshpool. The other engines stay in S.allHarnesses (sign-in rows, chats that already use one) and show
+// in the pickers only in developer mode (mp_dev). Anyone who had picked another engine is moved to meshpool.
+const userAgent = h => /^meshpool/.test(h.id);
+async function loadHarnesses() {
+  const r = await api("/api/harnesses");
+  S.allHarnesses = (r.harnesses || []).map(h => ({...h, name: h.id === "meshpool-auto" ? "meshpool" : lowBrand(h.name)}));
+  S.harnesses = localStorage.getItem("mp_dev") === "1" ? S.allHarnesses : S.allHarnesses.filter(userAgent);
+  if (localStorage.getItem("mp_dev") !== "1") {
+    const d = store("harness_default"); if (d && !/^meshpool/.test(d)) store("harness_default", null);
+    if (S.draft && S.draft.harness && !/^meshpool/.test(S.draft.harness)) S.draft.harness = "meshpool-auto";
+  }
+  S.defaults = r.defaults; S.hInfo = r;
+}
 async function loadSkills() { try { const r = await api("/api/skills"); S.skills = r.skills; S.skillProblems = r.problems || []; } catch (e) { S.skills = []; S.skillProblems = []; } }
-const harness = id => S.harnesses.find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
+const harness = id => (S.allHarnesses || S.harnesses).find(h => h.id === id) || S.harnesses[0] || {id: "meshpool-code", name: "meshpool code", models: "meshpool"};
 // ChatGPT sign-in runs Codex's login, which the installed app does not carry (server: codex row has `unsupported`)
-const chatgptSignInGone = () => { const c = (S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
+const chatgptSignInGone = () => { const c = (S.allHarnesses || S.harnesses || []).find(h => h.id === "codex"); return !!(c && c.unsupported) && !S.settings?.signed_in?.chatgpt; };
 const projName = p => (S.projects.find(x => x.path === p) || {}).name || (p || "").split(/[\\/]/).filter(Boolean).pop() || p;
 
 /* ================================== sidebar ================================== */

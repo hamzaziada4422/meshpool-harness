@@ -3,7 +3,7 @@
  "onb.another_api_key": "Another API key",
  "onb.a_key_from_openai_or": "A key from OpenAI or another model service.",
  "onb.chatgpt_subscription": "ChatGPT subscription",
- "onb.your_chatgpt_plus_pro_or": "Your ChatGPT Plus, Pro or Business plan, for meshpool's agents, Pi, Hermes and Codex. No API key needed.",
+ "onb.your_chatgpt_plus_pro_or": "Your ChatGPT Plus, Pro or Business plan, for meshpool. No API key needed.",
  "onb.choose_what_meshpool_runs_on": "Choose what meshpool runs on",
  "onb.connect_your_meshpool_account": "Connect your meshpool account",
  "onb.it_stays_on_this_computer": "It stays on this computer, and you can change it any time in Settings.",
@@ -339,5 +339,6 @@
  "drop.prompt_deck": "Tidy the deck I attach: fix wording and layout, keep every number, and give me the updated deck.",
  "drop.prompt_company": "Build a DCF valuation in Excel for {company}. Research the figures yourself and cite where each one comes from, with my assumptions shown in one place and the result on the first sheet.",
  "drop.what_to_do": "What should I do with these files?",
- "calm.retrying": "Still working on it. This is taking a little longer than usual."
+ "calm.retrying": "Still working on it. This is taking a little longer than usual.",
+ "composer.recommended_tag": "recommended"
 }
