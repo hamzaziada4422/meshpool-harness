@@ -8274,7 +8274,7 @@ class Agent(GuardsMixin):
             return ""
         return ("Not run: a DCF is built by dcf_from_scanned, never by a script that writes the workbook. Call "
                 "dcf_from_scanned again with better inputs (financials, revenue_build, answers such as beta_unlevered "
-                "with beta_source); it rebuilds the same file. Ask the MD with ask_md if unsure what to change.")
+                "with beta_unlevered_source); it rebuilds the same file. Ask the MD with ask_md if unsure what to change.")
 
     def _dcf_engine_first(self, name: str) -> str:
         """A DCF or valuation of a company is built by the DCF engine (dcf_from_scanned), never by make_spreadsheet or

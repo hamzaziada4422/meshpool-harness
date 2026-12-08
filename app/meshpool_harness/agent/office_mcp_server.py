@@ -954,18 +954,22 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
-        if ans0.get("beta_unlevered") not in (None, ""):          # the company's own or a peer-set beta, with its source
+        for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
+            if ans0.get(key_) in (None, ""):
+                ans0.pop(key_ + "_source", None)
+                continue
             try:
-                bu = float(ans0.pop("beta_unlevered"))
+                val_ = float(ans0.pop(key_))
             except (TypeError, ValueError):
-                bu = 0.0
-            src = str(ans0.pop("beta_source", "") or "").strip()
-            if not 0.2 <= bu <= 3.0:
-                return "Not built: beta_unlevered must be a number between 0.2 and 3 (the unlevered asset beta).", True
-            if len(src) < 30:
-                return ("Not built: give beta_source: where the unlevered beta comes from (the peer set and date, or "
-                        "Damodaran's US industry table and its date), in a sentence.", True)
-            given_a["beta_unlevered"], why_a["beta_unlevered"] = bu, f"Given by the user, sourced: {src[:400]}"
+                val_ = None
+            src_ = str(ans0.pop(key_ + "_source", "") or "").strip()
+            if val_ is None or not lo_ <= val_ <= hi_:
+                return f"Not built: {key_} must be a number between {lo_:g} and {hi_:g} ({what_}).", True
+            if len(src_) < 30:
+                return (f"Not built: give {key_}_source: where {key_} comes from, in a sentence (the named peer set or "
+                        "table, its date, and each peer's figure where there is one).", True)
+            given_a[key_], why_a[key_] = val_, f"Given by the user, sourced: {src_[:400]}"
+        if why_a:
             given_a["_why"] = why_a
         answers = ans0
 
@@ -1047,6 +1051,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     return out, False
 
 
+_SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
+    "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
+    "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
+    "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
+}
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
 

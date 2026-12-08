@@ -444,15 +444,17 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     kw = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
               financials=spec, revenue_build=dict(SPEC_BUILD))
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 1.1}, **kw)
-    assert failed and "beta_source" in text
-    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_source": "x" * 40}, **kw)
+    assert failed and "beta_unlevered_source" in text
+    text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_unlevered_source": "x" * 40}, **kw)
     assert failed and "between 0.2 and 3" in text
     text, failed = O._dcf_from_scanned_now(None, answers={
-        "beta_unlevered": 1.1, "beta_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)"}, **kw)
+        "beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)",
+        "exit_multiple": 11.0, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026"},
+        **kw)
     assert not failed, text
     xml = " ".join(zipfile.ZipFile(proj / "ex.xlsx").read(n).decode("utf8", "ignore")
                    for n in zipfile.ZipFile(proj / "ex.xlsx").namelist() if n.startswith("xl/") and n.endswith(".xml"))
-    assert "Damodaran US Machinery unlevered beta" in xml and "1.1" in xml
+    assert "Damodaran US Machinery unlevered beta" in xml and "Peer median EV/EBITDA" in xml
 
 
 def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn():
@@ -498,3 +500,13 @@ def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fai
     if bad.exists():
         res = dcf_md.grade(str(bad))
         assert _status(res)["units"] == "fail" and not res["passed"]
+
+
+def test_dcf_facts_reads_the_workbooks_named_cells():
+    from engines.valuation.facts import dcf_facts, fact_line
+    import glob
+    p = glob.glob(str(Path(__file__).resolve().parents[2] / "testkit/dcf_runs/r4/orwe/*.xlsx"))[0]
+    f = dcf_facts(p)
+    assert f["wacc"]["cell"] == "dcf_wacc" and f["wacc"]["text"].endswith("%")
+    assert fact_line(f, "wacc", "WACC").startswith("WACC ")
+    assert fact_line(f, "nope") == ""
