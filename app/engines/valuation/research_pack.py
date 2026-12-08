@@ -822,17 +822,17 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
             if not pe or pe > today.isoformat():
                 continue
             c = _kind_class(f)
-            row = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90]}
-            if newest is None or pe > newest["end"]:
+            row = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
+            if newest is None or (pe, -f.tier) > (newest["end"], -newest["tier"]):      # same period: the primary document wins
                 newest = row
-            if c == "annual" and (ann is None or pe > ann["end"]):
+            if c == "annual" and (ann is None or (pe, -f.tier) > (ann["end"], -ann["tier"])):
                 ann = row
     if ann:
         for sec in ("filings", "earnings_releases"):
             for f in pack.get(sec):
                 pe = f.period if re.fullmatch(r"20\d\d-\d\d-\d\d", f.period or "") else ""
-                if pe and ann["end"] < pe <= today.isoformat() and (inter is None or pe > inter["end"]):
-                    inter = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90]}
+                if pe and ann["end"] < pe <= today.isoformat() and (inter is None or (pe, -f.tier) > (inter["end"], -inter["tier"])):
+                    inter = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
     out = {"today": today.isoformat(), "latest_annual": None, "latest_interim": None, "newest_actual": newest,
            "months_old": None, "stale": True, "annual_behind": True, "labels": {}, "message": ""}
     cut = (today - dt.timedelta(days=int(max_months * 30.44))).isoformat()
