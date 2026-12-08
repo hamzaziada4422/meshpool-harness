@@ -1,0 +1,179 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 2.0,
+   "assumptions": 4.0,
+   "valuation": 1.0,
+   "structure": 2.0,
+   "outputs": 1.0
+  },
+  "overall": 2.15,
+  "calibrated": 2.15,
+  "verdict": "revise",
+  "headline": "The Assumptions and Market Data & WACC tabs are populated but the five calculation tabs (Revenue Build, P&L, DCF, Sensitivity, Sources) are three-row shells with no content, so there is literally no DCF to send \u2014 and the one WACC the model does compute, 38.2%, is wrong.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Revenue Build, P&L, DCF, Sensitivity, Sources tabs (each 3 rows x 3 cols)",
+    "issue": "All five calculation tabs are empty shells \u2014 no forecast rows exist, which is why M1, M3, M4, M5, M6, M7, M10-M17, M20, M25-M28, M36 all fail.",
+    "fix": "Build the tabs: Revenue Build (volume x price by segment x year FY26-FY32), P&L (revenue to EBIT, tax, D&A), DCF (UFCF, discount periods, TV Gordon and exit, EV, bridge, value per share), Sensitivity (WACC x g and WACC x exit), Sources (every headline assumption dated). Model tabs must carry live formulas in every forecast year.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Market Data & WACC!B15, B17, B18, B19",
+    "issue": "After-tax cost of debt computes to 87.8% (=B12*(1-tax_rate)) \u2014 cost of debt is already after tax at 22.0%; the formula double-counts. B18 WACC =B14*B11+B15*B13 returns 38.2%, and the check line B19 returns -36.8% instead of 0. The cost of equity B13 =risk_free+B10*(erp_mature+crp_egypt) uses the DEBT weight (25%) instead of beta; it should be risk_free + beta_relevered * ERP = 22.0% + 1.13*14.5% \u2248 38.4%, but as written it's a category error and returns 25.6%.",
+    "fix": "Cost of equity: =risk_free + relevered_beta * (erp_mature+crp_egypt). After-tax cost of debt: =cost_of_debt*(1-tax_rate). WACC: =cost_of_equity*equity_weight + after_tax_cost_of_debt*debt_weight. The check line = sum of weighted components minus WACC = 0.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Assumptions!A57 beta_levered; A64 risk_free; A66 cost_of_debt; A68 debt_weight",
+    "issue": "Four of the seven WACC build inputs are marked 'Judgement - not sourced': beta 0.90x, risk-free 22.0%, pre-tax cost of debt 22.0%, target D/(D+E) 25.0%. M28 fails because there is no dated risk-free rate on Inputs and M9 is only passed on the reviewer's judgement \u2014 this is not what goes to a client.",
+    "fix": "Source each: risk-free from a named Egypt 10Y EGP government bond print with date; beta from a named comparable peer set with each peer's leverage and multiple; cost of debt from EFID's actual borrowing cost or rating; target capital structure from the peer median D/(D+E). One line each with document, page, date.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Market Data & WACC!B13 vs B18",
+    "issue": "Cost of equity of 25.6% and WACC of 38.2% are inconsistent with the market: EFID trades at 28.74 EGP/share and the broker uses 11.3% terminal WACC (Assumptions broker_wacc). The model's WACC is 27 percentage points above the broker's \u2014 nothing can be valued against that.",
+    "fix": "After the cost-of-equity fix in B13, WACC will land in the high-20s. Either show why EFID's WACC is that high (real interest rates, sovereign spread) and reconcile explicitly to the 11.3% broker WACC, or move to a USD-discounted or real-terms build. Do not ship a WACC above 16% without an argument.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Assumptions!shares_out = 1,400m; Sources tab empty",
+    "issue": "M25 FAIL: no diluted share count with source. Equity value per share cannot be computed and the reference to a diluted count (treasury stock method) does not exist.",
+    "fix": "Put basic shares, options/warrants dilutive effect and the diluted count on the Assumptions tab with a filing reference and date; compute value per share on the diluted count.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Assumptions!A42-A48 (COGS, SG&A, D&A, capex schedules) source text",
+    "issue": "Most 'late' drivers are marked 'Judgement - not sourced' (cogs_pct_late 63.5%, da_pct_late 2.5%, capex_pct_late 6.0%, SGA late 16.5%) and the terminal year has no asset-base build. M31 was auto-passed only because there is no history tab to tie to (M33 REVIEW).",
+    "fix": "Anchor each percentage on FY2025 actuals and a named mature peer set, with the ranges the file already carries. Build D&A from the opening net book value and disclosed capex; hold capex at least D&A in the terminal year.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "DCF tab; M10, M11, M12, M13, M14, M15, M16",
+    "issue": "No Gordon terminal value, no exit-multiple terminal value, no cross-check, no mid-year convention, no bridge, no value per share, no WACC x g sensitivity \u2014 the whole back half of the DCF does not exist.",
+    "fix": "Build the tab: UFCF F1-F7; discount periods 0.5, 1.5, ...; TV by Gordon on terminal-year FCF; TV by exit multiple using the sourced 6.50x on terminal-year EBITDA; show implied exit multiple of the Gordon value and implied g of the exit value; bridge EV minus debt (st_loans + lt_debt + IFC USD 25m converted at 54) plus cash (4,414) minus minorities (437) to equity; divide by diluted shares; add WACC x g and WACC x exit grids that are live.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions!exit_multiple = 6.50x; A69-A72 terminal block",
+    "issue": "Exit multiple is 'Judgement - not sourced' and benchmarked 'below EFID's own trailing 4.7x-10.8x and the peers' median 10.0x'. M27 FAIL (no named peer set with each peer's multiple and date). Using 6.50x against a 10.0x peer median is cherry-picked low, which mechanically dumps the value into the terminal year.",
+    "fix": "List the peer set (names, EV/EBITDA each, date, median) and pick the exit multiple from that set, or from EFID's own trading multiple, with the reason stated. Show the effect on value per share of 6.50x vs 10.0x.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Assumptions!capex_pct26 = 12.0% of revenue; A17-A22 volume drivers",
+    "issue": "Revenue drivers are 'Task instruction' rather than a sourced market view. M34 REVIEW. The stated broker CAGR of 22% (FY26-30) is a check, not a driver, and there is no triangulation.",
+    "fix": "Add the market-driven revenue build (market size x growth, or segment x price x volume) with a named source, and show the implied sum checks against the 22% broker CAGR. Keep the volume x price drivers per segment \u2014 that structure is right.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "Structure; Checks tab (0 checks)",
+    "issue": "The workbook has no historicals/spread tab (M33), no reverse DCF, no comps tab and no weighted triangulation; and the Checks tab has zero checks recorded \u2014 an empty Checks tab is not a passing Checks tab even if there are no error cells.",
+    "fix": "Add a Spread tab with FY2024-FY2025 actuals (revenue 20,900, net profit 2,400 provided); a comps tab; a reverse DCF and a triangulation against broker fair value 35.54. Add explicit Checks tab lines: BS balances, cash ties, sum-of-parts check, WACC check = 0, TV share of EV.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "presentation",
+    "where": "Summary tab (3 rows x 3 cols)",
+    "issue": "Summary is empty. Nothing on it carries a value per share, WACC, terminal growth, exit multiple or TV share \u2014 so there is nothing to tie the deck to.",
+    "fix": "Populate Summary with the one-page answer: value per share base/bull/bear, WACC, terminal g, exit multiple, TV share of EV, and the football field of DCF vs comps vs broker 35.54 vs market 28.74.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Assumptions!val_date = 08 December 2026; share_price source is 'MubasherTrade ... 23 Feb 2026 (stock details as of 11 Feb 2026)'",
+    "issue": "Valuation date is 08 December 2026 but the share price reference is 11 Feb 2026 \u2014 a ten-month stale price. M35 flags no readable valuation date.",
+    "fix": "Either move the reference prices to the valuation date or move the valuation date to the price date. A client will notice the mismatch in one line of the cover.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "consistency",
+    "where": "Market Data & WACC!B11 and B12",
+    "issue": "Unlevered beta 0.72x and relevered beta 1.13x are shown but neither uses the peer-set capital structure \u2014 leverage is set to EFID's target, not the peers' from which the beta came.",
+    "fix": "Unlever the peers at their own D/E, take the median, and relever at EFID's target. Show the peer detail on the tab.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Assumptions tab (77 rows)",
+    "what": "A single input panel with blue hardcoded inputs and black formulas, every line carrying unit, range and source (64 inputs sourced per M2).",
+    "why": "This is the right spine: one panel, one convention, ranges shown. If the model is built off this panel and kept to it, most of the integrity work is already done."
+   },
+   {
+    "where": "Assumptions!A36-A47 (COGS, SG&A, D&A drivers)",
+    "what": "Each driver is anchored to a named broker initiation figure with the underlying numbers quoted (FY26e COGS 16,574 / revenue 25,648; FY27e SG&A 5,477 / revenue 31,750).",
+    "why": "This is what sourced assumptions look like \u2014 the auditor can tie the percentage back to the filing in one step."
+   },
+   {
+    "where": "Assumptions!F4-F16 (the strategy narrative)",
+    "what": "Volume drivers are segmented (cake, bakery, wafers, other) with price-per-tonne inflation fading to 5% by 2030, and capex explicitly tied to disclosed projects (EGP 4.0bn in 2026, seven to eight lines in 2027, Iraqi lines by 2028).",
+    "why": "The driver set is the one a consumer-staples committee will recognise \u2014 volume x price by segment, capex by project \u2014 not a single growth rate. Keep this structure through the rebuild."
+   },
+   {
+    "where": "Market Data & WACC!B22 (WACC note)",
+    "what": "The note states the WACC is in nominal EGP terms and flags the high nominal risk-free rate explicitly.",
+    "why": "Writing the currency and the reason for a high WACC down is the right reflex; the number itself still has to be right, but the disclosure discipline is there."
+   }
+  ],
+  "to_8": [
+   "Build the five empty tabs \u2014 Revenue Build, P&L, DCF, Sensitivity, Sources \u2014 so a DCF actually exists. Every forecast row is a live formula, every year FY26 through FY32 plus a terminal year, with mid-year discount factors 0.5, 1.5, \u2026 and a Gordon value discounted on the final year's factor.",
+   "Fix the WACC build. Market Data & WACC!B13 must be =risk_free + relevered_beta * ERP; B15 must be =cost_of_debt * (1 - tax_rate); B18 =cost_of_equity * equity_weight + after_tax_cost_of_debt * debt_weight; B19 must return 0. As written, cost of equity uses the debt weight and WACC prints 38.2% with a -36.8% self-check. Then reconcile to the broker's 11.3% or explain why EFID's WACC is materially above it.",
+   "Put the terminal value on both methods and cross-check it. Gordon on terminal-year FCF at 4.0%, exit multiple at the sourced 6.50x on terminal-year EBITDA, with implied exit multiple of the Gordon value and implied g of the exit value printed side by side and any gap over 25% explained in writing. Show TV share of EV; if it is over ~85%, say why.",
+   "Source the four WACC inputs currently marked 'Judgement - not sourced' (risk-free, beta, cost of debt, target D/(D+E)) and the exit multiple. Each gets a named document, page and date. Replace the 6.50x 'below the peers' median 10.0x' benchmark with the peer table itself, or justify the discount explicitly."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the Egypt 10-year EGP government bond yield on the valuation date, from a named source (Mubasher, CBE, Bloomberg)?",
+    "why": "Risk-free of 22.0% is currently judgement; it drives the whole WACC and every value per share."
+   },
+   {
+    "question": "What is EFID's levered and unlevered beta from a named source (Bloomberg adjusted beta, Damodaran consumer-staples emerging-market industry beta), and the peer set with each peer's beta and D/E?",
+    "why": "Beta 0.90x is judgement-anchored to an unnamed emerging-market peer; M9 is only passed on reviewer discretion."
+   },
+   {
+    "question": "What is EFID's actual cost of debt \u2014 weighted average of term loans, IFC facility coupon, any released local issuance?",
+    "why": "Pre-tax cost of debt 22.0% is a judgement input and drives after-tax cost of debt and WACC."
+   },
+   {
+    "question": "What is the peer set for the exit EV/EBITDA, with each peer's multiple and date?",
+    "why": "The 6.50x exit multiple is a judgement below a 10.0x peer median; without the named table this reads as cherry-picked low and mechanically dumps value into TV."
+   },
+   {
+    "question": "What is the diluted share count per the latest filing (treasury stock method with options and any convertibles)?",
+    "why": "Value per share cannot be computed without it and M25 is blocking."
+   },
+   {
+    "question": "What is FY2024 revenue, EBIT, D&A, capex and working capital \u2014 the prior-year spread?",
+    "why": "M33 blocking; without a history tab the forecast has nothing to anchor margins or capex to."
+   }
+  ]
+ }
+}
