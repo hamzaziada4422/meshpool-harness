@@ -89,3 +89,20 @@ def test_what_the_research_found_reaches_the_dcf_call_without_the_model_retyping
     assert h["args"]["consensus_target"] == 26.05 and h["answers"]["market_cagr"] == 0.12
     assert h["answers"]["broker_targets"]["high"] == 31.0 and "Analyst targets" in h["answers"]["broker_targets"]["source"]
     assert not S._pack_handoff("Nobody", "").get("answers")
+
+
+def test_year_one_revenue_sits_on_the_evidence_the_model_gives(tmp_path, monkeypatch):
+    import test_dcf_md as TD
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    from openpyxl import load_workbook
+
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    fin = TV._egp()
+    rev = abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6
+    ans = {"year1_revenue_m": rev * 1.30, "year1_revenue_m_source": "FY2026 guidance midpoint, results release, 11 Mar 2026"}
+    res = SN.build_dcf(fin, tmp_path / "y1.xlsx", market={"country": "Egypt", "industry": "Apparel", "answers": ans})
+    ws = load_workbook(res["path"], data_only=False)["Inputs"]
+    r = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value).startswith("Revenue growth, first forecast"))
+    assert abs(float(ws.cell(r, 2).value) - 0.30) < 0.005

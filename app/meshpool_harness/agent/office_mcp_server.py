@@ -1403,6 +1403,7 @@ _MASTER_SEEN: set = set()
 _PACK_HELD: set = set()
 ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-year government yield: publisher, page, date>\", "
                "\"shares_outstanding_m\": 1400, \"shares_outstanding_m_source\": \"<filing, date, basic plus dilution>\", "
+               "\"year1_revenue_m\": 25800, \"year1_revenue_m_source\": \"<guidance midpoint or year-to-date run rate, document, date>\", "
                "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
                "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
                "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "

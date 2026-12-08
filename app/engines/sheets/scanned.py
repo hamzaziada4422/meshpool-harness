@@ -1159,6 +1159,20 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                        + "Reported history is a sanity check on this rate, not its source.")
         rg_a._source_label = _ans_label("market_cagr", answers)
         rg_a.status = _DV.Status.USER
+    y1_ = answers.get("year1_revenue_m")           # the current year's evidence: guidance midpoint or year-to-date run rate
+    rv0_ = fin.value("revenue", fin.years[-1]) if fin.years else None
+    if (isinstance(y1_, (int, float)) and rv0_ and aset.get("revenue_growth") is not None
+            and aset.get("terminal_growth") is not None and len(str(answers.get("year1_revenue_m_source") or "").strip()) >= 30):
+        g1_ = float(y1_) / (abs(rv0_) * fin.scale / 1e6) - 1
+        if -0.5 < g1_ < 2.0:
+            rg1 = aset["revenue_growth"]            # year 1 sits on the evidence for it; the fade to terminal growth follows
+            rg1.value = _DV._fade(g1_, aset["terminal_growth"].at(0), forecast_years)
+            rg1.low, rg1.high = min(rg1.value), max(rg1.value)
+            rg1.reason = (f"Year 1 revenue is anchored on {float(y1_):,.0f} m ({g1_:.1%} growth): "
+                          f"{str(answers['year1_revenue_m_source']).strip()[:300]}. It fades to terminal growth by year "
+                          f"{forecast_years}. " + (f"Market view for the years after: {mc_:.1%}. " if isinstance(mc_, float) else ""))
+            rg1._source_label = _ans_label("year1_revenue_m", answers)
+            rg1.status = _DV.Status.USER
     ronic_ = _ronic_for(fin, answers, aset)
     if ronic_ and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}):
         from engines.valuation import rules as _RU0
