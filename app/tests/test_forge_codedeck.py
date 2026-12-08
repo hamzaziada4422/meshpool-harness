@@ -548,3 +548,10 @@ def test_hand_drawn_cycle_never_overlaps_and_has_an_arrow_per_step(monkeypatch):
         for i, a in enumerate(boxes):
             for b in boxes[i + 1:]:
                 assert a.left + a.width <= b.left or b.left + b.width <= a.left or a.top + a.height <= b.top or b.top + b.height <= a.top
+
+
+def test_wire_waits_longer_for_claude_first_token():
+    import inspect
+    from meshpool_harness.core import wire
+    src = inspect.getsource(wire)
+    assert '"300" if _claude else "120"' in src and '"180" if _claude else "60"' in src
