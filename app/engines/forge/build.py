@@ -330,6 +330,12 @@ def story_variety(slides: list, brief: str = "") -> list[str]:
     msgs = []
     if len(slides) >= 6 and not any(x.get("archetype") == "executive_summary" for x in slides[:3]):
         msgs.append("slide 2 must be the executive_summary (the answer and the 3-5 claims that prove it)")
+    thin = [i for i, x in enumerate(slides, 1) if isinstance(x, dict) and x.get("archetype") not in
+            ("cover", "agenda", "section_divider", "end", "closing", "next_steps")
+            and len([d for d in x.get("dashes") or [] if str(d).strip()]) < 2]
+    if thin and len(slides) >= 4:
+        msgs.append(f"slides {', '.join(map(str, thin))} have fewer than 2 dashes: add the supporting facts (with fact ids) "
+                    "that prove each title, or merge the slide into a neighbour")
     vis = [(x.get("visual") or x.get("archetype") or "").strip().lower() for x in slides]
     arch = [x.get("archetype") for x in slides]
     for i in range(1, len(slides)):
@@ -3014,8 +3020,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     story_sys = f"""You are an engagement manager at a top strategy firm. Plan the storyline
 before any slide exists. Return JSON: {{"governing_thought": str, "structure": "SCR",
 "slides": [{{"node": "1.1", "section": str, "section_no": "1", "section_icon": "one-word meaning", "title": str,
-"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show"}}]}}.
-Section names are 2-5 plain words in sentence case ("Where the market is going"); they label the agenda. Do NOT
+"archetype": str, "visual": str, "intent": str, "evidence": [fact ids], "needs": "what the slide must show",
+"dashes": ["a supporting fact or number that proves the title, with its fact id, e.g. 'FCF margin 36% (F12)'"]}}]}}.
+This is a DOT-DASH: each title is a dot (the key message) and its dashes are the supporting facts under it. Make the logic tight here, before any slide is written: read the dots alone as the story, and check every dot is proved by its dashes. At least 2 dashes on every content slide.
+Section names are one-line CLAIMS of at most 14 words, each stating what that section proves ("Peers pay 30% less for the same cash flow"), never bare topic labels; they become the agenda lines. Do NOT
 plan an agenda slide: the engine adds it from your sections. The executive summary has one point per section, in the
 same order: the section numbers on the later slides refer back to its numbered points (the BCG tracker).
 Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closing} Use the archetypes below.{fixed_txt}
@@ -3027,8 +3035,8 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
-make the same point. Titles: one sentence with a verb, <= 15 words, stating the takeaway with a number where a fact
-supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
+make the same point. Titles are ACTION TITLES: one full sentence with a verb, <= 24 words, stating the conclusion the slide proves with a number where a fact
+supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Slides are READ, not presented: dense, with the full text, data and charts that prove the title. Choose varied archetypes that prove each title.{SY.STORY_RULES if syn_txt else ""}
 {help_}"""
     from engines.forge.frame import frame_block, frame_brief   # the deck's shape, fixed before any model plans it
     frame = frame_brief(brief, slides_wanted)
@@ -3273,13 +3281,82 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             if isinstance(r2, dict) and r2.get("archetype") not in OPENERS:
                 return r2
         return r
+    def write_whole_deck():
+        """FREE-WRITE path (MH_DECK_MODE=free, the default for live builds with a capable writer): ONE author writes every
+        slide in one call, so a figure is worked out once and quoted the same everywhere. The per-slide writers (six in
+        parallel, none seeing the others' pages) put one event at 2% on the cover and 0.35% on page 9, and a blind MD
+        scored a plain model writing the deck freely 7.75 against this pipeline's 5.25 on the same facts (8 Dec 2026,
+        /mnt/project-files/head-to-head/blind_review.md). The model is MH_DECK_WRITER_MODEL, else the build's model.
+        Returns the slides, or None to fall back to one call per slide (call failed, wrong count)."""
+        nonlocal calls
+        body = [x for x in plan if x.get("archetype") not in ("agenda", "section_divider")]
+        skill_txt, hints = "", {}
+        try:                                  # the client's slide master as a keyed skill (engines/forge/company_skill.py)
+            from engines.forge import company_skill as CS
+            sk = CS.active()
+            if sk is not None:
+                skill_txt = "\n\nCOMPANY SKILL (the client's master; follow it):\n" + sk.brief()[:7000]
+                for x in body:
+                    pl = sk.plan({"archetype": x.get("archetype"), "title": x.get("title")})
+                    hints[str(x.get("node"))] = {k_: pl[k_] for k_ in ("layout", "use", "avoid", "warnings") if pl.get(k_)}
+        except Exception as _ce:  # noqa: BLE001 - no skill is the plain path
+            swallowed(_ce, "forge.build.company_skill")
+        try:
+            from meshpool_harness.assistant import HONESTY
+            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE consulting deck as JSON for a
+renderer that owns all design: one author, so every figure is worked out once and is the same wherever it appears.
+{HONESTY} A number that is not in the facts is either derived by arithmetic you show in a footnote, or written [GAP: what is missing].
+Slides are READ, not presented: dense, full of evidence, charts and tables. Each title is a full-sentence action title
+stating what its page proves. Before writing, settle every figure the deck uses in one list (name, value, basis, fact ids)
+and quote only from that list; the same quantity has one value on one basis on every page.
+{CONSULTING}
+{WRITE[density]}
+{SLIDE_SHAPE}
+{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
+{help_}{skill_txt}
+Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
+for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
+built by the engine: do not write them.""",
+                (f"The deck's analysis:\n{syn_txt}\n\n" if syn_txt else "")
+                + "Storyline with the dashes under each title (write each slide to prove its title with them):\n"
+                + "\n".join(json.dumps({**{k_: v_ for k_, v_ in x.items() if k_ != "_viz"},
+                                       **({"skill": hints[str(x.get("node"))]} if hints.get(str(x.get("node"))) else {})})
+                           for x in body)
+                + "\n\nFacts (cite by id):\n" + "\n".join(f"{f['id']}: {f['text']}" for f in facts) + sizing_txt,
+                f"{task_id}-deck", 30000)
+        except Exception as e:  # noqa: BLE001 - one call per slide is the fallback
+            print(f"whole-deck write failed: {e}", file=sys.stderr)
+            return None
+        calls += 1
+        new = [x for x in (got.get("slides") if isinstance(got, dict) else None) or [] if isinstance(x, dict)]
+        if len(new) != len(body) or any(x.get("archetype") not in ARCHETYPES for x in new):
+            return None
+        by_node = {str(b.get("node")): n for b, n in zip(body, new)}
+        out_ = []
+        for x in plan:
+            if x.get("archetype") in ("agenda", "section_divider"):
+                out_.append(one(x))
+            else:
+                n_ = by_node[str(x.get("node"))]
+                n_.setdefault("node", x.get("node"))
+                out_.append(n_)
+        if isinstance(got.get("figures"), list):
+            (out / "figures.json").write_text(json.dumps(got["figures"], indent=1))
+        return out_
+
     if start:
         content = {"slides": [dict(x) for x in start_slides]}
     else:
         _stage(f"writing {len(plan)} slides")
-        with ThreadPoolExecutor(6) as ex:
-            content = {"slides": list(ex.map(one_as_planned, plan))}
-        calls += len(plan) + len(retried)
+        free = None
+        if os.environ.get("MH_DECK_MODE", "free" if SY.on(client) else "slide") == "free":
+            free = write_whole_deck()
+        if free is not None:
+            content = {"slides": free}
+        else:
+            with ThreadPoolExecutor(6) as ex:
+                content = {"slides": list(ex.map(one_as_planned, plan))}
+            calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
     for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
         _g = _s.get("grid")
@@ -4106,6 +4183,40 @@ slide JSON.
             for x in trace_rep["missing"]:
                 fails.setdefault(x["slide"], []).append(
                     f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    # blocker close-out. The checks already flag what the MD flags (78% of the 106 slides the MD marked blocking or major
+    # in 18 saved decks were open failures of these checks), but the build handed the deck over anyway with "not ready"
+    # in the reply. A figure with no source, a number that differs between slides, a calculation that does not hold
+    # and a page that only restates data go back to the writer, slide by slide, until none is left or a round stops
+    # helping; a rewrite that leaves a slide with more blockers is undone. MH_BLOCKER_ROUNDS=0 turns it off.
+    bl_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
+    bl_hist = []
+    for k in range(bl_max):
+        fails = collect(r, res)
+        open_ = {n: list(v) for n, v in fails.items() if 0 < n <= len(slides) and not is_fixed(n - 1)
+                 and _slide_score(v)[0] > 0}
+        if not open_:
+            break
+        before, n_before = _copy.deepcopy(slides), sum(_slide_score(v)[0] for v in open_.values())
+        repair({n: v + ["[blockers] fix every item above on this slide: every figure cites a fact id in prov or goes; "
+                        "a figure that appears on another slide is the same number on the same basis; the title states "
+                        "the conclusion and the page proves it. Never invent a figure."] for n, v in open_.items()},
+               f"blockers{k}")
+        r, res = draw()
+        fails2 = collect(r, res)
+        if len(slides) == len(before):
+            for n in range(1, len(slides) + 1):
+                if _slide_score(fails2.get(n, []))[0] > _slide_score(fails.get(n, []))[0]:
+                    slides[n - 1] = _copy.deepcopy(before[n - 1])
+            r, res = draw()
+            fails2 = collect(r, res)
+        n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+        bl_hist.append({"round": k + 1, "before": n_before, "after": n_after})
+        rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
+        fails = fails2
+        if n_after >= n_before:                              # no progress: stop paying for rewrites
+            break
+    if bl_hist:
+        (out / "blockers.json").write_text(json.dumps(bl_hist, indent=1))
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
     # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.

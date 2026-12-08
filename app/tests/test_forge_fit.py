@@ -17,7 +17,7 @@ from engines.forge.common import load_rules  # noqa: E402
 from engines.forge.validate_pptx import validate, _has_verb  # noqa: E402
 
 LONG = ("North revenue reached $120m in 2025 and it is now by a very wide margin the largest and fastest growing "
-        "region of the group")
+        "region of the group, ahead of the south, the east and the west combined by a wide margin")
 POINT = ("the regional growth plan adds new stores across the north, while the south holds flat because rents rose "
          "sharply in 2025.")
 
@@ -63,7 +63,7 @@ def test_a_slide_over_every_limit_is_cut_to_fit_and_the_cut_text_is_kept(tmp_pat
     assert FT.fixable(validate(str(deck), rules, render=False)) == []
     s = Presentation(str(deck)).slides[0]
     title = s.shapes.title.text_frame.text
-    assert len(title.split()) <= 15 and _has_verb(title) and title.startswith("North revenue reached $120m")
+    assert len(title.split()) <= 24 and _has_verb(title) and title.startswith("North revenue reached $120m")
     texts = [sh.text_frame.text for sh in s.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
     for t in texts:                                     # no cut ends on a joining word or half a number
         assert t.split()[-1].lower().strip(".,;:") not in FT._TAIL, t
@@ -150,7 +150,7 @@ def test_the_build_fits_what_the_writer_left_over_the_limit(tmp_path, monkeypatc
     for on, d in (("1", tmp_path / "on"), ("0", tmp_path / "off")):
         monkeypatch.setenv("MH_FIT", on)
         d.mkdir()
-        res = B.build(FP.BRIEF, str(d), slides_wanted=4, client=FP.Stub(FP._signoff), rules=rules, task_id="t")
+        res = B.build(FP.BRIEF, str(d), slides_wanted=4, client=FP.Stub(FP._signoff), rules=rules, task_id="t", density="balanced")
         deck = Path(res["pptx"]) if isinstance(res, dict) and res.get("pptx") else next(d.rglob("*.pptx"))
         g = final_gate(deck)
         long_title = any(("title" in p_ and "words" in p_) for p_ in g.get("problems") or [])

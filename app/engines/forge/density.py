@@ -14,7 +14,7 @@ import copy
 import re
 
 MODES = ("present", "balanced", "read")
-DEFAULT = "balanced"
+DEFAULT = "read"   # McKinsey rule (Hamza, 8 Dec 2026): slides are read, not presented: dense, full of text, data and charts
 
 # ------------------------------------------------------------------ detection
 _EXPLICIT = re.compile(r"""(?ix)["']?density["']?\s*[:=]\s*["']?(present|presenting|presentation|balanced|read|reading)\b

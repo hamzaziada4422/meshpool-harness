@@ -1,0 +1,1749 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-08-fix1/b/work/deck.pptx",
+ "sha256": "f3df126a36d8831a32efa4b8a07b6f1d1d8cb838d09000b45821074eaf250437",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "fail",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "fail",
+  "P14": "fail",
+  "P15": "pass",
+  "P16": "fail",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "pass",
+  "P23": "pass",
+  "P24": "fail",
+  "P25": "pass",
+  "P26": "fail",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "fail",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P13",
+   "check": "unsourced_number",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 3: numbers without a source: $1.80. Cite a provenance ID or replace with a gap marker.",
+   "slide": 3,
+   "measured": 1,
+   "limit": 0
+  },
+  {
+   "rule": "P14",
+   "check": "text_chart_mismatch",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 4: $0.50, $1.30, $2.40, $0.50, $1.30 in the text do not match the chart data. Quote the chart's values, rounded as shown; a figure the chart does not plot moves to a footnote or to a slide without a chart, or is dropped.",
+   "slide": 4,
+   "measured": 7,
+   "limit": 0
+  },
+  {
+   "rule": "P9",
+   "check": "too_many_icons",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 9: 5 icons; keep at most 4, only where they carry meaning.",
+   "slide": 9,
+   "measured": 5,
+   "limit": 4
+  },
+  {
+   "rule": "P16",
+   "check": "slide_count",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "The main section has 9 slides; the brief asks for 10. Move backup material to the appendix section.",
+   "measured": 9,
+   "limit": 10
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 6: the footnote says 'The facts', a word for the working files, not the source: name the report or file.",
+   "slide": 6,
+   "measured": 1
+  },
+  {
+   "rule": "P24",
+   "check": "empty_box",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 7: the table column 'What the facts do not give' has empty cells in row 3. Fill it or drop it.",
+   "slide": 7,
+   "measured": 1
+  },
+  {
+   "rule": "P26",
+   "check": "orphan_word",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 7: the title wraps and leaves 'nothing' alone on its last line. Rebalance the lines or shorten the title.",
+   "slide": 7
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 9: the footnote says 'The facts', a word for the working files, not the source: name the report or file.",
+   "slide": 9,
+   "measured": 1
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 3: the number '$1.80' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 3,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 9,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 8
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 46,
+   "Arial": 275
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:col:clustered": 1
+  },
+  "native_tables": 3,
+  "pictures": 0,
+  "icons": 8,
+  "avg_body_words": 83.7,
+  "max_body_words": 150,
+  "avg_bullets": 1.8,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.8,
+  "source_line_share": 0.78,
+  "autofit": {
+   "none": 141
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.9,
+  "font_size_hist": {
+   "title": {
+    "20.0": 1,
+    "25.0": 7,
+    "40.0": 1
+   },
+   "body": {
+    "11.0": 7,
+    "12.0": 18,
+    "13.0": 26,
+    "14.0": 15,
+    "16.0": 33
+   },
+   "subtitle": {
+    "16.0": 1,
+    "18.0": 1
+   },
+   "footnote": {
+    "8.0": 7,
+    "9.0": 7,
+    "10.0": 18
+   },
+   "chart_labels": {
+    "13.0": 3
+   }
+  },
+  "rendered_pages": 9,
+  "empty_share_by_slide": [
+   0.1,
+   0.06,
+   0.11,
+   0.06,
+   0.09,
+   0.06,
+   0.1
+  ],
+  "bottom_blank_by_slide": [
+   0.06,
+   0.0,
+   0.0,
+   0.03,
+   0.05,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 9
+ },
+ "evidence": {
+  "generator": "EV-f3df126a-generator",
+  "generator_version": "EV-f3df126a-generator_version",
+  "slides": "EV-f3df126a-slides",
+  "masters": "EV-f3df126a-masters",
+  "layouts_available": "EV-f3df126a-layouts_available",
+  "layouts_used": "EV-f3df126a-layouts_used",
+  "body_in_placeholders_share": "EV-f3df126a-body_in_placeholders_share",
+  "theme_fonts": "EV-f3df126a-theme_fonts",
+  "typefaces": "EV-f3df126a-typefaces",
+  "embedded_fonts": "EV-f3df126a-embedded_fonts",
+  "scheme_color_share": "EV-f3df126a-scheme_color_share",
+  "native_charts": "EV-f3df126a-native_charts",
+  "charts_with_embedded_workbook": "EV-f3df126a-charts_with_embedded_workbook",
+  "chart_types": "EV-f3df126a-chart_types",
+  "native_tables": "EV-f3df126a-native_tables",
+  "pictures": "EV-f3df126a-pictures",
+  "icons": "EV-f3df126a-icons",
+  "avg_body_words": "EV-f3df126a-avg_body_words",
+  "max_body_words": "EV-f3df126a-max_body_words",
+  "avg_bullets": "EV-f3df126a-avg_bullets",
+  "max_bullet_levels": "EV-f3df126a-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-f3df126a-titles_in_placeholder_share",
+  "avg_title_words": "EV-f3df126a-avg_title_words",
+  "source_line_share": "EV-f3df126a-source_line_share",
+  "autofit": "EV-f3df126a-autofit",
+  "overflow_shapes": "EV-f3df126a-overflow_shapes",
+  "notes_share": "EV-f3df126a-notes_share",
+  "slide_numbers_share": "EV-f3df126a-slide_numbers_share",
+  "sections": "EV-f3df126a-sections",
+  "max_group_depth": "EV-f3df126a-max_group_depth",
+  "avg_distinct_left_edges": "EV-f3df126a-avg_distinct_left_edges",
+  "font_size_hist": "EV-f3df126a-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 57,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 37,
+   "undone": [
+    5,
+    6,
+    7
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 29,
+   "undone": [
+    2
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "fail",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 35,
+   "undone": [
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 22,
+   "undone": []
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 22
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 29
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "fail",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 35
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 24
+  },
+  {
+   "round": "gate-kept=2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 27
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "gate_errors": 11,
+   "before": 11
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 2: points cut to 6",
+    "slide 4: title cut from 16 to 8 words",
+    "slide 4, ov_RowText2_1: text cut from 21 to 18 words to fit",
+    "slide 4, ov_RowText2_2: text cut from 22 to 9 words to fit",
+    "slide 4, ov_RowText2_3: text cut from 22 to 18 words to fit",
+    "slide 4, Callout3: text cut from 30 to 15 words to fit",
+    "slide 6, ov_Step1_1: text cut from 16 to 5 words to fit",
+    "slide 6, ov_RowText2_1: text cut from 15 to 13 words to fit",
+    "slide 6, ov_RowText2_2: text cut from 18 to 7 words to fit",
+    "slide 6, ov_Step1_2: text cut from 24 to 5 words to fit",
+    "slide 6, ov_Step1_3: text cut from 21 to 5 words to fit",
+    "slide 7: title cut from 17 to 12 words",
+    "slide 8: title cut from 16 to 11 words",
+    "slide 8, Callout2: small print taken off the slide (10 words)",
+    "slide 9, Column5: taken off the slide, too little room for its text (6 words)"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "4": [
+   "[P14] Slide 4: $0.50, $1.30, $2.40, $0.50, $1.30 in the text do not match the chart data. Quote the chart's values, rounded as shown; a figure the chart does not plot moves to a footnote or to a slide without a chart, or is dropped.",
+   "[read] a client reading this slide cold would not follow it: Picking labour is $0.50 an order; driver-side cost is $1.30-$2.40, so the total is $1.80-$2.90 \u2014 the $0.50 is described elsewhere as per retail unit, so adding it as a per-order figure may mix two bases.; No basket size, units per order or gross margin \u2014 stated as missing, but the slide does not say why these gaps matter to the decision to approve or reject.; $1.10 range \u2014 a figure with no label of what it measures or why it matters.. What it tells them now: \"Picking labour plus driver-side cost gives an indicative $1.80-$2.90 per order before rent, shrink, technology and overhead, and the range must be tested rather than banked.\". It was planned to say: \"Owned quick commerce costs at least $1.80 per order in picking and delivery alone, an indicative external benchmark\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: right-hand panel with 'The build', 'What is missing', 'How to read it' boxes -> Reduce the amount of text in each box or increase the panel width to give the text more breathing room."
+  ],
+  "9": [
+   "[P9] Slide 9: 5 icons; keep at most 4, only where they carry meaning.",
+   "[P13] title: $1.80 not found in cited facts F4, F5; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: The facts name no owner for the study; the board needs to appoint one \u2014 the slide flags that no owner is named, so I cannot tell who would run the study if approved.; Gate: defensive cost stated as a dollar figure \u2014 a gate with no threshold or basis, so I cannot tell what figure would pass.; The $1.80 per order is an indicative external benchmark: $0.50 per retail unit in picking plus the bottom of the $1.30-$2.40 driver range \u2014 the $0.50 is per retail unit while the floor is per order, so the two bases are . What it tells them now: \"The recommendation is to approve a four-to-six week study with five workstreams and gates: test the $1.80 floor against basket and margin, price the partnership route, map city permitting, size the co\". It was planned to say: \"Approve a four-to-six week study that tests the $1.80 floor against basket size, margin and commission\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Gate: gross margin per order clears the floor.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] crowded: the five columns 'Test the floor', 'Price the partnership route', 'Map city permitting requirements', 'Size the cost of waiting', 'Present the study to the board' -> Widen the columns or reduce the body text so the bullet lists do not run edge-to-edge against the next column.",
+   "[look] misaligned: the 'Weeks 1-2', 'Weeks 3-4', 'Board Weeks 5-6' footers under the columns -> Align all footer labels to the same baseline so 'Board' and 'Weeks 5-6' sit on one line like the other columns."
+  ],
+  "8": [
+   "[P13] slide.parts[2].rows[0]: $1.80 not found in cited facts F4, F5; use the fact's value or a [GAP] marker",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Launch owned dark stores | Cost floor of at least $1.80 per order: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range \u2014 the $0.50 is elsewhere described as per retail unit, so the floor may mix two base; Approve only if contribution margin is at least $0 at the basket the study measures \u2014 a zero contribution margin threshold is stated without saying why zero is the right bar rather than a positive return.; Most big European players work with major grocers, so the model is proven to exist \u2014 existence of the model does not show it is profitable or approvable, so the 'so' overreaches.. What it tells them now: \"Neither the owned route (missing basket and margin) nor the partnership route (missing commission rate) can be approved today, so the four-to-six week study is the only approvable step.\". It was planned to say: \"Neither owned nor partnership can be approved on today's facts: owned has a $1.80 per order floor with no basket or margin, partnership has no commission rate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the table 'What each route has, and what it is missing' -> reduce the amount of text in the 'Evidence in hand' column or widen that column"
+  ],
+  "5": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: Flink is active in about 90 cities and EBITDA-profitable in 2024 yet exploring funding or a sale \u2014 being profitable and exploring a sale does not by itself show that capital intensity punishes profitable players; the lin; The facts give no commission rate or contribution margin per order \u2014 stated as a gap, but the slide does not say why the absence of a commission rate blocks the decision rather than just being an open item.; Prevalence is established \u2014 'most, if not all' is not a count, so I cannot tell how many of the biggest players actually partner.. What it tells them now: \"Most big European quick-commerce players partner with major grocers, but the facts contain no commission rate, and Flink shows even an EBITDA-profitable owned player still needs capital, so partnershi\". It was planned to say: \"Partnership is the prevalent European model, but no commission rate is in the facts, so partnership cannot yet be compared to the $1.80 owned floor\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"Partnership is the prevalent model, but no commission rate is in the facts\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] crowded: the table 'European q-commerce players and their grocer partners' and the right panel 'What the deals give, and what they do not' -> widen the gap between the table and the right-hand panel and reduce the number of rows shown"
+  ],
+  "2": [
+   "[read] a client reading this slide cold would not follow it: Picking takes 76 seconds of labour per order at $0.50 per retail unit \u2014 the $0.50 is per retail unit while the 76 seconds is per order, so the two figures do not sit on the same base and I cannot tell what the picking co; Driver-side cost alone is $1.30-$2.40 per package before vehicle, fuel and overhead \u2014 'per package' is not the same base as 'per order' used elsewhere, so I cannot tell whether this is the same unit as the order cost.; Flink reached EBITDA profitability in 2024 and still needs capital \u2014 profitability and needing capital are not contradictory, so the 'capital intensity punishes even profitable players' point does not follow from this fa. What it tells them now: \"Owned quick commerce has a hard cost floor and planning constraints, partnership is the common European model but has no known commission rate, so neither route can be approved today and the recommend\". It was planned to say: \"Commission a 4-6 week unit-economics study: owned quick commerce costs at least $1.80 per order in picking and delivery alone, and the facts do not yet show whether any model clears that floor\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Picking cost per retail unit\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 10: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "6": [
+   "[read] a client reading this slide cold would not follow it: The grocer holds the lease and pays the conversion capex if the site \u2014 the sentence does not parse; 'if the site' is incomplete and I cannot tell what condition triggers the grocer paying.; The contract may leave the grocer holding part of the permitting and relocation exposure \u2014 'may' with no figure or named contract term, so I cannot tell how much exposure or on what basis.; The facts price neither the relocation nor who pays it \u2014 stated as a gap, but the slide does not say why this blocks the decision rather than being a study item.. What it tells them now: \"Planning law determines where dark stores can sit and the contract determines who bears permitting and relocation cost, but the facts price neither the relocation nor who pays it.\". It was planned to say: \"City planning law decides where the dark store can be, not whether the model works, and the cost impact is not quantified in the facts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The facts price neither the relocation nor who pays it, so map city-level permit\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[date] \"April 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Partnership is the prevalent model, but no commission rate is in the facts' / 'A partner already reaches our urban customer, so if we do nothing, a rival gains the mission') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[look] crowded: the right panel 'Who carries the permitting and relocation cost' -> increase the vertical spacing between the three cost rows"
+  ],
+  "7": [
+   "[read] a client reading this slide cold would not follow it: Doing nothing is not neutral: a partner-backed rival already serves the urban customer, and we do not yet know the basket and margin per order or the partner commission rate that would let us choose between the two entry; No fact measures how fast urban convenience and top-up missions erode \u2014 'top-up missions' is not defined and the sentence does not say what is eroding or why it matters to the decision.; Operators manually batch pick 5 orders per trip to a pick cart in a dark store \u2014 a detail about picking method with no stated link to the entry-route decision.. What it tells them now: \"A partner-backed rival already serves the urban customer, so doing nothing is not neutral, and the facts do not give the basket, margin or commission rate needed to choose between owned and partnershi\". It was planned to say: \"A partner already reaches our urban customer, so the cost of waiting is real but unquantified in the facts\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] clipped: the title 'A partner already reaches our urban customer, so doing nothing hands a rival the top-up mission' -> shorten the title so it fits on one line without being cut at the left edge"
+  ],
+  "3": [
+   "[P13] Not finished: slide 3 needs a source for $1.80",
+   "[look] clipped: title text 'owned quick commerce costs at least $1.80 per order in picking and deli' -> Shorten the title so it fits within the slide width without cutting off the final word."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.9/10: revise, top issue: The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by constructi (slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli'); MD 6.3/10: revise, top issue: The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is s (Slide 3 (agenda) title: 'Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli')",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.15,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.3,
+      "md": 5.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is the average basket size and units per order for 10-30 minute delivery in mid-size European grocery markets, and what is gross margin per order at that basket?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What commission rates and contribution-margin benchmarks do European platform-grocer quick commerce partnerships actually carry?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "How quickly do urban convenience and top-up missions erode when a partner-backed rival enters a catchment, and which customer segments defect first?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What relocation, conversion and incremental labour costs have Amsterdam, Barcelona and Paris dark-store operators actually incurred under the new planning rules?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the average grocery basket size and units per order for a mid-size European grocer's urban convenience and top-up missions, and what is the gross margin per order?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What commission rates and contribution-margin benchmarks do European platforms (Wolt, Everli, Glovo, Bolt Food, Deliveroo) charge supermarkets for grocery delivery, and how do they compare with owned delivery cost per order?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 6.88,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.8,
+      "md": 5.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.8,
+     "md": 5.95
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The storyline and evidence discipline are strong, but you have two slides proving the same $1.80 floor with identical F4/F5 citations and the 2x2 axis is inverted; fix those two and I would sign it.",
+     "md": "The recommendation to study before committing is sound and correctly caveated, but you are asking the board to approve a study whose cost floor rests on a vendor site and a trade blog, and the deck never tells us the one number that decides this question \u2014 our own basket, units per order and gross margin \u2014 so fix the sources, put our own contribution margin on the page as the missing input, and show the arithmetic that makes $1.80 order-level and complementary to F5's delivery-only range."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slide 6 (2x2 matrix)",
+      "issue": "The slide plots 'urban convenience and top-up missions by revenue at risk (high/low) against speed of erosion (fast/slow)' but then places a 'not in the facts' band across the erosion axis. If the erosion axis has no data, the 2x2 cannot be plotted \u2014 it is an empty frame. The slide also says 'the cost of waiting cannot be sized', which is a research request dressed as a visual.",
+      "fix": "Cut Slide 6 or, if kept as a backup, replace with a simple two-column table: 'What we know' (partnerships exist: F6, F8) versus 'What we do not know' (speed of erosion, at-risk segments). If you have no data for the X axis, do not draw an X axis.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 2 executive_summary, governing thought and argument spine",
+      "issue": "The title answers only 'do we decide now' ('Commission a four-to-six week unit-economics study before deciding on quick commerce') and never addresses the second half of the question ('and if so, on what model'). Arguments 1-4 are all 'here is what the facts do not show'; the deck has a process recommendation but no model recommendation and no P&L logic. A board reading slide 2 learns the answer is 'study it', not what the study is choosing between.",
+      "fix": "Keep the study recommendation as the action, but add one line to the governing thought naming the two models the study must price: '...study before committing to owned dark stores or a platform partnership.' In the five section points, replace point (5) 'decision - the study resolves the four data gaps' with the model question stated as a choice: 'Owned dark stores clear the $1.80 floor only if basket size \u00d7 gross margin per order exceeds $1.80 plus rent, technology and overhead; a partnership clears it only if the commission we pay is below the contribution we keep \u2014 neither is in the facts.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slides 2, 3, 7, 8 (F4, F5) and slide 3 footnote",
+      "issue": "The entire cost case rests on two weak sources: F4 'mwpvl.com, Online Grocery Order Fulfillment Cost Comparison' is a vendor site, and F5 'warehousingcosts.com, Last-Mile Delivery Cost' is a trade blog. Slide 3 admits both are 'vendor and trade sources, so the figure is a range to test, not a proven floor.' The diagnostic $1.80, the 76 seconds and the $0.50 per retail unit are the spine of the deck, and a committee will ask for the wage rate, the units-per-order assumption and the year of the underlying data \u2014 none of which is in the facts.",
+      "fix": "Do not drop the numbers; source them properly. Flag F4 and F5 as to-be-triangulated: add to the slide-3 footnote the exact missing parameters (wage rate \u20ac/hour and country, units per order, year of data) and state that the study must replace the vendor figures with at least one operator-disclosed or peer-reviewed European cost benchmark. On slide 8 add milestone (0) before milestone (1): 'Triangulate the $1.80 floor against a disclosed operator cost benchmark; if it moves more than 20%, re-run the arithmetic.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6 (2x2 matrix) and Slide 7 (options vs criteria)",
+      "issue": "Both slides re-derive the same conclusion from the same facts. Slide 6 says 'Owned entry fails on cost evidence and partnership fails on margin evidence', and Slide 7 repeats the identical F4, F5, F6, F7, F8, F9, F10, F11 citations to make exactly the same point. A board member will ask why they are reading the same evidence twice.",
+      "fix": "Merge into one slide. Use the options-vs-criteria grid as the single framework, title it 'Owned entry fails on cost evidence, partnership fails on margin evidence, so the study is the only option that resolves both gaps', and cut the 2x2 matrix entirely. Place the 2x2 on a backup page if the board asks about defensive risk.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slides 3, 4, 5, 6, 7",
+      "issue": "Five consecutive slides all use a grid or matrix layout. Slides 3, 4, 5, 6 and 7 are all 'grid' with slight variations (process steps, 2x2, icon rows, options vs criteria). A board deck should vary visual form by message type.",
+      "fix": "Change Slide 3 (cost floor) to a waterfall as the deck states it is the core financial exhibit, Slide 5 (regulation) to a three-column country map or timeline, and keep the grid only for Slide 7 (options vs criteria), where a comparison grid genuinely fits.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 3 (exhibit_argument)",
+      "issue": "The slide is titled an 'exhibit + argument' but the evidence cited is F4 and F5 only \u2014 the same two facts as the executive summary point (1). The slide says 'label the figure indicative, external benchmark' but does not show the arithmetic. If the board cannot see how $0.50 plus $1.30-$2.40 becomes $1.80, the slide is a claim, not an exhibit.",
+      "fix": "Build the waterfall explicitly: bar 1 = picking $0.50 per retail unit (F4); bar 2 = driver-side $1.30-$2.40 per package (F5); bar 3 = subtotal floor at least $1.80; bar 4 = dark-store rent, shrink, technology, overhead, marked 'not in the facts'. Put the source footnote underneath. The visual must make the arithmetic legible without a voice-over.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 2 executive_summary, then Slide 3 exhibit",
+      "issue": "Slide 2 asserts '(1) cost floor - picking $0.50 per retail unit plus driver-side $1.30-$2.40 per package gives at least $1.80 per order before rent, shrink and technology,' and slide 3 repeats it. But picking is per retail unit and delivery is per package (per order); adding $0.50 to $1.30 = $1.80 only holds if the order contains exactly one retail unit. If the order is three units, picking is $1.50 and the floor is $2.80+; if it is ten units, $5.00+. The deck uses F4 to derive $1.80 and then uses F5 (whose prose already says 'driver-side cost alone lands at $1.30-$2.40 per package') as if the $1.30 were the whole floor \u2014 so the two sources are being used inconsistently, and the headline 'at least $1.80' is only the special case of a one-unit order.",
+      "fix": "On slide 3, separate the two ranges: 'Delivery cost US$1.30\u20132.40 per package (F5). Picking cost US$0.50 \u00d7 units per order (F4).' State explicitly: 'At one retail-unit per order the floor is $1.80; a 5-unit order would be $3.80; a 10-unit order $6.30.' Then the argument is honest: the floor is order-size dependent, which is exactly why basket size and units per order are the first study gap. This also removes the apparent contradiction with F5's wording.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 7 options-vs-criteria grid",
+      "issue": "The grid scores owned (1) and partnership (2) as 'fails on cost evidence' / 'fails on margin evidence' and highlights the study row as the option that 'resolves both'. But slide 2 itself says the facts do not contain basket size, gross margin or commission for either model \u2014 so neither option can be scored as failing or passing. The grid is asserted, not derived; a committee will read 'fails on cost evidence' and ask for the number that makes it fail, and there is none.",
+      "fix": "Relabel the two rows by evidence status, not verdict: owned dark stores \u2014 'cost floor $1.80/order indicative (F4, F5); no basket, margin or capex per dark store in facts \u2014 cannot score'; partnership \u2014 'prevalent model (F6, F8); no commission rate or contribution margin in facts \u2014 cannot score'. Change the callout from 'owned entry fails on cost evidence, partnership fails on margin evidence' to 'neither model can be scored on the facts in hand; the study is the option that produces the missing numbers.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slides 2 and 4 (F6, F8)",
+      "issue": "'Partnership is the prevalent model' rests on F8 (pymnts.com, a trade blog) and F6 (researchandmarkets.com, a paid market-report summary), and slide 4 itself tells the board 'the study must source the underlying contracts.' 'Most, if not all, of the biggest European q-commerce players' is a claim with no denominator \u2014 how many players, which ones, in which countries. Prevalence is load-bearing because it is the main reason partnership is a live option.",
+      "fix": "On slide 4, add the denominator: 'Of the [n] largest EU q-commerce players, [n] have a grocer relationship \u2014 name them' and cite the market report's player list, not the blog. If the player list cannot be produced from the facts, downgrade the claim to 'several of the largest players' and add to slide 8 milestone (2): 'Map the five largest EU q-commerce players to their grocer contracts and confirm which are exclusive.'",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6 grid (2x2 matrix) and slide 2 point (4)",
+      "issue": "The defensive-risk page is a 2x2 matrix plotting 'revenue at risk (high/low) against speed of erosion (fast/slow)' with a shaded 'not in the facts' band. The problem is the deck has decided the axes \u2014 high/low revenue at risk, fast/slow erosion \u2014 but states neither which missions carry the revenue nor any split of it. The matrix therefore communicates a shape the facts do not support; the shading admits it. Slide 2 calls the defensive risk 'real but unquantified,' which is the one place in the deck where an argument is asserted without a number at all.",
+      "fix": "Either supply the demand split from the facts (there is none), or replace the 2x2 with what the evidence actually supports: a labelled list of the mission at risk (urban convenience and top-up) with 'revenue at risk: not in the facts' on each row. Change the slide 6 title from 'A partner already reaches our urban customer, so waiting has a competitor-visible cost we cannot yet size' to 'A partner channel already exists, but the facts cannot size the revenue we would lose by waiting' \u2014 which is defensible \u2014 and add the demand-split question to the research requests.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 2 point (5) and slide 8 roadmap",
+      "issue": "Slide 8's roadmap gives four milestones and a decision gate but the owner is 'left blank and flagged as a research request, because the brief and facts name none.' A board is being asked to approve a four-to-six week study with no accountable executive, no cost, and no stated deliverable beyond 'the study.' That is not approvable as written; the recommendation cannot be actioned on the page.",
+      "fix": "Add to slide 8: (a) a named accountable role \u2014 'Owner: CFO or Chief Strategy Officer (to be confirmed by the board), supported by Finance and Commercial' \u2014 since the facts name none, write the role the board would expect rather than a blank; (b) an indicative cost band and the internal resource the study will consume; (c) the decision ask as a motion: 'Board approves the study scope, owner and cost at [date]; board reviews findings before any launch commitment.'",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.8/10: revise, top issue: The slide plots 'urban convenience and top-up missions by revenue at risk (high/low) against speed of erosion (fast/slow)' but then places a 'not in the facts'  (Slide 6 (2x2 matrix)); MD 6.0/10: revise, top issue: The title answers only 'do we decide now' ('Commission a four-to-six week unit-economics study before deciding on quick commerce') and never addresses the secon (Slide 2 executive_summary, governing thought and argument spine)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.72,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.83,
+      "md": 5.62
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 42,
+     "actions": {
+      "content": [
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       2,
+       4,
+       6,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan uses a slide twice"
+      },
+      "research": {
+       "questions": [
+        {
+         "question": "What is the average basket size and units per order for this grocer's urban convenience/top-up missions, and the gross margin per order?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What commission rates and commercial terms do European platform partners (Wolt, Everli) charge major grocers?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "How fast have partner-backed rivals eroded a comparable grocer's urban convenience and top-up missions, and which segments defect first?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the average basket size and units per order for a comparable European grocery-delivery operator, on a dated basis?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What commission rate do major European grocers currently pay q-commerce platforms (e.g. Wolt, Everli, Getir), sourced to the contract or a dated primary disclosure?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the gross margin per order at European grocery-delivery operators, by basket band?",
+         "status": "nothing found",
+         "facts": []
+        }
+       ],
+       "new_facts": []
+      },
+      "layout_fixed": {
+       "6": "grid layout full -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 6.09,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.9,
+      "md": 6.28
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 39,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       5,
+       7,
+       8,
+       9
+      ],
+      "unplaced": 2,
+      "research": {
+       "questions": [
+        {
+         "question": "For each of the largest European q-commerce players (name them), what is the partnership structure with the grocer and the commission rate, if disclosed, with source and date?",
+         "status": "found",
+         "facts": [
+          "F12",
+          "F13"
+         ]
+        },
+        {
+         "question": "What is the typical average basket size (units and value) and gross margin per order for a European q-commerce operator or supermarket partner, sourced to a primary disclosure or paid market report?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "For Paris, Amsterdam and Barcelona, what has been the actual relocation or conversion cost per dark store to the operator or grocer that carried it, sourced and dated?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the cost of waiting \u2014 the erosion rate of urban convenience and top-up missions in comparable European markets where a partner-backed rival entered, with source and date?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What is the average basket size, units per order and gross margin per order for this grocer's urban customers?",
+         "status": "nothing found",
+         "facts": []
+        },
+        {
+         "question": "What commission rate and contribution margin per order do platform partners (Wolt, Everli and peers) charge European grocers?",
+         "status": "nothing found",
+         "facts": []
+        }
+       ],
+       "new_facts": [
+        "F12",
+        "F13"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.39,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.9,
+      "md": 4.88
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "reverted_to": 2
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.9,
+     "md": 6.28
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "You have the right answer \u2014 a study, not a launch \u2014 but the deck hides its spine and ships two pages a board will kill on sight: the '1 players' fake chart and the agenda that is not claims.",
+     "md": "The arithmetic on slide 8 is wrong, the sources are aggregators and undated vendor blogs, and the $1.80 is a sum the deck never shows \u2014 I would not put this in front of a board without an owner, a date and a primary source behind every decision-critical number."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli'",
+      "issue": "The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by construction and adds no information. A committee will read this as incompetence and stop trusting the rest of the deck.",
+      "fix": "Kill the three-box figure. Replace with either (a) a counted list of named European players and whether each has a grocer relationship, with source and date, or (b) if the count cannot be sourced, drop the exhibit and make slide 5 a text-plus-panel page whose title claims only what is true: 'Partnership is prevalent; the commission rate that decides it is not in these facts.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3, agenda: 'The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader'",
+      "issue": "Topic labels, not claims. This is exactly the failure pattern the house lessons name: replace bare agenda section labels with the one-line claim each page proves. As written, page 3 is decoration; a reader learns nothing about the argument.",
+      "fix": "Rewrite each line as the claim of the page it points to. Example: '04 \u2014 Picking and delivery alone cost $1.80-$2.90 an order, before rent and overhead.' '05 \u2014 Partnership is prevalent in Europe; no commission rate is on file.' '06 \u2014 Planning law sets the site; the contract sets who pays relocation.' '07 \u2014 A partner-backed rival already serves the urban customer today.' '08 \u2014 Neither route clears the facts today: owned lacks basket and margin, partnership lacks a commission rate.' '09 \u2014 Approve a 4-6 week study that tests the $1.80 floor against basket and margin.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2, executive summary \u2014 five panels, no number in the title, and the five points are a list of topics rather than a governing thought",
+      "issue": "The title 'We cannot approve owned quick commerce on today's facts' asserts the conclusion but the body never states the one hard figure that makes it: $1.80-$2.90 per order, or the missing basket, gross margin and commission rate. The reader is asked to take the summary on faith. The house lessons are explicit: the executive summary must carry the number.",
+      "fix": "Retitle: 'Commission a 4-6 week study: owned quick commerce costs at least $1.80 per order before rent and overhead, and the facts give no basket, margin or commission to test it.' Cut the five panels to four: (1) the $1.80-$2.90 cost floor, (2) partnership prevalence with no commission rate, (3) planning law set the site and contract sets the payer, (4) the $1.80 floor cannot be tested today \u2014 so approve the study. Every panel gets its number on the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "The ask is unsized and unowned. The deck says 'Approve a four-to-six week study' but never states a budget or a spend ceiling, and the footnote concedes 'The facts name no owner for the study; the board needs to appoint one.' The board cannot approve spend it cannot size, and no gate on slides 9 or 2 has a named owner or a dated trigger beyond 'Weeks 1-2'.",
+      "fix": "Put a budget band and an owner on slide 9 and the cover: 'Approve the study, budget EUR [band], owner [role], 4-6 weeks, board review at the week-6 meeting.' Give each gate a named owner and a month (e.g., 'Gate 1: gross margin per order >= $0, owner CFO, week 5').",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The title claims 'doing nothing hands a rival the top-up mission' but the exhibit's own third row says 'No fact measures how fast urban convenience and top-up missions erode.' You headline an erosion the page disclaims. That is the exact failure the MD flagged: do not claim what the footnote denies.",
+      "fix": "Retitle to what the page proves: 'A partner-backed rival already serves our urban customer; the facts do not measure how fast we lose the top-up mission.' Keep the strategic point in the panel, not the title.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 3 (agenda) title: 'Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli'",
+      "issue": "The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is six bare section labels ('The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader'). A board reading this page learns the recommendation but not what the deck will prove; the labels describe topics, not conclusions, and the page adds no synthesis the cover did not already give.",
+      "fix": "Retitle slide 3 to carry only the so-what of the deck ('A $1.80-$2.90 cost floor we cannot yet clear or reject: fund the study that prices basket and commission') and replace each of the six labels with the one-line claim the section proves, keeping the existing page numbers and section order: e.g. 'The cost floor: picking and delivery alone are $1.80-$2.90 an order, basket and margin unknown' (slide 4), 'The partnership route: prevalence is established, the commission rate is not' (slide 5), 'The regulatory constraint: planning law decides the site, the contract decides who pays' (slide 6), 'The cost of waiting: a partner already reaches our urban customer' (slide 7), 'What the facts support: neither route is approvable today' (slide 8), 'What it means for the reader: approve the study, not a launch' (slide 9).",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 4, low case: '$0.50 picking plus $1.30 driver-side'; footnote: 'Both sources are vendor and trade publications, not company disclosures'",
+      "issue": "The single hard figure the entire deck rests on is a derived floor whose lower bound rides on a vendor-sourced driver cost ($1.30-$2.40 per package) multiplied by an undisclosed number of stops per package. The footnote concedes the source is not a company disclosure. The board cannot verify a number that is, on the deck's own admission, not from a primary reference.",
+      "fix": "On slide 4, state the multiplier that converts the $1.30-$2.40 per-package driver cost to a per-order cost (the number of orders per stop used in the build), and replace the vendor source for the low case with a primary disclosure (a listed operator's filing or an audited unit-economics disclosure) where one exists. If none exists, label the $1.80 lower bound 'vendor-benchmarked, unverified' on the slide itself and carry that label onto slides 3, 4, 8 and 9 wherever the $1.80 appears.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "Slide 8, table, Decision rule row \"Launch owned dark stores\"",
+      "issue": "\"Approve only if contribution margin is at least $0 at the basket the study measures\" \u2014 this is not a gate. A threshold of zero cannot fail in any meaningful way and it is not a contribution-margin hurdle the board would underwrite; a real gate is a level per order (or a margin per order) above the current run-rate with its basis stated, a named owner and a date.",
+      "fix": "Set the gate at a numeric level derived from a stated basis, e.g. contribution margin per order >= $X.XX at a basket of YY units, owner [role], at end of week 6, where X and Y come from the study's own basket and gross-margin outputs; if no sourced level exists, title the row \"gate to be set by the study, owner CFO, week 6\" rather than presenting $0 as an approval rule.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "Slide 8, footnote and row \"Launch owned dark stores\", Evidence in hand: \"Cost floor of at least $1.80 per order: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range\"",
+      "issue": "The stated build does not produce $1.80. $0.50 + $1.30 = $1.80 only if $0.50 is the full per-order picking cost, but the fact sheet says picking is $0.50 per retail unit (slide 2: \"Picking takes 76 seconds of labour per order at $0.50 per retail unit\"), and slide 8's own footnote says \"$0.50 per retail unit in picking\". Without the units per order \u2014 which the deck says is unknown (slide 7, \"Basket size\") \u2014 the picking line cannot be summed to the order level. The deck is presenting a sum of a per-unit and a per-order figure as if it were one basis.",
+      "fix": "Do not headline $1.80 as a derived floor until units per order is known. Restate the row as \"Picking $0.50 per retail unit (units/order unknown) plus driver-side $1.30-$2.40 per package; the all-in per-order floor is not computable until units per order is supplied by the study,\" and move the $1.80 out of the title and the decision rule, or show the arithmetic explicitly with the units-per-order assumption labelled as an estimate.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 1, cover",
+      "issue": "The cover carries no owner and no date, and the decision requested is truncated: 'owner [GAP: owner role], by [GAP: date]'. The house lessons require the ask's size, duration and gate thresholds on the cover, and every action must carry an owner and a dated gate.",
+      "fix": "Add to the cover, in one line under the title: 'Decision: approve a 4-6 week study, owner [named role], report to the board on [dated board meeting].' Fill the two gaps before this page leaves the building. State the study's gate: 'Study must return basket size, units per order, gross margin per order, and partnership commission rate; decision to launch or not taken at the board meeting on the returned figures.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4, exhibit title 'Total cost per order, picking plus driver-side, low and high case', and the numbers 1.80 and 2.90",
+      "issue": "The chart shows two solid bars of different heights but the underlying inputs ($0.50 picking, $1.30-$2.40 driver-side) are not plotted; the reader cannot see that 1.80 and 2.90 are additions of the same picking figure to the low and high driver figures. The house lessons call for one labelled build on the page, not a chart plus a footnote. The lane chart also has the top bar (2.90) sitting above the label box 1.30-$2.40 driver-side \u2014 the visual suggests a build that is not shown.",
+      "fix": "Replace the two-bar chart with a single stacked-bar build: one bar for the low case (picking $0.50 stacked on driver $1.30 = $1.80) and one for the high case (picking $0.50 stacked on driver $2.40 = $2.90). Label the stacked segments in the bars. Then the chart itself proves the $1.80-$2.90 headline.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6, title 'Planning law decides where the dark store sits, and the contract decides who pays' versus bottom banner 'The facts price neither the relocation nor who pays it'",
+      "issue": "Title asserts the very thing the footnote and bottom banner disclaim: the contract does not decide who pays, per the deck's own evidence. The house lessons call this out: do not headline a claim the page's own footnote disclaims. As written, the title is a claim the page does not support.",
+      "fix": "Retitle to what the page proves: 'Planning law forces relocation in Paris, Amsterdam and Barcelona; the facts price neither the relocation cost nor who pays it.' The page's one message becomes: the regulatory cost is real and uncosted \u2014 put it in the study's scope.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5, body: 'Flink is active in about 90 cities and EBITDA-profitable in 2024 yet exploring funding or a sale, which shows the capital intensity and thin margins of the model.'",
+      "issue": "This is the strongest evidence on the page that platform economics are fragile, but it is buried in a side panel and not tied to the so-what: it is an argument against relying on a partner's economics, not just an interesting fact.",
+      "fix": "Elevate Flink to the left half of the page as a short two-line case: 'Flink: EBITDA-profitable 2024, ~90 cities, still seeking funding or sale \u2014 capital intensity outlasts profitability.' Then state the implication: 'This raises the partner-credit risk the study must also test.' If the exhibition is a text page, use the framing the user's own reference decks use (a small case panel with a labelled claim).",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The 'Decision rule' column in the top two rows is unfalsifiable boilerplate: owned 'Approve only if contribution margin is at least $0 at the basket the study measures'; partnership 'Approve only if the commission leaves contribution margin at or above the threshold the study sets.' The threshold is deferred to the study \u2014 a gate that cannot fail today is not a gate. And the 'So what' panel repeats the title nearly word for word ('The study is the only route that can be approved today').",
+      "fix": "State the pass/fail level now: e.g., 'Approve owned only if contribution margin per order > $0 at basket >= $X and gross margin >= Y%.' Replace the 'So what' text with the missing numbers the study must return (basket size, commission rate) and why each kills or clears the route.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The comparison is not like-for-like. The 'Who reaches the urban customer today' rows compare an entry route (partner app) against our capability (our app and rider fleet), and there is no figure in the table \u2014 no cost, no reach, no basket. It is a topic-and-columns page where the reference decks show framed panels with an argument in each.",
+      "fix": "Add the one number the page has (the $1.80 owned floor) as the comparator row, or convert the table to a framed panel pairing the partner route and the owned route on the same basis, each with the fact that establishes it and the gap that blocks the decision.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 2",
+      "issue": "The executive summary does not carry the ask's size, owner, date, or the $1.80 figure. Its title answers 'cannot approve owned' but the governing thought's one hard number ($1.80) and the study ask live only in the body. A reader could leave page 2 without the decision or the number.",
+      "fix": "Retitle and add a single decision line: 'Commission a 4-6 week study (budget EUR [band], owner [role]) to test the $1.80 floor against basket and margin.' Put the number in the title.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 8",
+      "issue": "Dead space. The 'So what' panel is a half-empty right column with two lines of text against a dense table, and the bottom third of the page is blank. The reference pages fill the frame with a structured panel or a second exhibit.",
+      "fix": "Either widen the table to full width and drop the panel, or fill the panel with the two missing numbers (basket size, commission rate) as a short 'what the study must return' list. No half-empty boxes.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 9",
+      "issue": "The five-step chevron row is decorative and the steps are not sequenced to the answer. 'Test the floor' and 'Price the partnership route' both run Weeks 1-2; 'Map city permitting' and 'Size the cost of waiting' both Weeks 3-4. The arrows imply a flow the timeline contradicts, and there is no budget anywhere.",
+      "fix": "Replace the chevrons with a simple numbered list or a Gantt bar showing the real sequence and owner per step, and add a 'Budget: EUR [band]' line above the timeline.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "Slide 1 (cover): 'Decision requested: approve the 4-6 week unit-economics study, owner [GAP: owner role], by [GAP: date]'",
+      "issue": "The cover states the decision but omits the one decision-critical number, the $1.80-$2.90 floor, and leaves the owner and the date as bracketed gaps. The house rule requires the ask's size, duration and gate thresholds on the cover, with a named owner and a dated gate; a board cannot vote on a motion with placeholders in the ownership line.",
+      "fix": "On slide 1, replace the body with: 'Approve a four-to-six week unit-economics study, owned by [role], reporting to the board by [date]. The study tests a $1.80-$2.90 per-order picking and delivery floor against basket size and gross margin per order, and prices a partnership commission against it.' Fill the two placeholders with a named role and a dated gate before this leaves the building.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4, panel: 'driver-side cost is $1.30-$2.40, so the total is $1.80-$2.90'",
+      "issue": "The range as framed assumes unit picking ($0.50) and driver cost ($1.30-$2.40) are additive on a single order. If picking labour is per retail unit, the total scales with units per order and the arithmetic only holds for a one-unit basket. The page does not state units per order, so the top of the range ($2.90) is asserted, not derived.",
+      "fix": "On slide 4, state the units-per-order assumption behind the range, or restate the range as 'per order, before any multi-unit basket scaling' so the $1.80-$2.90 is presented as a single-unit-order floor rather than a total.",
+      "persona": "md"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 16.6,
+     "questions": [
+      {
+       "question": "What is the average basket size and units per order for 10-30 minute delivery in mid-size European grocery markets, and what is gross margin per order at that basket?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What commission rates and contribution-margin benchmarks do European platform-grocer quick commerce partnerships actually carry?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "How quickly do urban convenience and top-up missions erode when a partner-backed rival enters a catchment, and which customer segments defect first?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What relocation, conversion and incremental labour costs have Amsterdam, Barcelona and Paris dark-store operators actually incurred under the new planning rules?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the average grocery basket size and units per order for a mid-size European grocer's urban convenience and top-up missions, and what is the gross margin per order?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What commission rates and contribution-margin benchmarks do European platforms (Wolt, Everli, Glovo, Bolt Food, Deliveroo) charge supermarkets for grocery delivery, and how do they compare with owned delivery cost per order?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "deck review panel1",
+     "seconds": 17.0,
+     "questions": [
+      {
+       "question": "What is the average basket size and units per order for this grocer's urban convenience/top-up missions, and the gross margin per order?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What commission rates and commercial terms do European platform partners (Wolt, Everli) charge major grocers?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "How fast have partner-backed rivals eroded a comparable grocer's urban convenience and top-up missions, and which segments defect first?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the average basket size and units per order for a comparable European grocery-delivery operator, on a dated basis?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What commission rate do major European grocers currently pay q-commerce platforms (e.g. Wolt, Everli, Getir), sourced to the contract or a dated primary disclosure?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the gross margin per order at European grocery-delivery operators, by basket band?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "deck review panel2",
+     "seconds": 17.7,
+     "questions": [
+      {
+       "question": "For each of the largest European q-commerce players (name them), what is the partnership structure with the grocer and the commission rate, if disclosed, with source and date?",
+       "status": "found",
+       "facts": [
+        "F12",
+        "F13"
+       ],
+       "sources": [
+        "https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/"
+       ]
+      },
+      {
+       "question": "What is the typical average basket size (units and value) and gross margin per order for a European q-commerce operator or supermarket partner, sourced to a primary disclosure or paid market report?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "For Paris, Amsterdam and Barcelona, what has been the actual relocation or conversion cost per dark store to the operator or grocer that carried it, sourced and dated?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the cost of waiting \u2014 the erosion rate of urban convenience and top-up missions in comparable European markets where a partner-backed rival entered, with source and date?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the average basket size, units per order and gross margin per order for this grocer's urban customers?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What commission rate and contribution margin per order do platform partners (Wolt, Everli and peers) charge European grocers?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F12",
+       "text": "Gorillas has also inked deals with a number of the continent\u2019s established grocery businesses including Jumbo in the Netherlands and Tesco in the UK. (Source: pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market | PYMNTS.co, 2022-10-21; https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/)",
+       "url": "https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/"
+      },
+      {
+       "id": "F13",
+       "text": "In these deals, the younger disruptors get to leverage their traditional grocery peers\u2019 decades-old trade relationships and significant bulk-purchasing power. (Source: pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market | PYMNTS.co, 2022-10-21; https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/)",
+       "url": "https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/"
+      }
+     ]
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 11.4,
+     "questions": [
+      {
+       "question": "What is the source figure for \"week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in p\" ($1.80)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 3.9,
+     "questions": [
+      {
+       "question": "What is the source figure for \"week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in p\" ($1.80)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 3.5,
+     "questions": [
+      {
+       "question": "What is the source figure for \"week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in p\" ($1.80)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Commission a 4-6 week unit-economics study before deciding on quick commerce",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "We cannot approve owned quick commerce on today's facts",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "words_only",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": false,
+    "title": "Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Picking and delivery alone cost $1.80-$2.90 an order, so the study must test basket and margin",
+    "problems": [
+     "the text and the chart give different figures",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Partnership is the prevalent model, but no commission rate is in the facts",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Planning law decides where the dark store sits, and the contract decides who pays",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "A partner already reaches our urban customer, so doing nothing hands a rival the top-up mission.",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Neither route can be approved today: owned lacks basket and margin, partnership lacks a commission rate.",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Approve a four-to-six week study that tests the $1.80 floor against basket and margin.",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 3 (a figure on the page has no source); slide 4 (the text and the chart give different figures); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide) ....",
+  "rework_rounds": {
+   "2": 9,
+   "4": 1,
+   "5": 5
+  }
+ }
+}

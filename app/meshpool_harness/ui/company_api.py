@@ -7,6 +7,9 @@
     POST /api/company/delete   {id}
     POST /api/company/style    {name | null}        the style pack (engines/forge/styles.py) new decks use when no
                                                     company look is active; stored as "style" in the brand index
+    GET  /api/company/skill?id=            the company skill of a profile (counts, colours, slide types, notes)
+    POST /api/company/skill    {id}                 rebuild it from the stored master
+    POST /api/company/skill/ask {id, kind, key|spec} one keyed lookup: slide_type, layout, part, chart, icon, library, plan
     POST /api/company/logo?id=&name=  <image bytes>
     POST /api/company/sample   {id}                 a three-slide sample deck in the look, no model call
     POST /api/company/sample-path {id}              where the sample deck is (the page opens it in its own viewer)
@@ -25,7 +28,8 @@ SAMPLES = "company-sample"                     # runs/<SAMPLES>/out/, served by 
 
 def _view(p: dict) -> dict:
     """A profile for the browser: the logo inlined (it is small), no server paths."""
-    out = {k: v for k, v in p.items() if k not in ("logo", "template", "rules_text")}
+    out = {k: v for k, v in p.items() if k not in ("logo", "template", "rules_text", "skill")}
+    out["skill_summary"] = _skill_summary(p)
     out["has_master"] = bool(p.get("template") and Path(p["template"]).exists())
     logo = p.get("logo")
     if logo and Path(logo).exists() and Path(logo).stat().st_size < 3_000_000:
@@ -33,6 +37,12 @@ def _view(p: dict) -> dict:
                                                                                     "image/png")
         out["logo_data"] = f"data:{mime};base64," + base64.b64encode(Path(logo).read_bytes()).decode()
     return out
+
+
+def _skill_summary(p: dict) -> dict | None:
+    from engines.forge import company_skill as CS
+    sk = CS.for_profile(p)
+    return sk.summary() if sk else None
 
 
 def state() -> dict:
@@ -78,10 +88,16 @@ def handle(method: str, u, body: bytes) -> tuple[int, dict]:
     if method == "GET":
         if path == "/api/company":
             return 200, state()
+        if path == "/api/company/skill":
+            return _skill_get(parse_qs(u.query).get("id", [""])[0])
         return 404, {"error": "Not found."}
     data = {}
     if path != "/api/company/logo" and body:
         data = json.loads(body.decode("utf-8"))
+    if path == "/api/company/skill":
+        return _skill_rebuild(str(data.get("id") or ""))
+    if path == "/api/company/skill/ask":
+        return _skill_ask(data)
     if path == "/api/company/learn":
         prof = B.learn(_uploads_only(data.get("paths")), name=(data.get("name") or None))
         prof = B.save(prof, activate=True)                # just learned: new decks use it (one click to undo)
@@ -142,3 +158,53 @@ def handle(method: str, u, body: bytes) -> tuple[int, dict]:
         return 200, {"ok": True, "file": out.name, "errors": res.get("errors") or [],
                      "url": f"/files/{SAMPLES}/{out.name}?t={S.TOKEN}"}
     return 404, {"error": "Not found."}
+
+
+# ------------------------------------------------------------------ the company skill
+def _profile(pid: str) -> dict:
+    from engines.forge import brand as B
+    prof = B.get(pid) if pid else (B.active())
+    if not prof:
+        raise ValueError("Add the company master first.")
+    return prof
+
+
+def _skill_get(pid: str) -> tuple[int, dict]:
+    from engines.forge import company_skill as CS
+    prof = _profile(pid)
+    sk = CS.for_profile(prof)
+    if not sk:
+        return 200, {"id": prof["id"], "built": False}
+    return 200, {"id": prof["id"], "built": True, **sk.summary()}
+
+
+def _skill_rebuild(pid: str) -> tuple[int, dict]:
+    from engines.forge import brand as B
+    from engines.forge import company_skill as CS
+    prof = _profile(pid)
+    if prof.get("template") and not Path(prof["template"]).exists():
+        raise ValueError("The stored master is missing; add the company master again.")
+    ix_active = B._index().get("active")
+    prof = B.save(CS.build_for_profile(prof), activate=(ix_active == prof["id"]) or None)
+    return 200, {"id": prof["id"], "built": True, **CS.for_profile(prof).summary()}
+
+
+_ASK = {"slide_type": "slide_type", "layout": "layout", "part": "part", "chart": "chart", "library": "library"}
+
+
+def _skill_ask(data: dict) -> tuple[int, dict]:
+    from engines.forge import company_skill as CS
+    sk = CS.for_profile(_profile(str(data.get("id") or "")))
+    if not sk:
+        raise ValueError("The company skill is not built yet.")
+    kind, key = str(data.get("kind") or ""), data.get("key")
+    rtl = bool(data.get("rtl"))
+    if kind == "plan":
+        return 200, {"answer": sk.plan(dict(data.get("spec") or {}), rtl)}
+    if kind == "icon":
+        return 200, {"answer": sk.icon(str(key or ""))}
+    if kind == "layout":
+        return 200, {"answer": sk.layout(key, rtl)}
+    if kind in _ASK:
+        return 200, {"answer": getattr(sk, _ASK[kind])(key)}
+    raise ValueError("Ask for one of: plan, icon, layout, slide_type, part, chart, library.")

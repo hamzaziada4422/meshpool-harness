@@ -231,10 +231,10 @@ def test_brief_needed_when_ambiguous():
 
 def test_brief_recommendations_follow_the_request():
     rec = BR.recommend("A deck for the board meeting on the budget")
-    assert rec["audience"] == "Leadership or board" and rec["density"] == "present"
+    assert rec["audience"] == "Leadership or board" and rec["density"] == "read"
     assert BR.recommend("A pre-read for the steering committee")["density"] == "read"
     d = next(q for q in BR.questions("A deck for the board") if q["header"] == "Density")
-    assert next(o["label"] for o in d["options"] if o["recommended"]) == "present"
+    assert next(o["label"] for o in d["options"] if o["recommended"]) == "read"
     assert "Audience" not in [q["header"] for q in BR.questions("A deck for the board")]
 
 
@@ -257,7 +257,7 @@ def test_make_deck_tool(monkeypatch):
     text, err = O.make_deck("Q3 results deck", audience="the board", density="present", slides=8, theme="ocean")
     assert text == "built" and "density: present" in calls[-1] and "8 slides" in calls[-1]
     text, _ = O.make_deck("Make a deck about our Q3 results", brief_ok=True)  # skips the questions
-    assert text == "built" and "density:" in calls[-1] and "10 slides" in calls[-1] and "navy theme" in calls[-1]
+    assert text == "built" and "density:" in calls[-1] and "12 slides" in calls[-1] and "navy theme" in calls[-1]
     monkeypatch.setenv("MH_ASK_AUTO", "1")                                   # headless: recommended answers
     text, _ = O.make_deck("Make a deck about our Q3 results")
     assert text == "built" and len(calls) == 3
@@ -266,7 +266,7 @@ def test_make_deck_tool(monkeypatch):
 
 def test_engine_headless_completes_brief():
     out = BR.complete("A deck for the board on Q3")
-    assert "density: present" in out and "8 slides" in out and "navy theme" in out
+    assert "density: read" in out and "12 slides" in out and "navy theme" in out
     assert BR.complete("8-slide deck for the board, density: read, ocean theme") == \
         "8-slide deck for the board, density: read, ocean theme"
 

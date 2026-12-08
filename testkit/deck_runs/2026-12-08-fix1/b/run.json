@@ -1,0 +1,238 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "answer": "Built deck.pptx: 9 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: icons and decoration are restrained; every number has a source; text agrees with the charts; the slide count matches the brief; no empty boxes; no single word left on a line of its own; no number the sources do not support; source lines are complete (9 items; the details are in qa.json next to the deck). Slide 3 needs numbers I could not find in your files or on the web. Do you have a report or file I should use, or should I leave those numbers out? Storyboard: 2 review rounds before any slide was written, not signed off; research answered 1 of 21 reviewer questions with 2 sourced facts. Review panel after 3 rounds: Senior partner 5.9/10: revise, top issue: The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by constructi (slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli'); MD 6.3/10: revise, top issue: The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is s (Slide 3 (agenda) title: 'Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli'). Not signed off: 20 open issues (9 blocking), among them slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli': The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by construction and adds no information. A committee will read this as incompetence and stop trusting the rest of the deck; slide 3, agenda: 'The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader': Topic labels, not claims. This is exactly the failure pattern the house lessons name: replace bare agenda section labels with the one-line claim each page proves. As written, page 3 is decoration; a reader learns nothing about the argument; slide 2, executive summary \u2014 five panels, no number in the title, and the five points are a list of topics rather than a governing thought: The title 'We cannot approve owned quick commerce on today's facts' asserts the conclusion but the body never states the one hard figure that makes it: $1.80-$2.90 per order, or the missing basket, gross margin and commission rate. The reader is asked to take the summary on faith. The house lessons are explicit: the executive summary must carry the number; slide 1, cover: The cover carries no owner and no date, and the decision requested is truncated: 'owner [GAP: owner role], by [GAP: date]'. The house lessons require the ask's size, duration and gate thresholds on the cover, and every action must carry an owner and a dated gate. The rest are in qa.json. Not ready to send: 8 slides not ready: slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 3 (a figure on the page has no source); slide 4 (the text and the chart give different figures); slide 5 (a client reading it cold would not follow the slide); slide 6 (a client reading it cold would not follow the slide); slide 7 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-08-fix1/b/work/deck.pptx"
+ ],
+ "seconds": 601,
+ "spend_usd": 0.1382,
+ "calls": 80,
+ "tokens": {
+  "in": 338076,
+  "cached": 39680,
+  "cache_write": 0,
+  "out": 52387,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1382,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 80,
+   "cost": 0.1382,
+   "in": 338076,
+   "out": 52387
+  }
+ },
+ "totals_raw": {
+  "in": 338076,
+  "cached": 39680,
+  "cache_write": 0,
+  "out": 52387,
+  "reasoning": 0,
+  "calls": 80,
+  "cost": 0.13821624000000005,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.06095328000000001,
+  "list_calls": 80,
+  "budget_cost": 0.13821624000000005
+ },
+ "review_rounds": 3,
+ "status": "revise",
+ "verdict": "Senior partner 5.9/10: revise, top issue: The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by constructi (slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli'); MD 6.3/10: revise, top issue: The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is s (Slide 3 (agenda) title: 'Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli')",
+ "scores": [
+  5.72,
+  6.09,
+  5.39
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5, exhibit '1 players' boxes for 'Biggest European players', 'Wolt', 'Everli'",
+   "issue": "The exhibit is nonsense: three identical big numbers '1 players' over three labels. It measures nothing \u2014 'players with a grocer partnership' is 1 by construction and adds no information. A committee will read this as incompetence and stop trusting the rest of the deck.",
+   "fix": "Kill the three-box figure. Replace with either (a) a counted list of named European players and whether each has a grocer relationship, with source and date, or (b) if the count cannot be sourced, drop the exhibit and make slide 5 a text-plus-panel page whose title claims only what is true: 'Partnership is prevalent; the commission rate that decides it is not in these facts.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3, agenda: 'The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader'",
+   "issue": "Topic labels, not claims. This is exactly the failure pattern the house lessons name: replace bare agenda section labels with the one-line claim each page proves. As written, page 3 is decoration; a reader learns nothing about the argument.",
+   "fix": "Rewrite each line as the claim of the page it points to. Example: '04 \u2014 Picking and delivery alone cost $1.80-$2.90 an order, before rent and overhead.' '05 \u2014 Partnership is prevalent in Europe; no commission rate is on file.' '06 \u2014 Planning law sets the site; the contract sets who pays relocation.' '07 \u2014 A partner-backed rival already serves the urban customer today.' '08 \u2014 Neither route clears the facts today: owned lacks basket and margin, partnership lacks a commission rate.' '09 \u2014 Approve a 4-6 week study that tests the $1.80 floor against basket and margin.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2, executive summary \u2014 five panels, no number in the title, and the five points are a list of topics rather than a governing thought",
+   "issue": "The title 'We cannot approve owned quick commerce on today's facts' asserts the conclusion but the body never states the one hard figure that makes it: $1.80-$2.90 per order, or the missing basket, gross margin and commission rate. The reader is asked to take the summary on faith. The house lessons are explicit: the executive summary must carry the number.",
+   "fix": "Retitle: 'Commission a 4-6 week study: owned quick commerce costs at least $1.80 per order before rent and overhead, and the facts give no basket, margin or commission to test it.' Cut the five panels to four: (1) the $1.80-$2.90 cost floor, (2) partnership prevalence with no commission rate, (3) planning law set the site and contract sets the payer, (4) the $1.80 floor cannot be tested today \u2014 so approve the study. Every panel gets its number on the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The ask is unsized and unowned. The deck says 'Approve a four-to-six week study' but never states a budget or a spend ceiling, and the footnote concedes 'The facts name no owner for the study; the board needs to appoint one.' The board cannot approve spend it cannot size, and no gate on slides 9 or 2 has a named owner or a dated trigger beyond 'Weeks 1-2'.",
+   "fix": "Put a budget band and an owner on slide 9 and the cover: 'Approve the study, budget EUR [band], owner [role], 4-6 weeks, board review at the week-6 meeting.' Give each gate a named owner and a month (e.g., 'Gate 1: gross margin per order >= $0, owner CFO, week 5').",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "The title claims 'doing nothing hands a rival the top-up mission' but the exhibit's own third row says 'No fact measures how fast urban convenience and top-up missions erode.' You headline an erosion the page disclaims. That is the exact failure the MD flagged: do not claim what the footnote denies.",
+   "fix": "Retitle to what the page proves: 'A partner-backed rival already serves our urban customer; the facts do not measure how fast we lose the top-up mission.' Keep the strategic point in the panel, not the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 3 (agenda) title: 'Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and deli'",
+   "issue": "The agenda page headlines the recommendation and the $1.80 figure instead of carrying the one-line claim each of its six sections proves. The body under it is six bare section labels ('The cost floor', 'The partnership route', 'The regulatory constraint', 'The cost of waiting', 'What the facts support', 'What it means for the reader'). A board reading this page learns the recommendation but not what the deck will prove; the labels describe topics, not conclusions, and the page adds no synthesis the cover did not already give.",
+   "fix": "Retitle slide 3 to carry only the so-what of the deck ('A $1.80-$2.90 cost floor we cannot yet clear or reject: fund the study that prices basket and commission') and replace each of the six labels with the one-line claim the section proves, keeping the existing page numbers and section order: e.g. 'The cost floor: picking and delivery alone are $1.80-$2.90 an order, basket and margin unknown' (slide 4), 'The partnership route: prevalence is established, the commission rate is not' (slide 5), 'The regulatory constraint: planning law decides the site, the contract decides who pays' (slide 6), 'The cost of waiting: a partner already reaches our urban customer' (slide 7), 'What the facts support: neither route is approvable today' (slide 8), 'What it means for the reader: approve the study, not a launch' (slide 9).",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 4, low case: '$0.50 picking plus $1.30 driver-side'; footnote: 'Both sources are vendor and trade publications, not company disclosures'",
+   "issue": "The single hard figure the entire deck rests on is a derived floor whose lower bound rides on a vendor-sourced driver cost ($1.30-$2.40 per package) multiplied by an undisclosed number of stops per package. The footnote concedes the source is not a company disclosure. The board cannot verify a number that is, on the deck's own admission, not from a primary reference.",
+   "fix": "On slide 4, state the multiplier that converts the $1.30-$2.40 per-package driver cost to a per-order cost (the number of orders per stop used in the build), and replace the vendor source for the low case with a primary disclosure (a listed operator's filing or an audited unit-economics disclosure) where one exists. If none exists, label the $1.80 lower bound 'vendor-benchmarked, unverified' on the slide itself and carry that label onto slides 3, 4, 8 and 9 wherever the $1.80 appears.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 8, table, Decision rule row \"Launch owned dark stores\"",
+   "issue": "\"Approve only if contribution margin is at least $0 at the basket the study measures\" \u2014 this is not a gate. A threshold of zero cannot fail in any meaningful way and it is not a contribution-margin hurdle the board would underwrite; a real gate is a level per order (or a margin per order) above the current run-rate with its basis stated, a named owner and a date.",
+   "fix": "Set the gate at a numeric level derived from a stated basis, e.g. contribution margin per order >= $X.XX at a basket of YY units, owner [role], at end of week 6, where X and Y come from the study's own basket and gross-margin outputs; if no sourced level exists, title the row \"gate to be set by the study, owner CFO, week 6\" rather than presenting $0 as an approval rule.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "Slide 8, footnote and row \"Launch owned dark stores\", Evidence in hand: \"Cost floor of at least $1.80 per order: $0.50 picking labour plus the bottom of the $1.30-$2.40 driver range\"",
+   "issue": "The stated build does not produce $1.80. $0.50 + $1.30 = $1.80 only if $0.50 is the full per-order picking cost, but the fact sheet says picking is $0.50 per retail unit (slide 2: \"Picking takes 76 seconds of labour per order at $0.50 per retail unit\"), and slide 8's own footnote says \"$0.50 per retail unit in picking\". Without the units per order \u2014 which the deck says is unknown (slide 7, \"Basket size\") \u2014 the picking line cannot be summed to the order level. The deck is presenting a sum of a per-unit and a per-order figure as if it were one basis.",
+   "fix": "Do not headline $1.80 as a derived floor until units per order is known. Restate the row as \"Picking $0.50 per retail unit (units/order unknown) plus driver-side $1.30-$2.40 per package; the all-in per-order floor is not computable until units per order is supplied by the study,\" and move the $1.80 out of the title and the decision rule, or show the arithmetic explicitly with the units-per-order assumption labelled as an estimate.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 1, cover",
+   "issue": "The cover carries no owner and no date, and the decision requested is truncated: 'owner [GAP: owner role], by [GAP: date]'. The house lessons require the ask's size, duration and gate thresholds on the cover, and every action must carry an owner and a dated gate.",
+   "fix": "Add to the cover, in one line under the title: 'Decision: approve a 4-6 week study, owner [named role], report to the board on [dated board meeting].' Fill the two gaps before this page leaves the building. State the study's gate: 'Study must return basket size, units per order, gross margin per order, and partnership commission rate; decision to launch or not taken at the board meeting on the returned figures.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, exhibit title 'Total cost per order, picking plus driver-side, low and high case', and the numbers 1.80 and 2.90",
+   "issue": "The chart shows two solid bars of different heights but the underlying inputs ($0.50 picking, $1.30-$2.40 driver-side) are not plotted; the reader cannot see that 1.80 and 2.90 are additions of the same picking figure to the low and high driver figures. The house lessons call for one labelled build on the page, not a chart plus a footnote. The lane chart also has the top bar (2.90) sitting above the label box 1.30-$2.40 driver-side \u2014 the visual suggests a build that is not shown.",
+   "fix": "Replace the two-bar chart with a single stacked-bar build: one bar for the low case (picking $0.50 stacked on driver $1.30 = $1.80) and one for the high case (picking $0.50 stacked on driver $2.40 = $2.90). Label the stacked segments in the bars. Then the chart itself proves the $1.80-$2.90 headline.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title 'Planning law decides where the dark store sits, and the contract decides who pays' versus bottom banner 'The facts price neither the relocation nor who pays it'",
+   "issue": "Title asserts the very thing the footnote and bottom banner disclaim: the contract does not decide who pays, per the deck's own evidence. The house lessons call this out: do not headline a claim the page's own footnote disclaims. As written, the title is a claim the page does not support.",
+   "fix": "Retitle to what the page proves: 'Planning law forces relocation in Paris, Amsterdam and Barcelona; the facts price neither the relocation cost nor who pays it.' The page's one message becomes: the regulatory cost is real and uncosted \u2014 put it in the study's scope.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, body: 'Flink is active in about 90 cities and EBITDA-profitable in 2024 yet exploring funding or a sale, which shows the capital intensity and thin margins of the model.'",
+   "issue": "This is the strongest evidence on the page that platform economics are fragile, but it is buried in a side panel and not tied to the so-what: it is an argument against relying on a partner's economics, not just an interesting fact.",
+   "fix": "Elevate Flink to the left half of the page as a short two-line case: 'Flink: EBITDA-profitable 2024, ~90 cities, still seeking funding or sale \u2014 capital intensity outlasts profitability.' Then state the implication: 'This raises the partner-credit risk the study must also test.' If the exhibition is a text page, use the framing the user's own reference decks use (a small case panel with a labelled claim).",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The 'Decision rule' column in the top two rows is unfalsifiable boilerplate: owned 'Approve only if contribution margin is at least $0 at the basket the study measures'; partnership 'Approve only if the commission leaves contribution margin at or above the threshold the study sets.' The threshold is deferred to the study \u2014 a gate that cannot fail today is not a gate. And the 'So what' panel repeats the title nearly word for word ('The study is the only route that can be approved today').",
+   "fix": "State the pass/fail level now: e.g., 'Approve owned only if contribution margin per order > $0 at basket >= $X and gross margin >= Y%.' Replace the 'So what' text with the missing numbers the study must return (basket size, commission rate) and why each kills or clears the route.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The comparison is not like-for-like. The 'Who reaches the urban customer today' rows compare an entry route (partner app) against our capability (our app and rider fleet), and there is no figure in the table \u2014 no cost, no reach, no basket. It is a topic-and-columns page where the reference decks show framed panels with an argument in each.",
+   "fix": "Add the one number the page has (the $1.80 owned floor) as the comparator row, or convert the table to a framed panel pairing the partner route and the owned route on the same basis, each with the fact that establishes it and the gap that blocks the decision.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The executive summary does not carry the ask's size, owner, date, or the $1.80 figure. Its title answers 'cannot approve owned' but the governing thought's one hard number ($1.80) and the study ask live only in the body. A reader could leave page 2 without the decision or the number.",
+   "fix": "Retitle and add a single decision line: 'Commission a 4-6 week study (budget EUR [band], owner [role]) to test the $1.80 floor against basket and margin.' Put the number in the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 8",
+   "issue": "Dead space. The 'So what' panel is a half-empty right column with two lines of text against a dense table, and the bottom third of the page is blank. The reference pages fill the frame with a structured panel or a second exhibit.",
+   "fix": "Either widen the table to full width and drop the panel, or fill the panel with the two missing numbers (basket size, commission rate) as a short 'what the study must return' list. No half-empty boxes.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 9",
+   "issue": "The five-step chevron row is decorative and the steps are not sequenced to the answer. 'Test the floor' and 'Price the partnership route' both run Weeks 1-2; 'Map city permitting' and 'Size the cost of waiting' both Weeks 3-4. The arrows imply a flow the timeline contradicts, and there is no budget anywhere.",
+   "fix": "Replace the chevrons with a simple numbered list or a Gantt bar showing the real sequence and owner per step, and add a 'Budget: EUR [band]' line above the timeline.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "Slide 1 (cover): 'Decision requested: approve the 4-6 week unit-economics study, owner [GAP: owner role], by [GAP: date]'",
+   "issue": "The cover states the decision but omits the one decision-critical number, the $1.80-$2.90 floor, and leaves the owner and the date as bracketed gaps. The house rule requires the ask's size, duration and gate thresholds on the cover, with a named owner and a dated gate; a board cannot vote on a motion with placeholders in the ownership line.",
+   "fix": "On slide 1, replace the body with: 'Approve a four-to-six week unit-economics study, owned by [role], reporting to the board by [date]. The study tests a $1.80-$2.90 per-order picking and delivery floor against basket size and gross margin per order, and prices a partnership commission against it.' Fill the two placeholders with a named role and a dated gate before this leaves the building.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "Slide 4, panel: 'driver-side cost is $1.30-$2.40, so the total is $1.80-$2.90'",
+   "issue": "The range as framed assumes unit picking ($0.50) and driver cost ($1.30-$2.40) are additive on a single order. If picking labour is per retail unit, the total scales with units per order and the arithmetic only holds for a one-unit basket. The page does not state units per order, so the top of the range ($2.90) is asserted, not derived.",
+   "fix": "On slide 4, state the units-per-order assumption behind the range, or restate the range as 'per order, before any multi-unit basket scaling' so the $1.80-$2.90 is presented as a single-unit-order floor rather than a total.",
+   "persona": "md"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-08-fix1/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  3,
+  0,
+  0,
+  0,
+  0,
+  0,
+  5
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 3,
+  "facts": 9,
+  "failures": [
+   "{'what': 'search: Getir Gorillas Flink profitability breakeven Europe', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You",
+   "{'what': 'https://racklify.com/encyclopedia/category-incrementality-vs-cannibalization-how-to-tell-the-difference/', 'why': 'could not reach racklify.com: timed out'}"
+  ]
+ }
+}
