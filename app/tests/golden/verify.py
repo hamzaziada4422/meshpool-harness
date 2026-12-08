@@ -28,7 +28,13 @@ def xlsx(path: Path, require_sources: bool = True, min_formulas: int = 10) -> li
     if formulas < min_formulas:
         problems.append(f"only {formulas} formulas: the model is typed-in numbers, not a model")
     from engines.sheets import qa
-    vals, why = qa.values_or_why(str(path))
+    if hasattr(qa, "values_or_why"):
+        vals, why = qa.values_or_why(str(path))
+    else:                                              # older releases (0.0.28): same recalculation, no wrapper
+        try:
+            vals, why = qa.recalc_values(str(path)), ""
+        except Exception as e:  # noqa: BLE001
+            vals, why = None, f"{type(e).__name__}: {e}"
     if vals is None:
         problems.append(f"could not recalculate: {why}")
     else:
