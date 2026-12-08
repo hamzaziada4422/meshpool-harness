@@ -272,6 +272,9 @@ def compose(s: dict, words: int = WORDS) -> str:
             sent = _sentence(part)
             if sent and len(sent.split()) >= 3:
                 out.append(sent)
+    if s.get("archetype") == "cover":              # a cover has little on the page: the presenter still opens and frames the talk
+        out.append("Open by naming the question this deck answers and what the audience should take away.")
+        out.append("Then walk through the storyline in the order of the contents page.")
     text = clean("\n".join(x for x in out if x), True)
     return trim(text, words)
 
