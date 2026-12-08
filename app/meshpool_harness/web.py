@@ -1344,6 +1344,9 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         pass
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
+    for f, r in futs.items():                      # finished but not yet yielded by as_completed when the loop broke:
+        if r["url"] not in pages and f.done() and not f.cancelled() and f.exception() is None:   # a filing read
+            pages[r["url"]] = f.result()                                                         # must not be dropped
     out, n, budget = [], 0, max(1200, 16000 // max_sources)
     for r in ranked:
         p = pages.get(r["url"])
