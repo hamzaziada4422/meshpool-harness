@@ -466,3 +466,26 @@ def test_the_deadline_wrapper_still_counts_as_the_live_client():
     assert isinstance(live, LiveClient)
     assert RS.gate(live, [], "decision")[0] is False
     assert not isinstance(TLN.GuardedClient(object()), LiveClient)
+
+
+def test_one_quantity_one_value_across_pages():
+    from engines.forge import gates as G
+    pages = ["Only 2.5% of Earth's water is fresh", "Freshwater is 0.025% of Earth's water", "Rain falls on 71% of the globe"]
+    got = G.figure_conflicts(pages)
+    assert got and got[0][0] == 2
+    assert G.figure_conflicts(["Only 2.5% of Earth's water is fresh", "Still 2.5% of Earth's water is fresh"]) == []
+
+
+def test_structured_checks_run_on_a_code_deck(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as CD
+    prs = Presentation()
+    for t in ("Water cycle", "Freshwater is a sliver of all water on Earth"):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = t
+    p = tmp_path / "d.pptx"
+    prs.save(str(p))
+    d = CD.slide_dicts(p)
+    assert d[1]["title"].startswith("Freshwater") and d[0]["archetype"] == "cover"
+    assert isinstance(CD.structured_checks(p), list)

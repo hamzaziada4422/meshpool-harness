@@ -344,6 +344,18 @@ class _Ctx:
 
 
 def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
+    """Library layout for these items; when none fits, the same items shortened (heading to 3 words, detail to 9) are tried
+    before giving up, so a strict slot size does not push the page back to hand-drawn shapes."""
+    got = _library(sl, kind, items, box, tries)
+    if got:
+        return got
+    short = [(" ".join(str(h).split()[:3]), " ".join(str(b or "").split()[:9])) for h, b in items]
+    if short != [(str(h), str(b or "")) for h, b in items]:
+        return _library(sl, kind, short, box, tries)
+    return None
+
+
+def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
     """Draw a LIBRARY layout of this kind as native editable shapes, in the deck's colours: kind is a library category
     (cycle, process_flow, funnel, pyramid, venn, timeline, matrix, text ...), items = [(heading, detail)], box = (x, y, w, h)
     in inches. Walks the library's candidates for the kind and uses the first whose slots take these items; returns the

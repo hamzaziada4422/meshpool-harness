@@ -149,6 +149,59 @@ def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
         sys.path.remove(str(KIT.parent))
 
 
+def slide_dicts(path: Path) -> list[dict]:
+    """The deck read back as the structured pipeline's slide dicts (title, points, table, chart, takeaway), so the checks
+    written for that path (consistency, synthesis, repeats, dates, arithmetic) run on a code-built deck too: they were
+    bypassed by code mode (water9, Dec 2026)."""
+    from pptx import Presentation
+    out = []
+    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        d: dict = {"archetype": "cover" if i == 1 else "content", "title": "", "points": [], "parts": []}
+        for sh in sl.shapes:
+            if getattr(sh, "has_chart", False) and sh.has_chart:
+                try:
+                    ch = sh.chart
+                    cats = [str(c) for c in ch.plots[0].categories]
+                    ser = [{"name": s_.name, "values": list(s_.values)} for s_ in ch.plots[0].series]
+                    d["parts"].append({"type": "chart", "chart": {"categories": cats, "series": ser, "title": ""}})
+                except Exception:  # noqa: BLE001
+                    pass
+            elif getattr(sh, "has_table", False) and sh.has_table:
+                rows = [[c.text_frame.text for c in r.cells] for r in sh.table.rows]
+                if rows:
+                    d["parts"].append({"type": "table", "table": {"columns": rows[0], "rows": rows[1:]}})
+            elif sh.has_text_frame and sh.text_frame.text.strip():
+                t = sh.text_frame.text.strip()
+                if not d["title"]:
+                    d["title"] = t
+                elif re.match(r"(?i)so what", t):
+                    d["takeaway"] = re.sub(r"(?i)^so what[:\s-]*", "", t)
+                elif not re.match(r"(?i)source", t):
+                    d["points"].append(t)
+        out.append(d)
+    return out
+
+
+def structured_checks(path: Path) -> list[tuple[int, str]]:
+    """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
+    try:
+        slides = slide_dicts(path)
+        from engines.forge import build as B, consistency as CON, synthesis as SY
+    except Exception:  # noqa: BLE001
+        return []
+    found: list[tuple[int, str]] = []
+    runs = [CON.check, B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
+    if SY.checks_on():
+        runs.append(SY.deck_checks)
+    for fn in runs:
+        try:
+            for n, msgs in fn(slides).items():
+                found += [(n, m) for m in msgs]
+        except Exception:  # noqa: BLE001
+            continue
+    return found
+
+
 def slides_of(path: Path) -> list[dict]:
     """The deck's pages as the reviewers' outline expects them: archetype and title (the first text on the page)."""
     from pptx import Presentation
@@ -305,7 +358,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
-        issues = lint_file(pptx, brief)
+        issues = lint_file(pptx, brief) + structured_checks(pptx)
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:

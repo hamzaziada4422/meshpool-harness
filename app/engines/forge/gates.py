@@ -92,7 +92,7 @@ def weak_sources(pages: list[str]) -> list[tuple[int, str]]:
     for n, t in enumerate(pages, 1):
         for line in t.splitlines():
             if re.search(r"(?i)\bsources?\b", line) and re.search(WEAK, line, re.I):
-                out.append((n, f"a source line cites {re.search(WEAK, line, re.I).group(0)}: use the company's own filing or release"))
+                out.append((n, f"a source line cites {re.search(WEAK, line, re.I).group(0)}: use the primary source (the company's filing or release, the agency's dataset, the study itself)"))
                 break
     return out
 
@@ -108,6 +108,31 @@ def identical_figures(pages: list[str]) -> list[tuple[int, str]]:
                 nums = [v for v in vals if re.search(r"\d", v) and len(v) >= 4]
                 if len(nums) >= 2 and len(set(nums)) == 1 and not re.search(r"(?i)year|period|date|basis|unit", cells[0]):
                     out.append((n, f"'{cells[0]}' is identical for every company ({nums[0]}): a copied figure, not each company's own"))
+    return out
+
+
+_PCT = re.compile(r"(\d+(?:\.\d+)?)\s*%\s*(?:of|in)?\s*((?:[A-Za-z][A-Za-z'’-]+\s*){1,4})")
+_STOPW = {"the", "of", "a", "an", "in", "and", "is", "are", "to", "on", "for", "by", "that", "this", "all", "its"}
+
+
+def figure_conflicts(pages: list[str]) -> list[tuple[int, str]]:
+    """One quantity, one value: the same percentage subject (two or more shared words after "N% of") stated with different
+    values on different pages, e.g. "2.5% of Earth's water is fresh" against "0.025% of Earth's water" (water9, Dec 2026).
+    Reported on the later page."""
+    seen: dict[frozenset, tuple[float, int]] = {}
+    out = []
+    for n, t in enumerate(pages, 1):
+        for m in _PCT.finditer(t):
+            words = frozenset(w for w in re.findall(r"[a-z]+", m.group(2).lower()) if w not in _STOPW and len(w) > 2)
+            if len(words) < 2:
+                continue
+            v = float(m.group(1))
+            hit = next(((k, x) for k, x in seen.items() if len(k & words) >= 2), None)
+            if hit and hit[1][1] != n and abs(hit[1][0] - v) > 1e-9 and v > 0 and hit[1][0] > 0:
+                out.append((n, f"the figure for '{' '.join(sorted(words))}' is {m.group(1)}% here but {hit[1][0]:g}% on page "
+                               f"{hit[1][1]}: one quantity, one value, on every page"))
+            elif not hit:
+                seen[words] = (v, n)
     return out
 
 
@@ -239,7 +264,7 @@ def check(prs, ask: str = "") -> list[tuple[int, str]]:
     pages = texts(prs)
     out: list[tuple[int, str]] = []
     for fn in (lambda: question_fit(pages, ask), lambda: acquisition_asks(pages, ask), lambda: weak_sources(pages),
-               lambda: identical_figures(pages), lambda: unfinished(pages), lambda: currency(pages),
+               lambda: identical_figures(pages), lambda: figure_conflicts(pages), lambda: unfinished(pages), lambda: currency(pages),
                lambda: split_conflict(pages), lambda: invented_owners(pages),
                lambda: discount_as_share_of_price(pages)):
         try:
