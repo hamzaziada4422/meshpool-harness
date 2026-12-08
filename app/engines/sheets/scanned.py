@@ -915,8 +915,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     aset = research_assumptions(fin, company=company or Path(fin.path).stem, country=mkt[0].country,
                                 ticker=mkt[0].ticker, industry=mkt[0].industry, years=forecast_years,
                                 statements_url=statements_url, revenue_mix=mix if isinstance(mix, dict) else None,
-                                given={**{k: v for k, v in (assumptions or {}).items() if k != "risk_free"},
-                                       **_rf_from_answer(answers, mkt[0].country, fin.currency)})
+                                given=_merge_given({k: v for k, v in (assumptions or {}).items() if k != "risk_free"},
+                                                   _rf_from_answer(answers, mkt[0].country, fin.currency)))
     if seg and aset.get("country_risk_premium") is not None:
         from engines.valuation.records import Severity as _Sev
         c = aset["country_risk_premium"]
@@ -1081,7 +1081,15 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
         cx_a.status = _DV.Status.USER
         cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
-    ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the reviewer judges the model as it will ship
+    ronic_ = _ronic_for(fin, answers, aset)
+    if ronic_ and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}):
+        from engines.valuation import rules as _RU0
+        w_t = _RU0._wacc_terminal(aset)
+        if w_t is not None and ronic_ > w_t + 1e-6:
+            A["ronic_spread"] = round(ronic_ - w_t, 6)
+            A["_ronic_how"] = (_ans_label("ronic", answers) if isinstance(answers.get("ronic"), (int, float)) else
+                               "the company's own ROIC from the statements, faded halfway to the cost of capital")
+    ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
         pre_rv = {k: aset[k].value for k in REVIEW_KEYS if aset.get(k) is not None and not isinstance(aset[k].value, list)}
@@ -1091,7 +1099,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if moved:
             A["_pre_review"] = moved                # the reviewer's moves, measured against the values before it
     from engines.valuation import derive as _DV
-    ss = _DV.steady_state(aset, forecast_years, fixed=fixed)     # the terminal year reinvests what growth needs
+    ss = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the terminal year reinvests what growth needs
     if ss and ss.get("changed"):
         aset.checks["steady_state"] = ss
     elif ss0:                                        # the first solve's record: what the research had, what it became
@@ -1112,7 +1120,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
         rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
                         "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
-                        "risk premium is added.")
+                        "risk premium is added."
+                        + (f" Sourced: {str(answers['local_yield_source']).strip()[:300]}"
+                           if len(str(answers.get("local_yield_source") or "").strip()) >= 30 else ""))
         rf_a0._source_label = _ans_label("local_yield", answers) + ": 10-year yield less the default spread"
     for k, src in (("_crp", "country_risk_premium"), ("_erp", "equity_risk_premium")):
         if R.get(src) is not None and not isinstance(R[src], list):
@@ -1408,7 +1418,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         elif name in ("wacc_step", "g_step", "exit_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         elif name == "ronic_spread":
-            book.add(lab, A[name], fmt, name, "Given by the user",
+            book.add(lab, A[name], fmt, name, A.get("_ronic_how") or "Given by the user",
                      "In stable growth excess returns fade to zero: new capital earns the terminal cost of capital, so "
                      "the terminal value reinvests g / RONIC of NOPAT and growth neither adds nor destroys value. Raise "
                      "it only for a lasting advantage, and say what it is.")
@@ -2254,6 +2264,16 @@ def _display_name(company: str, fin) -> str:
     return re.sub(r"\s+", " ", stem).strip() or "The company"
 
 
+def _ronic_for(fin, answers: dict, aset) -> float | None:
+    """The return on new capital for the terminal year: the agent's sourced answer, else the cost of capital (the
+    engine's default, Damodaran's stable growth). A history-based default was tried and moves the value-driver terminal
+    value off the sheet's own tie-out (X2), so it stays an answer."""
+    r = answers.get("ronic")
+    if isinstance(r, (int, float)) and 0.02 <= float(r) <= 0.6:
+        return float(r)
+    return None
+
+
 def _ans_label(key: str, answers: dict) -> str:
     """"Given by the user", or where the model found it, or that it is the model's judgement to confirm."""
     from engines.valuation import partner as _PT
@@ -2263,6 +2283,14 @@ def _ans_label(key: str, answers: dict) -> str:
 def _rf_pct(y) -> str:
     y = float(y)
     return f"{(y / 100 if y > 1 else y):.2%}"
+
+
+def _merge_given(a: dict, b: dict) -> dict:
+    """Two given-assumption dicts, with the reasons (_why) of both kept."""
+    out = {**a, **b}
+    if isinstance(a.get("_why"), dict) or isinstance(b.get("_why"), dict):
+        out["_why"] = {**(a.get("_why") or {}), **(b.get("_why") or {})}
+    return out
 
 
 def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
@@ -2278,7 +2306,11 @@ def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
         row = _VF.damodaran()["countries"]["rows"].get(name) or {}
     except Exception:  # noqa: BLE001 - no spread known: the yield stands as given
         row = {}
-    return {"risk_free": round(y - float(row.get("default_spread") or 0.0), 6)}
+    out = {"risk_free": round(y - float(row.get("default_spread") or 0.0), 6)}
+    src = str(answers.get("local_yield_source") or "").strip()
+    if len(src) >= 30:
+        out["_why"] = {"risk_free": f"Given by the user, sourced: {src[:400]}"}
+    return out
 
 
 def _valuation_dates(fin, market: dict) -> tuple:

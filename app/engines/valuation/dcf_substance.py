@@ -204,7 +204,7 @@ def _history_tie(bk):
     ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
     ch = _inp(bk, r"^capital expenditure / revenue, last hist")
     if ce and dd and ce[0] and dd[0] and re.search(r"solve|plug|steady", ce[1], re.I) and (
-            ce[0] > 2 * dd[0] or (ce[0] > 1.5 * dd[0] and ch and ch[0] and ce[0] > 10 * ch[0])):
+            ce[0] > 1.75 * dd[0]):          # D&A plus what growth needs at the return on new capital; beyond it is a plug
         out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
                    + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
                    + f", set by a solve: show maintenance plus growth capex and why history does not carry ({ce[3]})")

@@ -919,7 +919,7 @@ def payout_ratio(ctx: Context):
 
 
 # ---------------------------------------------------------------------------------------------- the terminal year
-def steady_state(aset, years: int | None = None, fixed: float | None = None) -> dict | None:
+def steady_state(aset, years: int | None = None, fixed: float | None = None, ronic: float | None = None) -> dict | None:
     """Make the last forecast year a steady state (Damodaran, stable growth): it reinvests what its growth needs and no
     more, g / RONIC of NOPAT, with the return on new capital at the cost of capital (excess returns fade to zero in
     perpetuity). Capex in the last year is set from that, net of the working capital the growth ties up, and never
@@ -942,7 +942,8 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     nopat = (m - da) * (1 - t)
     if nopat <= 0 or w <= g:
         return None
-    need = g / w * nopat                           # reinvestment / revenue at RONIC = WACC
+    r = max(float(ronic), w) if ronic else w       # the return on new capital: the cost of capital unless sourced higher
+    need = g / r * nopat                           # reinvestment / revenue at RONIC
     wc = nwc * g / (1 + g)                         # the working capital that growth ties up, per unit of revenue
     # the floor: worn assets replaced at today's prices (D&A grown by terminal growth), and, when the fixed assets per
     # unit of revenue are known (fixed = net PP&E and right-of-use assets / revenue), the fixed capital growth needs
@@ -960,8 +961,8 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     cx.value = _ramp(path[0], end, n)
     cx.low, cx.high = min(cx.value), max(cx.value)
     if not at_floor:
-        note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(w)} = "
-                f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
+        note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(r)} = "
+                f"{need / nopat:.0%}), the return on new capital held at {_pc(r)}" + (" (sourced, above the cost of capital)" if r > w + 1e-9 else ", the cost of capital") + f", so capex is D&A "
                 f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
                 f"{_pc(old)}).")
     elif fx and da + fx >= da * (1 + g):
@@ -975,6 +976,6 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     cx.reason += note
     cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)}: " + (
         "its floor, the fixed capital growth needs." if at_floor else
-        "the terminal year reinvests what its growth needs at a return equal to the cost of capital."))
+        "the terminal year reinvests what its growth needs at the return on new capital."))
     return {"capex_end": end, "was": old, "changed": True, "reinvestment_rate": need / nopat, "floor": floor,
             "at_floor": at_floor}

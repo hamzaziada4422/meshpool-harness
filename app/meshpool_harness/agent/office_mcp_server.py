@@ -973,9 +973,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             given_a["_why"] = why_a
         for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
             if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
-                return (f"Not built: {key_} replaces the figure in the statements, so give {key_}_source: the filing "
-                        "note or page it comes from and its date (for debt, which lines make the total; for shares, "
-                        "basic plus the dilution and the date of the count).", True)
+                return (f"Not built: {key_} is a figure the statements do not give or you are replacing, so give {key_}_source: the filing "
+                        "note or page or study it comes from and its date (debt: which lines; shares: basic plus dilution and the date; ronic: the company's own ROIC history or the peer set's).", True)
         answers = ans0
 
         def _build(ans):
@@ -1061,7 +1060,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     return out, False
 
 
-_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m")
+_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic")
 _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),

@@ -152,6 +152,16 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             continue
         if k.startswith("_"):
             continue
+        if k.endswith("_source") and isinstance(v, str):      # where a figure came from: shown beside it on Inputs
+            out[k] = v.strip()
+            continue
+        if k == "ronic":
+            r = _rate(v)
+            if r is None or not 0.02 <= r <= 0.6:
+                drop(k, "return on new capital must be between 2% and 60%")
+            else:
+                out[k] = r
+            continue
         if k in RATES:
             r = _rate(v)
             if r is None:

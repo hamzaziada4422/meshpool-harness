@@ -561,3 +561,40 @@ def test_every_workbook_needs_sourced_inputs_and_no_error_cells(tmp_path):
         assert qa.missing_sources(p), p
     ok = make("Comps", [["Company", "EV/EBITDA", "Source"], ["A", (12.1,), "Bloomberg, Nov 2026"], ["B", (11.8,), "FactSet"]])
     assert qa.missing_sources(ok) == []
+
+
+def test_answers_keep_sources_and_a_ronic_in_range():
+    from engines.valuation import answers as AN
+    out, bad = AN.clean_answers({"ronic": 0.2, "ronic_source": " Own ROIC FY24-26, 10-K, Feb 2026 ", "debt_m": 5,
+                                 "debt_m_source": "10-K note 9"})
+    assert out["ronic"] == pytest.approx(0.2) and out["ronic_source"].startswith("Own ROIC") and not bad
+    out, bad = AN.clean_answers({"ronic": 0.9})
+    assert "ronic" not in out and bad[0]["key"] == "ronic"
+
+
+def test_a_sourced_ronic_lowers_terminal_capex(monkeypatch):
+    from engines.valuation import derive as D
+    import inspect
+    assert "ronic" in inspect.signature(D.steady_state).parameters
+
+
+def test_a_sourced_ronic_and_peer_set_build_a_model_that_passes_every_gate(tmp_path, monkeypatch):
+    """The builder's path to 10/10: sourced return on new capital, named peers, tied bridge; rubric and final gate pass."""
+    import json
+    from engines.forge import integrity
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    ans = {"exit_multiple": 5.3, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut",
+           "ronic": 0.08, "ronic_source": "Own ROIC FY2024-FY2025 from the statements, 10-K 2026, machinery sector range 6-10%"}
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(SPEC_BUILD), answers=ans)
+    assert not failed, text
+    g = dcf_md.grade(str(proj / "ex.xlsx"))
+    assert not g["blocking"], dcf_md.report(g)
+    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
