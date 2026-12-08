@@ -164,7 +164,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DCF_MD_REVIEW` | `1` | `agent/office_mcp_server.py` | 0 turns off the MD reviewer pass that reads each DCF workbook the engine builds |
 | `MH_DCF_RAW` |  | `agent/office_mcp_server.py` | bench arm A: the plain model with the plain Excel tools, no valuation engine |
 | `MH_DCF_RETRY_OFFLINE` | `1` | `agent/office_mcp_server.py` | 0 stops a crashed DCF build being retried once with the live research steps off |
-| `MH_DCF_SCAFFOLD` | `1` | `agent/office_mcp_server.py` | Not described yet. |
+| `MH_DCF_SCAFFOLD` | `1` | `agent/office_mcp_server.py` | 0 turns off the valuation scaffold: make_spreadsheet no longer builds the DCF from filings first or adds the DCF build plan to the free build. |
 | `MH_DEBUG` |  | `cli.py`, `core/swallowed.py`, `diagnostics.py` | 1 keeps full tracebacks in the terminal and writes swallowed errors to the app log. |
 | `MH_DECK_PREVIEW` | `1` | `agent/office_jobs.py` | 0 turns off the slide thumbnails shown for a deck a slides job made. |
 | `MH_DELETE_GRACE_S` | `8` | `ui/agent_api.py` | MH_DELETE_GRACE_S=0: no Undo window, gone at once |

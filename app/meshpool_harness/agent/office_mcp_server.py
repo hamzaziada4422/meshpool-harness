@@ -329,7 +329,7 @@ def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None,
     (forecast, DCF, bridge, reverse DCF, multiples, precedents) with live formulas. Edita, Dec 2026: both arms of the
     head-to-head spent their money on research and left empty tabs, and the model never called the engine. A built file
     comes back as the result and the model refines it; otherwise (None, fact pack) and the free build goes ahead with
-    the research pack in its brief. MH_DCF_SCAFFOLD=0 off."""
+    the research pack in its brief. MH_DCF_SCAFFOLD=0 turns it off."""
     if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
         return None, ""
     from meshpool_harness.office_intent import valuation_job, valuation_target

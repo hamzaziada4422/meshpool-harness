@@ -341,7 +341,7 @@ def dcf_outputs(bk: Book, prefix: str = "dcf_") -> dict | None:
     steps = [("Sum of PV of free cash flow ($m)", "PV of free cash flow"), ("PV of terminal value ($m)",
              "PV of terminal value"), ("Less: total debt ($m)", "Debt"), ("Plus: cash ($m)", "Cash")]
     steps += [(k, re.sub(r"\s*\([^()]*\)\s*$", "", k.split(": ", 1)[1]).capitalize()) for k in lab
-              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Plus: equity inv"))
+              if k.startswith(("Less: minorit", "Less: preferred", "Less: lease", "Less: unfunded", "Less: other non-current", "Plus: equity inv"))
               and abs(_num(lab.get(k)) or 0) > 1e-9]          # a zero claim is a "+0" bar a reader asks about
     cats = [c_ for k, c_ in steps if lab.get(k) is not None] + ["Equity value"]
     vals = [lab[k] for k, _ in steps if lab.get(k) is not None] + [lab.get("Equity value ($m)")]
@@ -674,7 +674,7 @@ def financial_summary(bk: Book, sheet: str = "Model") -> dict | None:
         if r is None:
             continue
         vals = [ws.cell(row=r, column=c).value for c in range(2, 2 + len(years))]
-        rows.append([short] + [("" if _num(v) is None else _pct(v) if kind == "pct" else _usd(v)) for v in vals])
+        rows.append([short] + [("n/a" if _num(v) is None else _pct(v) if kind == "pct" else _usd(v)) for v in vals])
     if len(rows) < 3:
         return None
     rr, er = where.get("Revenue ($m)"), where.get("EBITDA ($m)")
