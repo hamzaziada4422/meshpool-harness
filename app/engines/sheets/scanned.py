@@ -2523,10 +2523,10 @@ def _dividends_since(fin, answers: dict, stub: float, prof_share: float = 0.0) -
     nci, te = fin.value("nci", last), fin.value("total_equity", last)
     parent = 1 - abs(nci) / abs(te) if nci and te else 1.0
     v = v * parent
-    how = (f"Statements: FY{last} dividends paid {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
-           f"({parent:.0%}, by equity; the line may also carry the employees' profit share), taken as paid again after "
-           "this year's AGM")
-    return v, how, f"{v:,.0f} m ({how.split(': ', 1)[1]})"
+    how = (f"FY{last} dividends paid were {abs(d) * fin.scale / 1e6:,.0f} m, the parent's share "
+           f"{v:,.0f} m ({parent:.0%}, by equity; the line may also carry the employees' profit share)")
+    # not assumed: a full extra year of dividends came off the equity value on a guess. Zero until the user says.
+    return 0.0, "not yet entered: zero until answered", f"0, not yet entered ({how}; say what was actually paid since)"
 
 
 def stub_years(fin, market: dict) -> float:

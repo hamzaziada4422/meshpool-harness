@@ -1230,6 +1230,9 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     if res.get("_retry_note"):
         out += " " + res["_retry_note"]
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
+    dq = next((q for q in qs if q.get("key") == "dividends_since_m"), None)
+    if dq:                                      # it moves the value, and it is zero until the user says: lead with it
+        out = f"Ask the user first: {dq['ask']} It is counted as zero until they answer. " + out
     return out, False
 
 
@@ -1589,7 +1592,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
-    done, errors = [], []
+    done, errors, broken = [], [], []
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -1642,12 +1645,24 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     v = o.get("value", o.get("formula"))
                     if isinstance(v, str) and o.get("formula") is not None and not v.startswith("="):
                         v = "=" + v
+                    old = ws[o["cell"]].value
+                    if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
+                        errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
+                                      "typed value: that would freeze the model. Put a formula there, or pass "
+                                      "replace_formula=true if the user wants the formula gone")
+                        continue
                     ws[o["cell"]] = v
                     done.append(f"{ws.title}!{o['cell']} set")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
                         errors.append("clear_cell needs cell, range or cells")
+                        continue
+                    held = [c.coordinate for ref in refs for row in (ws[ref] if ":" in str(ref) else ((ws[ref],),))
+                            for c in row if _is_formula(c.value)]
+                    if held and not o.get("replace_formula"):
+                        errors.append(f"{ws.title}: {', '.join(held[:6])} hold formulas and were not cleared; pass "
+                                      "replace_formula=true if the user wants them gone")
                         continue
                     for ref in refs:
                         rows = ws[ref] if ":" in str(ref) else ((ws[ref],),)
@@ -1658,9 +1673,17 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 elif op == "set_range":
                     start = openpyxl.utils.cell.coordinate_from_string(o.get("start") or o.get("cell") or str(o.get("range", "A1")).split(":")[0])
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
+                    kept = []
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
-                            ws.cell(row=r0 + i, column=c0 + j, value=v)
+                            cell = ws.cell(row=r0 + i, column=c0 + j)
+                            if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
+                                kept.append(cell.coordinate)
+                                continue
+                            cell.value = v
+                    if kept:
+                        errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
+                                      "pass replace_formula=true if the user wants them gone")
                     done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
@@ -1669,7 +1692,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                         errors.append("delete_rows needs row (1-based) and optional count")
                         continue
                     ws.delete_rows(first, n)
-                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}")
+                    moved = _shift_refs_after_delete(wb, ws.title, first, n)
+                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}"
+                                + (f"; {moved} formula(s) re-pointed to the rows' new places" if moved else ""))
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -1705,6 +1730,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     done.append(f"comment on {ws.title}!{o['cell']}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
+            broken = _broken_formulas(wb)
             wb.save(str(part))
         else:
             from pptx import Presentation
@@ -1756,6 +1782,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
+    if ext == ".xlsx" and broken:
+        msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
+                + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")
+                + " now show #REF! or point at themselves. Fix them (give them a valid formula) before telling the "
+                "user the edit is done.")
     words1 = _docx_words(out) if words0 is not None and done else None
     if words1 is not None and words1 != words0:
         # Sara, round 4: "shorten section 3 by about a third" lost half its words and the reply said a third
@@ -1767,6 +1798,76 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
+
+
+def _is_formula(v) -> bool:
+    return isinstance(v, str) and v.startswith("=") and len(v) > 1
+
+
+_A1 = re.compile(r"(?<![A-Za-z0-9_.!'\"])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?"
+                 r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])")
+
+
+def _shift_refs_after_delete(wb, sheet: str, first: int, n: int) -> int:
+    """Re-point every formula that reads rows of `sheet` after rows first..first+n-1 were deleted: references to a row
+    below move up, references into the deleted rows become #REF! (a range shrinks), as Excel does. openpyxl moves
+    the cells but leaves every formula as it was. Returns how many formulas changed."""
+    last = first + n - 1
+    changed = 0
+
+    def fix_row(r, end=False, single=True):
+        if r > last:
+            return r - n
+        if r < first:
+            return r
+        if single:
+            return None
+        return first - 1 if end else first      # range end / start inside the deleted block
+
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not _is_formula(v):
+                    continue
+
+                def sub(m, ws=ws):
+                    q = (m.group(1) or "").replace("''", "'") or m.group(2)
+                    if (q or ws.title) != sheet:
+                        return m.group(0)
+                    pre = m.group(0)[:m.start(3) - m.start(0)]
+                    r1 = int(m.group(6))
+                    if m.group(10):
+                        r2 = int(m.group(10))
+                        a, b = fix_row(r1, False, False), fix_row(r2, True, False)
+                        if a is None or b is None or b < a or (r1 >= first and r2 <= last):
+                            return pre + "#REF!"
+                        return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}:{m.group(7)}{m.group(8)}{m.group(9)}{b}"
+                    a = fix_row(r1)
+                    if a is None:
+                        return pre + "#REF!"
+                    return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}"
+                parts = re.split(r'("(?:[^"]|"")*")', v)            # leave text inside quotes alone
+                new = "".join(x if i % 2 else _A1.sub(sub, x) for i, x in enumerate(parts))
+                if new != v:
+                    c.value = new
+                    changed += 1
+    return changed
+
+
+def _broken_formulas(wb) -> list[str]:
+    """Cells whose formula shows #REF! or reads its own cell."""
+    bad = []
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not _is_formula(v):
+                    continue
+                own = re.search(rf"(?<![A-Za-z0-9_!$]){re.escape(c.column_letter)}\$?{c.row}(?![0-9A-Za-z_(])", v.replace("$", ""))
+                if "#REF!" in v or (own and "!" not in v):
+                    bad.append(f"{ws.title}!{c.coordinate}")
+    return bad
 
 
 def _docx_words(path) -> int | None:
