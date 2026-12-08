@@ -1,0 +1,64 @@
+{
+ "build_usd": 0.8,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1089,
+   "state": "working",
+   "error": null,
+   "build_usd": 0.805,
+   "workbook": "edita/Edita_Food_Industries_DCF_Valuation.xlsx",
+   "deck": null,
+   "rubric_score": 3.0,
+   "rubric_blocking": 19,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M3 margins",
+    "M4 da",
+    "M5 capex",
+    "M6 nwc",
+    "M7 ufcf",
+    "M8 wacc_build",
+    "M9 beta_source",
+    "M10 tv_gordon",
+    "M11 tv_exit",
+    "M12 tv_crosscheck",
+    "M13 mid_year",
+    "M14 bridge",
+    "M15 per_share",
+    "M16 sens_wacc_g",
+    "M17 sens_wacc_exit",
+    "M20 scenarios",
+    "M25 shares_sourced",
+    "M26 terminal_reconcile",
+    "M27 exit_peers",
+    "M28 rf_consistent",
+    "M33 spread_filled",
+    "M36 structure"
+   ],
+   "md_workbook": {
+    "overall": 1.95,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Ten of the eleven tabs are shells: each holds a title and nothing else. Assumptions tab has 3 rows; UFCF & DCF, WACC and Bridge to Equity each 3 rows. There are no forecast years, no periods, no line items, no numbers. The workbook has a table of contents, not a model.",
+     "No revenue build, no UFCF row, no WACC (M8 lists all eight inputs as missing), no Gordon or exit terminal value, no EV-to-equity bridge, no value per share. There is no output of any kind: 'KEY OUTPUTS' is blank. An analyst has signed a cover page for a valuation that does not exist.",
+     "There is no assumption book (program: 'no assumption book found'). Every driver the answer depends on \u2014 Edita's revenue growth, gross margin, capex intensity, working capital days, WACC inputs \u2014 is unstated, unsourced, unranged. M2 'ok \u2014 sources present' is a false comfort: sources exist on a research tab but nothing they source is modelled.",
+     "The workbook has no anchor: no valuation date, no last actual year, no share count, no currency and units declaration. Nothing in it can be tied to Edita Food Industries' filings (EFID.CA). Units (EGP m vs EGP '000) are undeclared, so even a correct EV could not be sanity-checked against revenue.",
+     "A Checks tab reporting zero checks is not a cleanliness signal, it is a blank page. Nothing asserts that the balance sheet balances, that cash ties, that UFCF ties to the sum of its parts, that the bridge reconciles or that the TV share of EV is under 85%. M19 and M21 pass by absence, not by evidence.",
+     "Revenue is not built from a sourced market view or a driver build \u2014 there is no revenue row at all. History, if any, cannot sanity-check a forecast that does not exist, and there is no market size, growth or consensus figure to triangulate."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
