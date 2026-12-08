@@ -306,3 +306,25 @@ For each editor:
 | Zed | | | | | |
 | JetBrains AI Assistant | | | | | |
 | T3 Code | | | | | |
+
+## Decisions made on the owner's behalf (8 December 2026)
+
+Hamza asked for every open decision to be researched and settled. Each line is the choice and its reason. Items that
+need an account, a certificate or money stay in the lists above.
+
+23. D7a, LibreOffice in the installer: no change. `release.yml` runs `packaging/verify_lo_prune.py` on the pruned
+    LibreOffice (draw a deck, recalculate a workbook, convert a document) before it publishes, so a build without it
+    fails. The one check left is a real run on an installed build (item B).
+24. D9, signing: ship unsigned until items 1 to 6 exist. README and `docs/SETUP.md` already show the Gatekeeper and
+    SmartScreen steps with pictures, which is the safest thing for non-technical users until then. Certificates cost
+    money and need identity checks, so they stay with the owner.
+25. D10, download file names stay `Meshpool.dmg`, `Meshpool-Setup.exe` (item 19): renaming breaks the updater and every
+    saved link for no user benefit. Prose and UI copy are lowercase "meshpool".
+26. D10, `install.sh` stays on `main` (item 22): the script only installs the latest verified release, and a pinned
+    copy would go stale. Revisit when the script needs to match one build.
+27. D10, privacy and terms pages (item 14): all returned HTTP 200 on 8 December 2026, so Settings keeps linking to
+    them. Someone must still read that they say what Settings implies. No code can check that.
+28. D10, Arabic (item 16), security mailbox (item 8), private reporting (item 7), branch protection (item 17), gateway
+    endpoints (items 9 to 12): accounts or a native speaker are needed, so they stay open. Sign in with meshpool stays
+    off (`MH_MESHPOOL_SIGNIN` unset) until the endpoints exist, so the first run asks for a key, with `meshpool shadow`
+    as the no-key way to see costs.
