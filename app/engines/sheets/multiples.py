@@ -122,3 +122,24 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
         B._f(ws, f"B{r + 2}", f'=IF(mc_price>0,B{r}/mc_price-1,"no price given")', "pct")
         r += 1
     return r + 3
+
+
+def write_market_reference(ws, wb, r: int, answers: dict) -> int:
+    """The 52-week trading range and the broker target range as sourced inputs on the Summary, named for the football field."""
+    rows = [(k, lab) for k, lab in (("price_range_52w", "52-week trading range"), ("broker_targets", "Broker target price range"))
+            if isinstance(answers.get(k), dict)]
+    if not rows:
+        return r
+    B.section(ws, r, "Market reference ranges (sourced inputs for the football field)", 4)
+    r += 1
+    B.header(ws, r, ["Reference", "Low", "High", "Source and date"])
+    r += 1
+    for k, lab in rows:
+        d = answers[k]
+        pre = "p52" if k == "price_range_52w" else "bt"
+        ws.cell(row=r, column=1, value=lab)
+        B.input_cell(ws, f"B{r}", d["low"], "usd2", name=f"{pre}_low")
+        B.input_cell(ws, f"C{r}", d["high"], "usd2", name=f"{pre}_high")
+        ws.cell(row=r, column=4, value=d["source"])
+        r += 1
+    return r + 1

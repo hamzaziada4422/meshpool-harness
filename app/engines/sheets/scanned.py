@@ -2420,12 +2420,17 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False, answers:
     for lab, lo, hi in (("Trading multiples of named peers", "mv_low", "mv_high"), ("Precedent transactions", "pt_low", "pt_high")):
         if has(lo) and has(hi):
             methods.append({"label": lab, "low": f"=MIN({lo},{hi})", "high": f"=MAX({lo},{hi})"})
+    for lab, key, lo, hi in (("52-week trading range", "price_range_52w", "p52_low", "p52_high"),
+                             ("Broker target price range", "broker_targets", "bt_low", "bt_high")):
+        if isinstance((answers or {}).get(key), dict):
+            methods.append({"label": lab, "low": f"={lo}", "high": f"={hi}"})
     if methods:
         info = B.football_field(ws, r, methods, marker={"label": "Market price", "value": "=mc_price"} if has("mc_price") and price_given else None,
                                 anchor=f"F3")
         r = info["last_row"] + (4 if info.get("marker") else 2)
     from engines.sheets import multiples as _MU2
     r = _MU2.write_triangulation(ws, wb, r, answers or {})
+    r = _MU2.write_market_reference(ws, wb, r, answers or {})
     B.section(ws, r, "Assumptions and drivers: value, source, reason, and where each enters the forecast", 5)
     r += 1
     B.header(ws, r, ["Assumption", "Value", "Source", "Reason", "Feeds"])

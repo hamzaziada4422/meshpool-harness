@@ -88,6 +88,8 @@ ITEMS = [
     ("M36", "structure", "The workbook has the tabs a sound model has: summary, inputs, history, DCF, reverse DCF, multiples or "
      "comps, and a weighted triangulation of the methods", "major"),
     ("M37", "primary_method", "The conclusion names a primary method and says why, not an unexplained average of methods", "major"),
+    ("M38", "football_complete", "The football field covers the DCF, trading comps, precedents, the 52-week range and the broker "
+     "target range", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -751,6 +753,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
+                         "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
+                         "source); research_pack supplies the broker range.",
     "primary_method": "state on the Summary which method is primary and why (answers primary_method and "
                       "primary_method_reason): for example DCF primary because the company is mid-expansion and multiples "
                       "do not capture the new capacity.",

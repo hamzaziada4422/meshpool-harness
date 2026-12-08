@@ -362,5 +362,22 @@ def _primary_method(bk):
     return _item("primary_method", "fail", "the summary does not name a primary method with its reason")
 
 
+def _football_complete(bk):
+    """Phase 17: one bar per method (DCF, trading comps, precedents, 52-week range, broker targets) and the price line."""
+    labels = []
+    for ws in bk.v.worksheets:
+        if re.search(r"summary|dashboard|output", ws.title, re.I):
+            for row in ws.iter_rows(max_row=200, max_col=2, values_only=True):
+                if isinstance(row[0], str):
+                    labels.append(row[0].lower())
+    text = " | ".join(labels)
+    need = [("DCF", r"dcf"), ("trading comps", r"trading multiples|trading comps"), ("precedents", r"precedent"),
+            ("the 52-week range", r"52-week"), ("the broker target range", r"broker target")]
+    missing = [n for n, rx in need if not re.search(rx, text)]
+    if missing:
+        return _item("football_complete", "fail", "the football field lacks " + ", ".join(missing))
+    return _item("football_complete", "pass", "the football field covers every method and the market ranges")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete)

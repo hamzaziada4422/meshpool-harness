@@ -168,6 +168,14 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             if good:
                 out[k] = good
             continue
+        if k in ("price_range_52w", "broker_targets") and isinstance(v, dict):
+            lo, hi = _num(v.get("low")), _num(v.get("high"))
+            if lo is None or hi is None or lo <= 0 or hi < lo or len(str(v.get("source") or "").strip()) < 12:
+                drop(k, "give low and high (low at most high) and a source with a date")
+            else:
+                med = _num(v.get("median"))
+                out[k] = {"low": lo, "high": hi, **({"median": med} if med else {}), "source": str(v["source"]).strip()}
+            continue
         if k == "method_weights" and isinstance(v, dict):
             out[k] = {a: float(b) for a, b in v.items() if a in ("dcf", "multiples", "precedents") and _num(b) is not None and 0 <= _num(b) <= 1}
             continue

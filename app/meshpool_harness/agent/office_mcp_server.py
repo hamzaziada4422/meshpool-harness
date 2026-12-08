@@ -2370,20 +2370,19 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
-                   "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 2-5 min.",
+    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo "
+                   "keeps the earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. "
+                   "Never hand-write slides with python-pptx. 2-5 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
-    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
-                      "asks: the engine rebuilds them in the same layout family, reruns its checks and saves in "
+    "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 2 to 5 minutes.",
+                      "(optional). 2-5 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
-                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass figures you found with"
-                  " their sources, and the user's figures in the user's own units. TAM, SAM and SOM nest, in one unit. 2 to 6 minutes.",
+                  "ers BRIEF NEEDED with questions: ask the user, or pass brief_ok=true. Pass found figures with"
+                  " sources, the user's figures in their own units. TAM, SAM, SOM nest, in one unit. 2-6 min.",
                   {"request": S, "files": FILES, "audience": S, "purpose": S,
                    "density": {"type": "string", "enum": ["present", "balanced", "read"]},
                    "slides": {"type": "integer"}, "theme": S, "icon_set": S, "opening": S, "closing": S,
@@ -2391,34 +2390,24 @@ TOOLS = {
                    "save_as": {"type": "string", "description": "The file name the user asked for, e.g. deck.pptx"}},
                   ["request"]),
     "make_spreadsheet": (make_spreadsheet, "New .xlsx with live formulas (model, budget, tracker); a DCF goes to "
-                         "dcf_from_scanned. Existing file: edit_office_file. 2 to 6 minutes.",
+                         "dcf_from_scanned. Existing file: edit_office_file. 2-6 min.",
                          {"request": S, "files": FILES, "save_as": {"type": "string", "description": "The file name the user asked for, e.g. model.xlsx"}}, ["request"]),
     "analyze_data": (analyze_data, "Analyze CSV or Excel data into charts, tables and a summary.",
                      {"request": S, "files": FILES}, ["request", "files"]),
-    "make_document": (make_document, "Save Markdown as a .docx. Saved as `filename`. `brand`: "
-                      "the colours, fonts and footer the user asked for, in their words (e.g. \"navy #14304F, "
-                      "Georgia headings, footer 'Firm | Confidential'\"); the footer goes in the page footer, not "
-                      "the text.",
+    "make_document": (make_document, "Save Markdown as a .docx (`filename`). `brand`: the colours, fonts and footer the user asked for, in their words; the footer goes in the page footer.",
                       {"markdown": S, "filename": S, "title": S, "paper": PAPER, "brand": S}, ["markdown"]),
-    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, Power BI, OpenDocument, notebook, "
-                      "email, HTML or image file as text (OCR for scans). `sheet`, `pages` (\"1-3,7\"), `language`, "
-                      "`ocr` (auto, always, never) are optional.",
+    "read_document": (read_document, "Read a PDF, Word, PowerPoint, Excel, CSV, OpenDocument, email, HTML or image file as text (OCR for scans). Optional: `sheet`, `pages` (\"1-3,7\"), `language`, `ocr`.",
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
-    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as "
-                        "numbers by year with checks. pages (\"3-5\") optional. To build: Excel spread_from_scanned, "
-                        "DCF dcf_from_scanned.",
+    "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. To build: spread_from_scanned (Excel), dcf_from_scanned (DCF).",
                         {"path": S, "pages": S}, ["path"]),
-    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into "
-                            "an .xlsx: read numbers are blue inputs with their page, totals and checks are formulas, "
-                            "hard-to-read numbers flagged, never guessed.",
+    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
-    "research_pack": (research_pack, "Run BEFORE any DCF, comps or deck on a company: filings, earnings releases and "
-                      "calls, management guidance, broker targets and consensus, news and events, each with source and "
-                      "date. Returns the anchors to build on and what was not found.",
+    "research_pack": (research_pack, "Run before a DCF, comps or deck: filings, guidance, broker targets, news, each with "
+                      "source and date. Returns anchors and what was not found.",
                       {"company": S, "ticker": S, "country": S, "currency": S, "industry": S}, ["company"]),
-    "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a report's path, a company (finds "
+    "dcf_from_scanned": (dcf_from_scanned, "Any DCF or valuation .xlsx: from a path, a company (finds "
                          "filings) or researched financials; revenue_build, market data.",
                          {"path": S, "filename": S, "pages": S, "company": S, "year": {"type": "integer"}, "brief": S,
                           "market_price": {"type": "number"},
@@ -2436,10 +2425,7 @@ TOOLS = {
                          "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced "
-                 "```chart block with JSON {\"type\": \"bar\"|\"line\"|\"pie\", \"title\", \"labels\": [...], "
-                 "\"values\": [...]} (or \"series\": {name: [...]}) is drawn as a chart; ![caption](file.png) "
-                 "embeds an image. Never draw charts with text.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} is drawn as a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",

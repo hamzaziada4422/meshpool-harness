@@ -741,7 +741,10 @@ def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_su
                                   {"name": "Intuit", "ev_ebitda": 21.0, "source": "Bloomberg, EV/EBITDA LTM, 4 Dec 2026"},
                                   {"name": "Autodesk", "ev_ebitda": 19.0, "source": "Bloomberg, EV/EBITDA LTM, 4 Dec 2026"}],
                "precedents": [{"target": "Figma", "date": "2022-09", "ev_ebitda": 30.0, "source": "Adobe press release, 15 Sep 2022"}],
-               "method_weights": {"dcf": 0.5, "multiples": 0.3, "precedents": 0.2}}
+               "method_weights": {"dcf": 0.5, "multiples": 0.3, "precedents": 0.2},
+               "price_range_52w": {"low": 150.0, "high": 310.0, "source": "Exchange data, 52 weeks to 4 Dec 2026"},
+               "broker_targets": {"low": 215.0, "median": 310.0, "high": 370.0, "source": "Yahoo Finance analyst targets, 7 Dec 2026"},
+               "primary_method": "DCF", "primary_method_reason": "DCF primary because the company is mid-expansion and multiples miss it"}
         peers = {"exit_multiple": 4.8, "_why": {"exit_multiple": "Given by the user, sourced: peer median EV/EBITDA, Adobe 22.0x "
                  "Intuit 21.0x Autodesk 19.0x, Nov 2026, Bloomberg; haircut for a smaller peer"}}
         out = SN.build_dcf(fin, tmp_path / "mult.xlsx", assumptions=peers, market={
@@ -750,6 +753,7 @@ def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_su
         mp.undo()
     g = dcf_md.grade(out["path"])
     assert _status(g)["structure"] == "pass", dcf_md.report(g)
+    assert _status(g)["football_complete"] == "pass" and _status(g)["primary_method"] == "pass", dcf_md.report(g)
     v = recalc_values(out["path"])
     assert "Multiples" in v.sheetnames and "Precedents" in v.sheetnames
     nm = {k.lower(): d.attr_text for k, d in v.defined_names.items()}
