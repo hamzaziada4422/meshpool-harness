@@ -210,10 +210,34 @@ class Gate:
         self.done = False
         self.note = ""
 
+    def _md(self) -> None:
+        """The MD reads each file that passed the checks against a client-ready standard; its blocking objections join the
+        fails the author fixes (engines/review/maker_md.py; MH_MD_SUPERVISE=0 or no model: nothing)."""
+        if os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
+            return
+        try:
+            _engines()
+            from engines.review import maker_md
+            from engines.sheets import scanned as _SN
+            from meshpool_harness.core.models import reviewer_models
+            client = _SN._review_client()
+            if client is None:
+                return
+            for f in self.report["files"]:
+                if f["fails"] or f["error"] or not f["tool"]:
+                    continue
+                rv = maker_md.review(client, reviewer_models()[0], str(self.root / f["file"]), project=self.root)
+                for o in rv["objections"]:
+                    if o["blocking"]:
+                        f["fails"].append(_fail("md:review", f"{o['where']}: {o['issue']} Fix: {o['fix']}"))
+        except Exception:  # noqa: BLE001, S110 - the MD is advice; a gate never breaks the turn
+            pass
+
     def step(self) -> str:
         if self.done:
             return ""
         self.report = review(self.root, self.since, self.render)
+        self._md()
         if not self.report["files"]:
             self.done = True
             return ""

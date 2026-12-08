@@ -322,10 +322,30 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
         return None
 
 
+def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
+    """The MD's build brief for this request ({"status": "not_run"} with no model, offline, or MH_MD_SUPERVISE=0)."""
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return {"status": "not_run"}
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.review import maker_md
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        return maker_md.plan(client, reviewer_models()[0], request, office, kind, project=_project()) if client else {"status": "not_run"}
+    except Exception as _e:  # noqa: BLE001 - the build goes ahead without the brief
+        swallowed(_e, "agent.office_mcp_server._md_plan")
+        return {"status": "not_run"}
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
+    if "MD BUILD BRIEF" not in request:              # the MD writes the maker's brief first, by default
+        from engines.review import maker_md
+        request = maker_md.with_brief(request, _md_plan(request, "excel"))
     return _engine("sheets", request, files, save_as)
 
 
@@ -1262,6 +1282,12 @@ def ask_md(question: str, about: str | None = None):
     try:
         from engines.review import doc_kinds as _DK
         off = _DK.office_of(about or "")
+        if re.match(r"\s*brief\b", question, re.I):          # "Brief for: <request>": the MD's build brief for any document
+            req = re.sub(r"^\s*brief( for)?\s*:?\s*", "", question, flags=re.I)
+            res = _md_plan(req, off or "word")
+            if res.get("status") == "ok":
+                from engines.review import maker_md
+                return maker_md.with_brief("Build to this brief.", res), False
         extra = _DK.brief(_DK.classify(f"{question} {about or ''}", off)) if off else ""
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "agent.office_mcp_server.ask_md")

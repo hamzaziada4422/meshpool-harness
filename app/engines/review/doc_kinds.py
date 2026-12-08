@@ -143,3 +143,53 @@ def brief(kind: str) -> str:
         return out + ("\nLessons from earlier reviews and the user's comments:\n" + les if les else "")
     except Exception:  # noqa: BLE001
         return out
+
+
+# The framework the MD writes the maker's build brief from: structure, tabs or sections, required sources, checks,
+# conventions. One per kind; the MD turns it into a brief specific to the user's request (engines/review/maker_md.py).
+FRAMEWORK = {
+    "model": "Tabs: Cover (purpose, date, version, key outputs), Inputs (every typed number, unit, source, date, range), "
+             "Historicals (as reported, one source per line), Calc (formulas only, no typed numbers), Scenarios (base/up/down differ in "
+             "drivers), Outputs (answer first), Checks (balance, cash tie, totals, no errors, master flag). Conventions: blue inputs, black "
+             "formulas, one sign convention, units in headers, years left to right, no hard-codes in formulas, named cells for key outputs.",
+    "budget": "Tabs: Summary (totals by category, budget vs actual, variance and a one-line reason for each large one), Assumptions "
+              "(every rate, price, headcount with source and date), Detail (one row per line item, formulas to the summary), Checks "
+              "(detail sums to summary, no errors). Conventions: blue typed inputs with a Source column, monthly then totals, currency "
+              "and period in the title, variances as formulas, nothing hard-coded.",
+    "tracker": "One Data tab: a single header row, one record per row, no merged cells or blank rows; columns for ID, item, owner, status "
+               "(a fixed list with validation), priority, due date, last update, source or link. A Summary tab with counts by status and "
+               "overdue items as formulas. A Lists tab for the allowed values. Conventions: dates as dates, frozen header, filters on.",
+    "comps": "Tabs: Summary (selection rationale, median/mean as formulas, where the target sits), Peers (one row per company: ticker, "
+             "market cap, EV, revenue, EBITDA, multiples as formulas, source and as-of date per row), Inputs (peer set criteria), Checks. "
+             "Conventions: every multiple has a source and a date, outliers flagged not removed silently, one currency, consistent "
+             "period (LTM or FY) stated.",
+    "schedule": "Tabs: Inputs (rates, dates, amounts with source), Schedule (every row a formula of the inputs), Summary (totals, key dates), "
+                "Checks (closing balance zero, totals tie). Conventions: blue inputs, no hard-codes, dates as dates.",
+    "dataset": "One Data tab with a clean header row, consistent types per column, units in the header, no merged cells; a README tab "
+               "(what it is, source, date, definitions); a Summary tab of formulas if the user asked for analysis.",
+    "memo": "Header block (To, From, Date, Subject). First paragraph: the recommendation or decision needed and the one number that "
+            "matters. Then Background (short), Analysis (headings, each proving one claim with a sourced figure), Risks and what would "
+            "change the answer, Next steps (action, owner, date). Source line under every table and chart.",
+    "report": "Title, date, author. Executive summary (conclusion, three to five key figures, recommendation). Sections each headed by "
+              "a finding; method and data sources; risks and limitations; recommendations; next steps; appendix for detail. A Source line "
+              "under every table and chart; define every acronym once.",
+    "proposal": "Opens with the client's problem and our answer. Scope and deliverables, approach, team, timeline with milestones, price "
+                "with what is and is not included, assumptions, terms, acceptance steps. Every claim of experience carries a reference.",
+    "letter": "Date, addressee, salutation, first paragraph states the purpose, body, the ask or next step, closing and signature.",
+    "minutes": "Meeting title, date, attendees, apologies; decisions first; action items as a table (action, owner, due date); "
+               "discussion notes by agenda item; date of next meeting.",
+    "plan": "Purpose and scope, owner and audience, numbered steps or phases with owners and dates, risks, exceptions, review date.",
+    "contract": "Parties, date, definitions, obligations of each party, term and termination, payment, liability, governing law, "
+                "signature block. State plainly that a lawyer must review it before use.",
+    "brief": "One page: the conclusion in the first line, three to five key figures with sources, what it means, what to do.",
+    "document": "Title, date, the answer or purpose in the first lines, sections with headings, sourced figures, next steps.",
+    "board": "Decision and recommendation first; situation; options with the numbers; risks; financial impact; next steps. Full-sentence "
+             "action titles, a source on every exhibit, no contradictions between slides.",
+    "pitch": "Problem, answer, proof (numbers with sources), market, model, traction, team, ask. Action titles; one message per slide.",
+    "training": "Objectives, one idea per slide with an example, a recap and a check of understanding.",
+    "deck": "Answer first, action titles, one message per slide, sourced exhibits, closing recommendation with next steps.",
+}
+
+
+def framework(kind: str) -> str:
+    return FRAMEWORK.get(kind) or FRAMEWORK["document"]
