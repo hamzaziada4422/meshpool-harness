@@ -404,16 +404,20 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     years = spec.get("years") or {}
     src = str(spec.get("source") or "").strip()
     if not src:
-        probs.append("financials.source is missing: name the filing (form, period, filing date) and its link")
+        src = "NOT SOURCED: the caller named no filing for these statements (name the form, period, date and link and rebuild)"
     try:
         ys = sorted(int(y) for y in years)
     except (TypeError, ValueError):
         return None, ["financials.years keys must be fiscal years like \"2025\""]
-    if len(ys) < 2:
-        probs.append("give at least two fiscal years of statements (three is better)")
+    if len(ys) < 1:
+        probs.append("give the statements: at least the last fiscal year (two or three is better)")
     unknown = sorted({k for row in years.values() if isinstance(row, dict) for k in row if k not in LINE})
+    dropped_lines = unknown                  # a line the engine has no row for is left out (named in the notes), never a refusal
     if unknown:
-        probs.append(f"unknown lines {unknown}: use {sorted(LINE)}")
+        for row in years.values():
+            if isinstance(row, dict):
+                for k in unknown:
+                    row.pop(k, None)
     last = years.get(str(ys[-1])) if ys else None
     if ys and isinstance(last, dict):
         miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
@@ -431,10 +435,9 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
         if dropped and len(keep) >= 2:
             ys = sorted(keep)            # build with the years that are complete; the notes below name the ones left out
             spec["_dropped"] = dropped
-        elif dropped:
-            y, gap = dropped[0]
-            probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has (and no other complete earlier year is given): the filing "
-                         "or results release shows the prior year beside the current one; read them there")
+        elif dropped:                        # only the last year is complete: built on it, the thin history is flagged
+            ys = [ys[-1]]
+            spec["_dropped"] = dropped
         debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
         # no interest line: the cost of debt then comes from the researched rate (answers cost_of_debt), not an error
     if probs:
@@ -451,6 +454,10 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    if dropped_lines:
+        fin.notes.append("Lines with no row in the engine were left out: " + ", ".join(dropped_lines) + ".")
+    if len(ys) < 2:
+        fin.notes.append("ONE YEAR OF STATEMENTS ONLY: the history, growth and margin trends are thin; give two or three years and rebuild.")
     for y, gap in spec.get("_dropped", []):
         fin.notes.append(f"FY{y} is left out: the statements give no {', '.join(gap)} for it.")
     return fin, []
@@ -1700,6 +1707,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
     how_to_read(wb, fin)
+    if gate and gate.get("block") and "Checks" in wb.sheetnames:        # last, after every check row rewrote the master cell
+        f3_ = wb["Checks"]["F3"].value
+        if isinstance(f3_, str) and f3_.startswith("=IF(SUMPRODUCT"):
+            # the arithmetic can be right while the economics are blocked (r14a: 24,475 a share, Checks "OK"): say so
+            wb["Checks"]["F3"] = f'=IF({f3_[1:]}="OK","BLOCKED: release gate",{f3_[1:]})'
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
             "historicals": hist, "notes": notes, "market": mc, "assumptions": aset.to_dict(), "distress": distress,

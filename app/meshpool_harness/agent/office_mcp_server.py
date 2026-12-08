@@ -1468,6 +1468,9 @@ def _stage_gaps(revenue_build, ans0: dict, sec: bool = False) -> list:
     if not bridged:
         out.append(("", "Stage 1, bridge from the last actual year to the forecast: year1_revenue_m + year1_revenue_m_source (guidance or "
                         "the current-year run-rate with its release) or market_cagr + market_cagr_source (market size and growth, consensus)"))
+    if ans0.get("shares_outstanding_m") in (None, "") or len(str(ans0.get("shares_outstanding_m_source", "")).strip()) < 30:
+        out.append(("", "Stage 0, the share count: shares_outstanding_m + shares_outstanding_m_source (basic plus dilution, filing and date); "
+                        "without it the value per share is a placeholder, not a value"))
     if len(str(ans0.get("revenue_method", "")).strip()) < 20:
         out.append(("", "Stage 1, revenue_method: one or two sentences on why this build fits this business (and market_triangulation: "
                         "top-down vs bottom-up vs consensus)"))

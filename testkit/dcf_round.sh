@@ -5,6 +5,7 @@
 #   BENCH_ANTHROPIC=1 bash dcf_round.sh ...   builder on Anthropic with ANTHROPIC_API_KEY from ~/.meshpool-bench.env (default claude-sonnet-5-5)
 # Needs: the installed Meshpool app (its python and LibreOffice) and git push rights. Never commits app.log or .venv.
 set -u
+bash "$(dirname "$0")/bench_cleanup.sh" --need-gb 5 2>/dev/null   # free space first when the disk is under 5 GB
 ROUND="${1:?round name}"; ONLY="${2:-adsk,orwe}"; TOTAL="${3:-4}"; PER="${4:-2}"; RAW="${5:-}"; MODEL="${6:-}"     # MODEL: the builder model for this run only, e.g. a strong one (the deck bench: Sonnet 7 vs flash 4)
 BRANCH="claude/project-thread-emfadz"
 APP="/Applications/Meshpool.app/Contents/Resources"
@@ -49,3 +50,5 @@ git add testkit/dcf_runs && git commit -q -m "DCF bench $ROUND results [skip ci]
   (git pull -q --no-rebase origin "$BRANCH"; git push -q origin "$BRANCH")
 rm -rf "$BENCH_HOME"
 echo "DONE $DIR"; tail -30 "$OUT/results.md" 2>/dev/null
+# the run is pushed: its clone goes (the shared cleanup also sweeps any older bench folder after 30 minutes)
+cd "$HOME" && rm -rf "$DIR"
