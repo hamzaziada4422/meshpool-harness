@@ -1,0 +1,73 @@
+{
+ "currency": "USD",
+ "line_sources": {
+  "capex": "Capital expenditures per the cash flow statement: 31, 40 and 43, about 0.6-0.7% of revenue because the product is software. Purchases of intangible assets a further 30, 62 and 33, so total reinvestment is about 1% of revenue. Terminal capex is held at this 0.7% and is not solved up.",
+  "cash": "Cash and equivalents plus short-term marketable securities. FY2026: 2,249 plus 348 equals 2,597. At 31 October 2025: 1,989 plus 300 equals 2,289, plus 302 of long-term marketable securities. The bridge uses 2,289 for comparability with the share count and debt at the same date.",
+  "da": "Depreciation, amortisation and accretion per the cash flow statement: 279, 392, 731. FY2026 includes about 530 of amortisation of capitalised costs to obtain a customer contract, a real cash cost sitting in operating expenses and therefore not added back as a free-cash-flow benefit. Income-statement D&A excluding that item is about 98, or 1.4% of revenue, the level the forecast holds.",
+  "deferred_revenue": "Balance-sheet deferred revenue, current plus long-term: FY2025 4,128, FY2026 4,693; 3,846 at 31 October 2025. Unbilled deferred revenue 3,515; total remaining performance obligations 7,361, up 20%. Billings drive cash at this company.",
+  "finance_costs": "Interest and other expense, net, per the income statement: 39, 31, 205. FY2026 rose on the term loan and revolver drawn for the MaintainX acquisition and 500 of senior unsecured notes issued in September 2026. On 4,703 of total debt that is an effective book rate of about 3.1%, low because much of the debt is legacy low-coupon paper. Coverage above 98x on EBITDA; Debt/EBITDA 1.93x. The model discounts at the market-based 5.30% pre-tax and shows the 3.1% book rate beside it.",
+  "income_tax": "Provision for income taxes: 230, 272, 479. FY2026 GAAP rate about 31% on one-off deferred-tax-asset utilisation and the One Big Beautiful Bill Act; company guidance 19% non-GAAP; trailing-twelve-month effective rate 13.8%. The model applies a 21% marginal cash tax rate to EBIT and tests 15%, 19%, 21%, 25% and 31%.",
+  "inventory": "No inventory; Autodesk is a software company. Nil in every year.",
+  "leases": "No material lease liabilities are disclosed as a separate debt-like item in the balance sheets read; the company's right-of-use assets are immaterial to a software business of this size, so no operating-lease debt is added to the bridge.",
+  "long_debt": "Long-term notes payable, net: 2,284, 1,987, 2,483. At 31 October 2025 notes payable 2,482 and total debt 4,703, so about 2,221 is drawn on the term loan and revolver for the MaintainX acquisition; 500 of senior unsecured notes issued September 2026 rated BBB+ by S&P Global Ratings; a 300 tranche repaid. Debt/EBITDA 1.93x.",
+  "nci": "No non-controlling interests: Autodesk consolidates wholly owned subsidiaries and reports no minority interest in equity at 31 October 2025 or FY2026.",
+  "operating_income": "GAAP income from operations: 1,175, 1,415, 1,808; margins 21.38%, 23.08%, 25.09%. Non-GAAP operating margin FY2026 approximately 37.5% per company guidance, which adds back stock-based compensation of about 11% of revenue, amortisation of purchased intangibles about 2%, and restructuring about 1.5%.",
+  "payables": "Accounts payable: 100, 242, 422, about 90 days of the relevant cost base.",
+  "pretax_income": "FY2024 1,136 and FY2025 1,384 derived as operating income plus interest and other income; FY2026 1,603 per the Q4 FY2026 release.",
+  "receivables": "Accounts receivable, net: 876, 1,008, 1,439, implying DSO of about 47 days on FY2026 revenue (60 in FY2025, 58 in FY2024).",
+  "revenue": "FY2024 5,497 and FY2025 6,131 per the FY2025 Form 10-K filed 6 March 2025; FY2026 7,206 per the Q4 FY2026 release of 26 February 2026. FY2026 by family: AECO 3,579, AutoCAD and AutoCAD LT 1,845, Manufacturing 1,389, Media & Entertainment and Other 393.",
+  "share_price": "USD 237.82, close 7 December 2026. Market capitalisation USD 49.47bn, enterprise value USD 52.27bn, EV/EBITDA 21.97x, EV/Sales 6.46x, forward P/E 17.46x, P/FCF 16.98x, trailing-twelve-month revenue USD 8.10bn, EBITDA USD 2.38bn, free cash flow USD 2.91bn, cash and investments USD 1.90bn, total debt USD 4.70bn, net debt USD 2.80bn, 5-year beta 1.24, ROIC 38.49%.",
+  "shares": "Diluted weighted average 214, 214, 211; Q3 FY2026 215. Shares outstanding at 7 December 2026 are 208.0, falling about 1.6% a year on 1,822 of trailing buybacks. The bridge uses 208.0 diluted shares outstanding.",
+  "short_debt": "Current portion of long-term notes payable: nil, 300, nil; the 300 tranche was repaid in the September 2025 quarter.",
+  "working_capital": "DSO 47 days on receivables and DPO 90 days on payables, both flat at the FY2026 level, plus the deferred-revenue balance. Customers pay up front, so deferred revenue is a source of cash while the business grows and the source shrinks as growth fades."
+ },
+ "source": "Autodesk FY2025 Form 10-K (filed 6 March 2025, year ended 31 January 2025); FY2025 Q4 and full-year earnings release; FY2026 Q4 and full-year earnings release dated 26 February 2026; FY2026 Q3 earnings release dated 25 November 2025 for the October 2025 balance sheet; market data at 7 December 2026 from stockanalysis.com. US$ millions, fiscal years ending 31 January.",
+ "unit": "m",
+ "years": {
+  "2024": {
+   "capex": 31,
+   "cash": 2246,
+   "da": 279,
+   "income_tax": 230,
+   "inventory": 0,
+   "long_debt": 2626,
+   "operating_income": 1175,
+   "payables": 100,
+   "pretax_income": 1136,
+   "receivables": 876,
+   "revenue": 5497,
+   "shares": 214,
+   "short_debt": 0
+  },
+  "2025": {
+   "capex": 40,
+   "cash": 1886,
+   "da": 392,
+   "income_tax": 272,
+   "inventory": 0,
+   "long_debt": 2259,
+   "operating_income": 1415,
+   "payables": 242,
+   "pretax_income": 1384,
+   "receivables": 1008,
+   "revenue": 6131,
+   "shares": 214,
+   "short_debt": 300
+  },
+  "2026": {
+   "capex": 43,
+   "cash": 2597,
+   "da": 731,
+   "income_tax": 479,
+   "inventory": 0,
+   "long_debt": 2734,
+   "operating_income": 1808,
+   "payables": 422,
+   "pretax_income": 1603,
+   "receivables": 1439,
+   "revenue": 7206,
+   "shares": 211,
+   "short_debt": 0
+  }
+ }
+}
