@@ -318,13 +318,13 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.click("#mPill")
     page.wait_for_selector("#ctx")
     rows = page.evaluate("() => [...document.querySelectorAll('#ctx > *')].map(e => e.className.includes('mhead') ? '#' + e.textContent : e.className.includes('msep') ? '-' : (e.querySelector('.ml')?.firstChild?.textContent || '') + (e.getAttribute('aria-checked') === 'true' ? '*' : ''))")
-    assert rows == ["#Model · new chats", "Recommended*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
+    assert rows == ["#Model · new chats", "Automatic*", "#Choose a model", "DeepSeek V4.1 Flash", "Qwen3 Coder",
                     "All models", "-", "Access", "Advanced"], rows
     txt = page.inner_text("#ctx")
     for gone in ("From your meshpool endpoint", "More models", "Effort", "Other agents"):
         assert gone not in txt, (gone, txt)
     page.click("#ctx .mi:has-text('Advanced')")
-    assert "Effort" in page.inner_text("#ctx") and "Other agents" in page.inner_text("#ctx")
+    assert "Effort" in page.inner_text("#ctx") and "Other agents" not in page.inner_text("#ctx")     # 0.0.30: one agent
     page.click("#ctx .mi:has-text('Effort')")
     page.click("#ctx .mi:has-text('High')")
     assert page.evaluate("() => cfg().effort") == "high"
@@ -332,7 +332,7 @@ def test_u_m1_the_model_menu_is_auto_then_one_list_then_advanced(app, page):  # 
     page.wait_for_selector("#ctx")
     checked = page.evaluate("() => [...document.querySelectorAll('#ctx [aria-checked=true] .ml')].map(e => e.firstChild.textContent)")
     assert checked == ["DeepSeek V4.1 Flash"], checked                          # Auto is no longer what runs
-    page.click("#ctx .mi:has-text('Recommended')")
+    page.click("#ctx .mi:has-text('Automatic')")
     assert page.evaluate("() => [cfg().effort || 'auto', modelIsAuto()]") == ["auto", True]
     page.click("#mPill")
     page.wait_for_selector("#ctx")

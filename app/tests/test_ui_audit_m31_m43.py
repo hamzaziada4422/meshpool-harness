@@ -151,7 +151,7 @@ def test_calm_ux_hides_machinery_for_chat_users_and_offers_a_drop_zone():
 
 def test_model_pill_shows_the_model_name_with_recommended_only_as_a_small_tag():
     comp = _src("composer.js")
-    assert 'auto && mid ? modelName(mid)' in comp                       # the label is the model, not the word "Recommended"
+    assert 'auto && mid && plainChat ? modelName(mid)' in comp                       # the label is the model, not the word "Recommended"
     assert 'class="rectag"' in comp and 'composer.recommended_tag' in comp
     assert "composer.recommended_tag" in _strings("en") and "composer.recommended_tag" in _strings("ar")
 
