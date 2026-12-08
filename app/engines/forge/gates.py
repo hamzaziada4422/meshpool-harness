@@ -11,6 +11,7 @@ the Pirelli CIM, 8 Dec 2026; Autodesk MD reviews). They read the deck's text and
   unfinished        dash cells, NM, placeholders, empty sensitivity grids
   currency          one asset priced in two currencies on different pages
   split_conflict    the same named part of a value (explicit, terminal, net debt) with different numbers on different pages
+  discount_as_share_of_price  a title "N% of the market price" where N is the discount, not value / price
   identity          EV minus net debt must give equity value, equity value over shares the price per share
 """
 from __future__ import annotations
@@ -159,13 +160,88 @@ def invented_owners(pages: list[str]) -> list[tuple[int, str]]:
     return out
 
 
+def discount_as_share_of_price(pages: list[str]) -> list[tuple[int, str]]:
+    """A title that says value is "N% of the market price" when N is the discount (1 - value / price). Needs a value
+    per share and a market price on the same slide to compare."""
+    out = []
+    for n, t in enumerate(pages, 1):
+        title = t.split("\n", 1)[0]
+        m = re.search(r"(\d+(?:\.\d+)?)\s?%\s+of\s+(?:the\s+)?(?:current\s+)?(?:market\s+)?(?:share\s+)?price", title, re.I)
+        if not m:
+            continue
+        shown = float(m.group(1))
+        val = re.search(r"(?i)(?:dcf\s+)?value per share[^\n|]*\|\s*\$?\s?([\d,]+(?:\.\d+)?)", t)
+        px = re.search(r"(?i)market price[^\n|]*\|\s*\$?\s?([\d,]+(?:\.\d+)?)", t)
+        if not (val and px):
+            continue
+        v, p = float(val.group(1).replace(",", "")), float(px.group(1).replace(",", ""))
+        if p <= 0:
+            continue
+        ratio, disc = v / p * 100, (1 - v / p) * 100
+        if abs(shown - ratio) > 0.6 and abs(shown - disc) <= 0.6:
+            out.append((n, f"the title says {shown:g}% of the market price, but {shown:g}% is the discount: value "
+                           f"{v:g} over price {p:g} is {ratio:.1f}% of the price"))
+    return out
+
+
+def _num(s: str) -> float:
+    return float(s.replace(",", ""))
+
+
+def bridge_ties(pages: list[str]) -> list[tuple[int, str]]:
+    """On one page: enterprise value less net debt must equal equity value, and equity value over shares the per-share
+    value (2% tolerance). The Ferrari CEO found a per-share value that did not follow from the equity value."""
+    out = []
+    pick = lambda t, rx: [_num(m.group(1)) for m in re.finditer(rx, t, re.I)]
+    for n, t in enumerate(pages, 1):
+        ev = pick(t, r"(?:enterprise value|\bEV\b)[^\d\n-]{0,25}(\d[\d,]*(?:\.\d+)?)")
+        nd = pick(t, r"net debt[^\d\n-]{0,25}(\d[\d,]*(?:\.\d+)?)")
+        eq = pick(t, r"equity value[^\d\n-]{0,25}(\d[\d,]*(?:\.\d+)?)")
+        sh = pick(t, r"(?:shares outstanding|diluted shares)[^\d\n-]{0,25}(\d[\d,]*(?:\.\d+)?)")
+        ps = pick(t, r"(?:value|price) per share[^\d\n-]{0,25}(\d[\d,]*(?:\.\d+)?)")
+        if ev and nd and eq:
+            e, d, q = ev[0], nd[0], eq[0]
+            if q and abs((e - d) - q) / max(abs(q), 1) > 0.02:
+                out.append((n, f"enterprise value {e:,.0f} less net debt {d:,.0f} is {e - d:,.0f}, not the equity value {q:,.0f} shown"))
+        if eq and sh and ps:
+            calc = eq[0] / sh[0]
+            if abs(calc - ps[0]) / max(abs(ps[0]), 1e-9) > 0.02:
+                out.append((n, f"equity value {eq[0]:,.0f} over {sh[0]:,.0f} shares is {calc:,.2f}, not the {ps[0]:,.2f} per share shown"))
+    return out
+
+
+def stale_price(pages: list[str], today=None) -> list[tuple[int, str]]:
+    """A market price quoted with a date older than 10 days (or no date at all on the page that quotes it)."""
+    import datetime as dt
+    today = today or dt.date.today()
+    months = {m: i for i, m in enumerate("january february march april may june july august september october november december".split(), 1)}
+    out = []
+    for n, t in enumerate(pages, 1):
+        if not re.search(r"(?i)\b(market price|share price|closed? at|close)\b[^.\n]{0,40}(?:EUR|\$|€|USD)?\s?\d", t):
+            continue
+        ds = []
+        for m in re.finditer(r"(\d{1,2})\s+([A-Za-z]+)\s+(20\d\d)", t):
+            mo = months.get(m.group(2).lower())
+            if mo:
+                try:
+                    ds.append(dt.date(int(m.group(3)), mo, int(m.group(1))))
+                except ValueError:
+                    pass
+        if not ds:
+            out.append((n, "a market price is quoted with no date: say the close it is from"))
+        elif max(ds) < today - dt.timedelta(days=10):
+            out.append((n, f"the market price is from {max(ds).isoformat()}, more than 10 days old"))
+    return out
+
+
 def check(prs, ask: str = "") -> list[tuple[int, str]]:
     """All gates on a deck, blocking findings first."""
     pages = texts(prs)
     out: list[tuple[int, str]] = []
     for fn in (lambda: question_fit(pages, ask), lambda: acquisition_asks(pages, ask), lambda: weak_sources(pages),
                lambda: identical_figures(pages), lambda: unfinished(pages), lambda: currency(pages),
-               lambda: split_conflict(pages), lambda: invented_owners(pages)):
+               lambda: split_conflict(pages), lambda: invented_owners(pages),
+               lambda: discount_as_share_of_price(pages)):
         try:
             out += fn()
         except Exception:  # noqa: BLE001 - one gate failing never hides the others

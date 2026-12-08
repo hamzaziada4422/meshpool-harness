@@ -1,6 +1,6 @@
 {
- "pptx": "/Users/hamzaziada/mh-deckbench-round/out/2026-12-08-code2/a/work/deck.pptx",
- "script": "/Users/hamzaziada/mh-deckbench-round/out/2026-12-08-code2/a/work/deck_best.py",
+ "pptx": "~/mh-deckbench-round/out/2026-12-08-code2/a/work/deck.pptx",
+ "script": "~/mh-deckbench-round/out/2026-12-08-code2/a/work/deck_best.py",
  "issues": [
   [
    3,

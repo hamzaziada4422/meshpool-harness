@@ -1062,6 +1062,71 @@ def model_first(task: str, workdir: str, task_id: str, client=None, model: str |
         return None
 
 
+_SLIDE_N = re.compile(r"\bslide\s*(?:no\.?\s*|number\s*|#)?(\d+)\b", re.I)
+_TITLE_TO = re.compile(r"\b(?:title|heading|headline)\b.*?\bto\s*[:\"'\u201c]*(.+?)[\"'\u201d]*\s*$", re.I | re.S)
+
+
+def edit_slide_title(task: str, deck: str, *, workdir: str) -> dict | None:
+    """A plain title change on one slide of a deck the user already has ("change the title on slide 3 of Board.pptx
+    to X"): only that slide's title shape changes, the other slides are untouched, the earlier file is kept in the
+    work folder for Undo. None when the request is not a title change with a slide number and a new text."""
+    n = _SLIDE_N.search(task or "")
+    t = _TITLE_TO.search(re.sub(r"\s+of\s+[\w .()-]+\.pptx\b", "", task or "", flags=re.I))
+    if not (n and t and t.group(1).strip()):
+        return None
+    import shutil
+    from pptx import Presentation
+    prs = Presentation(deck)
+    i = int(n.group(1))
+    if not 0 < i <= len(prs.slides):
+        return {"ok": False, "artifacts": [], "evidence": [], "turns": 0, "reason": "error",
+                "answer": f"{Path(deck).name} has {len(prs.slides)} slides; there is no slide {i}."}
+    shapes = [sh for sh in prs.slides[i - 1].shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+    title = next((sh for sh in shapes if sh.is_placeholder and "TITLE" in str(sh.placeholder_format.type).upper()),
+                 None) or min(shapes, key=lambda sh: (sh.top or 0, sh.left or 0), default=None)
+    if title is None:
+        return None
+    tf = title.text_frame
+    runs = [r for para in tf.paragraphs for r in para.runs]
+    new = t.group(1).strip()
+    if runs:                                   # keep the first run's font, drop the rest
+        runs[0].text = new
+        for r in runs[1:]:
+            r.text = ""
+    else:
+        tf.text = new
+    backup = Path(workdir) / "undo"
+    backup.mkdir(parents=True, exist_ok=True)
+    shutil.copy(deck, backup / Path(deck).name)
+    prs.save(deck)
+    return {"ok": True, "artifacts": [str(deck)], "evidence": [], "turns": 0, "reason": "done",
+            "answer": f"Changed the title of slide {i} in {Path(deck).name} to \"{new}\". Other slides are unchanged."}
+
+
+HARD_RULES = {"P16": "the slide count is not the one asked for", "P14": "a title or sentence states a figure its chart does not show"}
+
+
+def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str) -> tuple[str, str, list]:
+    """M61 (audit, 8 Dec 2026): a deck that fails a HARD check is still written, but it is never handed over as the result.
+    It is renamed '... (DRAFT, failed checks).pptx', the answer leads with which checks failed and why, and ok is False, so
+    the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
+    hard = [r for r in failing or [] if r in HARD_RULES]
+    if wanted and made < wanted and "P16" not in hard:
+        hard.append("P16")
+    if not hard:
+        return pptx, answer, []
+    src = Path(pptx)
+    dst = src.with_name(f"{src.stem} (DRAFT, failed checks){src.suffix}")
+    try:
+        os.replace(src, dst)
+        pptx = str(dst)
+    except OSError:
+        pass
+    why = "; ".join(HARD_RULES[r] for r in hard)
+    return pptx, (f"NOT READY TO SEND: this deck failed checks that must pass ({why}). It is saved as {Path(pptx).name} for "
+                  f"you to look at, not as the finished deck; the details are in qa.json. " + answer), hard
+
+
 def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str] | None = None,
           model: str | None = None, density: str | None = None, options: dict | None = None, **_) -> dict:
     from engines.forge import units as _UN
@@ -1080,9 +1145,16 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
         deck = _named_deck(task, files, workdir)                # in deck.pptx" on a deck this engine built
         if deck:
             from meshpool_harness.office_intent import deck_followup
-            if deck_followup(task, deck) and (source_run(deck, Path(workdir).parent) or source_run(deck, workdir)):
-                return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
-                                   model=model, density=density)
+            if deck_followup(task, deck):
+                if source_run(deck, Path(workdir).parent) or source_run(deck, workdir):
+                    return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
+                                       model=model, density=density)
+                edited = edit_slide_title(task, deck, workdir=workdir)     # the user's own deck: edit it in place
+                if edited:
+                    return edited
+                if _SLIDE_N.search(task):                       # never brief a new deck for an edit of a slide
+                    return revise_deck(task, deck, workdir=workdir, task_id=task_id, client=client, files=files,
+                                       model=model, density=density)
     m = ADD_RE.match(task or "")
     if m:                                                       # add_slides: into the user's own deck
         name = m.group(1).strip()
@@ -1245,7 +1317,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     qual = res.get("quality")                                  # the quality gate (critics.gate_report), said plainly
     if qual and not qual.get("ready"):
         answer += " Not ready to send: " + qual.get("summary", "some slides are below the quality bar.")
-    return {"ok": Path(pptx).exists() and bool((res.get("trace") or {}).get("done", True)), "answer": answer,
+    pptx, answer, hard = mark_draft(pptx, failing, made, wanted if not one else 1, answer)    # M61: a deck that fails
+    return {"ok": Path(pptx).exists() and not hard and bool((res.get("trace") or {}).get("done", True)), "answer": answer,   # its own hard checks is a draft
             "artifacts": [pptx] + ([built_model["path"]] if built_model else []), "evidence": [],
             "turns": res.get("calls"), "reason": None,
             # {"ready": bool, "slides": [{"n", "ok", "title", "problems": [plain English], "codes"}], "summary": str};

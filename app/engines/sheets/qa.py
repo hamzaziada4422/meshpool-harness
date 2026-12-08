@@ -52,7 +52,15 @@ def recalc(xlsx_path: str, out_dir: str) -> str:
                         RECALC_TIMEOUT_S)
     if r.returncode:
         raise RunFailed(r, soffice)
-    if dest.exists() and dest.stat().st_mtime >= t0 - 2:     # this run wrote it
+    if not dest.exists():                                    # exit code 0 is not "the file is there"
+        import subprocess as _sp
+        miss = _sp.CompletedProcess(r.args, 1, r.stdout, (r.stderr or "") + "\nsource file could not be loaded"
+                                    if not (r.stderr or "").strip() else r.stderr)
+        e = RunFailed(miss, soffice)
+        e.reason = "LibreOffice exited without writing the recalculated workbook (" + \
+            ((r.stderr or r.stdout or "").strip()[:200] or "no output") + ")"
+        raise e
+    if dest.stat().st_mtime >= t0 - 2:                       # this run wrote it
         convert_keep(key, dest)
     return str(dest)
 

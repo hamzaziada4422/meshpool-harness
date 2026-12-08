@@ -88,6 +88,25 @@ def _val(t):
     return _num(t.get("value"))
 
 
+def _hl_index(hl, ts):
+    """The tier a 'highlight' names: a 0-based index, or a tier label/name ('SOM', 'som', 'Reachable...') as the writer
+    prompt describes it. None when it names nothing."""
+    if isinstance(hl, bool) or hl is None:
+        return None
+    if isinstance(hl, int):
+        return hl if 0 <= hl < len(ts) else None
+    key = str(hl).strip().casefold()
+    if not key:
+        return None
+    if key.lstrip("-").isdigit():
+        j = int(key)
+        return j if 0 <= j < len(ts) else None
+    for j, t in enumerate(ts):
+        if key in (str(t.get("label") or "").strip().casefold(), str(t.get("name") or "").strip().casefold()):
+            return j
+    return None
+
+
 def _sizing_check(p, i) -> list[str]:
     ts = _tiers(p)
     errs = []
@@ -116,8 +135,9 @@ def _sizing_check(p, i) -> list[str]:
     if any(v is not None and v <= 0 for v in nums):
         errs.append("tier values must be positive")
     hl = p.get("highlight")
-    if hl is not None and (not isinstance(hl, int) or isinstance(hl, bool) or not 0 <= hl < max(len(ts), 1)):
-        errs.append(f"'highlight' is {hl!r}: use the 0-based index of a tier, largest first")
+    if hl is not None and _hl_index(hl, ts) is None:
+        errs.append(f"'highlight' is {hl!r}: use a tier label ('TAM', 'SAM', 'SOM') or the 0-based index of a tier, "
+                    "largest first")
     return errs
 
 
@@ -216,7 +236,8 @@ def p_market_sizing(ctx, sl, n, part, box, look, i, s, card):
     k = len(ts)
     vals = [_val(t) for t in ts]
     hl = part.get("highlight")
-    focus = hl if isinstance(hl, int) and not isinstance(hl, bool) and 0 <= hl < k else k - 1
+    focus = _hl_index(hl, ts)
+    focus = k - 1 if focus is None else focus
     unit = str(part.get("unit") or "")
     nums = [v for v in vals if v is not None]
     dec = 0 if nums and all(abs(v - round(v)) < 1e-9 for v in nums) else (

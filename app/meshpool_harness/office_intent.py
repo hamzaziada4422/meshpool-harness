@@ -325,7 +325,7 @@ def office_work(text: str, files=()) -> bool:
 # in a chat whose deck the slides engine built, is a revision of that deck: revise_slides rebuilds the slides with the
 # engine and reruns its checks.
 _REVISE_ASK = re.compile(
-    r"\b(?:fix|change|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
+    r"\b(?:fix|change|edit|redo|re-?do|rework|rebuild|re-?build|improve|update|adjust|tweak|move|resize|re-?size|align|"
     r"recolou?r|swap|replace|remove|drop|shorten|simplify|clean ?up|tidy|polish|restyle|correct|"
     r"make (?:it|the|this|them|that|everything|all|each|every)\b|"
     r"looks? (?:better|cleaner|nicer|bad|off|wrong|weird|cluttered|busy|like)|"
