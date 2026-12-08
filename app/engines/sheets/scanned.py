@@ -1551,6 +1551,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             rk = "terminal_risk_free" if name == "risk_free_terminal" else name
             a = aset.get(rk)
             src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
+            crp_ = aset.get("country_risk_premium")
+            if name == "risk_free_terminal" and a is not None and crp_ is not None and crp_.value and a.value is not None:
+                # the research tab shows the long-run rate alone; the input adds country risk, so say both (one rate, one story)
+                src += f" (long-run rate {a.value:.2%} plus country risk premium {crp_.value:.2%} = {A[name]:.2%})"
             book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
                      else "convention", srcs[name])
         elif name in ("wacc_step", "g_step", "exit_step"):

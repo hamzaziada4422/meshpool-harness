@@ -1428,6 +1428,10 @@ def _answer_gaps(ans0: dict) -> list:
     if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug \
             and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
         out.append(("local_yield", "give local_yield_source: the page or table, its publisher and the date of the 10-year government yield"))
+    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug and re.search(
+            r"\bestimat|not (an )?observ|not retriev|could not|unavailable|assum|proxy|approximat", str(ans0.get("local_yield_source", "")), re.I):
+        out.append(("local_yield", "local_yield_source says the yield is an estimate, not an observed quote: take the latest auction "
+                    "result or the central bank's table (an estimate is not a risk-free rate); until then the engine uses its own researched rate"))
     for key_ in _BRIDGE_ANSWERS:
         if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
             out.append((key_, f"give {key_}_source: the filing note, page or study it comes from and its date"))

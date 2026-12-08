@@ -247,3 +247,11 @@ def test_the_md_playbook_is_shipped_ranked_and_loaded_with_the_masterclass():
     t = book.read_text(encoding="utf-8")
     assert t.splitlines()[0].startswith("# What the MD always demands") and "\n1. " in t and "raised in" in t
     assert "What the MD always demands" in dcf_md.masterclass("a DCF of a listed company")
+
+
+def test_a_yield_that_the_source_calls_an_estimate_is_not_accepted():
+    from meshpool_harness.agent import office_mcp_server as O
+    ok = {"local_yield": 0.24, "local_yield_source": "CBE T-bond auction result 10-year, central bank of Egypt, 2 Dec 2026", "_user_given": ()}
+    assert not O._answer_gaps(ok)
+    bad = dict(ok, local_yield_source="ESTIMATE, not an observed quote: live Egypt 10y yield not retrievable; set from US 10y plus spread")
+    assert [k for k, _ in O._answer_gaps(bad)] == ["local_yield"]
