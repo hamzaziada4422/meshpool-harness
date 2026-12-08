@@ -324,3 +324,23 @@ def test_speech_check_does_not_tell_an_installed_package_to_be_installed(monkeyp
     monkeypatch.setattr(iu, "find_spec", lambda n, *a, **k: object() if n == "faster_whisper" else real(n, *a, **k))
     s = bundled.speech_status()
     assert not s["ok"] and "pip install" not in s["fix"] and "MESHPOOL_WHISPER_MODEL" in s["fix"]
+
+
+def test_linux_without_gtk_or_qt_uses_the_browser_window_and_says_so(monkeypatch, capsys):
+    """M20: the Linux download carries no GTK or Qt, so the native window is skipped with one plain line."""
+    import importlib.util
+
+    from meshpool_harness.ui import desktop as D
+    monkeypatch.setattr(D.sys, "platform", "linux")
+    monkeypatch.setattr(importlib.util, "find_spec", lambda name, *a: None)
+    assert D._native_window("http://127.0.0.1:1/") is False
+    out = capsys.readouterr().out
+    assert "no GTK or Qt window library" in out and "browser window" in out and "Traceback" not in out
+
+
+def test_readme_quick_start_is_three_lines_ending_in_a_keyless_report():
+    import re
+    from pathlib import Path
+    text = (Path(__file__).resolve().parents[2] / "README.md").read_text(encoding="utf-8")
+    block = re.search(r"## Start here\n.*?```sh\n(.*?)```", text, re.S).group(1).strip().splitlines()
+    assert len(block) == 3 and "install.sh" in block[0] and block[1] == "meshpool shadow --sample"

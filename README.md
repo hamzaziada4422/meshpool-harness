@@ -27,6 +27,16 @@ It builds on open-source agents: the memory layer of Hermes Agent, the long-task
 
 ## Start here
 
+Quick start, three lines on Mac or Linux (Windows: the [install section](#install)). No account and no key are needed for the first report:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.sh | sh
+meshpool shadow --sample
+meshpool
+```
+
+The second line prints a cost report on clearly labelled sample usage, with no model call. The third asks for a key once, then you can work.
+
 | If you want to | Read |
 |---|---|
 | Install the app or the terminal command | [Install](#install), then the [setup guide](docs/SETUP.md) |
