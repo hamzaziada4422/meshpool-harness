@@ -1,0 +1,243 @@
+{
+ "total_s": 884.2,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [
+  {
+   "what": "code-mode deck writer",
+   "why": "no script ran after the model call(s); the structured slide writers were used",
+   "at": 400.2
+  }
+ ],
+ "steps": [
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 0.05,
+   "secs": 206.37
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 206.43,
+   "secs": 193.78
+  },
+  {
+   "stage": "writing 15 slides",
+   "kind": "writing N slides",
+   "at": 400.21,
+   "secs": 49.01
+  },
+  {
+   "stage": "checking that every line reads clearly",
+   "kind": "checking that every line reads clearly",
+   "at": 449.22,
+   "secs": 15.44
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 464.66,
+   "secs": 19.7
+  },
+  {
+   "stage": "fixing 12 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 484.36,
+   "secs": 42.15
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 526.5,
+   "secs": 6.1
+  },
+  {
+   "stage": "fixing 11 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 532.6,
+   "secs": 45.44
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 578.04,
+   "secs": 7.08
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 585.12,
+   "secs": 5.74
+  },
+  {
+   "stage": "fixing 12 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 590.87,
+   "secs": 49.64
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 640.5,
+   "secs": 11.29
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 651.8,
+   "secs": 7.38
+  },
+  {
+   "stage": "fixing 11 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 659.18,
+   "secs": 41.74
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 700.92,
+   "secs": 7.2
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 708.13,
+   "secs": 5.89
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 714.02,
+   "secs": 6.78
+  },
+  {
+   "stage": "moving labels and lines that overlap",
+   "kind": "moving labels and lines that overlap",
+   "at": 720.8,
+   "secs": 0.0
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 720.8,
+   "secs": 1.76
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 722.56,
+   "secs": 2.0
+  },
+  {
+   "stage": "fixing 1 flagged slide",
+   "kind": "fixing N flagged slide",
+   "at": 724.56,
+   "secs": 25.74
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 750.3,
+   "secs": 2.49
+  },
+  {
+   "stage": "revising 1 slide as asked",
+   "kind": "revising N slide as asked",
+   "at": 752.78,
+   "secs": 26.81
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 779.59,
+   "secs": 6.28
+  },
+  {
+   "stage": "fixing 9 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 785.87,
+   "secs": 35.85
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 821.71,
+   "secs": 8.2
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 829.92,
+   "secs": 8.33
+  },
+  {
+   "stage": "fixing 5 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 838.24,
+   "secs": 27.88
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 866.13,
+   "secs": 7.8
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 873.92,
+   "secs": 8.66
+  },
+  {
+   "stage": "fitting the text to the slides",
+   "kind": "fitting the text to the slides",
+   "at": 882.58,
+   "secs": 1.62
+  }
+ ],
+ "by_kind": {
+  "planning the storyline": {
+   "count": 1,
+   "secs": 206.37
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 193.78
+  },
+  "writing N slides": {
+   "count": 1,
+   "secs": 49.01
+  },
+  "checking that every line reads clearly": {
+   "count": 1,
+   "secs": 15.44
+  },
+  "drawing and checking the slides": {
+   "count": 17,
+   "secs": 122.68
+  },
+  "fixing N flagged slides": {
+   "count": 6,
+   "secs": 242.7
+  },
+  "moving labels and lines that overlap": {
+   "count": 1,
+   "secs": 0.0
+  },
+  "fixing N flagged slide": {
+   "count": 1,
+   "secs": 25.74
+  },
+  "revising N slide as asked": {
+   "count": 1,
+   "secs": 26.81
+  },
+  "fitting the text to the slides": {
+   "count": 1,
+   "secs": 1.62
+  }
+ }
+}
