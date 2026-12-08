@@ -387,11 +387,16 @@ def _wacc_build(bk):
             "tax": r"^(effective |marginal |statutory )?tax rate\b", "ke": r"^cost of equity\b",
             "wacc": r"^(wacc|weighted average cost of capital)$"}
     got: dict = {}
+    taxes: list = []                       # every tax rate the workbook shows: the cost of debt uses the marginal one
     for ws in bk.v.worksheets:
         for r in range(1, min(ws.max_row, 400) + 1):
             lab = ws.cell(r, 1).value
             if not isinstance(lab, str):
                 continue
+            if re.search(want["tax"], lab.strip(), re.I) and not re.search(r"\bon\b.*\bebit\b|\bmay differ\b", lab, re.I):
+                tv = _num(ws.cell(r, 2).value)
+                if tv is not None and 0 < (tv / 100 if abs(tv) > 1.5 else tv) < 1:
+                    taxes.append(tv / 100 if abs(tv) > 1.5 else tv)
             name = re.sub(r"\s*\((?:%|x|m|usd|eur|egp|[a-z]{3}(?: m)?|pct|percent)\)\s*:?\s*$", "", lab.strip(), flags=re.I).strip(" :")
             for k, rx in want.items():
                 if k in got or not re.search(rx, name, re.I):
@@ -410,7 +415,8 @@ def _wacc_build(bk):
         elif t is not None and 0 < t < 1 and abs(at - kd * (1 - t) ** 2) < abs(at - kd * (1 - t)) and \
                 abs(at - kd * (1 - t) ** 2) <= 0.03 * max(at, 1e-9):
             bad.append(f"tax is counted twice in the cost of debt ({kd:.1%} pre-tax, {at:.1%} after tax at a {t:.0%} rate)")
-        elif t is not None and 0 <= t < 1 and abs(at - kd * (1 - t)) > 0.002 + 0.02 * kd:
+        elif t is not None and 0 <= t < 1 and abs(at - kd * (1 - t)) > 0.002 + 0.02 * kd and not any(
+                abs(at - kd * (1 - x)) <= 0.002 + 0.02 * kd for x in taxes):
             bad.append(f"after-tax cost of debt {at:.1%} is not {kd:.1%} x (1 - {t:.0%})")
     if kd is not None and rf is not None and kd <= rf + 0.0005:
         bad.append(f"the cost of debt {kd:.1%} is not above the risk-free rate {rf:.1%} (no credit spread)")
