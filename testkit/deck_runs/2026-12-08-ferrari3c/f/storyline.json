@@ -1,0 +1,295 @@
+{
+ "governing_thought": "Do not buy Pirelli outright: expand the supply and development agreement to capture the technical benefit, and bid for control only at or below a walk-away price derived from standalone value plus the share of synergies Ferrari keeps [GAP: walk-away price per share, from the valuation build].",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cover",
+   "title": "Partner, do not buy: why Ferrari should expand its Pirelli agreement and walk away from control above a set price",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover for the Ferrari CEO and board. Subtitle: 'Board paper on a possible acquisition of Pirelli'. Date December 2026. The answer is in the title, so a reader knows the recommendation before opening the paper.",
+   "dashes": [
+    "Recommendation: partner now, control only below the walk-away price (F1)",
+    "Date: December 2026 (F2)"
+   ]
+  },
+  {
+   "node": "0.1",
+   "section": "Executive summary",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "Partner, do not buy: expand the Pirelli agreement now and bid for control only below the walk-away price",
+   "archetype": "executive_summary",
+   "visual": "SCR executive summary with metrics panel",
+   "intent": "argument",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "One point per section in section order. Point 1: Pirelli is smaller and lower-margin, and control is contestable. Point 2: partnership captures the benefit without ownership's costs. Point 3: the premium exceeds the synergies, so a walk-away price applies. Point 4: staged plan with gates. Decision line: approve the expanded agreement and the walk-away price ceiling. Metrics (2-3): walk-away price, cash needed for control, EPS effect of control. All are gaps until the valuation build is done. Authorizations or ceilings are shown as ceilings, not spend.",
+   "dashes": [
+    "Walk-away price per share [GAP: derived on the valuation page, with its inputs]",
+    "Cash needed for 100% at a realistic premium [GAP: Pirelli share count and dated price from its filings and market data]",
+    "Ferrari EPS effect of a full purchase, gross and net of financing cost [GAP: Ferrari FY2025 EPS from its annual report and Pirelli earnings]"
+   ]
+  },
+  {
+   "node": "1.1",
+   "section": "Pirelli is smaller and lower-margin than Ferrari, and its control is contestable now",
+   "section_no": "1",
+   "section_icon": "size",
+   "title": "Pirelli is a fraction of Ferrari's value and earns a lower margin, so buying it dilutes the group",
+   "archetype": "grid",
+   "visual": "small multiples (three charts: revenue, operating margin, equity value)",
+   "intent": "ranking",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Three side-by-side charts, same order (Ferrari then Pirelli), each a full-year figure with its period. Revenue, adjusted EBIT margin, equity value or EV/EBITDA. Add a gap arrow on the margin chart and a one-line so-what: the group margin and multiple fall toward Pirelli's. Hypothesis from general knowledge to confirm from the filings: Ferrari's margin is roughly double Pirelli's. Source line: Ferrari annual report and Pirelli annual report, each with its year, plus a dated market price. Use full-year or trailing figures only.",
+   "dashes": [
+    "Ferrari FY revenue and EBIT margin [GAP: Ferrari annual report, full year]",
+    "Pirelli FY revenue and adjusted EBIT margin [GAP: Pirelli annual report, full year]",
+    "Equity value of each company at a dated close [GAP: dated market data, not an aggregator]"
+   ]
+  },
+  {
+   "node": "1.2",
+   "section": "Pirelli is smaller and lower-margin than Ferrari, and its control is contestable now",
+   "section_no": "1",
+   "section_icon": "size",
+   "title": "No holder controls Pirelli outright, so a buyer must deal with Sinochem and Camfin first",
+   "archetype": "exhibit_argument",
+   "visual": "doughnut of the shareholder register + argument blocks",
+   "intent": "part_whole",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Doughnut of Pirelli's register: Sinochem, Camfin (Tronchetti Provera vehicle), other holders and free float, with dated percentages. Beside it, 3 blocks: what each holder owns, what the shareholder pact says about governance, and how much of the register is on the market. The so-what: the path to control runs through two holders, not the market alone. Source: Pirelli's shareholder disclosures and CONSOB filings, with the date.",
+   "dashes": [
+    "Sinochem stake and governance rights [GAP: Pirelli shareholder disclosure, dated]",
+    "Camfin stake and its link to the shareholder pact [GAP: CONSOB or Pirelli filing, dated]",
+    "Free float as a share of capital [GAP: Pirelli filing, dated]"
+   ]
+  },
+  {
+   "node": "1.3",
+   "section": "Pirelli is smaller and lower-margin than Ferrari, and its control is contestable now",
+   "section_no": "1",
+   "section_icon": "size",
+   "title": "Sinochem's contested stake and state intervention make Pirelli's control uncertain, so waiting hands the choice to others",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows (challenge x today / if we wait)",
+   "intent": "problem_list",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "3 or 4 rows, two lenses (Today, If we wait). Rows: the Sinochem stake and its governance limits; the Italian government's golden-power record on Pirelli; the chance of another bidder or a Camfin move; the effect on Ferrari's supply terms. Each cell: one bold sentence plus 2 evidence lines with dates. Hypothesis to confirm: the government has already used golden power to limit Sinochem's influence. Needs dated press releases or government decrees.",
+   "dashes": [
+    "Golden-power decisions on Pirelli, with date and content [GAP: Italian government decree or Pirelli press release]",
+    "Sinochem's stated intentions for its stake [GAP: Pirelli or Sinochem disclosure, dated]",
+    "No named rival bidder appears in the brief's facts, so the page claims only that control is contestable (F1)"
+   ]
+  },
+  {
+   "node": "1.4",
+   "section": "Pirelli is smaller and lower-margin than Ferrari, and its control is contestable now",
+   "section_no": "1",
+   "section_icon": "size",
+   "title": "A rival-owned Pirelli would put Ferrari's tyre supply and Formula 1 data at another owner's discretion",
+   "archetype": "grid",
+   "visual": "from-to rows (supplier today vs under a rival or neutral owner)",
+   "intent": "from_to",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "3 or 4 shift rows with a size on each side: supply terms, development priority, data access, F1 supply role. Today, Pirelli is a contracted supplier. Under a rival-friendly owner, the terms are at risk. Include the dated term of the current Ferrari supply and development agreement and the F1 tyre contract. This is the cost of waiting. Flag if the agreement terms are not public: the page then states only what is disclosed.",
+   "dashes": [
+    "Term and renewal date of the F1 tyre supply contract [GAP: FIA or Pirelli release, dated]",
+    "Term of Ferrari's road-car supply and development agreement [GAP: Pirelli or Ferrari filing]",
+    "Share of Ferrari's tyre needs tied to Pirelli [GAP: Ferrari disclosure, if any]"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "A supply and development partnership captures the technical benefit without ownership's costs",
+   "section_no": "2",
+   "section_icon": "partnership",
+   "title": "Four routes score differently, and the expanded agreement meets Ferrari's needs at the lowest cost and risk",
+   "archetype": "grid",
+   "visual": "options vs criteria (harvey grid, options as rows)",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Rows: full acquisition, minority stake, joint venture, expanded supply and development agreement (plus doing nothing as a baseline). Criteria: technical access, supply security, customer neutrality, cash and balance sheet, execution and approval risk, reversibility. Every score follows from a number or fact on the next page; none is asserted. The recommended row is boxed.",
+   "dashes": [
+    "Cash outlay of each route [GAP: from the valuation build, slide 7]",
+    "Approvals each route triggers (golden power, antitrust) [GAP: Italian and EU rules, dated]",
+    "Options are the four in the brief (F1)"
+   ]
+  },
+  {
+   "node": "2.2",
+   "section": "A supply and development partnership captures the technical benefit without ownership's costs",
+   "section_no": "2",
+   "section_icon": "partnership",
+   "title": "Full control costs the most cash and dilutes the most, while the agreement costs a fraction",
+   "archetype": "table_focus",
+   "visual": "table with highlighted recommended row",
+   "intent": "options",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Same rows and the same measures for every option, including doing nothing: stake bought, cash paid, funding mix (cash, debt, shares), net debt to EBITDA after, EPS gross and net of financing cost, shares issued as a share of Ferrari's count, and approvals needed. No column of N/A. Show headroom against the leverage ceiling for each option. Highlight the recommended row. Bullets: what separates the options. Footnote: price, share count and period for every derived figure.",
+   "dashes": [
+    "Shares to buy, at the dated price and premium, equal cash paid [GAP: Pirelli price and share count, dated]",
+    "Ferrari net debt and EBITDA, full-year [GAP: Ferrari annual report]",
+    "Ferrari diluted EPS, full-year, as the base for accretion [GAP: Ferrari annual report]"
+   ]
+  },
+  {
+   "node": "2.3",
+   "section": "A supply and development partnership captures the technical benefit without ownership's costs",
+   "section_no": "2",
+   "section_icon": "partnership",
+   "title": "A full purchase pulls Ferrari's margin and multiple toward a tyre maker's, and partnering avoids that",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall (Ferrari EBIT margin standalone to pro forma with Pirelli)",
+   "intent": "bridge",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Bridge of the group EBIT margin from Ferrari standalone, through the Pirelli contribution and the synergy case, to pro forma, in percentage points. Show the implied blended multiple against Ferrari's own. Side panel: the 2 or 3 main risks (integration, customer loss, leverage) each with a number. Do not call the premium or the accretion a return. Full-year figures only, with the period stated.",
+   "dashes": [
+    "Ferrari FY EBIT margin and Pirelli FY adjusted EBIT margin [GAP: both annual reports]",
+    "Weights are each company's FY revenue, so the blend is arithmetic [GAP: revenue figures from slide 2]",
+    "Ferrari's valuation multiple against tyre-sector multiples [GAP: dated market data, peer filings]"
+   ]
+  },
+  {
+   "node": "2.4",
+   "section": "A supply and development partnership captures the technical benefit without ownership's costs",
+   "section_no": "2",
+   "section_icon": "partnership",
+   "title": "Owning Pirelli would beat buying only if synergies exceed the premium, and a premium-sized gap remains",
+   "archetype": "exhibit_argument",
+   "visual": "column chart with gap arrow (capitalised synergies against control premium)",
+   "intent": "deviation",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Two or three columns: control premium in euros, the capitalised value of cost and technical synergies, and the gap. Synergy lines (procurement, shared R&D, performance-tyre pricing) each with an assumption and a range, labelled as assumptions. Hypothesis to test: synergies fall short of a realistic premium. If the build shows otherwise, change the title. Side blocks: the three synergy sources, why Ferrari's volume is small next to Pirelli's, and the premium's burden on Ferrari holders.",
+   "dashes": [
+    "Control premium at a realistic percentage on the undisturbed price [GAP: Pirelli price and precedent premiums, dated]",
+    "Synergy estimate per source, with range [GAP: no source yet, label as planning assumption]",
+    "Ferrari's tyre spend as a share of Pirelli revenue [GAP: Pirelli and Ferrari disclosures]"
+   ]
+  },
+  {
+   "node": "2.5",
+   "section": "A supply and development partnership captures the technical benefit without ownership's costs",
+   "section_no": "2",
+   "section_icon": "partnership",
+   "title": "Owning Pirelli would put Ferrari's rivals and the whole Formula 1 grid in an owner-versus-supplier conflict",
+   "archetype": "grid",
+   "visual": "2x2 matrix (Pirelli customers by competitive overlap and importance to Pirelli)",
+   "intent": "mix",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Place Pirelli's named customers (other premium car makers, F1 teams through the sole-supplier contract, mass-market OEMs) by overlap with Ferrari and by revenue importance to Pirelli. Quadrant titles state what ownership does: rivals may switch supplier, F1 neutrality may be challenged. Side callout: the share of Pirelli revenue at risk and what it means for the price. Source: Pirelli annual report customer and segment disclosure.",
+   "dashes": [
+    "Pirelli revenue from premium and prestige car makers versus other customers [GAP: Pirelli annual report segment data]",
+    "Pirelli's role as sole F1 tyre supplier and the contract's end date [GAP: FIA or Pirelli release, dated]",
+    "Customers named in the brief: Ferrari's competitors and the whole F1 grid (F1)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "Control costs a premium that synergies do not repay, so set a walk-away price",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "Control needs Sinochem's cooperation and two state and antitrust approvals, and takes about a year",
+   "archetype": "grid",
+   "visual": "table of sellers + process steps for approvals",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Left, table of sellers: Sinochem, Camfin, the market (stake, likely terms, what each wants, constraint). Right, ordered steps: price and structure, golden-power notification, antitrust filing (EU and others where Pirelli sells), tender offer rules under Italian law, closing. Timing per step as a duration. The title's 'about a year' is a hypothesis to confirm. A full bid may trigger a mandatory tender offer: confirm the threshold. No calendar dates unless a source gives them.",
+   "dashes": [
+    "Golden-power review timetable under Italian law [GAP: statute or government guidance]",
+    "Mandatory tender offer threshold and price rule [GAP: Italian consolidated finance act or CONSOB, dated]",
+    "Antitrust review timetable [GAP: European Commission merger procedure]"
+   ]
+  },
+  {
+   "node": "3.2",
+   "section": "Control costs a premium that synergies do not repay, so set a walk-away price",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "Standalone value reconciles to a range, and the walk-away price sits at its top, not at a bid premium",
+   "archetype": "football_field",
+   "visual": "football field (DCF, trading peers, precedents) with price and walk-away markers",
+   "intent": "valuation_range",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Ranges per method on one scale (euros per share): DCF with WACC and terminal-growth ranges, trading multiples, precedent multiples, 52-week range. Markers: the dated undisturbed price, a realistic premium price, and the walk-away price (the standalone value plus the share of synergies Ferrari keeps). Show how the methods reconcile and why. The terminal value share of the DCF is shown. Side panel: financing mix (cash, debt, shares), effect on EPS gross and net, and net debt to EBITDA after. Source: Pirelli's filings and dated market data.",
+   "dashes": [
+    "Pirelli forecast cash flows, WACC and terminal growth inputs [GAP: Pirelli plan and filings; WACC build from stated inputs]",
+    "Dated undisturbed share price [GAP: dated primary or exchange-company source]",
+    "Walk-away price = standalone value + Ferrari's share of synergies [GAP: derived from slide 10 and this page]"
+   ]
+  },
+  {
+   "node": "3.3",
+   "section": "Control costs a premium that synergies do not repay, so set a walk-away price",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "Tyre peers and past control deals price Pirelli at a multiple far below Ferrari's own",
+   "archetype": "benchmark",
+   "visual": "benchmark bars (EV/EBITDA for tyre peers, plus a precedent-deals table)",
+   "intent": "multiples",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Real comparables (listed tyre makers such as Michelin, Continental, Bridgestone, Goodyear) on EV/EBITDA and EBIT margin with the median, and Ferrari's own multiple as the contrast. Precedent control transactions in tyres and auto parts with date, target, multiple and premium. Only deals with a primary source. Takeaway: the multiple Ferrari would pay for Pirelli's earnings is far below its own, which explains the dilution. Same period for all.",
+   "dashes": [
+    "Peer EV/EBITDA, trailing twelve months, at one dated close [GAP: peer filings and dated market data]",
+    "Precedent deal multiples and premiums [GAP: company announcements of each deal]",
+    "Ferrari's own EV/EBITDA, trailing [GAP: Ferrari filing and dated price]"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "Act in stages: sign the agreement first, and revisit control only at gates",
+   "section_no": "4",
+   "section_icon": "action",
+   "title": "Sign the expanded agreement first, and open control talks only if the price falls below the ceiling",
+   "archetype": "closing",
+   "visual": "roadmap with decision gates",
+   "intent": "plan",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "3 to 5 steps with a gate in each: (1) approve the expanded supply and development terms; (2) approve the walk-away price as a ceiling, not spend; (3) sound out Sinochem and Camfin only below that price; (4) pause conditions (price above ceiling, leverage above limit, rival customer loss); (5) report to the board at a set cadence. One decision sequence on every page. Owners and dates only where the brief or a source gives them; none are given, so the steps carry gates and measures, no invented names or dates.",
+   "dashes": [
+    "Resolution: approve the agreement and the walk-away price of [GAP: from slide 12]",
+    "Pause trigger: price above the ceiling or net debt to EBITDA above the leverage limit [GAP: Ferrari stated leverage policy]",
+    "Today is 8 December 2026, so any dated gate must fall after it (F2)"
+   ]
+  }
+ ],
+ "cut_to_fit_count": [
+  "Tyre peers and past control deals price Pirelli at a multiple far below Ferrari's own"
+ ]
+}
