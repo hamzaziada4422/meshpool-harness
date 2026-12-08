@@ -3052,6 +3052,27 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             + house_rules.strip()[:4000])
     fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)
 
+    # ---- stage 1b+: DEEP RESEARCH (MH_DECK_AUTHOR=md|vp). First principles: the deck that scored 8.0 stood on 205 sourced
+    # facts, ours on 9 to 18. The model lists what a 10 needs (from the request and the MD playbook), and every question is
+    # researched from primary sources in parallel, widened caps, before any plan is made.
+    if os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert:
+        try:
+            from engines.forge import research as _RSD, critics as _CRD
+            _okd, _whyd = _RSD.allowed(client, rules, brief, research)
+            if _okd:
+                _stage("researching from primary sources")
+                _dq = _RSD.deep_questions(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-deepq", mt_),
+                                          brief, deck_kind, facts, int(os.environ.get("MH_DEEP_QUESTIONS") or 20))
+                calls += 1
+                if _dq:
+                    _rd = _RSD.investigate(_dq, facts, client=client, models=_CRD.text_models(_CRD.settings(rules)) or [MODEL],
+                                           out_dir=str(out), rules=_RSD.deep_rules(rules, len(_dq)), task_id=f"{task_id}-research-deep",
+                                           names=subjects if dossier is not None else None)
+                    facts.extend(_rd["facts"])
+                    (out / "deep_research.json").write_text(json.dumps({"questions": _rd.get("questions"), "new_facts": len(_rd["facts"])},
+                                                                      indent=1, default=str))
+        except Exception as _de:  # noqa: BLE001 - thinner facts, never a failed build
+            swallowed(_de, "forge.build.deep_research")
     # ---- stage 1c: synthesis. The analysis the deck argues, before any slide is planned (engines/forge/synthesis.py):
     # the question, the governing thought, 3-5 arguments with evidence, reasoning and implication, the drivers,
     # causes, risks, scenarios and surprises, the counter-argument and the recommendation
@@ -3538,7 +3559,11 @@ built by the engine: do not write them.""",
                 print(f"LEARN: could not store lessons: {type(e_).__name__}", file=sys.stderr)
             found_ = [(critics.P.slide_of(i_.get("where", "")) or 0, f"({i_.get('persona')}, {i_.get('severity')}) {i_['issue']} -> {i_.get('fix') or ''}")
                       for i_ in pn_.get("issues") or [] if i_.get("severity") in ("blocking", "major")]
-            return critics.score(pn_), found_
+            _raw = critics.score(pn_)
+            # the panel scored 6.2 to 6.5 where a blind MD gave 4 to 5 (water9 to water11): its score is calibrated down so the
+            # in-app gate is honest (MH_PANEL_CALIBRATION, points; 0 off). The raw score stays in code_review.json.
+            _cal = float(os.environ.get("MH_PANEL_CALIBRATION", "2.0") or 0)
+            return (max(1.0, _raw - _cal) if _raw is not None else _raw), found_
         try:                                      # the team's stored rules (MD and user comments) are loaded into every deck
             from engines.review import memory as _MEM3
             lessons_ = "\n\n".join(x for x in (_MEM3.load("slides"), _MEM3.load("analyst")) if x)

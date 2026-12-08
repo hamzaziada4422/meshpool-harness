@@ -791,3 +791,36 @@ def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
     if not isinstance(client, LiveClient):
         return True, 0, 0
     return require(facts, kind)
+
+
+DEEP_ASK = """You are the research lead for a deck that must score 10/10 with a managing director. List the research questions
+whose PRIMARY-SOURCE answers (figures with unit, date and source) the deck needs: for every requirement the request names,
+for every exhibit a strong page would carry (trend over time, size, split, benchmark or comparable, cause and effect,
+precedent, risk with a number), and for the subject's own mechanism (the quantities that explain how it works). Prefer
+agency datasets, filings, central banks, standards bodies and the studies themselves. One concrete question each, naming
+the quantity, the unit and the period; no yes/no questions; no duplicates. Return ONLY JSON
+{"questions": [{"question": "...", "why": "the page it feeds"}]}."""
+
+
+def deep_questions(call, brief: str, kind: str = "", have: list[dict] | None = None, n: int = 20) -> list[dict]:
+    """call(system, user, max_tokens) -> dict. The research the deck needs, planned from what a 10 contains (first-principles
+    note, 8 Dec 2026: the deck that scored 8.0 had 205 sourced facts, ours 9 to 18). [] when it cannot be planned."""
+    try:
+        from engines.forge import md_playbook as MP
+        known = "\n".join(f"- {str(f.get('text'))[:110]}" for f in (have or [])[:40])
+        got = call(DEEP_ASK + f"\nAt most {n} questions.", f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}\n\nWHAT THE MD ALWAYS DEMANDS:\n"
+                   f"{MP.load()[:2500]}\n\nALREADY KNOWN (do not repeat):\n{known}", 3000) or {}
+        qs = [q for q in got.get("questions") or [] if isinstance(q, dict) and q.get("question")]
+        return [{"question": str(q["question"])[:300], "why": str(q.get("why") or "")[:200]} for q in qs][:n]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def deep_rules(rules: dict | None, n: int = 24) -> dict:
+    """The rules with research widened for a deep pass: more questions, more facts and sources each, more time."""
+    r = dict(rules or {})
+    rv = dict(r.get("review") or {})
+    rv["research"] = dict(((rules or {}).get("review") or {}).get("research") or {}, max_questions=n, facts_per_question=5,
+                          max_sources_per_question=4, time_budget_s=480, enabled=True)
+    r["review"] = rv
+    return r

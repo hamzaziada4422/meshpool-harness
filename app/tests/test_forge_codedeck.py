@@ -555,3 +555,19 @@ def test_wire_waits_longer_for_claude_first_token():
     from meshpool_harness.core import wire
     src = inspect.getsource(wire)
     assert '"300" if _claude else "120"' in src and '"180" if _claude else "60"' in src
+
+
+def test_deep_questions_and_widened_rules():
+    from engines.forge import research as RS
+    got = RS.deep_questions(lambda s, u, m: {"questions": [{"question": "Global evaporation flux, km3 per year, USGS", "why": "p3"},
+                                                           {"question": ""}, {"question": "Residence time of groundwater, years"}]},
+                            "water cycle explainer", "explainer", [], 5)
+    assert [q["question"][:6] for q in got] == ["Global", "Reside"]
+    r = RS.deep_rules({"review": {"research": {"enabled": False}}}, 20)
+    c = RS.caps(r)
+    assert c["max_questions"] == 20 and c["enabled"] is True and c["facts_per_question"] == 5
+
+
+def test_a_short_deck_is_seven_slides():
+    from engines.forge.brief import slide_count
+    assert slide_count("Make a short explainer deck on the water cycle for a general audience.") == 7
