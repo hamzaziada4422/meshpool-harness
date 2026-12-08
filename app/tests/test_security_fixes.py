@@ -141,7 +141,7 @@ def test_conversions_never_replace_a_file(tmp_path, monkeypatch):
 
 def test_office_jobs_get_their_own_folder_and_report_only_their_files(tmp_path):
     from meshpool_harness.agent import office_jobs as OJ
-    a = OJ.new_job("sheets", "x", [], tmp_path)
+    a = OJ.new_job("sheets", "Build a cash forecast for Acme Cafe", [], tmp_path)
     b = OJ.new_job("sheets", "y", [], tmp_path)
     assert OJ.JOBS[a]["out"] != OJ.JOBS[b]["out"]
     j = OJ.JOBS[a]
@@ -151,7 +151,7 @@ def test_office_jobs_get_their_own_folder_and_report_only_their_files(tmp_path):
     j["result"] = {"ok": True, "steps": [{"answer": "done", "artifacts": [str(j["out"] / "Model.xlsx")]}]}
     j["done"] = 1.0
     text, _ = OJ.report(a)
-    assert "Model.xlsx" in text and "sales.xlsx" not in text
+    assert "Acme Cafe" in text and "Model.xlsx" not in text and "sales.xlsx" not in text   # named after the request, not Model.xlsx
 
 
 def test_sheet_checks_read_macro_workbooks():

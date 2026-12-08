@@ -380,6 +380,26 @@ def _home_for(j: dict, f: Path, root: Path) -> Path:
     return root
 
 
+def _generic_name(name: str) -> bool:
+    from meshpool_harness import outname
+    return outname.is_generic(name)
+
+
+def _described(j: dict, f: Path, home: Path) -> Path:
+    """The name a generic deliverable (deck.pptx) gets in the user's folder: the name this chat's earlier delivery of the
+    same kind already has (a rebuild replaces it), else one made from the request and the folder's own style, checked
+    for a clash (meshpool_harness/outname.py)."""
+    from meshpool_harness import outname
+    for p in sorted(_DELIVERED.get(j.get("scope", ""), ()), key=lambda x: Path(x).stat().st_mtime if Path(x).exists() else 0,
+                    reverse=True):
+        pp = Path(p)
+        if pp.suffix.lower() == f.suffix.lower() and pp.exists() and not outname.is_generic(pp.name) and pp.parent == home:
+            return pp
+    path, _note = outname.choose(home, f.name, f.suffix, str(j.get("request") or ""))
+    outname.remember(path)
+    return path
+
+
 def deliver(jid: str) -> list[Path]:
     """Copy a finished job's deliverables from its working folder (meshpool's own data) into the user's folder, under
     their own names, once. A name already taken by the user's file gets a free "name (2).ext"; a file this chat's
@@ -403,6 +423,8 @@ def deliver(jid: str) -> list[Path]:
                 shas[str(f.resolve())] = _sha_of(f)
                 continue
             dest = _home_for(j, f, root) / f.name
+            if _generic_name(f.name):                   # deck.pptx, model.xlsx: never what the user is shown
+                dest = _described(j, f, dest.parent)
             if dest.exists() and not _own_earlier(dest, j.get("scope", "")):
                 dest = _free(dest)
             try:

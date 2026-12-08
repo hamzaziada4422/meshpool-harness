@@ -150,4 +150,4 @@ def test_the_slow_job_wrapper_names_the_failing_line_not_just_the_message(tmp_pa
     def crash(path, **kw):
         return [][3]
     text, failed = O._slow("dcf_from_scanned", crash, "")
-    assert failed and "IndexError: list index out of range at" in text and "crash" in text
+    assert failed and "IndexError: list index out of range" in text and "(at " in text   # the failing line is named (core/toolerr)

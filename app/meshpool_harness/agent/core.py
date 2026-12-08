@@ -553,8 +553,8 @@ office_task request (e.g. "density: present", "ocean theme", "exactly 8 slides",
 then call it again with the answers as fields. If you already asked them, pass brief_ok=true.
 
 Rules
-- Copy values the request gives (dates, amounts, labels, names) exactly as written, unless it asks you to reformat them: do not rewrite an ISO date, add a note such as "(excl. VAT)" or round a figure the user gave.
-- Save a result at the exact path and file name the request names (for example ./deck.pptx); when it names none, give it a plain name in the working folder. Never make a folder of your own for results.
+- Copy values the request gives (dates, amounts, labels, names) exactly as written unless it asks to reformat them: do not rewrite an ISO date, add a note such as "(excl. VAT)" or round a figure.
+- Save a result at the exact path and file name the request names (./deck.pptx); when it names none, name it after its subject ("Edita DCF.xlsx"), never model or deck; v2, not a reused name. No folder of your own for results.
 - To fill in or change a workbook, document or deck the user already has, use edit_office_file with direct edits (cell references such as Assumptions!B2 on the named sheets); build with an engine only for a new file.
 - Use facts from the user's files and fetched sources. Never invent numbers, quotes or sources, nor the user's own \
 figures (budgets, costs, prices) even as "illustrative": ask once with ask_user, else leave them out and say what is missing.
@@ -1246,6 +1246,9 @@ def plain_step(name: str, summary: str, mcp: bool = False) -> dict | None:
                 title = ""
         files = [m.group(0).rsplit("/", 1)[-1] for m in _FILE_WORD.finditer(title)]
         f = files[0] if files else ""
+        if f:                                    # "model.xlsx" tells the user nothing: say what it is
+            from meshpool_harness import outname as _ON
+            f = _ON.friendly(f)
         m = re.match(r"Use the office tool ([a-z ]+?)(?: on .*)?$", title)
         if m and m.group(1) in _OFFICE_VERBS:
             v = _OFFICE_VERBS[m.group(1)]

@@ -650,7 +650,8 @@ def _safe_name(filename: str, default: str, ext: str) -> str:
     return (stem.strip() or Path(default).stem) + ext
 
 
-def _dest(filename: str | None, default: str, ext: str, named: bool | None = None) -> Path:
+def _dest(filename: str | None, default: str, ext: str, named: bool | None = None, subject: str = "",
+          hint: str = "") -> Path:
     """Where a file made for `filename` goes. A name the user gave (not the tool's default) is written exactly there
     when it is a plain name or a path inside the project folder, so "make report.pdf" gives ./report.pdf; with no
     name (or one outside the project) it goes to the top of the project folder under that name, never into a
@@ -658,6 +659,23 @@ def _dest(filename: str | None, default: str, ext: str, named: bool | None = Non
     told them to delete). Either way an existing file is never replaced: a free "name (2).ext" is used."""
     name = _safe_name(filename or "", default, ext)
     given = str(filename or "").strip()
+    asked = str(getattr(_CALL, "asked", None) or "") + " " + str(_asked_file() or "")
+    if asked.strip() and not (given and Path(given).name.lower() in asked.lower()):     # a name the user typed is theirs, exactly
+        # a name the tool or the model chose: descriptive (never model.xlsx or deck.pptx), in the folder's own style,
+        # and never one that is taken in the folder or was used for a recent file (meshpool_harness/outname.py)
+        from meshpool_harness import outname as ON
+        try:
+            proj = _project().resolve()
+            rel = Path(given).expanduser() if given else Path(name)
+            d = (rel.parent if rel.is_absolute() else proj / rel.parent).resolve()
+            if not (d == proj or proj in d.parents):
+                d = proj
+            d.mkdir(parents=True, exist_ok=True)
+            path, _note = ON.choose(d, name, ext, subject or asked, hint)
+            ON.remember(path)
+            return path
+        except OSError:
+            pass
     if named is None:
         named = bool(given) and Path(given).name.lower() != default.lower()
     if named:
@@ -1009,7 +1027,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         i += 1
     if DS:
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
-    path = _dest(filename, "document.docx", ".docx", _named)
+    path = _dest(filename, "document.docx", ".docx", _named, subject=title or (DS.first_heading(markdown) if DS else "") or markdown[:160])
     doc.save(path)
     return f"Saved the Word document: {path}.{clarity_note}{_md_note(path, markdown)}", False
 
@@ -1063,7 +1081,7 @@ def _spread_from_scanned_now(path: str, filename: str | None = None, pages: str 
     try:
         from engines.sheets import scanned
         fin = scanned.read_financials(p, pages=pages)
-        dest = _dest(filename, "spread.xlsx", ".xlsx")
+        dest = _dest(filename, "spread.xlsx", ".xlsx", subject=company or "", hint="spread")
         res = scanned.build_spread(fin, dest, company=company or "")
     except Exception as e:  # noqa: BLE001
         return _err(e, "build_spread", f"Could not build the spread from {p.name}: "), True
@@ -1247,7 +1265,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         okey = (str(_project()), str(company or "").strip().lower())
         prev = _ENGINE_OUT.get(okey) if okey[1] else None
         # the engine's own earlier build of this company is replaced by the rebuild (not "name (2).xlsx" beside it)
-        dest = Path(prev) if prev and Path(prev).exists() else _dest(filename, "dcf.xlsx", ".xlsx")
+        dest = Path(prev) if prev and Path(prev).exists() else _dest(filename, "dcf.xlsx", ".xlsx", subject=company or "", hint="DCF valuation")
         # a public lookup (the ticker's price, the Treasury yield) is tried only when the user gave market information;
         # a bare DCF reads nothing from the internet. Every read goes through offline.require().
         gdocs = _GUIDANCE_DOCS.pop(company or "", [])
@@ -2611,7 +2629,7 @@ def make_pdf(markdown: str, filename: str = "document.pdf", title: str | None = 
             flush()
         i += 1
     flush()
-    path = _dest(filename, "document.pdf", ".pdf", _named)
+    path = _dest(filename, "document.pdf", ".pdf", _named, subject=title or markdown[:160])
     SimpleDocTemplate(str(path), pagesize=page, leftMargin=2 * cm, rightMargin=2 * cm, topMargin=2 * cm,
                       bottomMargin=2 * cm, title=title or name).build(flow)
     return f"Saved the PDF: {path}", False
