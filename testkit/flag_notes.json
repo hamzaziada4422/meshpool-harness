@@ -238,6 +238,7 @@
  "MH_ROUTING_LOG": "0 turns off the log of harness routing decisions.",
  "MH_RUNS_DIR": "Folder for runs. Default: runs in the data folder.",
  "MH_RUN_SESSIONS": "Folder where a scripted agent run keeps its session files, instead of a temporary folder that is removed.",
+ "MH_RUN_TRACE": "0 stops the per-chat run trace (trace.jsonl in the session folder: input, model calls, tool calls with tracebacks, files with hashes).",
  "MH_SANDBOX_WRITE": "Extra folders, split by the path separator, that sandboxed commands may write to.",
  "MH_SANITIZE_CALLS": "Anything but 1: tool calls with invalid JSON arguments are not repaired before the next request.",
  "MH_SCAN_LOCAL": "0 turns off local text recognition of scanned pages.",

@@ -4691,7 +4691,8 @@ class Agent(GuardsMixin):
                                        parent={"model": self.current_model() or "", "mode": self.mode,
                                                "root": str(self.root)}, trusted=True, cancelled=stopped), False
             except (ValueError, KeyError, TypeError) as e:
-                return str(e), True
+                from meshpool_harness.core.toolerr import describe
+                return describe(e, "run_subtasks"), True
         return self._wait(run)
 
     def _exists(self, path: str) -> bool:
@@ -4854,6 +4855,17 @@ class Agent(GuardsMixin):
         self.title = ""
 
     def send(self, text: str, images: list | None = None) -> str:
+        """Run one user request to the end of the agent's turn, with a trace of the run (core/runtrace.py)."""
+        from meshpool_harness.core import runtrace as RT
+        RT.run_start(self, text, images, self.__dict__.pop("_trace_files", None))
+        reply = ""
+        try:
+            reply = self._send(text, images)
+            return reply
+        finally:
+            RT.run_end(self, reply)
+
+    def _send(self, text: str, images: list | None = None) -> str:
         """Run one user request to the end of the agent's turn. Returns the final reply text.
         images: [{"mime": "image/png", "data": base64, "name": ...}] attached by the user."""
         self._stop = False
@@ -7115,6 +7127,18 @@ class Agent(GuardsMixin):
                     pass
 
     def _chat_call(self, turn: dict) -> tuple[dict, bool]:
+        """One model call, on the run's trace: did it answer, was it cut off (finish length), tokens, seconds."""
+        from meshpool_harness.core import runtrace as RT
+        t0 = time.time()
+        try:
+            reply, flag = self._chat_call_raw(turn)
+        except BaseException as e:
+            RT.llm(self, False, t0, None, f"{type(e).__name__}: {e}")
+            raise
+        RT.llm(self, True, t0, reply)
+        return reply, flag
+
+    def _chat_call_raw(self, turn: dict) -> tuple[dict, bool]:
         body = self._body()
         # The model's provider decides where the call goes (providers.py): the key endpoint in settings or the
         # ChatGPT sign-in.
@@ -9375,6 +9399,23 @@ class Agent(GuardsMixin):
         return "\n".join(d[:200]) + ("\n..." if len(d) > 200 else "") if d else "(no change)"
 
     def _run_tool(self, c: dict, cut: bool = False) -> str:
+        """One tool call, on the run's trace (core/runtrace.py): name, arguments, result, seconds, and the traceback of a crash."""
+        from meshpool_harness.core import runtrace as RT
+        t0 = time.time()
+        f = c.get("function") or {}
+        try:
+            a = json.loads(f.get("arguments") or "{}") if isinstance(f.get("arguments"), str) else f.get("arguments")
+        except ValueError:
+            a = {"raw": str(f.get("arguments"))[:500]}
+        try:
+            out = self._run_tool_raw(c, cut)
+        except BaseException as e:
+            RT.tool(self, f.get("name", ""), a, "", t0, e)
+            raise
+        RT.tool(self, f.get("name", ""), a, out, t0)
+        return out
+
+    def _run_tool_raw(self, c: dict, cut: bool = False) -> str:
         t0 = time.time()
         f = c.get("function") or {}
         name, raw = f.get("name", ""), f.get("arguments") or "{}"
@@ -9625,7 +9666,8 @@ class Agent(GuardsMixin):
         except (Interrupted, KeyboardInterrupt, usage.BudgetExceeded):
             raise
         except Exception as e:
-            out, ok = f"ERROR: {type(e).__name__}: {e}", False
+            from meshpool_harness.core.toolerr import describe
+            out, ok = "ERROR: " + describe(e, name), False       # the full traceback goes to the incident log
         finally:
             if cp_on:
                 cp_ctx.__exit__(None, None, None)

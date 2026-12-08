@@ -151,6 +151,23 @@ def _protocol_streams():
     return reader, writer
 
 
+def _describe(e: BaseException) -> str:
+    from meshpool_harness.core.toolerr import describe
+    return describe(e, "mcp")
+
+
+def _binds(fn, args: dict) -> bool:
+    """True when `args` fit fn's signature (a TypeError from the call then came from inside the tool)."""
+    try:
+        import inspect
+        inspect.signature(fn).bind(**args)
+        return True
+    except TypeError:
+        return False
+    except (ValueError, Exception):  # noqa: BLE001 - no signature to check: treat as the model's mistake, as before
+        return False
+
+
 def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions: str = "") -> None:
     """Read requests from stdin until it closes. serial=True runs tool calls one at a time, in arrival order
     (needed when the tools drive one shared browser or one mouse)."""
@@ -222,9 +239,22 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
                         r = t.fn(**args)
                     content, err = ([text(r)] if isinstance(r, str) else list(r)), False
                 except TypeError as e:
-                    content, err = [text(f"Bad arguments: {e}")], True
+                    # Bad arguments only when the call itself did not fit the tool; a TypeError raised inside the
+                    # tool's own code is a bug to report with its place, not the model's mistake.
+                    if _binds(t.fn, args):
+                        from meshpool_harness.core.toolerr import describe
+                        content, err = [text(describe(e, p.get("name") or ""))], True
+                    else:
+                        content, err = [text(f"Bad arguments: {e}")], True
+                except ToolFailed as e:
+                    cause = e.__cause__ or e.__context__      # raised inside an `except`: the original is logged
+                    if cause is not None:
+                        from meshpool_harness.core.toolerr import log
+                        log(cause, p.get("name") or "")
+                    content, err = [text(str(e))], True
                 except Exception as e:  # noqa: BLE001  report every failure to the agent, never crash
-                    content, err = [text(f"{type(e).__name__}: {e}" if not isinstance(e, ToolFailed) else str(e))], True
+                    from meshpool_harness.core.toolerr import describe
+                    content, err = [text(describe(e, p.get("name") or ""))], True
                 if extra:
                     note = f"(Ignored unknown argument(s): {', '.join(extra)}.)"
                     if content and content[0].get("type") == "text":
@@ -236,7 +266,7 @@ def serve(name: str, tools: dict[str, Tool], serial: bool = False, instructions:
             else:
                 return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32601, "message": f"method not found: {m}"}})
         except Exception as e:  # noqa: BLE001
-            return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": str(e)}})
+            return reply({"jsonrpc": "2.0", "id": rid, "error": {"code": -32603, "message": _describe(e)}})
         reply({"jsonrpc": "2.0", "id": rid, "result": res})
 
     try:

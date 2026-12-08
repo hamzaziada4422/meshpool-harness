@@ -82,6 +82,16 @@ fi
 if [ ! -x "$CI_PY" ]; then
   uv venv -q -p 3.12 ~/.venvs/ci && VIRTUAL_ENV=~/.venvs/ci uv pip install -q -r packaging/requirements-cli.txt playwright==1.63.0 pytest
 fi
+# The golden flows, named on their own so a release is never judged on "the suite is mostly green": the real agent loop and
+# tools against a replay model (truncated writes, promises with no call, provider errors, outages), each ending in a real
+# workbook, deck or memo that opens and passes the checks (docs/dev/GOLDEN_FLOWS.md). Also part of the full suite below.
+golden_flows() {
+  (cd app && CI=1 PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}" MH_ALLOW_SYSTEM_SOFFICE=1 \
+     MH_SLOTS_DIR="$(mktemp -d)" "$CI_PY" -m pytest -q -p no:cacheprovider -m golden tests)
+}
+run golden-flows golden_flows
+grep -E "[0-9]+ passed" "$LOG/golden-flows.log" | tail -1 | sed 's/^/      /'
+
 full_suite() {
   (cd app && CI=1 PLAYWRIGHT_BROWSERS_PATH="${PLAYWRIGHT_BROWSERS_PATH:-/opt/pw-browsers}" MH_ALLOW_SYSTEM_SOFFICE=1 \
      MH_SLOTS_DIR="$(mktemp -d)" "$CI_PY" -m pytest -q -p no:cacheprovider tests)
