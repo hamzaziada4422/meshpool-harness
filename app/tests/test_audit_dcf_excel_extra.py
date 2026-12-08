@@ -49,7 +49,8 @@ def test_statements_in_the_agents_shapes_are_read_and_a_missing_prior_year_is_as
     spec = {"currency": "EGP", "unit": "m", "source": "FY2025 release, 11 Mar 2026",
             "years": [{"year": "FY2024", "revenue": 80}, {"year": 2025, **row}]}
     fin, probs = financials_from_spec(spec, tmp_path / "s.json")
-    assert fin is None and any("FY2024 lacks" in x and "operating_income" in x for x in probs)
+    assert fin is not None and fin.years == [2025] and any("ONE YEAR" in n for n in fin.notes)      # built on the complete year, flagged
+    assert any("FY2024 is left out" in n and "operating_income" in n for n in fin.notes)
     spec["years"][0].update({k: v for k, v in row.items() if k != "ebitda"})
     fin, probs = financials_from_spec(spec, tmp_path / "s.json")
     assert fin is not None and not probs and fin.value("operating_income", 2024) == 20
@@ -263,6 +264,37 @@ def test_the_playbook_stages_are_a_checklist_with_revenue_first():
             "revenue_method": "Volume x price per segment because the business sells units", "ebitda_margin_end": 0.2,
             "ebitda_margin_end_source": "Peer median EBITDA margin 19.8% (Britannia, Bimbo), FY2025 filings",
             "beta_unlevered": 0.9, "beta_unlevered_source": "Damodaran Food Processing unlevered beta, January 2026",
+            "shares_outstanding_m": 733, "shares_outstanding_m_source": "FY2025 annual report note 24, basic 733.0m, no dilution, 31 Dec 2025",
             "peer_multiples": [{"name": n} for n in "ABC"]}
     segs = {"segments": [{"name": "Bakery", "volume_growth": 0.06, "price_growth": 0.04, "source": "Annual report FY2025 segment note"}]}
     assert O._stage_gaps(segs, full) == []
+
+
+def test_unknown_lines_and_a_missing_source_never_refuse_the_statements(tmp_path):
+    from engines.sheets.scanned import financials_from_spec
+    row = {"revenue": 100, "operating_income": 20, "da": 5, "capex": 8, "cash": 10, "income_tax": 4, "pretax_income": 18,
+           "cash_st_investments": 7, "minorities": 3}
+    fin, probs = financials_from_spec({"currency": "EGP", "unit": "m", "years": {"2025": row, "2024": dict(row, revenue=80)}}, tmp_path / "s.json")
+    assert fin is not None and not probs and fin.years == [2024, 2025]
+    assert any("cash_st_investments" in n and "minorities" in n for n in fin.notes)
+    assert "NOT SOURCED" in fin.cells["revenue"][2025].source
+
+
+def test_the_master_check_cannot_read_ok_while_the_release_gate_blocks(tmp_path, monkeypatch):
+    import json
+    import test_dcf_md as TD
+    from openpyxl import load_workbook
+    from engines.sheets import qa
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(TD.SPEC.read_text())
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(TD.SPEC_BUILD), answers={})
+    assert not failed, text
+    ck = load_workbook(proj / "ex.xlsx")["Checks"]
+    blocked = "BLOCK" in str(ck["B2"].value).upper() and not str(ck["B2"].value).startswith("0 blocking")
+    assert ("BLOCKED" in str(ck["F3"].value)) == blocked
