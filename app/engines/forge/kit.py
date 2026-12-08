@@ -370,6 +370,7 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
     """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
     last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
     import math
+    USAGE["cycle_used"] = True
     n = len(steps); cx, cy = x + w / 2, y + h / 2
     rx, ry = w / 2 - 1.55, h / 2 - 0.62
     nw, nh = min(2.7, max(1.6, w / 2 - 1.5)), 0.95

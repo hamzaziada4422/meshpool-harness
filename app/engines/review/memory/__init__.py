@@ -178,7 +178,7 @@ def learn(kind: str, reviews: list[dict], client, model: str, task_id: str = "me
         r = client.chat(model=model, messages=[{"role": "system", "content": LEARN},
                                                {"role": "user", "content": load(kind)[:30000] + "\n\nNEW NOTES:\n"
                                                 + "\n".join(notes[:60])}],
-                        max_tokens=1500, temperature=0.1, task_id=task_id, role="worker",
+                        max_tokens=4000, temperature=0.1, task_id=task_id, role="worker",
                         extra={"response_format": {"type": "json_object"}})
         txt = r["choices"][0]["message"].get("content") or ""
         new = [str(x).strip() for x in json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).get("lessons") or []

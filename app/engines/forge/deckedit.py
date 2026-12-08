@@ -168,4 +168,22 @@ def strip_effects(path) -> int:
     for sl in d.prs.slides:
         walk(sl.shapes)
     d.prs.save(str(d.path))
+    _strip_theme_shadows(d.path)
     return n
+
+
+def _strip_theme_shadows(path) -> None:
+    """The default theme's effect styles carry an outer shadow that shapes inherit in some viewers: empty them."""
+    import re as _re
+    import shutil
+    import zipfile
+    tmp = Path(str(path) + ".tmp")
+    with zipfile.ZipFile(path) as zin, zipfile.ZipFile(tmp, "w", zipfile.ZIP_DEFLATED) as zout:
+        for it in zin.infolist():
+            data = zin.read(it.filename)
+            if it.filename.startswith("ppt/theme/theme") and it.filename.endswith(".xml"):
+                x = data.decode("utf-8")
+                x = _re.sub(r"<a:effectStyle>.*?</a:effectStyle>", "<a:effectStyle><a:effectLst/></a:effectStyle>", x, flags=_re.S)
+                data = x.encode("utf-8")
+            zout.writestr(it, data)
+    shutil.move(str(tmp), str(path))

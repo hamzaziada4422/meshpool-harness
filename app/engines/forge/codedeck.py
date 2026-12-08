@@ -263,6 +263,12 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
         issues = lint_file(pptx, brief)
+        want = [m for m in re.findall(r"type (cycle|process|pyramid_funnel|venn_overlap|timeline_roadmap|matrix_framework)", skill)]
+        if want and not usage.get("library") and not usage.get("cycle_used"):
+            issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))
+                           + "): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"))
+        if re.search(r"icons allowed", skill) and not usage.get("icons"):
+            issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None
         if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
             try:

@@ -368,3 +368,15 @@ def test_reference_pages_ship_and_the_skill_returns_the_closest():
     assert eg and eg["layout"] and eg["words"] > 20
     notes = CD.skill_notes([{"title": "Revenue grew 14% a year to a record level in five years", "dashes": []}])
     assert "closest reference page" in notes
+
+
+def test_unused_library_and_icons_come_back_as_findings(live, tmp_path):
+    """A writer that ignores the skill's library layouts and icons is sent back: the findings name both."""
+    seen = []
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD + "\n```"
+    out = [{"title": "The Sun lifts water and gravity returns it in four stages in one closed loop", "dashes": ["a", "b", "c"]}]
+    r = CD.write(chat, "m", brief="b", analysis="", outline=out, facts=[{"text": "f", "source": "s"}], out_dir=tmp_path, rounds=1)
+    assert any("K.library" in u for u in seen[1:]) and any("K.icon" in u for u in seen[1:])
+    assert r["usage"]["skill_asks"] >= 1
