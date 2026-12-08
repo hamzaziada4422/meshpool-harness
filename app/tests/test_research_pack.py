@@ -231,3 +231,13 @@ def test_market_view_refuses_to_blend_fewer_than_two_views():
     p = RP.Pack("X", built="2026-12-08")
     mv = p.market_view()
     assert mv["answers"] is None and mv["why"]
+
+
+def test_segment_guidance_never_looks_like_group_guidance():
+    txt = ("For fiscal year 2027, we expect Production & Precision Ag net sales to increase 5%-15%. "
+           "For fiscal 2027 we expect net sales to increase 3% to 5%.")
+    g = RP.read_guidance(txt, "u", "p", "d")
+    kinds = {f.kind for f in g}
+    assert "revenue_growth" in kinds                                # the group line
+    assert any(k.startswith("revenue_growth:production") for k in kinds)   # the segment line carries its scope
+    assert [a for a in RP.Pack("x", sections={**{s: [] for s in RP.SECTIONS}, "guidance": g}).guidance_anchors() if a["metric"] == "revenue_growth"][0]["low"] == 0.03

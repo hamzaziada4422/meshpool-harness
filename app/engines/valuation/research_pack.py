@@ -530,6 +530,21 @@ def _crosses(key: str, gap: str) -> bool:
     return False
 
 
+_SCOPE_STOP = {"we", "our", "the", "for", "fiscal", "year", "full", "total", "net", "company", "q1", "q2", "q3", "q4", "fy", "gaap",
+               "non", "now", "also", "and", "to", "in", "of", "on", "this", "next", "current", "expect", "expects", "outlook", "guidance",
+               "management", "overall", "consolidated", "group", "global", "annual", "adjusted", "underlying", "reported", "first", "second",
+               "third", "fourth", "quarter", "half", "operating", "gross", "free", "cash", "flow", "if", "with", "as", "a", "an", "is"}
+
+
+def _scope(sentence: str, pos: int) -> str:
+    """A segment or division named just before the metric ('Production & Precision Ag net sales'): such a figure is not the
+    company's total and is kept with that scope in its kind, so it never anchors the group forecast."""
+    pre = sentence[max(0, pos - 45):pos + 1]
+    words = re.findall(r"[A-Z][A-Za-z&]+", pre)
+    words = [w for w in words if w.lower() not in _SCOPE_STOP and not re.fullmatch(r"(?:FY|Q\d)\w*", w)]
+    return " ".join(words[-3:]) if words and pos > 12 else ""
+
+
 def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "", currency: str = "") -> list:
     """Management's own forward figures: forward-looking sentences that carry a metric and a range or a point, each
     kept with the exact sentence. Pure patterns, no model."""
@@ -561,8 +576,11 @@ def read_guidance(text: str, url: str = "", publisher: str = "", date: str = "",
                 continue
             if unit == "pct":
                 lo, hi = lo / 100, hi / 100
-            out.append(Fact("guidance", f"Management guides {key.replace('_', ' ')} {per or ''}".strip(), date=date, url=url,
-                            publisher=publisher, kind=key, low=lo, high=hi, unit=unit,
+            k2 = "revenue_growth" if (key == "revenue" and unit == "pct") else key      # "net sales to increase 5%-15%"
+            scope = _scope(s, (m or p).start() if (m or p) else 0)
+            out.append(Fact("guidance", f"Management guides {k2.replace('_', ' ')} {per or ''}".strip() + (f" ({scope} only)" if scope else ""),
+                            date=date, url=url,
+                            publisher=publisher, kind=(k2 if not scope else k2 + ":" + scope.lower().replace(" ", "_")[:30]), low=lo, high=hi, unit=unit,
                             currency="" if unit == "pct" else currency, period=per, quote=s[:400], tier=1, via="guidance"))
     pers = [f.period for f in out if f.period]
     if pers:                                     # the page's own fiscal year, for sentences that do not repeat it
