@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 2402, "state": "working", "error": null, "build_usd": 3.079, "workbook": null, "deck": null, "md_workbook": {"overall": null, "verdict": null, "status": null, "error": null, "blocking": []}, "md_deck": {"overall": null, "verdict": null, "status": null, "error": null, "blocking": []}}
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | - | - | None  | None  | 2402s | $3.079 |
+
+Build spend (app usage): $3.08; reviewer calls not included.
