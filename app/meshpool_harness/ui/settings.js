@@ -153,14 +153,15 @@ function appearancePage(b, close) {
 /* ---------- Models and providers > Connection ---------- */
 // Plan and billing: what this computer runs on. The key field holds any provider's key, so "A Meshpool key is saved"
 // was shown to someone using another provider's key or a ChatGPT plan.
+// The host the saved base URL points at ("" when it is the default, which is meshpool.ai).
+function baseHost() {
+  try { return new URL((S.settings?.fields || []).find(f => f.key === "MESHPOOL_BASE_URL")?.value || "").host; } catch (e) { return ""; }
+}
+const isMeshHost = h => !h || /(^|\.)meshpool\.ai(:\d+)?$/i.test(h);
 function billingText(key) {
-  const prov = S.settings?.provider || "meshpool";
+  const prov = S.settings?.provider || "meshpool", host = baseHost();
   if (prov === "chatgpt") return "meshpool runs on your ChatGPT subscription, so its usage is billed on your ChatGPT plan by OpenAI. A meshpool account is only needed for a meshpool key.";
-  if (prov === "custom") {
-    let host = "";
-    try { host = new URL((S.settings?.fields || []).find(f => f.key === "MESHPOOL_BASE_URL")?.value || "").host; } catch (e) { host = ""; }
-    return `meshpool runs on your own API key${host ? " for " + host : ""}, so its usage is billed by that provider, not by meshpool. A meshpool account is only needed for a meshpool key.`;
-  }
+  if (prov === "custom" || !isMeshHost(host)) return `meshpool runs on your own API key${host ? " for " + host : ""}, so its usage is billed by that provider, not by meshpool. A meshpool account is only needed for a meshpool key.`;
   return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
 }
 // What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
@@ -214,10 +215,10 @@ async function providerPage(b, close) {
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
-    <h4 class="sr-h first">meshpool API key</h4>
-    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}"><button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
-    <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
-    <p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>
+    <h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
+    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}">${isMesh ? `<button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : ""}` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
+    <div class="pvact"><button class="btn primary" id="mpSave"${cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
+    ${!cur.key_set ? `<p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : isMesh ? `<p class="pnote"><a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : `<p class="pnote">${T('settings.key_other_host').replace("{host}", esc(pvHost))}</p>`}
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
     ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h">Connection</h4>
@@ -298,7 +299,7 @@ async function providerPage(b, close) {
     const btn = $("#pvSave", b); btn.disabled = true; say("pvSaveRes", "", "Saving…");
     try {
       const sv = await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
-      await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
+      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
       if (sv && sv.refused) { say("pvSaveRes", "bad", "Saved, but the provider refused a test message: " + sv.refused); btn.disabled = false; return; }
       toast(sv && sv.verified ? "Saved. " + modelName(model) + " answered a test message; new chats use it."   // QA: never Connected before a chat went through
             : "Saved. New chats use " + modelName(model) + ". It has not answered a test message yet, so the first chat shows whether it works.", 7000); providerPage(b, close);
@@ -313,7 +314,7 @@ async function providerPage(b, close) {
     try {
       const r = await post("/api/onboard", {provider: "meshpool", key: k});
       if (!r.ok) { say("mpRes", "bad", connMsg(r.detail)); btn.disabled = false; return; }
-      await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
+      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
       toast(r.no_credit ? "Key saved. It works, but your account has no credit left: add credit at meshpool.ai." : "Key saved. meshpool is connected.", 6000);
       providerPage(b, close);
     } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
@@ -324,7 +325,7 @@ async function providerPage(b, close) {
     if (e.target.closest("#mpShow")) { const i = $("#mpKey", b); i.type = i.type === "password" ? "text" : "password"; $("#mpShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }
   });
   b.addEventListener("keydown", e => { if (e.target.id === "mpKey" && e.key === "Enter") mpSave(); });
-  const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
+  const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
   $("#lgChatgpt", b)?.addEventListener("click", () => useLogin("chatgpt"));
   $("#lgCode", b)?.addEventListener("click", () => useLogin("claude_code"));
   $("#lgClaudeIn", b)?.addEventListener("click", async () => {
@@ -581,11 +582,11 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
-        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
+        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") !== "chatgpt" ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row"><button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button><button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>`;
-      $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
+          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          <div class="row">${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") === "meshpool" ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : ""}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>`;
+      if ($("#bOpen")) $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
     } else if (sec === "data") {
       const d = await api("/api/data");

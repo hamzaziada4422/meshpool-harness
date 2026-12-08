@@ -169,7 +169,7 @@ def unavailable_notice(platform: str | None = None, which=None, os_release: str 
     return why + _ASKS + fix
 
 
-PLAIN_NOTICE = "meshpool will ask before it runs steps on your computer."
+PLAIN_NOTICE = "meshpool will ask before it changes or runs anything on your computer."
 
 
 def unavailable_parts(platform: str | None = None, which=None, os_release: str | None = None) -> tuple:

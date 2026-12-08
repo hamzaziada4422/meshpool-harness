@@ -510,6 +510,22 @@ function pvGroupFormats(paths) {
     return main ? [{main, alts: g.all.filter(p => p !== main)}] : g.all.map(p => ({main: p, alts: []}));
   });
 }
+/* M33 / M32: a turn that was asked for a spreadsheet or a slide must not end looking finished on some other file, or on
+   none. Said once under the turn, in words, when the turn's files are known and none is the kind asked for. */
+const PV_EXPECT = [
+  {ask: /\b(dcf|discounted cash flow|excel|spreadsheet|workbook|\.xlsx)\b/i, have: /\.(xlsx|xlsm|xls)$/i, key: "turn.no_excel"},
+  {ask: /\b(slides?|pitch deck|slide deck|presentation|\.pptx)\b|\bdeck\b/i, have: /\.(pptx|ppt)$/i, key: "turn.no_slide"},
+];
+function pvExpectNote(cur, foot, turn, paths) {
+  let n = null;
+  for (let e = foot.nextElementSibling; e && !e.classList.contains("turnfoot"); e = e.nextElementSibling) if (e.classList.contains("pvmiss")) { n = e; break; }
+  const t = (cur.view?.turns || []).find(x => x.n === (turn ?? cur.turn));
+  const want = t ? PV_EXPECT.find(x => x.ask.test(cur.ask || "")) : null;       // only once the turn's files are known (its checkpoint)
+  const missing = want && !paths.some(p => want.have.test(p)) && (cur.view?.state || "") !== "working";
+  if (!missing) { n?.remove(); return; }
+  if (!n) { n = document.createElement("div"); n.className = "pvmiss note"; n.setAttribute("role", "status"); foot.after(n); }
+  n.textContent = T(want.key);
+}
 function pvTurnCards(cur, foot, turn) {
   if (!foot || !cur) return;
   { const col = foot.closest("#col"); if (col) pvKeepCardsFirst(col); }
@@ -524,6 +540,7 @@ function pvTurnCards(cur, foot, turn) {
   for (const c of t?.changed || []) if (c.status !== "deleted") add(c.path);
   const groups = pvGroupFormats([...seen]), alts = new Map(groups.map(g => [g.main, g.alts]));
   const paths = groups.map(g => g.main);
+  pvExpectNote(cur, foot, turn, paths);
   // The turn's row, wherever it is under its footer: the receipt line and the chips (.after010) go in right after the
   // footer, so the row drawn at turn end was no longer next to it when the checkpoint came, and a second row was
   // added (Sara: the PDF card twice). One turn, one row.

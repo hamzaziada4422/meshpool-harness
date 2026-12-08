@@ -380,3 +380,7 @@
 /* five tabs plus search and three buttons no longer fit one row at 1280px: Review was clipped to "Revi" */
 .gbar:has(#memQ){flex-wrap:wrap;row-gap:8px}.gbar:has(#memQ) .gtabs{flex:none;overflow:visible}
 .gbar:has(#memQ) .btn,.gbar:has(#memQ) .gtabs button{white-space:nowrap}
+
+.firstcards.confirm{grid-template-columns:1fr}
+.firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
+.pvmiss{margin:8px 0;font-size:13px}

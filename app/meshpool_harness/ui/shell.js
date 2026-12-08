@@ -8,6 +8,8 @@ async function loadAccount() {
   try { S.acct = await api("/api/hub/account"); } catch (e) { S.acct = S.acct || null; }
   paintDots();
 }
+// After a key or sign-in changes: the sidebar footer must not keep saying "No API key" (M35).
+async function refreshAccount() { await loadAccount(); paintAccount(); }
 const firstName = () => S.acct?.first_name || "";
 // The product name as people see it: always "meshpool", also in names that come from the server or an older chat
 // ("Meshpool Work" and "meshpool Work" read "meshpool work").
@@ -80,6 +82,7 @@ function shell() {
   document.addEventListener("keydown", e => { if (e.key === "Tab") document.documentElement.classList.add("kbdnav"); }, true);
   document.addEventListener("pointerdown", () => document.documentElement.classList.remove("kbdnav"), true);
   if (store("sidehidden")) $("#app").classList.add("noside");
+  else if (store("sidehidden") === null && innerWidth > 760 && innerWidth <= 900) $("#app").classList.add("noside");   // M38: a tablet-width window starts with the sidebar closed; the sidebar button opens it
   $("#app").classList.toggle("steps", !!S.steps);
   syncMode();
   let wasNarrow = narrow();

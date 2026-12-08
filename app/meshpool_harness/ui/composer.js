@@ -393,8 +393,20 @@ function renderHero() {
   $("#heroNoProj")?.addEventListener("click", () => { S.draft.project = ""; renderTop(); renderBar(); renderHero(); });
   $("#cardGo")?.addEventListener("click", () => card.fn());
   $("#cardX")?.addEventListener("click", () => { store("cards_off", [...dismissed, card.id]); renderHero(); });
-  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); });
+  $$(".starters button").forEach(b => b.onclick = () => { const inp = $("#input"); S.suggSkip = b.dataset.s; inp.value = b.dataset.s; inp.focus(); inp.dispatchEvent(new Event("input")); deckStarterHint(b.dataset.s); if (missingFile(b.dataset.s)) fileHint(b.dataset.s); else clearFileHint(); });
 }
+/* M31: a starter that says "I attach" must not go out with nothing attached. A chosen folder counts as the files. */
+function needsFile(text) { return /\b(I attach|I have attached|I've attached|attached (file|report|statements?))\b/i.test(text || ""); }
+function missingFile(text) { return needsFile(text) && !S.attachments.length && !S.draft.project; }
+function fileHint(text) {
+  const row = $("#attachRow"); if (!row) return;
+  const what = /annual report/i.test(text) ? T("composer.need_file_report") : /financial statements/i.test(text) ? T("composer.need_file_statements") : /report/i.test(text) ? T("composer.need_file_report") : T("composer.need_file_files");
+  let h = $("#attachHint");
+  if (!h) { h = document.createElement("div"); h.id = "attachHint"; h.className = "attach-hint"; h.setAttribute("role", "status"); row.before(h); }
+  h.innerHTML = `<span>${esc(what)}</span> <button class="linkbtn" id="attachHintBtn">${T("composer.need_file_add")}</button>`;
+  $("#attachHintBtn", h).onclick = () => $("#fileIn").click();
+}
+function clearFileHint() { $("#attachHint")?.remove(); }
 // The deck starter with no slide library: one hint, once (phase 2)
 function deckStarterHint(text) {
   if (!/\b(deck|slides?|presentation)\b/i.test(text || "") || !slideLibEmpty() || store("slidelib_hint")) return;

@@ -148,6 +148,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .appr .apdet{margin:0 0 12px;color:var(--ink-2);font-size:var(--fs-xs)}
 .appr .apdet summary{cursor:pointer}
 .appr .apdet pre{margin:8px 0 0}
+.appr .apwhy{margin:6px 0;font-size:13px;color:var(--ink-2,inherit)}
+.appr input.apnote{flex:1 0 100%;width:100%;order:9;min-width:0;box-sizing:border-box;text-overflow:ellipsis;}
 .appr input{flex:1;min-width:150px;border:1px solid var(--line-3);border-radius:var(--r-s);padding:4px 12px;background:var(--surface)}
 .appr.done{border-color:var(--line);background:none;padding:8px 12px;display:flex;gap:8px;align-items:baseline;color:var(--ink-2)}
 .appr.done b{font-weight:500;margin:0}
@@ -250,6 +252,8 @@ button.chip:hover{background:var(--hover);color:var(--ink)}
 .app.planning .composer{border-color:var(--pool)}
 .composer textarea{display:block;width:100%;border:0;background:none;resize:none;outline:none;padding:16px 16px 4px;min-height:52px;max-height:260px;line-height:1.5}
 .composer textarea::placeholder{color:var(--ink-3)}
+.attach-hint{padding:6px 14px;font-size:13px;color:var(--ink-2,inherit)}
+.attach-hint .linkbtn{margin-inline-start:6px}
 .attach-row{display:flex;flex-wrap:wrap;gap:8px;padding:0 12px}
 .att-chip{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--fill);border-radius:var(--r-s);padding:4px;font-size:var(--fs-xs);max-width:220px}
 .att-chip img{width:28px;height:28px;object-fit:cover;border-radius:4px}
@@ -1211,3 +1215,5 @@ pre.live{max-height:180px;overflow:auto;opacity:.85}
   #topbar .title{min-width:0;flex:0 1 auto;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .turnfoot{flex-wrap:wrap;row-gap:4px}
 }
+
+.stopmark{margin-top:6px;font-size:13px;color:var(--warn,#b45309);font-style:italic}
