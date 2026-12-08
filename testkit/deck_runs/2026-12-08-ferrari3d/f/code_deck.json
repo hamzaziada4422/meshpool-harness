@@ -1,0 +1,20 @@
+{
+ "pptx": "~/mh-deckbench-round/out/2026-12-08-ferrari3d/f/work/deck.pptx",
+ "script": "~/mh-deckbench-round/out/2026-12-08-ferrari3d/f/work/deck_best.py",
+ "issues": [
+  [
+   7,
+   "a chart has no title or caption saying what it measures"
+  ]
+ ],
+ "calls": 2,
+ "score": null,
+ "usage": {
+  "library_layouts": [],
+  "icons": [],
+  "charts": [
+   "bar/column"
+  ],
+  "skill_asks": 14
+ }
+}

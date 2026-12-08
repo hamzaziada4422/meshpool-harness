@@ -1,0 +1,31 @@
+{
+ "total_s": 604.56,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [],
+ "steps": [
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 0.05,
+   "secs": 227.43
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 227.48,
+   "secs": 377.08
+  }
+ ],
+ "by_kind": {
+  "planning the storyline": {
+   "count": 1,
+   "secs": 227.43
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 377.08
+  }
+ }
+}
