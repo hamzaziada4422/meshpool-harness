@@ -1,0 +1,72 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 15 slides, checked after rendering. Checks that did not fully pass: icons and decoration are restrained; slides vary in form; blocks line up and fill the page (6 items; the details are in qa.json next to the deck). Every figure on the slides is from the request.",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-08-ferrari3c/f/work/deck.pptx"
+ ],
+ "seconds": 885,
+ "spend_usd": 1.2564,
+ "calls": 21,
+ "tokens": {
+  "in": 121819,
+  "cached": 51362,
+  "cache_write": 70373,
+  "out": 65120,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.2564,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 21,
+   "cost": 1.2564,
+   "in": 121819,
+   "out": 65120
+  }
+ },
+ "totals_raw": {
+  "in": 121819,
+  "cached": 51362,
+  "cache_write": 70373,
+  "out": 65120,
+  "reasoning": 0,
+  "calls": 21,
+  "cost": 1.25635935,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.3256839999999999,
+  "list_calls": 21,
+  "budget_cost": 1.25635935
+ },
+ "review_rounds": 0,
+ "status": "off",
+ "verdict": null,
+ "scores": [],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-08-ferrari3c/f/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  4,
+  4,
+  0,
+  0,
+  0,
+  0,
+  0,
+  5,
+  2,
+  3,
+  0,
+  0,
+  4
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}
