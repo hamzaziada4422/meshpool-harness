@@ -201,6 +201,12 @@ def skill_notes(outline: list[dict]) -> str:
             bits.append(f"chart kind {pl['chart']['kind']} ({pl['chart']['use']})")
         bits.append("icons " + ("allowed" if pl["icons"]["allowed"] else "none: " + pl["icons"]["why"]))
         lines.append("- " + "; ".join(bits))
+        try:
+            eg = CS.example(pl["slide_type"], text)
+        except Exception:  # noqa: BLE001
+            eg = None
+        if eg:                                          # the closest worked example: structure, density and look to match
+            lines.append(f"  closest reference page ({eg['deck']} p{eg['page']}, {eg['words']} words, title \"{eg['title'][:90]}\"): {eg['layout']}")
     return "\n".join(lines)
 
 

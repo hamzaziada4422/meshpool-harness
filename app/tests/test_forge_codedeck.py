@@ -359,3 +359,12 @@ def test_library_layout_is_drawn_natively_and_counted(tmp_path):
     from engines.forge import deckedit as DE
     p = tmp_path / "l.pptx"; prs.save(str(p))
     assert DE.strip_effects(str(p)) >= 1
+
+
+def test_reference_pages_ship_and_the_skill_returns_the_closest():
+    from engines.forge import company_skill as CS
+    assert len(CS.reference_pages()) >= 10
+    eg = CS.example("chart", "revenue growth by segment")
+    assert eg and eg["layout"] and eg["words"] > 20
+    notes = CD.skill_notes([{"title": "Revenue grew 14% a year to a record level in five years", "dashes": []}])
+    assert "closest reference page" in notes
