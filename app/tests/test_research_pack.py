@@ -290,3 +290,21 @@ def test_pack_flags_stale_actuals_more_than_15_months_old():
     p2.add(RP.Fact("filings", "FS 2024", url="u", kind="annual", period="2024-06-30", tier=1))
     assert p2.freshness()["stale"] and "STALE" in p2.freshness()["message"] and not p2.coverage()["passes"]
     assert RP.Pack("Z", built="2026-12-08").freshness()["stale"]
+
+
+def test_chase_finds_newer_results_by_targeted_search():
+    def locate(c, ticker="", country="", year=None):
+        return type("R", (), {"filings": [_F("https://i/edita-fs-31-12-2024.pdf", "Consolidated financial statements 31-12-2024", "annual", 2024)]})()
+
+    def search(q, n=8):
+        if "9M 2026" in q:
+            return [{"url": "https://ir.example/edita-9m-2026-earnings-release.pdf", "title": "Edita Food Industries 9M 2026 Earnings Release", "description": ""}]
+        if "FY2025" in q and "release" in q:
+            return [{"url": "https://ir.example/edita-fy2025-earnings-release.pdf", "title": "Edita FY2025 Earnings Release", "description": ""},
+                    {"url": "https://other.example/x", "title": "Unrelated Corp FY2025", "description": ""}]
+        return []
+    src = RP.Sources(search=search, fetch=lambda u: {"text": ""}, news=lambda q, n=12: [], sec_json=fake_sec, locate=locate)
+    p = RP.build("Edita Food Industries", ticker="EFID.CA", country="EG", currency="EGP", sources=src, today=TODAY)
+    fr = p.freshness()
+    assert fr["newest_actual"]["end"] == "2026-09-30" and not fr["stale"]
+    assert any(f.period == "2025-12-31" for f in p.get("earnings_releases")) and not any("Unrelated" in f.text for s in RP.SECTIONS for f in p.get(s))

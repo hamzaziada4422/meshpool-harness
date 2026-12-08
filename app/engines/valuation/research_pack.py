@@ -1039,8 +1039,45 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
             if year == y:
                 continue
             got = take(_try(pack, f"issuer:locate{y}", src.locate, pack.company, pack.ticker, pack.country, y) or {}) or got
-    if not got:
+    fr = freshness(pack, today)
+    if fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
+        chase_latest(pack, src, today, seen)
+    if not got and not pack.get("filings") and not pack.get("earnings_releases"):
         pack.gap("filings", "no investor-relations or exchange documents found by the locator")
+
+
+def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
+    """Targeted searches for the newest results when the locator stopped early: the last two fiscal years' earnings
+    releases, annual results and the interim periods since (9M, H1, Q1-Q3 of this year). A hit counts only when its title,
+    snippet or file name names the company and a period end after what the pack already holds."""
+    name = pack.company
+    toks = [t for t in re.findall(r"[a-z0-9]{4,}", name.lower()) if t not in ("food", "foods", "industries", "company", "group", "holding")] or \
+        re.findall(r"[a-z0-9]{3,}", name.lower())[:1]
+    y = today.year
+    qs = [f"{name} FY{y - 1} earnings release", f"{name} {y - 1} annual results", f"{name} 9M {y} results", f"{name} Q3 {y} results",
+          f"{name} H1 {y} results", f"{name} 1H {y} earnings release", f"{name} FY{y - 1} financial statements"]
+    if pack.ticker:
+        qs.append(f"{pack.ticker.split('.')[0]} {y} results press release")
+    best = freshness(pack, today)["newest_actual"]
+    floor = best["end"] if best else ""
+    found = 0
+    for q in qs:
+        for r in _try(pack, f"chase:{q[:34]}", src.search, q, 8) or []:
+            u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
+            blob = f"{title} {desc} {urllib.parse.unquote(u)}"
+            low = blob.lower()
+            if u in seen or not any(t in low for t in toks):
+                continue
+            pe = period_end(title) or period_end(urllib.parse.unquote(u)) or period_end(desc)
+            if not pe or pe <= floor or pe > today.isoformat():
+                continue
+            seen.add(u)
+            annual = bool(re.search(r"(?i)annual|full[- ]year|\bFY|12M|year ended", blob)) and pe[5:7] == "12" and not re.search(r"(?i)\b(9M|6M|H[12]|[1-4]Q|Q[1-4])\b", title)
+            sec = "earnings_releases" if re.search(r"(?i)release|presentation|results|earnings", blob) and not (annual and re.search(r"(?i)statements?", blob)) else "filings"
+            pack.add(Fact(sec, _norm(title) or u.rsplit("/", 1)[-1], date=_iso_date(desc) or "", url=u, publisher=_host(u), kind="annual" if annual else "interim",
+                          period=pe, tier=2, via="chase"))
+            found += 1
+    return found
 
 
 def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int = 40):
