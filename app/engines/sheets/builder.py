@@ -869,7 +869,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
         qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
         single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
-               f'=IFERROR(IF(ABS({N["ronic_spread"]})<1E-9,{tvx}*{TW}/{nopn}-1,'
+               f'=IFERROR(IF({N["ronic_spread"]}=0,{tvx}*{TW}/{nopn}-1,'
                f'(-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_})),"NM")', "pct")
     else:
         single("impl_g", "Implied growth from exit-multiple value (%)",

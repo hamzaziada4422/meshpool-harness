@@ -1,0 +1,225 @@
+"""What an MD rejects a DCF on, as deterministic checks (M24-M31).
+
+The mechanical rubric (M1-M23) asks whether a bridge, a WACC build and a grid exist.  An MD asks whether the numbers in
+them are right: does the debt tie to the balance sheet, is the share count sourced, do the two terminal values agree, is
+the exit multiple a named peer set, is the risk-free rate one number everywhere, did the model's own release gate block
+it.  Every finding an MD review made on a real-app DCF (rounds 1-5, Autodesk, Deere, Oriental Weavers) is a check here,
+so a workbook the MD would send back cannot score well on the rubric.
+"""
+from __future__ import annotations
+
+import re
+
+from .dcf_md import _item, _num
+
+
+def _rows(bk, sheet_rx):
+    for ws in bk.v.worksheets:
+        if re.search(sheet_rx, ws.title, re.I):
+            for r in range(1, min(ws.max_row, 400) + 1):
+                lab = ws.cell(r, 1).value
+                if isinstance(lab, str) and lab.strip():
+                    yield ws, r, lab.strip()
+
+
+def _cols(ws):
+    """(source column, rationale column) from the sheet's header row; the assumption book's layout when none says."""
+    src, why = 3, 4
+    for r in range(1, min(ws.max_row, 12) + 1):
+        for c in range(1, min(ws.max_column, 12) + 1):
+            v = ws.cell(r, c).value
+            if isinstance(v, str):
+                t = v.strip().lower()
+                if t.startswith("source"):
+                    src = c
+                elif t.startswith(("evidence", "rationale", "why")):
+                    why = c
+    return src, why
+
+
+def _inp(bk, label_rx):
+    """(value, source, rationale, 'Sheet!Brow') of the first Inputs row whose label matches."""
+    rx = re.compile(label_rx, re.I)
+    for ws, r, lab in _rows(bk, r"^inputs?$"):
+        if rx.search(lab):
+            sc, wc = _cols(ws)
+            return (_num(ws.cell(r, 2).value), str(ws.cell(r, sc).value or ""), str(ws.cell(r, wc).value or ""),
+                    f"{ws.title}!B{r}")
+    return None
+
+
+def _hist(bk, label_rx):
+    """The last year's number of the first Historicals row whose label matches."""
+    rx = re.compile(label_rx, re.I)
+    for ws, r, lab in _rows(bk, r"^historicals?$"):
+        if rx.search(lab):
+            vals = [_num(ws.cell(r, c).value) for c in range(2, 8)]
+            vals = [v for v in vals if v is not None]
+            return vals[-1] if vals else None
+    return None
+
+
+def _sourced(src: str, why: str = "") -> bool:
+    """A source an MD accepts: a dated filing note, a named table or peer set, written out (not 'Given by the user')."""
+    t = f"{src} {why}"
+    return bool(re.search(r"sourced:\s*\S.{25,}", t)) or bool(
+        re.search(r"(10-?[KQ]|annual report|filing|note \d+|page \d+|damodaran|bloomberg|factset|capital iq|treasury)", t, re.I)
+        and re.search(r"(19|20)\d\d", t))
+
+
+def _scale(bk) -> float:
+    u = _inp(bk, r"statement amounts to millions")
+    return u[0] if u and u[0] else 1.0
+
+
+def _bridge_ties(bk):
+    bad, ok = [], []
+    scale = _scale(bk)
+    for label, inp_rx, hist_rx in (("debt", r"^debt \(", r"total borrowings|total debt|^debt"),
+                                   ("cash", r"^cash \(", r"^cash( and cash equivalents)?$")):
+        a, h = _inp(bk, inp_rx), _hist(bk, hist_rx)
+        if not a or a[0] is None or h is None:
+            continue
+        h_m = h * scale
+        if abs(a[0] - h_m) <= 0.05 * max(abs(h_m), 1.0):
+            ok.append(label)
+        elif _sourced(a[1], a[2]):
+            ok.append(f"{label} (replaced, sourced)")
+        else:
+            bad.append(f"{label} {a[0]:,.0f} in the bridge against {h_m:,.0f} in the statements, with no source ({a[3]})")
+    if bad:
+        return _item("bridge_ties", "fail", "; ".join(bad) + ": tie it to the balance sheet or source the difference")
+    return _item("bridge_ties", "pass", "debt and cash tie to the statements" if ok else "no balance-sheet lines to tie")
+
+
+def _shares_sourced(bk):
+    s = _inp(bk, r"^diluted shares|^shares \(")
+    if not s or s[0] is None:
+        return _item("shares_sourced", "fail", "no share count on the inputs tab")
+    wa = _hist(bk, r"weighted average shares|diluted shares")
+    if _sourced(s[1], s[2]) or re.search(r"statements|issued capital|historicals", s[1], re.I):
+        return _item("shares_sourced", "pass", f"{s[0]:,.1f}m, {s[1][:60]}", s[3])
+    return _item("shares_sourced", "fail", f"{s[0]:,.1f}m shares is '{s[1][:50]}': source it (filing, date, basic plus "
+                 "dilution) or tie it to the statements' count" + (f" ({wa:,.0f}m)" if wa else ""), s[3])
+
+
+def _terminal_reconcile(bk):
+    imp = em = None
+    for ws, r, lab in _rows(bk, r"dcf"):
+        if re.search(r"implied exit multiple|implied (ev ?/ ?ebitda )?multiple", lab, re.I):
+            imp = _num(ws.cell(r, 2).value)
+            break
+    em = _num(bk.name("exit_multiple"))
+    if imp is None or not em:
+        return _item("terminal_reconcile", "fail", "the Gordon value's implied multiple or the exit multiple is missing")
+    gap = abs(imp - em) / em
+    if gap > 0.5:
+        return _item("terminal_reconcile", "fail", f"Gordon implies {imp:.1f}x against a {em:.1f}x exit multiple "
+                     f"({gap:.0%} apart): reconcile them or say which one the value rests on and why")
+    return _item("terminal_reconcile", "pass", f"Gordon implies {imp:.1f}x against {em:.1f}x ({gap:.0%} apart)")
+
+
+def _exit_peers(bk):
+    e = _inp(bk, r"^exit multiple")
+    if not e:
+        return _item("exit_peers", "fail", "no exit multiple input")
+    t = f"{e[1]} {e[2]}"
+    for ws, r, lab in _rows(bk, r"research"):          # the research tab carries the reason a peer set was given in
+        if re.match(r"exit multiple", lab, re.I):
+            t += " " + str(ws.cell(r, 4).value or "")
+    named = re.findall(r"\b[A-Z][A-Za-z.&]{1,}\s*(?:\(\w+\)\s*)?[:=]?\s*\d{1,2}(?:\.\d)?\s?x\b", t)
+    if len(named) >= 2 or re.search(r"peer (set|median|group)[^.]{0,80}\b[A-Z]{2,5}\b", t):
+        return _item("exit_peers", "pass", f"{len(named)} peers named", e[3])
+    return _item("exit_peers", "fail", f"exit multiple '{e[1][:60]}' names no peer set: give each peer's EV/EBITDA and the "
+                 "date (answer exit_multiple_source)", e[3])
+
+
+def _rf_consistent(bk):
+    rf = _inp(bk, r"^risk[- ]?free")
+    if not rf or rf[0] is None:
+        return _item("rf_consistent", "fail", "no risk-free rate on the inputs tab")
+    seen, crp = set(), 0.0
+    for ws, r, lab in _rows(bk, r"research"):
+        if re.match(r"country risk premium", lab, re.I):
+            m = re.match(r"\s*([\d.]+)\s*%", str(ws.cell(r, 2).value or ""))
+            crp = float(m.group(1)) / 100 if m else crp
+        if re.match(r"(terminal )?risk.?free", lab, re.I):
+            m = re.match(r"\s*([\d.]+)\s*%", str(ws.cell(r, 2).value or ""))
+            if m and not lab.lower().startswith("terminal"):
+                seen.add(round(float(m.group(1)) / 100, 4))
+    off = [v for v in seen if abs(v - rf[0]) > 0.0005 and f"{v * 100:.2f}" not in rf[2]
+           and not (crp and abs(v + crp - rf[0]) <= 0.0006 and re.search(r"country risk premium", rf[2], re.I))]
+    if off:
+        return _item("rf_consistent", "fail", f"risk-free is {rf[0]:.2%} on Inputs but {off[0]:.2%} on the research tab: "
+                     "one dated yield, referenced everywhere", rf[3])
+    return _item("rf_consistent", "pass", f"risk-free {rf[0]:.2%} on every tab", rf[3])
+
+
+def _research_sourced(bk):
+    unsourced = []
+    heads = r"^(risk free|beta unlevered|cost of debt|terminal growth|exit multiple|ebitda margin|da pct|capex pct|nwc pct)"
+    for ws in bk.v.worksheets:
+        if not re.search(r"research", ws.title, re.I):
+            continue
+        rows = list(ws.iter_rows(min_row=5, max_col=13, values_only=True))
+        for i, row in enumerate(rows):
+            lab = row[0] if isinstance(row[0], str) else ""
+            if not re.match(heads, lab.lower().replace("_", " ")):
+                continue
+            kids = []
+            for nxt in rows[i + 1:]:
+                if nxt[0]:
+                    break
+                kids.append(nxt)
+            have = bool(row[7]) or any(k[7] for k in kids)
+            why = str(row[3] or "")
+            if not have and not _sourced("", why) and (row[2] or "") not in ("derived",):
+                unsourced.append(lab)
+    if unsourced:
+        return _item("research_sourced", "fail", "the research tab shows no source for: " + ", ".join(unsourced[:6]))
+    return _item("research_sourced", "pass", "every headline assumption carries a source on the research tab")
+
+
+def _own_gates(bk):
+    blocks, reviews = [], 0
+    for ws in bk.v.worksheets:
+        if not re.search(r"research", ws.title, re.I):
+            continue
+        for row in ws.iter_rows(min_row=5, max_col=13, values_only=True):
+            f = str(row[6] or "")
+            if f.startswith("BLOCK"):
+                blocks.append(f[:70])
+            elif f.startswith("REVIEW"):
+                reviews += 1
+    if blocks:
+        return _item("own_gates", "fail", f"the engine's own release gate blocked this model ({len(blocks)}): {blocks[0]}")
+    return _item("own_gates", "pass", "no open release-gate block")
+
+
+def _history_tie(bk):
+    out = []
+    da, dh = _inp(bk, r"^depreciation and amortisation / revenue$"), _inp(bk, r"^depreciation and amortisation / revenue, last")
+    if da and dh and da[0] and dh[0] and abs(da[0] - dh[0]) / dh[0] > 0.35 and not re.search(r"step.?down|because|as the|rolls? off", da[2], re.I):
+        out.append(f"D&A {da[0]:.1%} of revenue against {dh[0]:.1%} last year, unexplained ({da[3]})")
+    ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
+    ch = _inp(bk, r"^capital expenditure / revenue, last hist")
+    if ce and dd and ce[0] and dd[0] and re.search(r"solve|plug|steady", ce[1], re.I) and (
+            ce[0] > 1.75 * dd[0]):          # D&A plus what growth needs at the return on new capital; beyond it is a plug
+        out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
+                   + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
+                   + f", set by a solve: show maintenance plus growth capex and why history does not carry ({ce[3]})")
+    if out:
+        return _item("history_tie", "fail", "; ".join(out) + ": show maintenance plus growth capex and tie D&A to the base")
+    return _item("history_tie", "pass", "D&A and capex tie to the historical base")
+
+
+def _gap_explained(bk):
+    flag = bk.name("mc_gap_flag")
+    if isinstance(flag, str) and flag.strip().upper().startswith("REVIEW"):
+        return _item("gap_explained", "fail", "the market gap is flagged REVIEW and not decomposed (share count, net debt, "
+                     "growth, WACC): say which driver explains how much of it")
+    return _item("gap_explained", "pass", "no open market-gap review")
+
+
+CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
+          _history_tie, _gap_explained)

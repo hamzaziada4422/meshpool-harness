@@ -67,6 +67,17 @@ ITEMS = [
      "the workbook's", "blocking"),
     ("M23", "units", "Units and scale: value per share is positive and enterprise value is a sane multiple of revenue "
      "(a statement read in the wrong unit is off by a million)", "blocking"),
+    ("M24", "bridge_ties", "Bridge debt and cash tie to the balance sheet, or the difference is sourced", "blocking"),
+    ("M25", "shares_sourced", "The diluted share count is sourced or ties to the statements", "blocking"),
+    ("M26", "terminal_reconcile", "Gordon and exit-multiple terminal values agree within half, or one is chosen and "
+     "the other rejected in writing", "blocking"),
+    ("M27", "exit_peers", "The exit multiple is a named peer set with each peer's multiple and date", "blocking"),
+    ("M28", "rf_consistent", "One dated risk-free rate, the same on every tab", "blocking"),
+    ("M29", "research_sourced", "The research tab shows a source for every headline assumption", "blocking"),
+    ("M30", "own_gates", "The model's own release gates are clear (no BLOCK, few open REVIEW)", "blocking"),
+    ("M31", "history_tie", "D&A and capex tie to the historical base; the terminal year is not a solved plug",
+     "blocking"),
+    ("M32", "gap_explained", "A large gap to the market price is decomposed, not left as a review flag", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -661,6 +672,12 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
              _schedule(bk, "nwc", r"working capital|\bnwc\b", exclude=r"/ revenue|%|days", what="working capital"),
              _ufcf(bk), _wacc(bk), _beta_source(bk), *_tv(bk), _mid_year(bk), _bridge(bk), _per_share(bk),
              *_grids(bk), _live(bk), _sanity(bk), _scenarios(bk), _errors(bk), _deck(bk, deck), _units(bk)]
+    from .dcf_substance import CHECKS as _SUBSTANCE
+    for fn in _SUBSTANCE:
+        try:
+            items.append(fn(bk))
+        except Exception as e:                    # noqa: BLE001 - a check that cannot read the file says so, never passes
+            items.append(_item(fn.__name__.lstrip("_"), "review", f"could not be checked: {e}"[:160]))
     order = {i[0]: n for n, i in enumerate(ITEMS)}
     items.sort(key=lambda x: order[x["id"]])
     got = tot = 0.0
@@ -672,6 +689,9 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
         got += w * {"pass": 1.0, "review": 0.5, "fail": 0.0}[it["status"]]
     blocking = sum(1 for it in items if it["status"] == "fail" and it["severity"] == "blocking")
     score = round(10 * got / tot, 1) if tot else None
+    if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
+        score = round(min(score, 7.5 - 0.2 * blocking), 1)
+        score = max(score, 0.0)
     return {"applicable": True, "items": items, "score": score, "blocking": blocking,
             "passed": blocking == 0 and (score or 0) >= 8.5, "recalculated": bk.recalculated}
 
@@ -695,6 +715,25 @@ def issues(res: dict) -> list[str]:
 
 
 SCANNED_FIX = {
+    "bridge_ties": "read the debt and cash lines of the latest balance sheet (borrowings, bonds, overdrafts; cash and "
+                   "equivalents) and call dcf_from_scanned again with answers debt_m / cash_m equal to them, or keep your "
+                   "figure and add debt_m_source / cash_m_source naming the filing note, page and date.",
+    "shares_sourced": "call dcf_from_scanned again with answers shares_outstanding_m and shares_outstanding_m_source: the "
+                      "filing, its date, basic shares plus the dilution (options, RSUs, converts) you added.",
+    "terminal_reconcile": "one terminal method is wrong: re-source the exit multiple from named peers, or revisit terminal "
+                          "growth and reinvestment, then call dcf_from_scanned again; say which method the value rests on.",
+    "exit_peers": "research 4 to 6 listed peers' EV/EBITDA (web search, the peers' filings or a market data page), take "
+                  "the median, and call dcf_from_scanned again with answers exit_multiple and exit_multiple_source "
+                  "(\"Peer median EV/EBITDA NTM, Adobe 22.0x, Intuit 21.0x ..., Nov 2026, <where>\").",
+    "rf_consistent": "use one dated 10-year yield: pass answers local_yield (the 10-year yield, with its date in the reply) once; the engine uses it everywhere.",
+    "research_sourced": "give each missing assumption a named source through its *_source answer (beta_unlevered, "
+                        "exit_multiple, cost_of_debt) and a filing page for the operating ones.",
+    "own_gates": "the engine's own release gate blocked the model: read the BLOCK line on the Assumption research tab "
+                 "and fix what it names before anything else.",
+    "history_tie": "tie D&A and capex to the last actual year, or explain the step in the model; do not leave a "
+                   "terminal-year capex that is a multiple of history.",
+    "gap_explained": "add a line saying how much of the gap to the market price comes from share count, net debt, "
+                     "growth and WACC.",
     "sanity": "the Gordon and exit-multiple terminal values disagree by more than half: call dcf_from_scanned again with "
               "answers exit_multiple and exit_multiple_source (a named peer set, its date and each peer's multiple), or "
               "change terminal growth, and say in the reply which value you stand behind and why.",
@@ -718,9 +757,9 @@ def tool_note(res: dict, fixes: dict | None = None) -> str:
     if not bad:
         return head
     parts = []
-    for it in bad[:6]:
+    for it in bad[:10]:
         fx = (fixes or {}).get(it["key"])
-        parts.append(f"{it['id']} {it['key']}: {fx or it['detail']}")
+        parts.append(f"{it['id']} {it['key']}: {it['detail']}" + (f" Fix: {fx}" if fx and fx != it["detail"] else ""))
     return head + " " + " ".join(p.rstrip(".") + "." for p in parts)
 
 
@@ -741,7 +780,7 @@ if __name__ == "__main__":
 BRIEF = ("What the MD signs off (docs/dcf/MD_RUBRIC.md): revenue built from drivers with a source for each; margin, D&A, "
          "capex and working-capital schedules by year; WACC built from CAPM with a sourced beta and cost of debt; terminal "
          "value by Gordon growth and by exit multiple, cross-checked; mid-year discounting; EV to equity bridge; "
-         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: for a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
+         "bull / base / bear that differ in the drivers; every figure a live formula. Unsure of an assumption or the structure? Ask the MD with ask_md before you commit. The engine's industry data are Emerging Markets averages: answers keys the engine reads: local_yield, debt_m, cash_m, leases_m, nci_m, shares_outstanding_m (each needs <key>_source), beta_unlevered, exit_multiple, cost_of_debt, terminal_growth, capex_end, ebitda_margin_end (others are ignored). For a US or other developed-market company pass answers={\"beta_unlevered\": x, \"beta_unlevered_source\": \"peer set or table, with date\", \"exit_multiple\": y, \"exit_multiple_source\": \"named peers and their multiples, with date\"}.")
 
 
 HOUSE_RULES = (
