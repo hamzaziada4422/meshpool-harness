@@ -1,0 +1,238 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "droplet",
+  "title": "The water cycle: the sun lifts water up, gravity brings it back, and the same water goes round again",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with the answer in the title, subtitle 'An explainer for a general audience', date December 2026, navy theme.",
+  "dashes": [
+   "Brief: read density, 5 slides, navy theme (F1)",
+   "Cover dated December 2026 (F2)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "One closed loop, powered by the sun, keeps the same water moving",
+  "section_no": "1",
+  "section_icon": "loop",
+  "title": "One sun-powered loop keeps the same water moving between sea, air and land, and it never runs out",
+  "archetype": "executive_summary",
+  "visual": "executive summary",
+  "intent": "argument",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "One numbered point per section (4), in section order, each a claim with one or two full-sentence evidence lines. Point 1: the loop is closed and the sun powers it. Point 2: four linked stages (evaporation, condensation, precipitation, collection). Point 3: heat drives the rise and gravity drives the fall. Point 4: weather and water supply are the same loop seen at different points; on land, rain and snow bring in more water than evaporation returns to the air, and rivers carry the surplus to the sea. No decision line and no metrics. Footnote: the only volumes quoted are the rounded land water-balance figures on slide 4.1, which are to be checked against a cited source.",
+  "dashes": [
+   "Closed loop: water changes form (liquid, vapour, ice) but stays within Earth's system [GAP: cited source for the closed-loop statement]",
+   "The summary's four points map one to one to sections 1 to 4 and to the three later slides (deck structure, F1)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Four linked stages carry water from the surface to the sky and back",
+  "section_no": "2",
+  "section_icon": "steps",
+  "title": "Four linked stages move water from surface to sky and back, and each hands over to the next",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Numbered process of four steps drawn as a loop: 1 Evaporation (liquid becomes vapour and rises from oceans, lakes and plants); 2 Condensation (vapour cools and forms cloud droplets); 3 Precipitation (droplets grow and fall as rain, snow or hail); 4 Collection (water runs off, soaks in or pools, then returns to the sea and starts again). Each step gets an icon (sun, cloud, raindrops, river) and a one-line plain definition. A callout beneath states the so-what: break any one stage and the loop stops delivering water downstream. The page shows no quantities.",
+  "dashes": [
+   "Evaporation gives the air its water; without it condensation has no vapour to work on [GAP: cited source for stage definitions]",
+   "Collection returns water to the oceans, which is where evaporation starts again, so the sequence closes on itself [GAP: cited source]"
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Heat drives water up and gravity brings it down",
+  "section_no": "3",
+  "section_icon": "force",
+  "title": "Heat drives the uphill half of the loop and gravity drives the downhill half",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Four rows, one per stage. Column headers: Stage, What drives it, What happens to the water. Each cell has a bold lead sentence plus 1 to 2 evidence lines in words. Evaporation: solar heat, the energy input; water rises as vapour. Condensation: cooling with height; vapour turns to droplets and releases heat. Precipitation: gravity pulls droplets once they are heavy enough. Collection: gravity and the lie of the land; water flows over the surface or underground to the sea. The rows group into an energy-in half (stages 1 to 2) and a gravity half (stages 3 to 4), and a framed takeaway says so. No quantities on this slide; the land water balance is on slide 4.1.",
+  "dashes": [
+   "Solar heat is the only external energy input; the other three stages run on cooling and gravity [GAP: cited source]",
+   "Rise (evaporation, condensation) is energy-driven and fall (precipitation, collection) is gravity-driven, so the loop has two halves with two different drivers [GAP: cited source]"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "4.1",
+  "section": "Everyday weather and water supply are this one loop seen at different points",
+  "section_no": "4",
+  "section_icon": "home",
+  "title": "Rain, rivers and tap water are one loop: land gains more water than it returns to the air, and rivers carry the surplus to the sea",
+  "archetype": "issue_tree",
+  "visual": "driver tree",
+  "intent": "structure",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Main_side layout. Main (2/3): a chart part, waterfall, heading 'Water balance of the world's land, thousand km3 a year (rounded)': Rain and snow on land 111, Evaporation and plant release -71, Runoff to the sea 40 (the surplus the rivers carry). The chart shows the figures; no bullet repeats them. Side (1/3): label_rows linking everyday sights to stages: rain shower = precipitation; river in flood = collection (more water arriving than the land can hold); dry spell = weak precipitation with continued evaporation; dew and fog = condensation. A callout beneath gives the so-what: drought and flood are not separate phenomena but different balances between water arriving and water leaving the same loop. Footnote: rounded global estimates, figures to be checked against a cited source before wider use.",
+  "dashes": [
+   "Land receives more water as rain and snow than it loses to evaporation and plants, and the surplus runs to the sea as rivers and groundwater, which closes the loop [GAP: cited source for the rounded land water-balance figures (about 111, 71 and 40 thousand km3 a year)]",
+   "Flood is more water arriving than the land can hold, and drought is less arriving than leaving, which is the same loop out of balance in opposite directions [GAP: cited source]",
+   "Dew, fog, rain and rivers each correspond to one stage of the four, so familiar weather maps onto the loop on slide 2.1 [GAP: cited source]"
+  ],
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "structure fits built-in layout (matrix framework) (0.50)"
+    }
+   ]
+  }
+ }
+]

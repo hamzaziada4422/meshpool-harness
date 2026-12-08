@@ -1,0 +1,4 @@
+code deck round 0: 3 findings in 45 s
+code deck round 1: 2 findings in 12 s
+code deck round 2: 2 findings in 11 s
+{"key": "h", "ok": true, "error": null, "seconds": 136, "spend_usd": 0.4818, "calls": 6, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0], "research": {"dossier": "none written"}}
