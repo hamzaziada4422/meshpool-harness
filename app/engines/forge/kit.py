@@ -370,6 +370,8 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
     """steps = [(heading, detail)] drawn as a CIRCLE: numbered nodes round a ring with arrows from each to the next and the
     last back to the first, an optional centre label. Use for any loop (water cycle, flywheel, plan-do-check-act)."""
     import math
+    if library(sl, "cycle", [(st[0], st[1] if len(st) > 1 else "") for st in steps], box=(x, y, w, h)):
+        return                                    # a library cycle layout fitted: used as it is
     USAGE["cycle_used"] = True
     n = len(steps); cx, cy = x + w / 2, y + h / 2
     rx, ry = w / 2 - 1.55, h / 2 - 0.62
@@ -409,7 +411,8 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
             sys.path.insert(0, root)
         from engines.forge import render as R
         name = R.icon_concept(meaning)
-        png = R._icon_png(name, str(color or NAVY).lstrip('#')) if name else None
+        dark = any(sh.width and sh.width > 12000000 and sh.height and sh.height > 6000000 for sh in sl.shapes)   # a full-bleed field
+        png = R._icon_png(name, str(color or (WHITE if dark else NAVY)).lstrip('#')) if name else None
         if not png:
             return False
         sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
