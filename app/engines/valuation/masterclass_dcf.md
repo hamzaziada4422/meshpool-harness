@@ -114,6 +114,13 @@ No typed constants inside formulas (all in labelled inputs); zero error cells af
 against revenue sane); deck figures read from the workbook; Checks tab all TRUE; no hidden rows or tabs; no pasted
 values over formulas; formula pattern consistent across each row.
 
+## Workbook structure
+Tabs in this order: Summary (value per scenario, DCF vs multiples vs precedents with the weights you assign, weighted value
+against market price, WACC and terminal growth per scenario, a five-line projection strip), Inputs or Assumptions (one place for
+every input, scenario columns side by side, colour-coded input, formula and cross-sheet), Historicals and Spread, revenue
+build by segment, statements and schedules linked to it, DCF and WACC, Reverse DCF, Multiples, Precedents, Charts, Checks.
+Each input lives once; units are the same on every tab; the valuation date is today.
+
 ## What MDs send back
 Typed-in discount periods; growth that never fades; terminal growth above the risk-free rate; one beta for all
 companies; Gordon and exit averaged; scenarios that only change WACC; an empty Spread; "user provided" on a figure the

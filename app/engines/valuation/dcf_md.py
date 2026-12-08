@@ -85,6 +85,8 @@ ITEMS = [
      "own history alone", "blocking"),
     ("M35", "stale_data", "The latest actual year is recent (within about 15 months of the valuation date, today) and no year "
      "already past is labelled an estimate", "blocking"),
+    ("M36", "structure", "The workbook has the tabs a sound model has: summary, inputs, history, DCF, reverse DCF, multiples or "
+     "comps, and a weighted triangulation of the methods", "major"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -748,6 +750,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "structure": "add the missing tabs (see the playbook's workbook structure): a multiples tab and a precedent comps tab "
+                 "applied to latest actual EBITDA, and on the summary the weights you give DCF, multiples and precedents "
+                 "with the weighted intrinsic value against the market price.",
     "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
                      "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
                      "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
@@ -813,11 +818,21 @@ HOUSE_RULES = (
     "and the share count (diluted), each sourced.")
 
 
-def masterclass() -> str:
-    """The MD's masterclass for an analyst (masterclass_dcf.md): how a banker-grade DCF is built and checked."""
+def is_greenfield(ask: str) -> bool:
+    """A new project, field, plant or asset (construction before cash flow) rather than a listed company."""
+    import re
+    return bool(re.search(r"(?i)\b(greenfield|project finance|new (project|plant|field|asset|mine|refinery|terminal)|"
+                          r"development of (a|the) (field|plant|mine|asset)|dsra|dscr|llcr|exploration|concession|psc)\b", ask or ""))
+
+
+def masterclass(ask: str = "") -> str:
+    """The MD's masterclass for an analyst (masterclass_dcf.md) and the sheet-by-sheet spec for the kind of valuation asked:
+    a listed company (structure_reference.md) or a greenfield project (structure_greenfield.md)."""
     try:
         from pathlib import Path
-        return (Path(__file__).with_name("masterclass_dcf.md")).read_text(encoding="utf-8")
+        here = Path(__file__).parent
+        spec = "structure_greenfield.md" if is_greenfield(ask) else "structure_reference.md"
+        return (here / "masterclass_dcf.md").read_text(encoding="utf-8") + "\n\n" + (here / spec).read_text(encoding="utf-8")
     except OSError:
         return ""
 
