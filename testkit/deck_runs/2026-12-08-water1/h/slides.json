@@ -1,0 +1,290 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "cover",
+  "title": "The water cycle: the sun keeps the same water moving, and everyone downstream shares it",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2"
+  ],
+  "needs": "Cover with answer-first title, subtitle 'A short explainer for a general audience', date December 2026. Navy theme.",
+  "dashes": [
+   "Explainer deck, read density, 5 slides, navy theme (F1)",
+   "Cover dated December 2026 (F2)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1",
+  "section": "Summary",
+  "section_no": "0",
+  "section_icon": "summary",
+  "title": "The sun keeps the same water moving in one loop from sea to sky to land",
+  "archetype": "executive_summary",
+  "visual": "executive summary with three numbered points",
+  "intent": "argument",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Point 1: four steps form a loop. Point 2: each step is visible in ordinary weather and local water. Point 3: the loop reuses a small pool of fresh water, so quality and supply upstream reach everyone downstream (only about 1% of Earth's freshwater sits in rivers, lakes and other surface stores, USGS). No decision line, because the brief asks for none. No metrics panel.",
+  "dashes": [
+   "Heat from the sun drives evaporation, the engine of the loop (qualitative)",
+   "Water is reused, not created: what falls as rain was once sea, lake or soil water (qualitative)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Four steps move water between sea, sky and land in one endless loop",
+  "section_no": "1",
+  "section_icon": "loop",
+  "title": "Four steps repeat endlessly: water rises, cools into clouds, falls and flows back",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "A closed loop of four steps, each with an icon and a one-line plain definition: evaporation (sun warms water, it rises as vapour; icon sun), condensation (vapour cools into cloud droplets; icon cloud), precipitation (droplets fall as rain, snow or hail; icon umbrella), collection (water runs off or soaks in and returns to sea, lakes and rivers; icon river). A callout says the loop has no start or end, so the water is reused. Footnote: step names are standard hydrology terms.",
+  "dashes": [
+   "Evaporation: the sun warms oceans, lakes and soil, and liquid water rises as vapour (qualitative)",
+   "Condensation: rising vapour cools and forms cloud droplets (qualitative)",
+   "Precipitation and collection: water falls as rain or snow, then runs off or soaks in and returns to the sea (qualitative)"
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Every step is visible in ordinary weather and local water",
+  "section_no": "2",
+  "section_icon": "eye",
+  "title": "Each step shows up in daily life, from drying puddles to swollen rivers",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [
+   "F1"
+  ],
+  "needs": "Columns: Step, What you can see, Why it matters. Row 1 evaporation: puddles and wet washing dry; it moves water out of the oceans and soil. Row 2 condensation: fog, mist and clouds form; it gathers moisture in the air. Row 3 precipitation: rain, snow and hail; it delivers fresh water to land. Row 4 collection: rivers swell, ground soaks up water; it refills lakes, aquifers and the sea. Each cell is a bold lead sentence plus 2 evidence lines in full sentences. No invented statistics.",
+  "dashes": [
+   "Puddles and wet washing drying shows evaporation at work (everyday observation)",
+   "Rain delivers fresh water to land, which is the supply for rivers, soil and wells (qualitative)",
+   "Rivers swelling after storms shows collection returning water to lakes and the sea (everyday observation)"
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "4.1",
+  "section": "Reuse means water quality and supply upstream shape what everyone downstream gets",
+  "section_no": "3",
+  "section_icon": "users",
+  "title": "Because the loop reuses a small pool of fresh water, what enters upstream reaches everyone downstream",
+  "archetype": "grid",
+  "visual": "one big chart across the page",
+  "intent": "ranking",
+  "evidence": [
+   "F1"
+  ],
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Ice caps and glaciers",
+    "Groundwater",
+    "Surface water and other"
+   ],
+   "series": [
+    {
+     "name": "Share of Earth's freshwater",
+     "values": [
+      68.7,
+      30.1,
+      1.2
+     ]
+    }
+   ],
+   "unit": "%",
+   "decimals": 1,
+   "highlight_categories": [
+    "Surface water and other"
+   ],
+   "descriptors": [
+    "Frozen, mostly out of reach",
+    "Slow to refill, drawn by wells",
+    "Rivers, lakes, soil moisture: refilled fastest by rain"
+   ],
+   "callout": {
+    "text": "Only a sliver sits where rain refills it fastest",
+    "category": "Surface water and other"
+   }
+  },
+  "needs": "Exhibit title: 'Where Earth's freshwater is held'; unit: share of total freshwater, %, USGS Water Science School. title_right: 'The loop is shared, so upstream choices travel downstream'. Three blocks, each with an intro sentence and 2 bullets, no further figures: 1 Tap water is old water (icon glass): the water in a glass has been through the loop before. 2 Pollution travels (icon factory): what is spilled or dumped on land or into rivers can end up in rivers, soil and the sea. 3 Supply follows weather (icon cloud): when rain falls less in one place, rivers and wells there refill more slowly. Callout with 2 so-what bullets for an ordinary reader: the water you use is part of a system others also draw from; what one place adds or takes shows up for the next. This reports how the system works, not a recommendation or plan. Footnote: source USGS Water Science School, shares of freshwater only (verify against latest edition).",
+  "dashes": [
+   "Freshwater by store: ice caps and glaciers 68.7%, groundwater 30.1%, surface water and other 1.2% (USGS Water Science School; confirm edition before release)",
+   "Water is reused rather than created, so each glass has been through the loop before (qualitative)",
+   "Substances entering water upstream can travel downstream with the flow (qualitative)",
+   "Where rain falls less, rivers and wells refill more slowly (qualitative)"
+  ],
+  "_viz": {
+   "intent": "ranking",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "ranking fits a bar (0.95), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "chart"
+   ]
+  }
+ }
+]
