@@ -1043,18 +1043,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
         except Exception:  # noqa: BLE001, S110
             pass
-        tb = traceback.extract_tb(e.__traceback__)[-1:] if e.__traceback__ else []
-        where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
+        where = f" ({_where(e)})"
+        short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
-            return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
+            return f"Could not build the DCF from {p.name}: {short}", True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
             for k in _SAFE_KNOBS:
                 os.environ[k] = "0"
             res = _build(answers or {})
-            note = (f"The live research step failed ({type(e).__name__}: {e}{where}), so this workbook was built "
+            note = (f"The live research step failed ({short}), so this workbook was built "
                     "from the statements and the engine's defaults with the research steps off: say so to the user "
                     "and treat every assumption flagged on the Assumption research tab as unresearched.")
             res["_retry_note"] = note
@@ -1074,6 +1074,30 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             _EG0.note(_project(), "workbook", f"{company}: DCF workbook built; the deck quotes its figures", res["path"])
         except Exception:  # noqa: BLE001, S110
             pass
+    try:
+        return _dcf_summary(res, p, statements_url, filename)
+    except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_summary_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return (f"Saved the DCF workbook: {res['path']}. This workbook ({Path(res['path']).name}) is the deliverable. "
+                f"The summary of its checks could not be written ({_where(e)}); open the Checks tab and report what "
+                "it shows. Fix it by calling dcf_from_scanned again with better inputs, never by building another by "
+                "hand."), False
+
+
+
+
+def _where(e: BaseException) -> str:
+    """"IndexError: list index out of range at file.py:123 in function": a bare exception text says nothing."""
+    tb = traceback.extract_tb(e.__traceback__)[-1:] if getattr(e, "__traceback__", None) else []
+    return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
+
+
+def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
+    """The reply for a built DCF workbook: what it holds, what is estimated, the gate and the MD review."""
     a = res.get("assumptions") or {}
     missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
     review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
@@ -1300,7 +1324,12 @@ def _slow(tool: str, fn, path: str, **kw):
                     with _U.bind_chat(ctx.get("chat")):
                         j["result"] = fn(path, **kw)
                 except Exception as e:  # noqa: BLE001
-                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                    try:
+                        from meshpool_harness import incidents as _IN
+                        _IN.record("office", "tool_crash", tool, e)
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+                    j["result"] = (f"Could not finish {tool}: {_where(e)}", True)
                 finally:
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()

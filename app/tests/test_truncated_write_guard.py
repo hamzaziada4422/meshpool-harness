@@ -116,3 +116,38 @@ def test_a_dcf_build_crash_is_retried_with_research_off_and_says_so(tmp_path, mo
     text, failed = O._dcf_from_scanned_now(None, company="Other Co", country="United States", industry="Machinery",
                                            filename="o.xlsx", financials=spec, revenue_build=build)
     assert failed and "IndexError" in text and "boom" in text
+
+
+def _dcf_env(monkeypatch, tmp_path):
+    for k, v in {"MH_NO_INTERNET": "1", "MH_VALUATION_LIVE": "0", "MH_VALUATION_ANALYST": "0",
+                 "MH_VALUATION_AUTOPILOT": "0", "MH_VALUATION_REVIEW": "0", "MH_VALUATION_GUIDANCE": "0",
+                 "MH_VALUATION_TARGETS": "0"}.items():
+        monkeypatch.setenv(k, v)
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+    spec = json.loads((Path(__file__).parent / "fixtures" / "dcf_spec_example.json").read_text())
+    build = {"volume_label": "Units", "volume": 100, "volume_growth": 0.03, "price_label": "Price",
+             "price_growth": 0.02, "source": "Annual report FY2025 p.40", "rationale": "x"}
+    return spec, build
+
+
+def test_a_crash_while_writing_the_reply_still_reports_the_saved_workbook(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    spec, build = _dcf_env(monkeypatch, tmp_path)
+
+    def boom(*a, **k):
+        return [][0]
+    monkeypatch.setattr(O, "_dcf_summary", boom)
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
+                                           industry="Machinery", filename="ex.xlsx", financials=spec, revenue_build=build)
+    assert not failed and (tmp_path / "ex.xlsx").exists()
+    assert "Saved the DCF workbook" in text and "IndexError" in text and "boom" in text
+
+
+def test_the_slow_job_wrapper_names_the_failing_line_not_just_the_message(tmp_path, monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
+
+    def crash(path, **kw):
+        return [][3]
+    text, failed = O._slow("dcf_from_scanned", crash, "")
+    assert failed and "IndexError: list index out of range at" in text and "crash" in text
