@@ -1123,7 +1123,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
         src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if not sec_auto and (company or "").strip():
+        if (company or "").strip() and not sec_auto:           # a US filer builds at once: a file always comes out
             hold_ = _pack_hold(company, ticker, country)
             if hold_:
                 return hold_, True
@@ -1342,6 +1342,9 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
         note = _MD.tool_note(graded, _MD.SCANNED_FIX)
         if note:
             out += " " + note
+            if any(k in note for k in ("exit_peers", "football_complete", "primary_method", "shares_sourced", "structure",
+                                       "research_sourced", "market_driven")):
+                out += " Research the missing figures and pass them together as: " + ANSWER_PACK     # one call, not five
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
@@ -1398,7 +1401,7 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\"}")
 
 
-def _pack_hold(company, ticker, country) -> str:
+def _pack_hold(company, ticker, country, sec: bool = False) -> str:
     """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
     research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
     key = (str(_project()), str(company or "").strip().lower())
@@ -1410,7 +1413,8 @@ def _pack_hold(company, ticker, country) -> str:
     return ("Not built yet: research first, then build once. "
             + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
                "for the filings, guidance, broker targets and the market growth it finds. ")
-            + "Then call dcf_from_scanned again with the same financials and revenue_build (volume x price from the reported "
+            + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
+               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (volume x price from the reported "
             "segments or units) plus the research as answers, every figure with its source: " + ANSWER_PACK
             + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
             "operating_income, da and capex for every year, not only the last.")
