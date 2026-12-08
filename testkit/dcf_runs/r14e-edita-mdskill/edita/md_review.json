@@ -1,0 +1,73 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "correctness": 1.0,
+   "consistency": 3.0,
+   "content": 4.0,
+   "defensibility": 3.0,
+   "storytelling": 2.0,
+   "look_feel": 4.0
+  },
+  "overall": 2.7,
+  "calibrated": 2.7,
+  "verdict": "revise",
+  "headline": "I would not show this to anyone: a units error on the revenue base (EGP millions multiplied by 1e-6) gives an EV of 0.022 against a 349.9 minority claim and a value of -449.93 per share, while the Checks tab says MasterCheck = OK.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!B6 h_to_m = 1e-06; Inputs revenue_base = 0.02092; Inputs cash = 0.004741; DCF!B49 dcf_ev = 0.02201",
+    "issue": "The Spread header says 'amounts in EGP millions' and Historicals!C5 = 20,915.1. The model then multiplies by h_to_m = 1e-06, so revenue_base = 0.02092, EBITDA FY1 = 0.004727 and EV = 0.02201. The statements are already in millions, so this converts twice. Meanwhile nci_claims = 349.9 and total_debt are typed in millions, and Market check!B51 net debt = 349.9. The bridge subtracts a 349.9 claim from an EV of 0.022 and cash of 0.0047, which is why equity is -349.87 and value per share is -449.93. The value per share, the exit value (-449.91), weighted_value (-449.92), the Multiples tab (-449.91) and the P/E of -184,222x are all driven by this one error.",
+    "fix": "Set h_to_m = 1 (or remove it) so revenue_base = 20,915.1 and cash = 4,741.1 in EGP m. Put one unit stamp on Inputs and make every claim use it. Recalculate, then confirm EV / FY2025 EBITDA stays at 5.49x (Market check!B62) while EV is about 22,010 and equity turns positive. Re-read every downstream number after the fix.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Checks tab (Checks!F3 MasterCheck = OK) and the 17 checks",
+    "issue": "The master check reads OK on a model with a negative value per share, a failed unit test (M23) and a BLOCK from the engine's own gate (gate_market_extreme). The comparison checks do not test anything. The 'difference' column equals the input itself: WACC 0.278 = the WACC, terminal growth 0.085, tax rate 0.3025 = the tax rate, revenue growth 0.2953 = the growth rate. The EBITDA-margin check shows 0.1745 against a history of 19.2%, so it is not comparing to history. The five 'solved ... reproduces the market price' checks show difference 0 / OK while Market check!B58 says 'NOT GIVEN' and the reverse DCF says 'No market price given'. Two checks sit at REVIEW (TV share 76.8%, implied exit multiple 4.79x) and the master still says OK.",
+    "fix": "Rebuild each comparison as |model - benchmark| against a stated tolerance, with the benchmark in its own cell (history margin 19.2%, statutory rate, long-run nominal GDP). Make a check show N/A, not OK, when its precondition is missing (no price). Add checks that value per share > 0, EV > 0, EV and NCI in the same unit, and shares > 1. Make MasterCheck fail on any BLOCK or REVIEW.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Inputs!B34 diluted_shares = 1 ('not read'); Multiples!B18 mv_shares = 0.7776; Market check!B10 mc_shares = 1",
+    "issue": "The share count is a placeholder of 1.0m with source 'not read'. The Multiples tab derives a different count, 0.7776, as dcf_equity / dcf_per_share, which divides the pre-adjustment equity (-349.87) by the post-adjustment per-share value (-449.93). The label also says 'the year's weighted average, not the period-end diluted count'. No treasury-stock-method dilution is shown. Market cap, upside and every per-share figure are meaningless, and mc_mcap and the market EV are n/a.",
+    "fix": "Source the basic share count from the latest filing (date and page). Add options or RSUs through the treasury stock method on their own lines. Link Multiples, Market check and Reverse DCF to that one named cell. Delete the back-solved 0.7776.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "DCF!A8 / DCF!B6:F6; Inputs!B14 rev_growth_base = 29.5% (range 8.6% to 29.5%)",
+    "issue": "Revenue is last year's grown at one rate (M1 fail). That rate starts at FY2025's actual growth of 29.5% (Historicals!C28) and fades to 8.5%. It is not a market view, consensus or a driver build (M34 fail). The first forecast year simply repeats an inflation-boosted year. The research tab's final-year growth of 8.64% does not match DCF!F9 of 8.5%. The bull and bear cases are 'Base +/- 3% (no researched range)'.",
+    "fix": "Build revenue from the segments or from volume x price, using the reported mix, with a sourced EGP price or inflation path separated from volume. Cross-check against consensus and market growth with the weights shown (market_cagr, market_cagr_source, revenue_method). Make the scenario cases move the drivers (volume, price), each with a researched range. Reconcile the 8.64% and 8.5% terminal-year growth.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!B54 exit_multiple = 9.39x 'Given by the user'; Multiples!B5:B8, B11:B13",
+    "issue": "The exit multiple is the median of four peers (Multiples!B11 = 9.39x), but Inputs names no peer set and no date (M27). The peer range is 7.36x to 30.37x, so the high end is an outlier that nobody has explained. A 9.4x exit sits against a Gordon-implied 4.8x (DCF!B55). TV gap = 60.8% (dcf_tv_gap), which M26 passes only because it is under 'half'. EV of 0.02201 against 0.0354 on the exit method is the same 61% gap. A 9.4x multiple is also inconsistent with a 27.8% WACC and 19.5% terminal WACC.",
+    "fix": "Point exit_multiple's source at the Multiples tab: list each peer, ticker, EV/EBITDA, date and why it is comparable (EM food, similar growth and country risk). Exclude or explain the 30.37x. State in writing which TV method is primary and why the other is rejected. Explain the 4.8x vs 9.4x gap through the WACC, ROIC or growth difference.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Assumption research tab (every headline row: risk free 17.67%, cost of debt 24.44%, ... exit multiple 9.4x) vs Inputs!B47, B49",
+    "issue": "In the digest every research row reads 'source: MISSING', although M29 says all are sourced. Risk-free is 17.67% on the research tab and 27.4% on Inputs (the 9.71% country premium sits in one and not the other, M28 notwithstanding). Cost of debt is 24.44% on the research tab and 28.9% on Inputs (B49) with no bridge between them. Inputs says unlevered beta 0.6 is 'Given by the user', but M9 quotes Damodaran Jan 2026.",
+    "fix": "Each headline assumption should have one value, one source (document, page, date) and one low/high range, shown identically on Inputs and the research tab. Show risk-free = base + country premium as two lines with a bridge. Reconcile 24.44% to 28.9% in a visible cell. Change 'Given by the user' to the Damodaran industry, date and region.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [],
+  "to_8": [],
+  "research_requests": []
+ }
+}

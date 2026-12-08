@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 1422, "state": "working", "error": null, "build_usd": 3.501, "workbook": "edita/Edita_DCF.xlsx", "deck": null, "rubric_score": 3.0, "rubric_blocking": 6, "rubric_passed": false, "rubric_failed": ["M1 revenue_build", "M23 units", "M25 shares_sourced", "M27 exit_peers", "M30 own_gates", "M34 market_driven", "M37 primary_method", "M38 football_complete"], "md_workbook": {"overall": 2.7, "verdict": "revise", "status": "ok", "error": null, "blocking": ["The Spread header says 'amounts in EGP millions' and Historicals!C5 = 20,915.1
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | 3.0 | M1 revenue_build, M23 units, M25 shares_sourced, M27 exit_peers, M30 own_gates, M34 market_driven, M37 primary_method, M38 football_complete | 2.7 revise | None  | 1422s | $3.501 |
+
+Build spend (app usage): $3.50; reviewer calls not included.
