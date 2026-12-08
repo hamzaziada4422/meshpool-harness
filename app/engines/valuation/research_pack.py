@@ -776,8 +776,9 @@ def _host(u: str) -> str:
 class Sources:
     """Everything the collectors reach out to, injectable so tests and offline runs need no network."""
 
-    def __init__(self, search=None, fetch=None, news=None, sec_json=None, locate=None, vendor=None, client=None, models=None):
+    def __init__(self, search=None, fetch=None, news=None, sec_json=None, locate=None, vendor=None, client=None, models=None, render=None):
         from meshpool_harness import web
+        self._render = render
         self.search = search or (lambda q, n=8: web.search(q, n=n))
         self.fetch = fetch or web.fetch
         self.sec_json = sec_json or web._sec_json
@@ -785,6 +786,30 @@ class Sources:
         self._locate = locate
         self.vendor = vendor            # callable(kind, ticker) -> marketdata.Result-like or None
         self.client, self.models = client, models
+
+    def render(self, url: str):
+        """The page after its scripts ran (the app's own headless Chromium): {"text", "links"} or None. Results pages
+        that fill their document lists with script come back from a plain fetch with no links."""
+        if self._render:
+            return self._render(url)
+        try:
+            from meshpool_harness import browser_fetch
+            got = browser_fetch.render(url)
+            if not got or got[2] >= 400:
+                return None
+            from lxml import html as LH
+            root = LH.fromstring(got[1])
+            for bad in root.xpath("//script|//style|//noscript"):
+                bad.drop_tree()
+            for br in root.xpath("//br"):
+                br.tail = "\n" + (br.tail or "")
+            for el in root.xpath("//h1|//h2|//h3|//h4|//h5|//p|//li|//div|//span|//a|//td"):
+                el.tail = "\n" + (el.tail or "")
+            links = [(" ".join(a.text_content().split()), urllib.parse.urljoin(got[0], a.get("href"))) for a in root.xpath("//a[@href]")]
+            text = "\n".join(x.strip() for x in root.text_content().splitlines() if x.strip())
+            return {"text": text, "links": links}
+        except Exception:                                  # noqa: BLE001 - no browser or an unparsable page: plain result stands
+            return None
 
     def news(self, q: str, n: int = 12) -> list:
         if self._news:
@@ -843,9 +868,9 @@ def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) 
         out["annual_behind"] = ann["end"] < cut
         if inter:
             ie = dt.date.fromisoformat(inter["end"])
-            n = max(1, round(((ie.year - ae.year) * 12 + ie.month - ae.month) / 3) * 3)
-            n = min(n, 12)
-            lab = f"{n}M FY{ae.year + 1}" if n < 12 else f"FY{ie.year}"
+            n = (ie.month - ae.month) % 12 or 12                  # months since the fiscal year-end before it, even when annuals are old
+            fy = ie.year + (1 if ie.month > ae.month else 0)
+            lab = f"{n}M FY{fy}" if n < 12 else f"FY{ie.year}"
             out["latest_interim"] = {**inter, "label": lab, "months": n}
             out["labels"]["interim"] = f"{lab} (period ended {inter['end']}, {n} months)"
     if newest:
@@ -1070,6 +1095,7 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
     from . import ir_pages
     visited: set = set()
     fetched = [0]
+    rendered = [0]
 
     def read(u):
         if u in visited or fetched[0] >= 14:
@@ -1081,6 +1107,12 @@ def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str =
             d = _try(pack, f"ir:{_host(u)}", src.fetch, u)
             if d and _link_pairs(d):
                 break
+        if d and not _link_pairs(d) and len(d.get("text", "") if isinstance(d, dict) else "") >= 150 and rendered[0] < 4:        # a results page that fills its lists with script
+            rendered[0] += 1
+            r = _try(pack, f"ir-render:{_host(u)}", src.render, u)
+            if r and _link_pairs(r):
+                d = r
+                pack.tried.append(("ir:rendered", u, f"{len(_link_pairs(r))} links after scripts ran"))
         if not d:
             return None, []
         pairs = ir_pages.label_by_sequence(d.get("text", "") if isinstance(d, dict) else "", _link_pairs(d))

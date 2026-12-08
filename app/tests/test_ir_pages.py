@@ -114,3 +114,37 @@ def test_talaat_moustafa_found_from_ticker_via_company_site_investor_link():
     docs = p.get("filings") + p.get("earnings_releases")
     assert docs and all("talaatmoustafa.com/" in f.url for f in docs)
     assert p.freshness()["newest_actual"] is not None
+
+
+def test_script_filled_results_pages_are_read_after_rendering():
+    """Live on the Mac the app's plain fetch returned these pages with text but no links (lists filled by script)."""
+    pages = json.loads((FX / "unseen_names.json").read_text())["pages"]
+    scripted = ("https://ir.te.eg/en/FinancialInformation/FinancialStatements", "https://ir.te.eg/en/FinancialInformation/QuarterlyResults",
+                "https://talaatmoustafa.com/investor-relations/")
+    rendered = []
+
+    def fetch(url):
+        pg = pages.get(url)
+        if not pg:
+            return {"text": ""}
+        return {"text": pg["text"] + " board of directors " * 12, "links": [] if url in scripted else pg["links"]}
+
+    def render(url):
+        rendered.append(url)
+        return {"text": pages[url]["text"], "links": pages[url]["links"]} if url in pages else None
+    boom = lambda *a, **k: (_ for _ in ()).throw(RuntimeError("search is down"))  # noqa: E731
+    src = RP.Sources(search=boom, fetch=fetch, news=boom, sec_json=boom, locate=boom, render=render)
+    te = RP.build("Telecom Egypt", ticker="ETEL.CA", country="EG", currency="EGP", sources=src, today=TODAY)
+    assert te.freshness()["newest_actual"]["end"] == "2026-09-30" and any("ir.te.eg" in f.url for f in te.get("filings"))
+    assert any(t[0] == "ir:rendered" for t in te.tried)
+    tm = RP.build("Talaat Moustafa Group", ticker="TMGH.CA", country="EG", currency="EGP", sources=src, today=TODAY)
+    assert tm.freshness()["labels"]["interim"].startswith("9M FY2026")
+    assert len(rendered) <= 8
+
+
+def test_interim_label_counts_from_the_fiscal_year_end_even_when_the_annual_is_old():
+    p = RP.Pack(company="X", ticker="X.CA")
+    p.add(RP.Fact(section="filings", text="Annual report 2023", url="u1", date="2024-03-01", period="2023-12-31", kind="annual", tier=1, quote="q"))
+    p.add(RP.Fact(section="earnings_releases", text="3Q 2026 Earnings Release", url="u2", date="2026-11-01", period="2026-09-30", kind="presentation", tier=1, quote="q"))
+    fr = p.freshness()
+    assert fr["labels"]["interim"].startswith("9M FY2026") and fr["annual_behind"]
