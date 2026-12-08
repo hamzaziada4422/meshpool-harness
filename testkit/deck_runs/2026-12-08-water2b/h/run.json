@@ -1,0 +1,61 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 5 slides, checked after rendering. Checks that did not fully pass: none (172 items; the details are in qa.json next to the deck). Every figure on the slides is from the request.",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-08-water2b/h/work/deck.pptx"
+ ],
+ "seconds": 131,
+ "spend_usd": 0.5759,
+ "calls": 6,
+ "tokens": {
+  "in": 86375,
+  "cached": 5318,
+  "cache_write": 81033,
+  "out": 18027,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.5759,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 6,
+   "cost": 0.5759,
+   "in": 86375,
+   "out": 18027
+  }
+ },
+ "totals_raw": {
+  "in": 86375,
+  "cached": 5318,
+  "cache_write": 81033,
+  "out": 18027,
+  "reasoning": 0,
+  "calls": 6,
+  "cost": 0.5759461499999999,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.19251385000000001,
+  "list_calls": 6,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 0.5759461499999999
+ },
+ "deck_path": "~/mh-deckbench-round/out/2026-12-08-water2b/h/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "dossier": "none written"
+ }
+}
