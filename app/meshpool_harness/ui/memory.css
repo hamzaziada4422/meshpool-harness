@@ -376,7 +376,7 @@
 .mimp-hist{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-s);color:var(--ink-2)}.mimp-row{display:flex;justify-content:space-between;gap:12px;align-items:center}
 @media (prefers-reduced-motion:reduce){.mimp-bar i{transition:none}}
 
-.mem-pre{white-space:pre-wrap;font:var(--fs-xs)/1.5 var(--mono,monospace);color:var(--ink-2);margin:6px 0 0}
+.mem-pre{white-space:pre-wrap;font:var(--fs-xs)/1.5 var(--mono,monospace);color:var(--ink-2);margin:8px 0 0}
 /* five tabs plus search and three buttons no longer fit one row at 1280px: Review was clipped to "Revi" */
 .gbar:has(#memQ){flex-wrap:wrap;row-gap:8px}.gbar:has(#memQ) .gtabs{flex:none;overflow:visible}
 .gbar:has(#memQ) .btn,.gbar:has(#memQ) .gtabs button{white-space:nowrap}
