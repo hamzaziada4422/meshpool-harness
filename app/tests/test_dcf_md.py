@@ -306,11 +306,12 @@ def test_researched_financials_build_a_dcf_that_passes_the_rubric_and_the_gate(t
     text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States",
                                            industry="Machinery", filename="ex.xlsx", financials=spec,
                                            revenue_build=dict(SPEC_BUILD), answers={
-        "exit_multiple": 5.3, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut"})
+        "exit_multiple": 8.5, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026, haircut"})
     assert not failed, text
     g = dcf_md.grade(str(proj / "ex.xlsx"))
     assert g["passed"] and not g["blocking"], dcf_md.report(g)
-    assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+    fg = integrity.final_gate(str(proj / "ex.xlsx"))
+    assert fg["status"] == "pass", fg
     assert (proj / "Example Industrial Co statements.json").exists()
 
 
@@ -598,3 +599,45 @@ def test_a_sourced_ronic_and_peer_set_build_a_model_that_passes_every_gate(tmp_p
     g = dcf_md.grade(str(proj / "ex.xlsx"))
     assert not g["blocking"], dcf_md.report(g)
     assert integrity.final_gate(str(proj / "ex.xlsx"))["status"] == "pass"
+
+
+def test_only_figures_in_the_users_own_words_are_labelled_given_by_the_user():
+    from engines.valuation import partner as PT
+    from meshpool_harness.agent import office_mcp_server as O
+    asked = "Build a DCF for Autodesk with a 9.5x exit multiple and 5% terminal growth."
+    ug = O._user_given({"exit_multiple": 9.5, "terminal_growth": 0.05, "beta_unlevered": 1.04, "debt_m": 4703}, asked)
+    assert set(ug) == {"exit_multiple", "terminal_growth"}
+    ans = {"_user_given": ug, "debt_m": 4703, "debt_m_source": "10-K note 9 borrowings, 31 Jan 2026"}
+    assert PT.label("exit_multiple", ans) == "Given by the user"
+    assert PT.label("debt_m", ans).startswith("Researched by the agent, sourced: 10-K")
+    assert PT.label("debt_m", {"debt_m": 1}) == "Given by the user"          # a caller that sets no list is the user's own
+
+
+def test_a_researched_dcf_has_a_filled_spread_and_a_summary_first(tmp_path, monkeypatch):
+    import json
+    from openpyxl import load_workbook
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(SPEC.read_text())
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(SPEC_BUILD))
+    assert not failed, text
+    wb = load_workbook(proj / "ex.xlsx")
+    assert wb.sheetnames[:2] == ["Cover", "Summary"]
+    sp = wb["Spread"]
+    filled = [r for r in range(1, sp.max_row + 1) if any(isinstance(sp.cell(r, c).value, (int, float)) for c in range(3, 6))]
+    assert len(filled) >= 5
+    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "ex.xlsx"))["items"]}
+    assert st["spread_filled"] == "pass"
+    # an emptied spread is refused
+    for r in filled:
+        for c in range(3, 8):
+            sp.cell(r, c).value = None
+    wb.save(proj / "empty.xlsx")
+    st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "empty.xlsx"))["items"]}
+    assert st["spread_filled"] == "fail"

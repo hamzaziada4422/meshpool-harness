@@ -954,6 +954,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
+        ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
@@ -968,7 +969,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             if len(src_) < 30:
                 return (f"Not built: give {key_}_source: where {key_} comes from, in a sentence (the named peer set or "
                         "table, its date, and each peer's figure where there is one).", True)
-            given_a[key_], why_a[key_] = val_, f"Given by the user, sourced: {src_[:400]}"
+            who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
+            given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
         if why_a:
             given_a["_why"] = why_a
         for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
@@ -1058,6 +1060,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     out += _dcf_md_pass(res["path"])
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
+
+
+def _user_given(answers: dict, text: str) -> list:
+    """The answer keys whose number the user's own words contain: only those may be labelled "Given by the user"."""
+    out, t = [], text.replace(",", "").lower()
+    for k, v in answers.items():
+        if k.startswith("_") or k.endswith("_source") or not isinstance(v, (int, float)) or isinstance(v, bool):
+            continue
+        forms = {f"{v:g}", f"{v:.1f}", f"{v:.2f}", f"{v * 100:g}", f"{v * 100:.1f}", f"{v * 100:.2f}"}
+        if any(re.search(r"(?<![\d.])" + re.escape(f) + r"(?![\d])", t) for f in forms if f not in ("0", "1")):
+            out.append(k)
+    return out
 
 
 _BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic")

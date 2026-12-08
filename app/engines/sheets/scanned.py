@@ -14,6 +14,7 @@ to millions of the reporting currency.
 """
 from __future__ import annotations
 
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -556,6 +557,23 @@ def write_spread(ws, fin: Financials, row: int = 3) -> dict:
                 notes.append(f"page {p.index + 1}")
             ws[f"{src}{rr}"] = "; ".join(notes)
         r = base + len(p.rows) + 1
+    if not loc and fin.cells:                    # statements researched by the agent, not scanned: spread each line it gave
+        B.section(ws, r, "Statements as researched (each line with its source)", ncols)
+        r += 1
+        for st_ in ("pl", "bs", "cf"):
+            for key, lab_, kind_ in LINES:
+                if kind_ != st_ or key not in fin.cells or not any(c.value is not None for c in fin.cells[key].values()):
+                    continue
+                first = sorted(fin.cells[key].values(), key=lambda c: (c.page, c.year))[0]
+                ws.cell(row=r, column=1, value=first.label or lab_)
+                ws.cell(row=r, column=2, value=LINE[key][0] if key in LINE else lab_)
+                for y in fin.years:
+                    fc = fin.cell(key, y)
+                    if fc is not None and fc.value is not None:
+                        B.input_cell(ws, f"{ycol[y]}{r}", fc.value, "num2" if key == "eps" else "int")
+                ws[f"{src}{r}"] = "; ".join(dict.fromkeys(str(c.source) for c in fin.cells[key].values() if c.source))[:300]
+                loc[(first.page, first.label)] = r
+                r += 1
     if "Checks" in wb.sheetnames:
         for pg, lab, rr, ys in formula_rows:
             terms = "+".join(f"ABS({ycol[y]}{rr}-{pcol[y]}{rr})" for y in ys)
@@ -1088,7 +1106,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if w_t is not None and ronic_ > w_t + 1e-6:
             A["ronic_spread"] = round(ronic_ - w_t, 6)
             A["_ronic_how"] = (_ans_label("ronic", answers) if isinstance(answers.get("ronic"), (int, float)) else
-                               "the company's own ROIC from the statements, faded halfway to the cost of capital")
+                               "Statements: operating ROIC (NOPAT over fixed assets plus trade working capital), faded "
+                               "halfway to the cost of capital, capped at 40%")
     ss0 = _DV.steady_state(aset, forecast_years, fixed=fixed, ronic=ronic_)     # the reviewer judges the model as it will ship
     if _review_on():                                     # held to the references: the user's, then the model library
         from engines.valuation import review as RV
@@ -1118,7 +1137,9 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     if answers.get("local_yield") is not None and rf_a0 is not None:
         A["_rf_obs"] = rf_a0.at(0)                 # the user's yield less the default spread: the band stands on it
         A["_rf_obs_note"] = "The 10-year yield the user gave, less the sovereign default spread"
-        rf_a0.reason = (f"The 10-year {cur} government bond yield the user gave ({_rf_pct(answers['local_yield'])}), less "
+        rf_a0.reason = (f"The 10-year {cur} government bond yield "
+                        + ("the user gave" if _who(answers, "local_yield").startswith("Given") else "the agent researched")
+                        + f" ({_rf_pct(answers['local_yield'])}), less "
                         "the sovereign default spread (Damodaran) so default risk is not counted twice once the country "
                         "risk premium is added."
                         + (f" Sourced: {str(answers['local_yield_source']).strip()[:300]}"
@@ -1385,7 +1406,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         book.add("Shares (millions): issued capital / par value, at the year end", round(est_sh[0], 6), "num",
                  "diluted_shares", "Statements", est_sh[1])
     elif mkt[0].shares_m:                               # a count the user gave (period-end, diluted) wins over the average
-        book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", "Given by the user (shares_outstanding_m)",
+        book.add("Diluted shares (millions)", mkt[0].shares_m, "num", "diluted_shares", _ans_label("shares_outstanding_m", answers),
                  "The count given is used: the statements give only the weighted average for the year."
                  if sh else "The statements' weighted average share count was not read, so the count given is used.")
     else:
@@ -1408,7 +1429,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         if name == "ronic_spread" and name not in A:
             continue                                   # given only: the default terminal value follows the last year
         if name in (assumptions or {}):
-            book.add(lab, A[name], fmt, name, "Given by the user")
+            book.add(lab, A[name], fmt, name, _ans_label(name, answers))
         elif name in srcs:
             rk = "terminal_risk_free" if name == "risk_free_terminal" else name
             a = aset.get(rk)
@@ -1418,7 +1439,7 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         elif name in ("wacc_step", "g_step", "exit_step"):
             book.add(lab, A[name], fmt, name, "convention", "Step between columns of the sensitivity grid.")
         elif name == "ronic_spread":
-            book.add(lab, A[name], fmt, name, A.get("_ronic_how") or "Given by the user",
+            book.add(lab, A[name], fmt, name, A.get("_ronic_how") or _ans_label("ronic", answers),
                      "In stable growth excess returns fade to zero: new capital earns the terminal cost of capital, so "
                      "the terminal value reinvests g / RONIC of NOPAT and growth neither adds nor destroys value. Raise "
                      "it only for a lasting advantage, and say what it is.")
@@ -1539,6 +1560,11 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         aset.checks["fcff_vs_excess_return"] = {"fcff": fcff, "excess_return": eva, "gap": abs(eva - fcff) / abs(fcff)}
     aset.checks["tv_share"] = MC.tv_share_of(p)
     write_research_tab(wb, aset)
+    try:
+        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)))
+    except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "engines.sheets.scanned.summary")
     how_to_read(wb, fin)
     wb.save(str(out_path))
     return {"path": str(out_path), "unsure": [c.__dict__ for c in u], "note": fin.reply_note(), "names": out,
@@ -2271,7 +2297,25 @@ def _ronic_for(fin, answers: dict, aset) -> float | None:
     r = answers.get("ronic")
     if isinstance(r, (int, float)) and 0.02 <= float(r) <= 0.6:
         return float(r)
-    return None
+    if os.environ.get("MH_DCF_RONIC_DEFAULT", "1") == "0":
+        return None
+    try:                          # the company's own operating ROIC, faded halfway to the cost of capital, capped at 40%
+        last = fin.years[-1]
+        oi, rev = fin.value("operating_income", last), fin.value("revenue", last)
+        ppe = abs(fin.value("ppe", last) or 0)
+        nwc = sum(abs(fin.value(k, last) or 0) for k in ("receivables", "inventory")) - abs(fin.value("payables", last) or 0)
+        ic = ppe + max(nwc, 0)
+        tax = aset.get("tax_rate").at(0) if aset.get("tax_rate") is not None else 0.25
+        if not oi or not rev or ic <= 0 or oi <= 0:
+            return None
+        roic = oi * (1 - tax) / ic
+        from engines.valuation import rules as _RU
+        w = _RU._wacc_terminal(aset)
+        if w is None or roic <= w:
+            return None
+        return min(0.40, w + 0.5 * (roic - w))
+    except Exception:  # noqa: BLE001 - no history to read: the cost of capital stands
+        return None
 
 
 def _ans_label(key: str, answers: dict) -> str:
@@ -2283,6 +2327,105 @@ def _ans_label(key: str, answers: dict) -> str:
 def _rf_pct(y) -> str:
     y = float(y)
     return f"{(y / 100 if y > 1 else y):.2%}"
+
+
+def _who(answers: dict, key: str) -> str:
+    from engines.valuation import partner as _PT
+    return _PT.by_whom(key, answers)
+
+
+_FEEDS = (("revenue|volume|price|subscri|growth, first|fade", "Revenue build (DCF tab)"),
+          ("ebitda margin|margin", "EBITDA margin schedule"), ("depreciation|amortis", "D&A schedule"),
+          ("capital expenditure|capex", "Capex schedule"), ("working capital", "Working capital schedule"),
+          ("tax rate", "Tax on EBIT"), ("risk-free|beta|equity risk|cost of debt|debt weight|wacc|size premium",
+                                          "WACC build"),
+          ("terminal growth|exit multiple|return on new capital", "Terminal value (Gordon and exit multiple)"),
+          ("shares|debt|cash|interests|associates|lease", "EV to equity bridge and per-share value"),
+          ("mid-year|valuation date|year end", "Discounting"), ("scenario|bull|bear", "Scenario switch"))
+
+
+def write_summary_tab(wb, company: str = "", price_given: bool = False) -> None:
+    """Summary, placed right after the Cover: the value against the market first, the drivers that matter, a football
+    field, then the map of every assumption with its value, source and reason and where it enters the forecast. Every
+    figure is a live link to the model, so the page cannot disagree with it."""
+    from openpyxl.styles import Alignment, Font
+    from engines.sheets import builder as B
+    if "Summary" in wb.sheetnames:
+        return
+    ws = wb.create_sheet("Summary", 1 if "Cover" in wb.sheetnames else 0)
+    nm = {k.lower() for k in wb.defined_names.keys()}
+
+    def has(n):
+        return n in nm
+    B.title(ws, f"Valuation summary{': ' + company if company else ''}", 1)
+    B.section(ws, 3, "What the model says", 4)
+    mp = '=mc_price' if has("mc_price") and price_given else '="not given"'
+    rows = [("Value per share, Gordon growth", "=dcf_per_share" if has("dcf_per_share") else '="n/a"', "usd2"),
+            ("Value per share, exit multiple", "=dcf_per_share_exit" if has("dcf_per_share_exit") else '="n/a"', "usd2"),
+            ("Market price", mp, "usd2")]
+    r = 4
+    for lab, f, fmt in rows:
+        ws.cell(row=r, column=1, value=lab)
+        B._f(ws, f"B{r}", f, fmt)
+        r += 1
+    ws.cell(row=r, column=1, value="Upside / (downside) to the market, Gordon value")
+    B._f(ws, f"B{r}", '=IFERROR(B4/B6-1,"n/a")', "pct")
+    ws.cell(row=r + 1, column=1, value="Reading").font = Font(name=B.FONT, bold=True)
+    ws.cell(row=r + 1, column=2, value=(
+        ('=IF(ISNUMBER(B7),IF(ABS(B7)<=mc_gap_limit,"Within the market-check limit of "&TEXT(mc_gap_limit,"0%")&": the model and the market broadly agree.",'
+         '"Beyond the market-check limit of "&TEXT(mc_gap_limit,"0%")&": read the written reason on the Assumption research tab before using the value."),'
+         '"No market price was given, so there is no market cross-check.")') if has("mc_gap_limit") else
+        "No market-check limit on this workbook: compare the value with the market price above."))
+    ws.cell(row=r + 1, column=2).alignment = Alignment(wrap_text=True, vertical="top")
+    r += 3
+    B.section(ws, r, "The drivers that move the value", 4)
+    r += 1
+    drivers = [("WACC", "dcf_wacc", "pct"), ("Terminal growth", "terminal_growth", "pct"), ("Exit multiple, EV / EBITDA", "exit_multiple", "x"),
+               ("Terminal value share of EV", "dcf_tv_share", "pct"), ("Enterprise value ($m)", "dcf_ev", "int")]
+    for lab, name, fmt in drivers:
+        if has(name):
+            ws.cell(row=r, column=1, value=lab)
+            B._f(ws, f"B{r}", f"={name}", fmt)
+            r += 1
+    for ws_in in (wb["Inputs"],) if "Inputs" in wb.sheetnames else ():
+        for rr in range(1, ws_in.max_row + 1):
+            lab = ws_in.cell(rr, 1).value
+            if isinstance(lab, str) and re.match(r"(revenue growth, first forecast|ebitda margin, (first|last) forecast|capital expenditure / revenue, last forecast)", lab, re.I) and not re.search(r": (bull|bear|selected)", lab):
+                ws.cell(row=r, column=1, value=lab)
+                B._f(ws, f"B{r}", f"=Inputs!B{rr}", "pct")
+                r += 1
+    r += 1
+    methods = []
+    if has("dcf_per_share") and has("dcf_per_share_exit"):
+        methods.append({"label": "DCF: Gordon growth to exit multiple", "low": "=MIN(dcf_per_share,dcf_per_share_exit)",
+                        "high": "=MAX(dcf_per_share,dcf_per_share_exit)"})
+    if methods:
+        info = B.football_field(ws, r, methods, marker={"label": "Market price", "value": "=mc_price"} if has("mc_price") and price_given else None,
+                                anchor=f"F3")
+        r = info["last_row"] + (4 if info.get("marker") else 2)
+    B.section(ws, r, "Assumptions and drivers: value, source, reason, and where each enters the forecast", 5)
+    r += 1
+    B.header(ws, r, ["Assumption", "Value", "Source", "Reason", "Feeds"])
+    r += 1
+    if "Inputs" in wb.sheetnames:
+        wi = wb["Inputs"]
+        for rr in range(1, wi.max_row + 1):
+            lab, val = wi.cell(rr, 1).value, wi.cell(rr, 2).value
+            if not isinstance(lab, str) or isinstance(val, bool) or not isinstance(val, (int, float)) and not (isinstance(val, str) and val.startswith("=")):
+                continue
+            ws.cell(row=r, column=1, value=f"=Inputs!A{rr}")
+            ws.cell(row=r, column=2, value=f"=Inputs!B{rr}").number_format = wi.cell(rr, 2).number_format
+            ws.cell(row=r, column=3, value=f"=Inputs!C{rr}")
+            ws.cell(row=r, column=4, value=f"=Inputs!D{rr}")
+            feeds = next((t for rx, t in _FEEDS if re.search(rx, lab, re.I)), "Model")
+            ws.cell(row=r, column=5, value=feeds)
+            r += 1
+    ws.column_dimensions["A"].width = 52
+    ws.column_dimensions["B"].width = 16
+    ws.column_dimensions["C"].width = 44
+    ws.column_dimensions["D"].width = 70
+    ws.column_dimensions["E"].width = 38
+    B.freeze(ws, "A3")
 
 
 def _merge_given(a: dict, b: dict) -> dict:
@@ -2309,7 +2452,7 @@ def _rf_from_answer(answers: dict, country: str, currency: str) -> dict:
     out = {"risk_free": round(y - float(row.get("default_spread") or 0.0), 6)}
     src = str(answers.get("local_yield_source") or "").strip()
     if len(src) >= 30:
-        out["_why"] = {"risk_free": f"Given by the user, sourced: {src[:400]}"}
+        out["_why"] = {"risk_free": f"{_who(answers, 'local_yield')}, sourced: {src[:400]}"}
     return out
 
 

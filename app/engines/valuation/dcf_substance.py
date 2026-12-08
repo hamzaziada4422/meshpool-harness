@@ -104,11 +104,10 @@ def _shares_sourced(bk):
 
 
 def _terminal_reconcile(bk):
-    imp = em = None
-    for ws, r, lab in _rows(bk, r"dcf"):
-        if re.search(r"implied exit multiple|implied (ev ?/ ?ebitda )?multiple", lab, re.I):
-            imp = _num(ws.cell(r, 2).value)
-            break
+    imp = None
+    h = bk.first(r"implied exit multiple|implied (ev ?/ ?ebitda )?multiple")
+    if h:
+        imp = bk.value(h[0], h[1])
     em = _num(bk.name("exit_multiple"))
     if imp is None or not em:
         return _item("terminal_reconcile", "fail", "the Gordon value's implied multiple or the exit multiple is missing")
@@ -214,12 +213,61 @@ def _history_tie(bk):
 
 
 def _gap_explained(bk):
+    """A value more than 25% from the market price is wrong until a written, quantified reason says otherwise."""
     flag = bk.name("mc_gap_flag")
-    if isinstance(flag, str) and flag.strip().upper().startswith("REVIEW"):
-        return _item("gap_explained", "fail", "the market gap is flagged REVIEW and not decomposed (share count, net debt, "
-                     "growth, WACC): say which driver explains how much of it")
-    return _item("gap_explained", "pass", "no open market-gap review")
+    gap = _num(bk.name("mc_gap_worst"))
+    if not (isinstance(flag, str) and flag.strip().upper().startswith("REVIEW")) and not (gap and gap > 0.25):
+        return _item("gap_explained", "pass", "within 25% of the market, or no market price given")
+    reason = ""
+    for ws in bk.v.worksheets:
+        if re.search(r"research", ws.title, re.I):
+            for row in ws.iter_rows(min_row=5, max_col=13, values_only=True):
+                t = str(row[3] or "")
+                if "the reason given:" in t:
+                    reason = t.split("the reason given:", 1)[1]
+    if len(reason.strip()) >= 60 and re.search(r"\d", reason):
+        return _item("gap_explained", "pass", "the gap to the market has a written, quantified reason")
+    return _item("gap_explained", "fail", "the value is more than 25% from the market price with no written, quantified "
+                 "reason: answer reason_market with the drivers in numbers (how much is growth, margin, WACC, share "
+                 "count, net debt) and the evidence, or fix the inputs until the gap closes")
+
+
+def _spread_filled(bk):
+    """The historical spread must carry the core lines for every historical year: an MD opens it first."""
+    core = {"revenue": r"^revenue|^net sales|^sales$", "operating profit": r"operating (profit|income)|^ebit\b|^ebitda",
+            "D&A": r"depreciation|amortis|amortiz", "capex": r"capex|capital expenditure|purchase of property",
+            "working capital": r"receivable|payable|inventor|working capital"}
+    sheets = [ws for ws in bk.v.worksheets if re.search(r"^spread|historical", ws.title, re.I)]
+    if not sheets:
+        return _item("spread_filled", "review", "no Spread or Historicals tab: the DCF carries no history to check")
+    missing = []
+    for what, rx in core.items():
+        ok = False
+        for ws in sheets:
+            for r in range(1, min(ws.max_row, 300) + 1):
+                lab = ws.cell(r, 1).value
+                if not (isinstance(lab, str) and re.search(rx, lab.strip(), re.I)):
+                    continue
+                vals = [ws.cell(r, c).value for c in range(2, min(ws.max_column, 12) + 1)]
+                nums = [v for v in vals if isinstance(v, (int, float)) and not isinstance(v, bool)]
+                if len(nums) >= 2 and sum(1 for v in nums if v) >= 2:
+                    ok = True
+                    break
+            if ok:
+                break
+        if not ok:
+            missing.append(what)
+    spread = next((ws for ws in sheets if re.search(r"^spread", ws.title, re.I)), None)
+    if spread is not None:
+        n = sum(1 for r in range(1, min(spread.max_row, 300) + 1)
+                if any(isinstance(spread.cell(r, c).value, (int, float)) for c in range(3, 8)))
+        if n < 4:
+            missing.append(f"the Spread tab itself ({n} filled rows)")
+    if missing:
+        return _item("spread_filled", "fail", "the historical spread is empty or zero for: " + ", ".join(missing) +
+                     ": every core line needs its filed figures for each historical year")
+    return _item("spread_filled", "pass", "the spread carries revenue, operating profit, D&A, capex and working capital")
 
 
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained)
+          _history_tie, _gap_explained, _spread_filled)
