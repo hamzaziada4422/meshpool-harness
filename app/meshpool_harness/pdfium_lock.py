@@ -17,6 +17,9 @@ small shared cache of open documents instead of a reader per read:
   * idle shutdown: an entry nobody holds is closed after MH_PDF_IDLE_S seconds (60, shorter on low memory) by one
     small daemon thread that ends when the cache is empty; close_all() runs at exit and can be called on teardown.
 
+The shared document is READ-ONLY for everyone: a caller that edits pages (remove_obj, gen_content, insert) opens its
+own pypdfium2.PdfDocument under LOCK instead (render_qa does), or the next reader would see the edited pages.
+
 Children (pages, text pages, bitmaps) are closed explicitly before their document: if a child is left to the
 garbage collector it can be finalized after its document closed, on any thread, outside the lock, which is what
 printed "pypdfium2 ... _close_template ... AssertionError" during forge runs.

@@ -136,6 +136,18 @@ def test_a_big_file_is_not_kept(tmp_path, monkeypatch):
     assert PL.open_count() == 0                           # opened and closed per call, as before
 
 
+def test_nobody_edits_a_shared_document():
+    """The shared document is read-only: a module that checks one out never removes objects or regenerates content."""
+    app = Path(__file__).resolve().parents[1]
+    bad = []
+    for f in list((app / "meshpool_harness").rglob("*.py")) + list((app / "engines").rglob("*.py")):
+        s = f.read_text(encoding="utf-8", errors="replace")
+        if f.name != "pdfium_lock.py" and ("PL.checkout(" in s or "PL.document(" in s or "_PL.document(" in s) \
+                and any(w in s for w in (".remove_obj(", ".gen_content(", ".insert_obj(", ".set_mediabox(")):
+            bad.append(str(f.relative_to(app)))
+    assert not bad, bad
+
+
 def test_many_threads_read_one_file_at_once(tmp_path, capfd):
     f = _pdf(tmp_path / "a.pdf", "threads", pages=3)
     errs: list = []
