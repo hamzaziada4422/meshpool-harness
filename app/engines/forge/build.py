@@ -3281,13 +3281,69 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             if isinstance(r2, dict) and r2.get("archetype") not in OPENERS:
                 return r2
         return r
+    def write_whole_deck():
+        """FREE-WRITE path (MH_DECK_MODE=free, the default for live builds with a capable writer): ONE author writes every
+        slide in one call, so a figure is worked out once and quoted the same everywhere. The per-slide writers (six in
+        parallel, none seeing the others' pages) put one event at 2% on the cover and 0.35% on page 9, and a blind MD
+        scored a plain model writing the deck freely 7.75 against this pipeline's 5.25 on the same facts (8 Dec 2026,
+        /mnt/project-files/head-to-head/blind_review.md). The model is MH_DECK_WRITER_MODEL, else the build's model.
+        Returns the slides, or None to fall back to one call per slide (call failed, wrong count)."""
+        nonlocal calls
+        body = [x for x in plan if x.get("archetype") not in ("agenda", "section_divider")]
+        try:
+            from meshpool_harness.assistant import HONESTY
+            got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE consulting deck as JSON for a
+renderer that owns all design: one author, so every figure is worked out once and is the same wherever it appears.
+{HONESTY} A number that is not in the facts is either derived by arithmetic you show in a footnote, or written [GAP: what is missing].
+Slides are READ, not presented: dense, full of evidence, charts and tables. Each title is a full-sentence action title
+stating what its page proves. Before writing, settle every figure the deck uses in one list (name, value, basis, fact ids)
+and quote only from that list; the same quantity has one value on one basis on every page.
+{CONSULTING}
+{WRITE[density]}
+{SLIDE_SHAPE}
+{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
+{help_}
+Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
+for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
+built by the engine: do not write them.""",
+                (f"The deck's analysis:\n{syn_txt}\n\n" if syn_txt else "")
+                + "Storyline with the dashes under each title (write each slide to prove its title with them):\n"
+                + "\n".join(json.dumps({k_: v_ for k_, v_ in x.items() if k_ != "_viz"}) for x in body)
+                + "\n\nFacts (cite by id):\n" + "\n".join(f"{f['id']}: {f['text']}" for f in facts) + sizing_txt,
+                f"{task_id}-deck", 30000)
+        except Exception as e:  # noqa: BLE001 - one call per slide is the fallback
+            print(f"whole-deck write failed: {e}", file=sys.stderr)
+            return None
+        calls += 1
+        new = [x for x in (got.get("slides") if isinstance(got, dict) else None) or [] if isinstance(x, dict)]
+        if len(new) != len(body) or any(x.get("archetype") not in ARCHETYPES for x in new):
+            return None
+        by_node = {str(b.get("node")): n for b, n in zip(body, new)}
+        out_ = []
+        for x in plan:
+            if x.get("archetype") in ("agenda", "section_divider"):
+                out_.append(one(x))
+            else:
+                n_ = by_node[str(x.get("node"))]
+                n_.setdefault("node", x.get("node"))
+                out_.append(n_)
+        if isinstance(got.get("figures"), list):
+            (out / "figures.json").write_text(json.dumps(got["figures"], indent=1))
+        return out_
+
     if start:
         content = {"slides": [dict(x) for x in start_slides]}
     else:
         _stage(f"writing {len(plan)} slides")
-        with ThreadPoolExecutor(6) as ex:
-            content = {"slides": list(ex.map(one_as_planned, plan))}
-        calls += len(plan) + len(retried)
+        free = None
+        if os.environ.get("MH_DECK_MODE", "free" if SY.on(client) else "slide") == "free":
+            free = write_whole_deck()
+        if free is not None:
+            content = {"slides": free}
+        else:
+            with ThreadPoolExecutor(6) as ex:
+                content = {"slides": list(ex.map(one_as_planned, plan))}
+            calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
     for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
         _g = _s.get("grid")
