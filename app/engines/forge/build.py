@@ -3350,16 +3350,22 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
         # with a fact id gets a targeted primary-source question now, before the writer starts (the storyboard loop that did
         # this is skipped in author mode). water11: the plan asked for fluxes the facts never held.
         try:
-            _qs = []
-            for _s in story["slides"]:
+            _qs, _thin = [], []
+            for _i, _s in enumerate(story["slides"], 1):
                 if not isinstance(_s, dict) or _s.get("archetype") in ("cover", "agenda", "section_divider", "closing"):
                     continue
                 _nums = [d for d in _s.get("dashes") or [] if re.search(r"\d", str(d)) and re.search(r"\bF\d+\b", str(d))]
                 if len(_nums) < 2:
+                    _thin.append({"n": _i, "title": _s.get("title"), "needs": _s.get("needs")})
                     _qs.append({"question": f"{_s.get('needs') or _s.get('title')}: the figures (value, unit, year) from a primary "
                                             "source (agency dataset, filing, or the study itself)", "why": str(_s.get("title") or "")[:160]})
+            if _thin:                                   # one quantity per question: a search finds one thing at a time
+                _atom = RS.page_questions(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-pageq", mt_),
+                                          _thin, brief)
+                calls += 1 if _atom else 0
+                _qs = (_atom + _qs) if _atom else _qs
             if _qs:
-                _res = RS.investigate(_qs[:int(rcaps["max_questions"])], facts, client=client, models=critics.text_models(cfg),
+                _res = RS.investigate(_qs[:max(int(rcaps["max_questions"]), 36)], facts, client=client, models=critics.text_models(cfg),
                                       out_dir=str(out), rules=rules, task_id=f"{task_id}-research-plan",
                                       names=subjects if dossier is not None else None)
                 facts.extend(_res["facts"])

@@ -696,3 +696,15 @@ def test_peer_set_must_be_the_subjects_industry():
     got = peers.peer_findings(pages, "Ferrari proposes a partnership with Pirelli, the tyre maker")
     assert 2 in got and 3 not in got and "Michelin" in got[2][0]
     assert peers.peer_findings(pages, "A water cycle explainer") == {}
+
+
+def test_page_questions_are_atomic_and_tied_to_pages():
+    from engines.forge import research as R
+    seen = {}
+
+    def call(sy, us, mt):
+        seen["us"] = us
+        return {"pages": [{"n": 3, "questions": ["Pirelli FY2025 revenue, EUR m", "Pirelli FY2025 EBITDA, EUR m"]}]}
+    qs = R.page_questions(call, [{"n": 3, "title": "Pirelli earns", "needs": "revenue and EBITDA"}], "Ferrari and Pirelli")
+    assert [q["question"] for q in qs][0].startswith("Pirelli FY2025") and qs[0]["why"] == "page 3" and "3. Pirelli earns" in seen["us"]
+    assert R.page_questions(lambda *a: 1 / 0, [], "x") == []

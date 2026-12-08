@@ -828,6 +828,28 @@ def deep_questions(call, brief: str, kind: str = "", have: list[dict] | None = N
         return []
 
 
+PAGE_ASK = ('You plan research for a consulting deck. For EACH page below (its title and what it must prove) write 3 to 4 questions '
+            'whose answers are the figures that page needs. ONE quantity per question, at most 20 words, naming the entity, the '
+            'quantity, the unit and the period (for example: "Pirelli FY2025 revenue, EUR m"); for a listed company ask for its annual '
+            'report or investor-relations figure; never a list of quantities. Reply JSON {"pages":[{"n":1,"questions":["..."]}]}.')
+
+
+def page_questions(call, pages: list[dict], brief: str, per_page: int = 4) -> list[dict]:
+    """Atomic research questions for the pages the plan has no figures for. pages: [{n, title, needs}]. [] when it cannot be
+    planned (the caller then asks one broad question per page)."""
+    try:
+        lines = "\n".join(f"{p['n']}. {str(p.get('title'))[:160]} | must prove: {str(p.get('needs') or '')[:200]}" for p in pages)
+        got = call(PAGE_ASK, f"REQUEST:\n{brief[:2000]}\n\nPAGES:\n{lines}", 2500) or {}
+        out = []
+        for pg in got.get("pages") or []:
+            for q in (pg.get("questions") or [])[:per_page]:
+                if str(q).strip():
+                    out.append({"question": str(q)[:200], "why": f"page {pg.get('n')}"})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def deep_rules(rules: dict | None, n: int = 24) -> dict:
     """The rules with research widened for a deep pass: more questions, more facts and sources each, more time."""
     r = dict(rules or {})
