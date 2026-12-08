@@ -3290,6 +3290,17 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         Returns the slides, or None to fall back to one call per slide (call failed, wrong count)."""
         nonlocal calls
         body = [x for x in plan if x.get("archetype") not in ("agenda", "section_divider")]
+        skill_txt, hints = "", {}
+        try:                                  # the client's slide master as a keyed skill (engines/forge/company_skill.py)
+            from engines.forge import company_skill as CS
+            sk = CS.active()
+            if sk is not None:
+                skill_txt = "\n\nCOMPANY SKILL (the client's master; follow it):\n" + sk.brief()[:7000]
+                for x in body:
+                    pl = sk.plan({"archetype": x.get("archetype"), "title": x.get("title")})
+                    hints[str(x.get("node"))] = {k_: pl[k_] for k_ in ("layout", "use", "avoid", "warnings") if pl.get(k_)}
+        except Exception as _ce:  # noqa: BLE001 - no skill is the plain path
+            swallowed(_ce, "forge.build.company_skill")
         try:
             from meshpool_harness.assistant import HONESTY
             got = _call(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, f"""You write a WHOLE consulting deck as JSON for a
@@ -3302,13 +3313,15 @@ and quote only from that list; the same quantity has one value on one basis on e
 {WRITE[density]}
 {SLIDE_SHAPE}
 {SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
-{help_}
+{help_}{skill_txt}
 Return ONLY JSON: {{"figures": [{{"name": str, "value": str, "basis": str, "facts": [ids]}}], "slides": [one slide JSON
 for each planned slide below, in order, with its node]}}. Planned slides that are agendas or section dividers are
 built by the engine: do not write them.""",
                 (f"The deck's analysis:\n{syn_txt}\n\n" if syn_txt else "")
                 + "Storyline with the dashes under each title (write each slide to prove its title with them):\n"
-                + "\n".join(json.dumps({k_: v_ for k_, v_ in x.items() if k_ != "_viz"}) for x in body)
+                + "\n".join(json.dumps({**{k_: v_ for k_, v_ in x.items() if k_ != "_viz"},
+                                       **({"skill": hints[str(x.get("node"))]} if hints.get(str(x.get("node"))) else {})})
+                           for x in body)
                 + "\n\nFacts (cite by id):\n" + "\n".join(f"{f['id']}: {f['text']}" for f in facts) + sizing_txt,
                 f"{task_id}-deck", 30000)
         except Exception as e:  # noqa: BLE001 - one call per slide is the fallback

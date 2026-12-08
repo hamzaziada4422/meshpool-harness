@@ -45,3 +45,26 @@ def test_an_unusable_reply_falls_back_to_one_call_per_slide(live, tmp_path, monk
     B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
     assert stub.deck_calls == 1 and stub.slide_calls >= 3
     assert len(json.loads((tmp_path / "slides.json").read_text())) == 4
+
+
+def test_the_company_skill_reaches_the_whole_deck_prompt(live, tmp_path, monkeypatch):
+    from engines.forge import company_skill as CS
+
+    class Sk:
+        def brief(self):
+            return "SKILL-BRIEF-MARKER dense, action titles"
+
+        def plan(self, spec):
+            return {"layout": "Chart and takeaway", "use": "to prove a number", "avoid": "", "warnings": []}
+    monkeypatch.setattr(CS, "active", lambda: Sk())
+    monkeypatch.setenv("MH_DECK_MODE", "free")
+    seen = {}
+
+    class Spy(Whole):
+        def chat(self, *, model, messages, **kw):
+            if "write a WHOLE consulting deck" in messages[0]["content"]:
+                seen["sys"], seen["user"] = messages[0]["content"], messages[-1]["content"]
+            return super().chat(model=model, messages=messages, **kw)
+    stub = Spy(lambda who, target, text, n: FP._signoff(who, target, text, n))
+    B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
+    assert "SKILL-BRIEF-MARKER" in seen["sys"] and '"layout": "Chart and takeaway"' in seen["user"]
