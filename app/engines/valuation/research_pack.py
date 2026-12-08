@@ -294,19 +294,26 @@ class Pack:
                  "sources": [r["url"] for r in t["rows"] if r["url"]][:6]}]
 
     # ---- quality
+    def freshness(self, today: dt.date | None = None) -> dict:
+        return freshness(self, today or (dt.date.fromisoformat(self.built) if self.built else None))
+
     def coverage(self) -> dict:
+        fr = self.freshness()
         have = {s: len(self.sections.get(s, [])) for s in SECTIONS}
         missing = {s: n for s, n in REQUIRED.items() if have.get(s, 0) < n}
         undated = sum(1 for s in SECTIONS for f in self.sections.get(s, []) if not f.date)
         unsourced = sum(1 for s in SECTIONS for f in self.sections.get(s, []) if not f.url and f.tier > 1)
         return {"counts": have, "missing_required": missing, "undated": undated, "unsourced": unsourced,
-                "passes": not missing and not unsourced}
+                "stale": bool(fr["stale"] or fr["annual_behind"]), "latest_actuals": fr["labels"],
+                "passes": not missing and not unsourced and not (fr["stale"] or fr["annual_behind"])}
 
     def gate_message(self) -> str:
         c = self.coverage()
         if c["passes"]:
             return "Research pack passes: filings, news, targets and guidance are present and sourced."
         bits = [f"{s}: {c['counts'].get(s, 0)} of {n} needed" for s, n in c["missing_required"].items()]
+        if c["stale"]:
+            bits.append(self.freshness()["message"])
         why = [f"{g['section']}: {g['reason']}" for g in self.gaps][:4]
         return "Research pack is thin (" + "; ".join(bits) + ")." + (" Why: " + " | ".join(why) if why else "")
 
@@ -316,7 +323,7 @@ class Pack:
              "currency": self.currency, "built": self.built, "gaps": self.gaps,
              "tried": [list(t) for t in self.tried],
              "sections": {s: [asdict(f) for f in rows] for s, rows in self.sections.items()},
-             "coverage": self.coverage(), "guidance_anchors": self.guidance_anchors(),
+             "coverage": self.coverage(), "freshness": self.freshness(), "guidance_anchors": self.guidance_anchors(),
              "analyst_targets": self.analyst_targets(), "ratings": self.ratings(), "consensus": self.consensus()}
         return d
 
@@ -375,7 +382,8 @@ class Pack:
     def brief(self, limit: int = 6) -> str:
         """A short block for the builder's prompt: the anchors it must use and the checks it will be held to."""
         t = self.analyst_targets()
-        L = [f"RESEARCH PACK for {self.company} ({self.built}); read it before stage 1. {self.gate_message()}"]
+        L = [f"RESEARCH PACK for {self.company} ({self.built}); read it before stage 1. {self.gate_message()}",
+             "- " + self.freshness()["message"]]
         for a in self.guidance_anchors()[:limit]:
             L.append(f"- Guidance {a['metric']} {a['period']}: {a['low']:g}-{a['high']:g} {a['unit']} ({a['date']}, {a['url']})")
         if t["n"]:
@@ -722,6 +730,44 @@ def _iso_date(s: str) -> str:
     return ""
 
 
+MONTHS = {m: i for i, m in enumerate(("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def _eom(y: int, m: int) -> dt.date:
+    return (dt.date(y + (m == 12), m % 12 + 1, 1) - dt.timedelta(days=1))
+
+
+def period_end(text: str) -> str:
+    """The period a statement covers, as an ISO end date, read from a title or file name: '31-12-2025', '30 Sep 2026',
+    '9M 2026', 'Q3 2026', '3Q-2026', 'H1 2026', 'FY2025', 'Annual Report 2025'. Quarters are calendar quarters; '' if none."""
+    t = urllib.parse.unquote(text or "")
+    best = ""
+    for m in re.finditer(r"(?<!\d)(\d{1,2})[-_/. ](\d{1,2})[-_/. ](20[12]\d)(?!\d)", t):
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        if mo > 12 and d <= 12:
+            d, mo = mo, d
+        if 1 <= mo <= 12 and d in (28, 29, 30, 31):
+            best = max(best, _eom(y, mo).isoformat())
+    for m in re.finditer(r"(?i)(?<!\d)(\d{1,2})[-_ ]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*[-_,. ]*(20[12]\d)", t):
+        best = max(best, _eom(int(m.group(3)), MONTHS[m.group(2).lower()]).isoformat())
+    for m in re.finditer(r"(?i)(?:(?<![A-Za-z0-9])([1-4])[-_ ]?Q[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])Q([1-4])[-_ ]?(?:FY)?[-_ ]?(20[12]\d)|(?<![A-Za-z0-9])([369]|12)M[-_ ]?(?:FY)?(20[12]\d)|(?<![A-Za-z0-9])H([12])[-_ ]?(20[12]\d))", t):
+        g = m.groups()
+        if g[0]:
+            q, y = int(g[0]), int(g[1])
+        elif g[2]:
+            q, y = int(g[2]), int(g[3])
+        elif g[4]:
+            q, y = int(g[4]) // 3, int(g[5])
+        else:
+            q, y = int(g[6]) * 2, int(g[7])
+        best = max(best, _eom(y, q * 3).isoformat())
+    if not best:
+        m = re.search(r"(?i)(?:\bFY[-_ ]?|annual[-_ ]report[-_ ]*|year[-_ ]ended[^0-9]{0,20})(20[12]\d)|(20[12]\d)[-_ ]annual", t)
+        if m:
+            best = dt.date(int(m.group(1) or m.group(2)), 12, 31).isoformat()
+    return best
+
+
 def _host(u: str) -> str:
     return urllib.parse.urlparse(u).netloc.lower().removeprefix("www.")
 
@@ -752,6 +798,72 @@ class Sources:
         from . import filings
         return filings.locate(company, ticker=ticker, country=country, year=year,
                               search=self.search, fetch=self.fetch)
+
+
+def _kind_class(f: Fact) -> str:
+    k = (f.kind or "").lower()
+    if k in ("10-k", "20-f", "40-f", "annual") or re.search(r"(?i)annual report|audited", f.text or ""):
+        return "annual"
+    if k in ("10-q", "interim", "presentation", "6-k", "8-k") or f.section == "earnings_releases":
+        return "interim"
+    return "other"
+
+
+def freshness(pack: "Pack", today: dt.date | None = None, max_months: int = 15) -> dict:
+    """What the newest actuals are, so a model never labels a reported year an estimate. Reads the period ends of the
+    filings and releases: the latest annual, the latest interim after it (with how many months it covers), and the
+    newest actual of any kind. `stale` when that newest actual is more than `max_months` before today; `annual_behind`
+    when the latest annual is that old (a full year or more of reported results the model would wrongly forecast)."""
+    today = today or dt.date.today()
+    ann = inter = newest = None
+    for sec in ("filings", "earnings_releases"):
+        for f in pack.get(sec):
+            pe = f.period if re.fullmatch(r"20\d\d-\d\d-\d\d", f.period or "") else ""
+            if not pe or pe > today.isoformat():
+                continue
+            c = _kind_class(f)
+            row = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
+            if newest is None or (pe, -f.tier) > (newest["end"], -newest["tier"]):      # same period: the primary document wins
+                newest = row
+            if c == "annual" and (ann is None or (pe, -f.tier) > (ann["end"], -ann["tier"])):
+                ann = row
+    if ann:
+        for sec in ("filings", "earnings_releases"):
+            for f in pack.get(sec):
+                pe = f.period if re.fullmatch(r"20\d\d-\d\d-\d\d", f.period or "") else ""
+                if pe and ann["end"] < pe <= today.isoformat() and (inter is None or (pe, -f.tier) > (inter["end"], -inter["tier"])):
+                    inter = {"end": pe, "url": f.url, "form": f.kind, "title": f.text[:90], "tier": f.tier}
+    out = {"today": today.isoformat(), "latest_annual": None, "latest_interim": None, "newest_actual": newest,
+           "months_old": None, "stale": True, "annual_behind": True, "labels": {}, "message": ""}
+    cut = (today - dt.timedelta(days=int(max_months * 30.44))).isoformat()
+    if ann:
+        ae = dt.date.fromisoformat(ann["end"])
+        out["latest_annual"] = {**ann, "label": f"FY{ae.year}"}
+        out["labels"]["annual"] = f"FY{ae.year} (year ended {ann['end']})"
+        out["annual_behind"] = ann["end"] < cut
+        if inter:
+            ie = dt.date.fromisoformat(inter["end"])
+            n = max(1, round(((ie.year - ae.year) * 12 + ie.month - ae.month) / 3) * 3)
+            n = min(n, 12)
+            lab = f"{n}M FY{ae.year + 1}" if n < 12 else f"FY{ie.year}"
+            out["latest_interim"] = {**inter, "label": lab, "months": n}
+            out["labels"]["interim"] = f"{lab} (period ended {inter['end']}, {n} months)"
+    if newest:
+        ne = dt.date.fromisoformat(newest["end"])
+        out["months_old"] = round((today - ne).days / 30.44, 1)
+        out["stale"] = newest["end"] < cut
+    if not newest:
+        out["message"] = ("No reported period could be dated from the filings found: treat every actual as unknown and do not "
+                          "label any year an estimate until the latest annual and interim results are found.")
+    elif out["stale"] or out["annual_behind"]:
+        out["message"] = (f"STALE: the newest actual found ends {newest['end']} ({out['months_old']} months before {today}); "
+                          f"latest annual {ann['end'] if ann else 'not found'}. More recent results almost certainly exist: "
+                          "find them (company IR page, exchange disclosures) before forecasting; never call a past year an estimate.")
+    else:
+        out["message"] = (f"Latest actuals: {out['labels'].get('annual', 'annual n/a')}"
+                          + (f"; {out['labels']['interim']}" if inter else "; no interim after it found")
+                          + f". Forecast starts after {newest['end']}; anything before it is actual, never an estimate.")
+    return out
 
 
 def _try(pack: Pack, name: str, fn, *a, **k):
@@ -829,7 +941,7 @@ def collect_sec(pack: Pack, src: Sources, days: int, today: dt.date):
             codes = [c.strip() for c in items.split(",") if c.strip()]
             if "2.02" in codes or (form == "6-K" and re.search(r"(?i)result|earnings", cols["primaryDocDescription"][i] if i < len(cols["primaryDocDescription"]) else "")):
                 pack.add(Fact("earnings_releases", f"{title} reported results (8-K item 2.02), filed {day}", date=day, url=url,
-                              publisher="SEC EDGAR", kind=form, period=rep, tier=1, via="sec"))
+                              publisher="SEC EDGAR", kind=form, period="", tier=1, via="sec"))   # an 8-K's report date is the event, not a period end
                 if pulled < 3:
                     pulled += 1
                     _try(pack, "sec:release", _read_release, pack, src, base, url, day)
@@ -878,8 +990,8 @@ def _read_release(pack: Pack, src: Sources, base: str, main_url: str, day: str):
             nm = it.get("name", "")
             if re.search(r"(?i)(ex[-_]?99|exhibit99|press|release)", nm) and nm.lower().endswith((".htm", ".html", ".txt")):
                 urls.append(f"{base}/{nm}")
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as e:  # noqa: BLE001 - the filing index is optional: fall back to the 8-K body, and say why
+        pack.tried.append(("sec:index", base, f"no exhibit list ({type(e).__name__}); reading the 8-K itself"))
     for u in (urls[:2] or [main_url]):
         d = src.fetch(u)
         text = d.get("text", "") if isinstance(d, dict) else str(d)
@@ -889,29 +1001,179 @@ def _read_release(pack: Pack, src: Sources, base: str, main_url: str, day: str):
             pack.add(f)
 
 
-def collect_issuer(pack: Pack, src: Sources, year: int | None):
+def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | None = None):
     """Any country: the company's investor pages and the exchange's disclosures (filings.locate). Annual and interim
-    statements go to filings, presentations and releases to earnings_releases; their text is read for guidance."""
-    res = src.locate(pack.company, pack.ticker, pack.country, year)
-    items = getattr(res, "filings", None) or (res.get("filings") if isinstance(res, dict) else []) or []
-    read = 0
-    for f in items[:12]:
-        def g(k, d=""):
-            return f.get(k, d) if isinstance(f, dict) else getattr(f, k, d)
-        url, title, kind = g("url") or "", g("title") or "", g("kind") or ""
-        when = _iso_date(title) or _iso_date(urllib.parse.unquote(url)) or ""
-        pres = kind == "presentation" or re.search(r"(?i)presentation|earnings|release|عرض|نتائج", title + " " + url)
-        sec = "earnings_releases" if pres and kind != "annual" else "filings"
-        pack.add(Fact(sec, title or url.rsplit("/", 1)[-1], date=when, url=url, publisher=_host(url) or "issuer",
-                      kind=str(kind or sec), period=str(g("year") or ""), tier=1, via="issuer"))
-        if sec == "earnings_releases" and read < 3:
-            read += 1
-            d = _try(pack, "issuer:read", src.fetch, url)
-            text = d.get("text", "") if isinstance(d, dict) else str(d or "")
-            for fact in read_guidance(text, url, _host(url), when, pack.currency) + read_consensus(text, url, _host(url), when, pack.currency) + read_kpis(text, url, _host(url), when):
-                pack.add(fact)
-    if not items:
+    statements go to filings, presentations and releases to earnings_releases; their text is read for guidance. When the
+    newest actual found is stale (see freshness), the locator is asked again for the last two fiscal years."""
+    today = today or dt.date.today()
+    seen: set = {f.url for s_ in ("filings", "earnings_releases") for f in pack.get(s_)}
+    read = [0]
+
+    def take(res):
+        items = res if isinstance(res, list) else (getattr(res, "filings", None) or (res.get("filings") if isinstance(res, dict) else []) or [])
+        for f in items[:16]:
+            def g(k, d=""):
+                return f.get(k, d) if isinstance(f, dict) else getattr(f, k, d)
+            url, title, kind = g("url") or "", g("title") or "", g("kind") or ""
+            if not url or url in seen:
+                continue
+            seen.add(url)
+            pe = g("period") or period_end(title) or period_end(url) or (dt.date(int(g("year")), 12, 31).isoformat() if g("year") and kind == "annual" else "")
+            when = _iso_date(title) or _iso_date(urllib.parse.unquote(url)) or ""
+            pres = kind == "presentation" or re.search(r"(?i)presentation|earnings|release|عرض|نتائج", title + " " + url)
+            sec = "earnings_releases" if pres and kind != "annual" else "filings"
+            pack.add(Fact(sec, title or url.rsplit("/", 1)[-1], date=when, url=url, publisher=_host(url) or "issuer",
+                          kind=str(kind or sec), period=pe or str(g("year") or ""), tier=1, via="issuer"))
+            if sec == "earnings_releases" and read[0] < 3:
+                read[0] += 1
+                d = _try(pack, "issuer:read", src.fetch, url)
+                text = d.get("text", "") if isinstance(d, dict) else str(d or "")
+                for fact in read_guidance(text, url, _host(url), when, pack.currency) + read_consensus(text, url, _host(url), when, pack.currency) + read_kpis(text, url, _host(url), when):
+                    pack.add(fact)
+        return bool(items)
+
+    ir_got = _try(pack, "ir_pages", read_ir_pages, pack, src, today, take) or False
+    got = ir_got
+    fr = freshness(pack, today)
+    if not ir_got or fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
+        got = take(_try(pack, "locate", src.locate, pack.company, pack.ticker, pack.country, year) or {}) or got
+        fr = freshness(pack, today)
+    if fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
+        for y in (today.year - 1, today.year):
+            if year == y:
+                continue
+            got = take(_try(pack, f"issuer:locate{y}", src.locate, pack.company, pack.ticker, pack.country, y) or {}) or got
+    fr = freshness(pack, today)
+    if fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
+        chase_latest(pack, src, today, seen)
+    if not got and not pack.get("filings") and not pack.get("earnings_releases"):
         pack.gap("filings", "no investor-relations or exchange documents found by the locator")
+
+
+def _link_pairs(d) -> list:
+    out = []
+    for ln in (d.get("links") if isinstance(d, dict) else None) or []:
+        if isinstance(ln, dict):
+            out.append((ln.get("text", ""), ln.get("url", "")))
+        elif isinstance(ln, (tuple, list)) and len(ln) == 2:
+            out.append((str(ln[0]), str(ln[1])))
+        elif isinstance(ln, str):
+            out.append(("", ln))
+    return out
+
+
+def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take, website: str = "") -> bool:
+    """The company's own results page, read directly (no search engine). Start from a verified address when there is
+    one (ir_pages.SEEDS); otherwise ticker -> website (profile page) -> investor sub-domain, usual paths and the
+    homepage's own investor links -> the results page it leads to (two hops at most). A page counts when it lists
+    dated documents; each document gets its period and how that was read (title, file, upload month, page heading)."""
+    from . import ir_pages
+    visited: set = set()
+    fetched = [0]
+
+    def read(u):
+        if u in visited or fetched[0] >= 14:
+            return None, []
+        visited.add(u)
+        fetched[0] += 1
+        d = None
+        for _ in range(2):
+            d = _try(pack, f"ir:{_host(u)}", src.fetch, u)
+            if d and _link_pairs(d):
+                break
+        if not d:
+            return None, []
+        pairs = ir_pages.label_by_sequence(d.get("text", "") if isinstance(d, dict) else "", _link_pairs(d))
+        return pairs, ir_pages.parse_links(pairs, today, base=u)
+
+    def accept(u, docs, how):
+        keep = []
+        for kind, n in (("annual", 3), ("interim", 6), ("release", 6)):
+            keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated" and x["lang"] == "en"][:n]
+        take([{"url": x["url"], "title": x["title"] + ("" if x["period_how"] == "title" else f" [period from {x['period_how']}]"),
+               "kind": "presentation" if x["kind"] == "release" else x["kind"], "period": x["period"]} for x in keep])
+        pack.tried.append(("ir:found", u, f"{len(docs)} dated documents via {how}"))
+
+    for u in ir_pages.seed_urls(pack.ticker):
+        _, docs = read(u)
+        if docs:
+            accept(u, docs, "verified address")
+            return True
+    web = website
+    if not web and pack.ticker:
+        d = _try(pack, "ir:profile", src.fetch, ir_pages.profile_url(pack.ticker))
+        web = ir_pages.website_from_profile(d.get("text", "") if isinstance(d, dict) else "")
+        if web:
+            pack.tried.append(("ir:website", ir_pages.profile_url(pack.ticker), web))
+    if not web:
+        pack.gap("filings", "company website unknown (no profile page for the ticker); results-page discovery skipped")
+        return False
+    queue = ir_pages.candidate_pages(web)
+    home = f"https://{urllib.parse.urlparse(web if '://' in web else 'https://' + web).netloc}/"
+    hp, _ = read(home)
+    if hp:
+        queue = ir_pages.ir_links(hp, home) + queue
+    found = annual = False
+    for hop in range(2):
+        nxt = []
+        for u in list(dict.fromkeys(queue)):
+            if annual:
+                break
+            pairs, docs = read(u)
+            if docs:
+                accept(u, docs, f"{web} -> {'results page' if hop else 'investor page'}")
+                found = True
+                annual = annual or any(x["kind"] == "annual" and x["scope"] == "consolidated" for x in docs)
+            elif pairs:
+                nxt += ir_pages.ir_links(pairs, u, words=ir_pages.RESULT_WORDS)
+        queue = nxt
+        if not queue or annual:
+            break
+    if found:
+        return True
+    pack.gap("filings", f"no results page with dated documents found from {web} (tried {fetched[0]} pages)")
+    return False
+
+
+def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
+    """Targeted searches for the newest results when the locator stopped early: the last two fiscal years' earnings
+    releases, annual results and the interim periods since (9M, H1, Q1-Q3 of this year). A hit counts only when its title,
+    snippet or file name names the company and a period end after what the pack already holds."""
+    name = pack.company
+    toks = [t for t in re.findall(r"[a-z0-9]{4,}", name.lower()) if t not in ("food", "foods", "industries", "company", "group", "holding")] or \
+        re.findall(r"[a-z0-9]{3,}", name.lower())[:1]
+    y = today.year
+    qs = [f"{name} FY{y - 1} earnings release", f"{name} {y - 1} annual results", f"{name} 9M {y} results", f"{name} Q3 {y} results",
+          f"{name} H1 {y} results", f"{name} 1H {y} earnings release", f"{name} FY{y - 1} financial statements"]
+    if pack.ticker:
+        qs.append(f"{pack.ticker.split('.')[0]} {y} results press release")
+    best = freshness(pack, today)["newest_actual"]
+    floor = best["end"] if best else ""
+    found = 0
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(lambda q: _try(pack, f"chase:{q[:34]}", src.search, q, 8) or [], qs))
+    for q, rows in zip(qs, results):
+        for r in rows:
+            u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
+            blob = f"{title} {desc} {urllib.parse.unquote(u)}"
+            low = blob.lower()
+            who = f"{title} {urllib.parse.unquote(u)}".lower()
+            if u in seen or not any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", who) for t in toks):
+                continue
+            if not re.search(r"(?i)results|earnings|release|financial|annual report|statements?|presentation|quarter", blob) or \
+                    re.search(r"(?i)wikipedia\.org|wikimedia", u):
+                continue
+            pe = period_end(title) or period_end(urllib.parse.unquote(u))      # not the snippet: its dates are publication dates
+            if not pe or pe <= floor or pe > today.isoformat():
+                continue
+            seen.add(u)
+            annual = bool(re.search(r"(?i)annual|full[- ]year|\bFY|12M|year ended", blob)) and pe[5:7] == "12" and not re.search(r"(?i)\b(9M|6M|H[12]|[1-4]Q|Q[1-4])\b", title)
+            sec = "earnings_releases" if re.search(r"(?i)release|presentation|results|earnings", blob) and not (annual and re.search(r"(?i)statements?", blob)) else "filings"
+            pack.add(Fact(sec, _norm(title) or u.rsplit("/", 1)[-1], date=_iso_date(desc) or "", url=u, publisher=_host(u), kind="annual" if annual else "interim",
+                          period=pe, tier=2, via="chase"))
+            found += 1
+    return found
 
 
 def collect_news(pack: Pack, src: Sources, days: int, today: dt.date, limit: int = 40):
@@ -1141,7 +1403,7 @@ def build(company: str, ticker: str = "", country: str = "", currency: str = "",
     if us and ticker:
         _try(pack, "sec", collect_sec, pack, src, days, today)
     if left() and (not us or not pack.get("filings")):
-        _try(pack, "issuer", collect_issuer, pack, src, year)
+        _try(pack, "issuer", collect_issuer, pack, src, year, today)
     if left():
         _try(pack, "news", collect_news, pack, src, days, today)
     if left():
