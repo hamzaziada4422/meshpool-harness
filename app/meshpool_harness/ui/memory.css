@@ -380,3 +380,15 @@
 /* five tabs plus search and three buttons no longer fit one row at 1280px: Review was clipped to "Revi" */
 .gbar:has(#memQ){flex-wrap:wrap;row-gap:8px}.gbar:has(#memQ) .gtabs{flex:none;overflow:visible}
 .gbar:has(#memQ) .btn,.gbar:has(#memQ) .gtabs button{white-space:nowrap}
+
+.firstcards.confirm{grid-template-columns:1fr}
+.firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
+.pvmiss{margin:8px 0;font-size:13px}
+
+body.calm .chkwrap,body.calm .chk010,body.calm .goalcheck,body.calm .rev010,body.calm details.notedet.fold,body.calm .note.receipt{display:none}
+.dropzone{display:flex;flex-direction:column;align-items:center;gap:8px;max-width:640px;margin:16px auto;padding:32px 24px;border:2px dashed var(--line);border-radius:var(--r-l);background:var(--surface);color:var(--ink-2);text-align:center;cursor:pointer}
+.dropzone b{color:var(--ink);font-size:var(--fs-l)}
+.dropzone:hover,.dropzone:focus-visible,.dropzone.over{border-color:var(--accent);background:var(--hover)}
+.dropzone .dzname{display:block;width:100%;max-width:320px;margin-top:8px}
+.dropzone .dzname input{width:100%;box-sizing:border-box;border:1px solid var(--line-3);border-radius:var(--r-s);padding:8px 12px;background:var(--surface);text-align:center}
+.sel.mdl em.rectag{font-size:12px;opacity:.7;margin-inline-start:8px}

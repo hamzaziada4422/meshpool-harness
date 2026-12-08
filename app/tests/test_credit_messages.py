@@ -166,7 +166,8 @@ def test_page_code_for_credit_and_starters():
     assert 'openSettings(ev.quota ? "billing" : "general")' in app
     assert "Your key works, but your account has no credit left." in app and 'id="oBack"' in app
     home010 = (UI / "home.js").read_text()
-    # client-ready WS5: the "Try it on a sample" card runs the sample when clicked, and its text says so first
+    # client-ready WS5: the "Try it on a sample" card copies the sample on the first click and runs it on a second, confirmed one; its text says so first
     block = home010[home010.index("function firstCards"):home010.index("async function away010")]
     assert "sendNow" in block and "/api/firstrun/samples" in block
-    assert "It starts right away." in (UI / "strings" / "en.json").read_text(encoding="utf-8")
+    # M32 / D5: the first click copies the files and shows the cap; sending needs the second click
+    assert "Nothing is sent until you confirm" in (UI / "strings" / "en.json").read_text(encoding="utf-8")

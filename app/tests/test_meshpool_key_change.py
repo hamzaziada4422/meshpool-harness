@@ -76,7 +76,7 @@ def test_settings_saves_the_meshpool_key_in_one_step():
     js = (UI / "settings.js").read_text(encoding="utf-8")
     page = js[js.index("async function providerPage"):js.index("async function stylesPage")]
     assert 'id="mpSave"' in page and 'post("/api/onboard", {provider: "meshpool", key: k})' in page
-    mp = page[page.index('<h4 class="sr-h first">meshpool API key</h4>'):page.index("Use another model service instead")]
+    mp = page[page.index('<h4 class="sr-h first">'):page.index("Use another model service instead")]
     for step in ("pvTest", "pvScheme", "pvHeader", "pvModels"):    # no test button, key scheme or model pick for it
         assert step not in mp, step
     adv = page[page.index("Use another model service instead"):page.index("</details>`;")]

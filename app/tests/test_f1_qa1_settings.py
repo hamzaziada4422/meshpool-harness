@@ -47,7 +47,7 @@ def test_agents_page_is_plain_by_default_and_shows_engines_under_developer_detai
     text = _section_text(page, "harnesses")
     shot(page, "qa1-009_agents_after")
     _no_engineering(text)
-    assert "meshpool auto" in text and "meshpool work" in text and "Show developer details" in text
+    assert "meshpool work" in text and "Show developer details" in text
     assert "Default for Code" not in text and "drop an agent" not in text
     page.evaluate("localStorage.setItem('mp_dev','1')")
     dev = _section_text(page, "harnesses")

@@ -120,6 +120,9 @@ def test_the_sample_card_produces_a_file(page, app):
     assert order
     assert page.is_visible("#fcOwn")
     page.click("#fcSample")
+    page.wait_for_selector("#fcGo", timeout=30000)           # D5: the first click copies the files; nothing is sent yet
+    assert page.evaluate("() => !S.cur")
+    page.click("#fcGo")
     page.wait_for_function("() => S.cur && S.cur.view && S.cur.view.workdir", timeout=60000)
     # Ask before changing files (the default): the write waits for the user's yes, as it would for a real user
     page.wait_for_selector("button:has-text('Allow just this')", timeout=60000)

@@ -234,15 +234,28 @@ def check(root=".") -> list[dict]:
     return out
 
 
+def _no_model_ready() -> bool:
+    """True when no provider can answer yet (no key and no sign-in): the same test `meshpool check` calls "nothing yet"."""
+    try:
+        from meshpool_harness import providers as PV
+        return not any(PV.ready(p) for p in PV.PROVIDERS)
+    except Exception:
+        return False
+
+
 def report(root=".") -> tuple[str, int]:
     """(text, exit code): 1 when any error was found."""
     rows = check(root)
-    if not rows:
+    nokey = _no_model_ready()
+    if not rows and not nokey:
         return "No problems found in meshpool's settings, hooks, rules, MCP servers, skills or sub-agents.", 0
-    lines = []
+    if not rows:
+        return ("No API key yet. Run meshpool setup.\n"
+                "Nothing else is wrong in meshpool's settings, hooks, rules, MCP servers, skills or sub-agents."), 0
+    lines = ["warning: No API key yet. Run meshpool setup."] if nokey else []
     for lvl in ("error", "warning", "info"):
         for r in (x for x in rows if x["level"] == lvl):
             lines.append(f"{lvl}: {r['file']}: {r['problem']}")
     n = sum(1 for r in rows if r["level"] == "error")
-    lines.append(f"{n} error{'s' if n != 1 else ''}, {sum(1 for r in rows if r['level'] == 'warning')} warning(s).")
+    lines.append(f"{n} error{'s' if n != 1 else ''}, {sum(1 for r in rows if r['level'] == 'warning') + (1 if nokey else 0)} warning(s).")
     return "\n".join(lines), 1 if n else 0

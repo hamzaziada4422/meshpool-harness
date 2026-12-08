@@ -188,7 +188,11 @@ def test_billing_text_matches_the_provider(page):  # noqa: F811
           S.settings = Object.assign({}, s0, {provider: p, fields: [{key: 'MESHPOOL_BASE_URL', value: 'https://api.openai.com/v1'}]});
           out[p] = billingText({set: true}); }
         S.settings = s0; return out; }""")
-    assert got["meshpool"].startswith("A meshpool key is saved"), got   # the product name is lowercase in the UI (0.0.18)
+    # M34: the text follows the host the key is for, not the provider label: a key for api.openai.com is billed by OpenAI
+    assert "A meshpool key is saved" not in got["meshpool"] and "api.openai.com" in got["meshpool"], got
+    own = page.evaluate("""() => { const s0 = S.settings; S.settings = Object.assign({}, s0, {provider: 'meshpool', fields: [{key: 'MESHPOOL_BASE_URL', value: 'https://api.meshpool.ai/v1'}]});
+        const r = billingText({set: true}); S.settings = s0; return r; }""")
+    assert own.startswith("A meshpool key is saved"), own   # the product name is lowercase in the UI (0.0.18)
     assert "Meshpool key is saved" not in got["custom"] and "api.openai.com" in got["custom"], got
     assert "Meshpool key is saved" not in got["chatgpt"] and "ChatGPT" in got["chatgpt"], got
     assert page.errors == [], page.errors
