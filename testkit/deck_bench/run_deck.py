@@ -33,6 +33,7 @@ PROMPTS = {
           "Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number "
           "tied to a filing or a dated source."),
     "g": "board paper for a hospital group: should it build a new cancer centre or partner with an existing provider",
+    "h": "Make a short explainer deck on the water cycle for a general audience.",
 }
 
 
