@@ -144,3 +144,59 @@ def test_add_slides_on_a_deck_that_does_not_exist_points_to_make_deck(tmp_path, 
     OJ, O = _office(tmp_path, monkeypatch)
     text, failed = O.add_slides("nothing here.pptx", "add a slide")
     assert failed and "make_deck" in text
+
+
+# ---- golden case: a two-company workbook and a brief that swaps or invents the rows -------------------------------------
+def _two_company_workbook(path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    f = wb.active
+    f.title = "ADJ. FS F"
+    f.append(["Ferrari N.V. adjusted financials", "EUR m"])
+    f.append(["Revenue", 6634, 7202, 7681, 8080, 8479, 8877])
+    f.append(["Net income", 1543, 1716, 1861, 1979, 2097, 2214])
+    p = wb.create_sheet("ADJ. FS P")
+    p.append(["Pirelli & C. adjusted financials", "EUR m"])
+    p.append(["Revenue", 6750, 6919, 7127, 7377, 7672, 7979])
+    p.append(["Net income", 454, 466, 480, 488, 516, 529])
+    wb.save(path)
+
+
+def test_a_brief_that_swaps_two_companies_rows_or_invents_a_series_is_refused(tmp_path, monkeypatch):
+    from meshpool_harness.agent import series_check as SC
+    xl = tmp_path / "model.xlsx"
+    _two_company_workbook(xl)
+    good = ("Ferrari revenue 6,634 7,202 7,681 8,080 8,479 8,877\nPirelli revenue 6,750 6,919 7,127 7,377 7,672 7,979\n"
+            "Ferrari net income 1,543 1,716 1,861 1,979 2,097 2,214\nPirelli net income 454 466 480 488 516 529")
+    assert SC.audit(good, [xl]) == []
+    swapped = good.replace("Pirelli revenue 6,750 6,919 7,127 7,377 7,672 7,979", "Pirelli revenue 6,634 7,202 7,681 8,080 8,479 8,877")
+    bad = SC.audit(swapped, [xl])
+    joined = " ".join(bad).lower()
+    assert bad and "adj. fs f" in joined and "ferrari" in joined and "pirelli" in joined
+    invented = good + "\nFerrari EBITDA 1,019 1,138 1,198 1,272 1,340 1,396"
+    bad = SC.audit(invented, [xl])
+    assert len(bad) == 1 and "not in any row" in bad[0]
+    assert SC.audit("Ferrari growth 3.1% 7.5%", [xl]) == [] and SC.audit(swapped, []) == []
+
+
+def test_make_deck_refuses_a_swapped_brief_and_builds_nothing(tmp_path, monkeypatch):
+    OJ, O = _office(tmp_path, monkeypatch)
+    xl = tmp_path / "model.xlsx"
+    _two_company_workbook(xl)
+    built = []
+    monkeypatch.setattr(O, "_engine", lambda *a, **k: (built.append(a) or "built", False))
+    req = "Pirelli revenue 6,634 7,202 7,681 8,080 8,479 8,877\nFerrari net income 454 466 480 488 516 529"
+    text, failed = O.make_deck(req, files=[str(xl)])
+    assert failed and not built and "do not match the workbook" in text and "by name" in text
+    monkeypatch.setenv("MH_FIGURE_AUDIT", "0")
+    O.make_deck(req, files=[str(xl)], brief_ok=True)
+
+
+def test_two_companies_with_the_same_margin_series_are_flagged(tmp_path):
+    from meshpool_harness.agent import series_check as SC
+    xl = tmp_path / "model.xlsx"
+    _two_company_workbook(xl)
+    req = "Ferrari EBITDA margin 26.3% 26.7% 27.2%\nPirelli EBITDA margin 26.3% 26.7% 27.2%"
+    bad = SC.audit(req, [xl])
+    assert len(bad) == 1 and "copied" in bad[0] and "pirelli" in bad[0].lower()
+    assert SC.audit("Ferrari EBITDA margin 26.3% 26.7% 27.2%\nPirelli EBITDA margin 14.7% 14.6% 14.7%", [xl]) == []

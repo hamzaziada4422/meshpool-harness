@@ -269,6 +269,26 @@ def invented_figures(request: str, asked: str, file_texts: list[str] | None = No
     return out
 
 
+def _figure_audit(request: str, files: list | None) -> str:
+    """"" when the series in the request match the workbook they come from; else the refusal (series_check.py)."""
+    # 0 stops a deck brief being checked against the workbook it says its figures come from (swapped or invented series)
+    if os.environ.get("MH_FIGURE_AUDIT", "1") == "0":
+        return ""
+    try:
+        from meshpool_harness.agent import series_check as SC
+        paths, _ = OJ.resolve_files(_project(), files)
+        bad = SC.audit(request, paths)
+    except Exception as e:  # noqa: BLE001 - the audit is a safeguard, never the reason nothing is built
+        swallowed(e, "office_mcp_server.figure_audit")
+        return ""
+    if not bad:
+        return ""
+    return ("Refused, nothing was built: the figures in this brief do not match the workbook it comes from. "
+            + " ".join(f"({i}) {b}." for i, b in enumerate(bad, 1))
+            + " Read the sheet for each company by name (the sheet's own rows, not a search of the whole workbook), "
+              "keep the company and the cell with every figure, and call make_deck again with those values. A figure "
+              "you worked out yourself needs its formula in the request.")
+
 def _input_texts(files: list | None) -> list[str]:
     from meshpool_harness.agent.honesty import read_text
     paths, _ = OJ.resolve_files(_project(), files)
@@ -282,6 +302,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     """Settle the brief first (engines/forge/brief.py): if the request and fields leave audience, density, length
     or look open, return the questions (BRIEF NEEDED) instead of building. brief_ok, "use defaults" in the request,
     or a headless run (MH_ASK_AUTO=1) builds with the recommended answers."""
+    wrong = _figure_audit(request, files)
+    if wrong:
+        return wrong, True
     made_up = invented_figures(request, str(getattr(_CALL, "asked", None) or ""), _input_texts(files))
     if made_up:                                    # never a deck built on the user's figures that the user never gave
         return ("Refused, nothing was built: the request gives figures for the user's own business that the user did "
