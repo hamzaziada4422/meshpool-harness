@@ -95,7 +95,15 @@ def test_try_again_after_an_outage_continues_instead_of_rewinding(monkeypatch):
     assert started == [(A.RESUME_NEXT, True)]
 
 
-def test_try_again_after_another_error_still_resends_the_message(monkeypatch):
+@pytest.mark.parametrize("text", ["The endpoint rejected the API key.", "Out of credits (HTTP 402).",
+                                  "The model is busy right now (rate limited). (HTTP 429)"])
+def test_try_again_after_any_error_continues_the_work(text):
     s = _session()
-    s.events += [{"type": "user", "text": "hi"}, {"type": "error", "text": "The endpoint rejected the API key."}]
+    s.events += [{"type": "user", "text": "hi"}, {"type": "tool_end"}, {"type": "error", "text": text}]
+    assert s._ended_on_outage(0)
+
+
+def test_stop_is_not_resumed():
+    s = _session()
+    s.events += [{"type": "user", "text": "hi"}, {"type": "error", "text": "x"}, {"type": "interrupted", "text": "Stopped."}]
     assert not s._ended_on_outage(0)

@@ -3839,15 +3839,15 @@ class Session:
         return {"retrying": True}
 
     def _ended_on_outage(self, pos: int) -> bool:
-        """The turn that began at events[pos] ended on a lost connection or a service outage, with the model's own
-        conversation intact: Try again then continues it (every tool result so far stays) instead of rewinding."""
+        """The turn that began at events[pos] ended on an error (lost connection, outage, rate limit, credits or quota
+        spent, provider error, a cut-off reply), with the model's own conversation intact: Try again then continues
+        it (every tool result so far stays) instead of rewinding and starting over."""
         if os.environ.get("MH_RETRY_RESUMES", "1") == "0" or self.harness.get("type") not in (None, "", "builtin"):
             return False
         with self.lock:
             evs = list(self.events[pos:])
         out = _turn_outcome(evs)
-        return bool(out["error"] and (out["net"] or _CONN_RE.search(out["error"].get("text") or ""))
-                    and not out["interrupted"] and getattr(self.agent, "messages", None))
+        return bool(out["error"] and not out["interrupted"] and getattr(self.agent, "messages", None))
 
     def _resume_in_place(self) -> dict:
         """Continue the stopped turn from the last completed step: the conversation as it stands plus one line."""
@@ -3856,7 +3856,7 @@ class Session:
         token = self._claim_turn()
         if token is None:
             return {"retrying": False, "busy": True}
-        self.emit({"type": "status", "text": "Connection is back. Resuming where it stopped."})
+        self.emit({"type": "status", "text": "Resuming where it stopped. Everything done so far is kept."})
         self._start_turn(RESUME_NEXT, None, token, cont=True)
         return {"retrying": True, "resumed": True}
 

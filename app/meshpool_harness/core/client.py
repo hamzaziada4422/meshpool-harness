@@ -169,8 +169,9 @@ def is_connection_loss(msg: str) -> bool:
     """True when a failed call means the network (not the service) is gone: the request never reached the endpoint or
     its reply was cut off. Such a call is resent, with backoff, until the connection is back (OFFLINE_BUDGET_S)."""
     import re
-    if re.search(r"refused|ECONNREFUSED", msg or "", re.I):
-        return False                          # the host answered and nothing listens: a stopped service, not a cut line
+    if re.search(r"refused|ECONNREFUSED|endpoint is down|marked down", msg or "", re.I):
+        return False                          # a refused port is a stopped service, not a cut line; a down endpoint
+                                              # was already waited for by the gateway
     return bool(re.search(r"HTTP 0|connection (?:problem|reset|aborted|error|lost)|timed out|urlopen error|"
                           r"Name or service not known|nodename nor servname|getaddrinfo|Network is unreachable|"
                           r"No route to host|Temporary failure in name resolution|EOF occurred|Broken pipe|"
