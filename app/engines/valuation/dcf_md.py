@@ -707,8 +707,8 @@ def grade(path: str, deck: str | None = None, values=None) -> dict:
         got += w * {"pass": 1.0, "review": 0.5, "fail": 0.0}[it["status"]]
     blocking = sum(1 for it in items if it["status"] == "fail" and it["severity"] == "blocking")
     score = round(10 * got / tot, 1) if tot else None
-    if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 7.5 less 0.2 for each one
-        score = round(min(score, 7.5 - 0.2 * blocking), 1)
+    if score is not None and blocking:           # an MD does not average: a blocking miss caps the score at 6.0 less 0.5 for each one (r11: 7.1 here, 5.6 from the MD)
+        score = round(min(score, 6.0 - 0.5 * blocking), 1)
         score = max(score, 0.0)
     # two terminal values more than half apart is the reviewer's first objection (M19): never a pass (audit M47: 9.2 and 9.7
     # passed while the cover said "Not ready to send")
