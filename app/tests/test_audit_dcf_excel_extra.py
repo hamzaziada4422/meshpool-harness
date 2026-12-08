@@ -129,3 +129,29 @@ def test_revenue_from_reported_segments_gets_its_own_tab_and_ties_to_the_dcf(tmp
     bad = SN.build_dcf(TV._egp(), tmp_path / "bad.xlsx", market={"country": "Egypt", "industry": "Apparel", "revenue_build": {
         "segments": [dict(segs[0], revenue_m=rev * 0.2), dict(segs[1], revenue_m=rev * 0.2)]}})
     assert not bad["revenue_build"]["used"] and "add up" in bad["revenue_build"]["why"]
+
+
+def test_three_named_peers_set_the_exit_multiple_as_their_median(tmp_path, monkeypatch):
+    """M27 fixed in the system: a researched peer table is the exit multiple's source, not a sentence the model must write."""
+    import json
+    import test_dcf_md as TD
+    from engines.valuation import dcf_md
+    from meshpool_harness.agent import office_mcp_server as O
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    monkeypatch.setenv("MESHPOOL_PROJECT", str(proj))
+    spec = json.loads(TD.SPEC.read_text())
+    peers = [{"name": n, "ev_ebitda": m, "source": "Company filings and closing prices, 20 Nov 2026"}
+             for n, m in (("Deere", 12.1), ("Caterpillar", 11.8), ("CNH", 9.4))]
+    ans = {"beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US machinery unlevered beta corrected for cash, 1.10, January 2026, 10-K peers",
+           "debt_weight": 0.1, "debt_weight_source": "Net debt over market capitalisation, 10-K and closing price, November 2026, Example Industrial",
+           "peer_multiples": peers}
+    text, failed = O._dcf_from_scanned_now(None, company="Example Industrial Co", country="United States", industry="Machinery",
+                                           filename="ex.xlsx", financials=spec, revenue_build=dict(TD.SPEC_BUILD), answers=ans)
+    assert not failed, text
+    g = dcf_md.grade(str(proj / "ex.xlsx"))
+    item = next(x for x in g["items"] if x["key"] == "exit_peers")
+    assert item["status"] == "ok" or item["status"] == "pass", item
+    assert "peers named" in item["detail"], item

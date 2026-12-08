@@ -1195,6 +1195,13 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         for k_, v_ in (ho_.get("args") or {}).items():
             if given.get(k_) in (None, ""):
                 given[k_] = v_
+        pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
+               and x.get("name")]
+        if len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the named peer set's median
+            import statistics as _ST
+            ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
+            ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
+                                            + " (each peer's source and date on the Multiples tab)")
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
