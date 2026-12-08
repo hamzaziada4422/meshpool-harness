@@ -5275,6 +5275,13 @@ class Agent(GuardsMixin):
                     # Edita on Sonnet, Dec 2026: one empty reply after 8 minutes of research ended the chat with no file.
                     # Mid-task an empty reply is a hiccup: ask again, twice at most, before the turn is called over.
                     g["empty_retry"] = g.get("empty_retry", 0) + 1
+                    if cut_off:           # r10, r12, r13: a huge tool call hit the output limit and vanished; asking the same thing fails again
+                        self.messages.append({"role": "user", "content": (
+                            "[meshpool] Your last call was cut off at the output limit and did not run, so nothing was made. Do not "
+                            "repeat it at that size. A DCF or valuation: call dcf_from_scanned with small arguments (financials, "
+                            "revenue_build, answers; the research_pack findings are merged for you). Any other file: write_file the "
+                            "first part, then write_file with append=true for each next part of about 150 lines or fewer.")})
+                        continue
                     self.messages.append({"role": "user", "content": (
                         "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
                         "or say in a sentence what is done and what is not.")})

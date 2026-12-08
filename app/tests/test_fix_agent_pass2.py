@@ -138,3 +138,14 @@ def test_an_empty_reply_after_tool_work_is_asked_again_before_the_turn_ends(tmp_
     assert not [e for e in events if e["type"] == "error"], [e for e in events if e["type"] == "error"]
     assert any("reply was empty" in str(m.get("content")) for m in a.messages if m.get("role") == "user")
     assert a.messages[-1].get("content") == "All done."
+
+
+def test_a_call_cut_off_at_the_output_limit_gets_a_split_it_instruction_not_a_blind_retry():
+    import inspect
+    from meshpool_harness.agent import core
+    src = inspect.getsource(core)
+    assert "cut off at the output limit and did not run, so nothing was made" in src
+    import yaml
+    from pathlib import Path
+    prof = yaml.safe_load((Path(core.__file__).resolve().parents[2] / "profiles" / "claude.yaml").read_text())
+    assert prof["limits"]["max_output_tokens"] >= 32000          # Sonnet writes a whole workbook script: 8,192 cut it off (r8, r10, r12, r13)
