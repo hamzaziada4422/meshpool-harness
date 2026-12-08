@@ -1,0 +1,6 @@
+{"company": "Edita Food Industries", "ticker": "EFID.CA", "seconds": 1541, "state": "working", "error": null, "build_usd": 3.514, "workbook": "edita/Edita_DCF.xlsx", "deck": null, "rubric_score": 7.1, "rubric_blocking": 2, "rubric_passed": false, "rubric_failed": ["M32 gap_explained", "M34 market_driven", "M36 structure", "M38 football_complete"], "md_workbook": {"overall": 5.6, "verdict": "revise", "status": "ok", "error": null, "blocking": ["The value is 42.6% below the price (mc_gap_price) and 52.8% below the consensus target of EGP 26.05 (mc_gap_target). Summary!B8 sends the reader to 'the
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Edita Food Industries | 7.1 | M32 gap_explained, M34 market_driven, M36 structure, M38 football_complete | 5.6 revise | None  | 1541s | $3.514 |
+
+Build spend (app usage): $3.51; reviewer calls not included.

@@ -1,0 +1,46 @@
+{
+ "currency": "EGP",
+ "unit": "m",
+ "source": "Edita FY2025 Earnings Release (11 Mar 2026, IFRS) https://irfiles.technologyverse.com/efid/Edita-4Q2025-Earnings-Release-E-FINAL.pdf; Edita 3Q2026 Earnings Release (15 Nov 2026) https://irfiles.technologyverse.com/efid/Edita-3Q2026-Earnings-Release-E-v2.pdf; FY2024 D&A and cash capex from StockAnalysis cash flow statement https://stockanalysis.com/quote/egx/EFID/financials/cash-flow-statement/ (8 Dec 2026)",
+ "years": {
+  "2024": {
+   "revenue": 16146.5,
+   "operating_income": 2164.0,
+   "da": 373.5,
+   "capex": 1201.0,
+   "ebitda": 2537.5,
+   "net_income": 1415.4,
+   "cash": 1324.2,
+   "short_debt": 808.4,
+   "long_debt": 3468.2,
+   "receivables": 174.8,
+   "inventory": 3034.0
+  },
+  "2025": {
+   "revenue": 20915.1,
+   "operating_income": 3542.1,
+   "pretax_income": 3450.8,
+   "income_tax": 1008.5,
+   "da": 469.0,
+   "capex": 1392.8,
+   "ebitda": 4011.1,
+   "net_income": 2442.3,
+   "cash": 4741.1,
+   "short_debt": 771.4,
+   "long_debt": 4474.6,
+   "receivables": 243.5,
+   "inventory": 2315.1,
+   "shares": 2083.6
+  }
+ },
+ "line_sources": {
+  "revenue": "FY2025 release income statement (FY2024 comparative)",
+  "operating_income": "FY2025: IFRS reconciliation table; FY2024: derived as EBITDA 2,537.5 less D&A 373.5",
+  "da": "FY2025: EBITDA 4,011.1 less operating profit 3,542.1; FY2024: StockAnalysis D&A 362.5 + other amortisation 11.1",
+  "capex": "FY2025: release (1,392.8, company total incl. expansion); FY2024: StockAnalysis cash-flow capex 1,201 (release not retrievable)",
+  "cash": "release balance sheet section",
+  "short_debt": "bank overdrafts",
+  "long_debt": "total loans and borrowings (current/non-current split not disclosed)",
+  "shares": "StockAnalysis market cap 44.61bn / price 21.41, 8 Dec 2026; EGM 20 Aug 2026 issued capital EGP 418.9mn / 0.20 par = 2,094.5mn"
+ }
+}
