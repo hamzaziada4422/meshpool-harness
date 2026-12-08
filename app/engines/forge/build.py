@@ -4114,6 +4114,40 @@ slide JSON.
             for x in trace_rep["missing"]:
                 fails.setdefault(x["slide"], []).append(
                     f"[P13] Not finished: slide {x['slide']} needs a source for {x['figure']}")
+    # blocker close-out. The checks already flag what the MD flags (78% of the 106 slides the MD marked blocking or major
+    # in 18 saved decks were open failures of these checks), but the build handed the deck over anyway with "not ready"
+    # in the reply. A figure with no source, a number that differs between slides, a calculation that does not hold
+    # and a page that only restates data go back to the writer, slide by slide, until none is left or a round stops
+    # helping; a rewrite that leaves a slide with more blockers is undone. MH_BLOCKER_ROUNDS=0 turns it off.
+    bl_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
+    bl_hist = []
+    for k in range(bl_max):
+        fails = collect(r, res)
+        open_ = {n: list(v) for n, v in fails.items() if 0 < n <= len(slides) and not is_fixed(n - 1)
+                 and _slide_score(v)[0] > 0}
+        if not open_:
+            break
+        before, n_before = _copy.deepcopy(slides), sum(_slide_score(v)[0] for v in open_.values())
+        repair({n: v + ["[blockers] fix every item above on this slide: every figure cites a fact id in prov or goes; "
+                        "a figure that appears on another slide is the same number on the same basis; the title states "
+                        "the conclusion and the page proves it. Never invent a figure."] for n, v in open_.items()},
+               f"blockers{k}")
+        r, res = draw()
+        fails2 = collect(r, res)
+        if len(slides) == len(before):
+            for n in range(1, len(slides) + 1):
+                if _slide_score(fails2.get(n, []))[0] > _slide_score(fails.get(n, []))[0]:
+                    slides[n - 1] = _copy.deepcopy(before[n - 1])
+            r, res = draw()
+            fails2 = collect(r, res)
+        n_after = sum(_slide_score(v)[0] for n, v in fails2.items() if 0 < n <= len(slides) and not is_fixed(n - 1))
+        bl_hist.append({"round": k + 1, "before": n_before, "after": n_after})
+        rounds.append({"round": f"blockers{k}", "rules": res["rules"], "blockers": n_after, "before": n_before})
+        fails = fails2
+        if n_after >= n_before:                              # no progress: stop paying for rewrites
+            break
+    if bl_hist:
+        (out / "blockers.json").write_text(json.dumps(bl_hist, indent=1))
     # fit: what the writer still could not bring inside a limit (a title, words, bullets, text that overflows or was
     # shrunk below the floor, boxes that overlap or text that collides on the page) is cut in the drawn file itself,
     # the cut text kept in the speaker notes (engines/forge/fit.py). Nothing redraws the deck after this point.
