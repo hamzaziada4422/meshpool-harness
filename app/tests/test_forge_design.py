@@ -456,3 +456,10 @@ def test_house_style_names_the_genre_but_not_on_the_page(monkeypatch):
     assert "pitch book" in bank and "McKinsey" in cons and "logo" in bank and "logo" in cons
     monkeypatch.setenv("MH_DESIGN_HOUSE", "consulting")
     assert "McKinsey" in D.house_line({"title": "A $8B buyback"})
+
+
+def test_grid_parts_nested_in_a_grid_object_are_hoisted():
+    from engines.forge import render as R
+    s = {"archetype": "grid", "grid": {"layout": "main_side", "parts": [{"type": "text", "bullets": ["a"]}]}}
+    got = R.normalize(s)
+    assert got["parts"] and got["layout"] == "main_side" and "grid" not in got

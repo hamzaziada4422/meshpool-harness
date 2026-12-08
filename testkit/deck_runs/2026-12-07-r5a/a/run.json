@@ -1,0 +1,249 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "answer": "Built deck.pptx: 9 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: every number has a source; the slide count matches the brief; blocks line up and fill the page; no single word left on a line of its own; no number the sources do not support (7 items; the details are in qa.json next to the deck). Slide 7 needs numbers I could not find in your files or on the web. Do you have a report or file I should use, or should I leave those numbers out? Storyboard: 4 review rounds before any slide was written, not signed off; research answered 1 of 31 reviewer questions with 2 sourced facts. Review panel after 4 rounds: Senior partner 6.6/10: revise, top issue: The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp (slide 2); MD 5.7/10: revise, top issue: Two pages carry two different versions of the same carry: slide 2's footnote says 'The 165bp spread is the 4.12% earnings yield plus the 2.53% buyback yield les (slide 2 vs slide 6). Not signed off: 20 open issues (14 blocking), among them slide 2: The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp over 5.00%. But slide 6 displays the buyback yield as 2.02%, and 4.12% + 2.02% = 6.14%, which is only 114bp over 5.00%. The deck gives two different values for the same figure and two different spreads; slide 5: The title says 'The FY24 reset makes growth organic and index-linked,' but the page never explains what the reset is or why it happened. 'The post-transition model is the change' is a statement, not evidence. The reader has to guess whether 'reset' means a restatement, a new pricing model, or a go-to-market overhaul. The page also commits the 'no synthesis' error: it states 'Pricing is now indexed' without saying what the index is or why that matters for underwriting; slide 7: Slide 7 title says the $1.25B pace retires 2.02% of shares a year, but the chart on the same page shows $1.0B = 2.02%, $1.25B = 2.53% and $2.0B = 4.04%. The title's 2.02% is the $1.0B row, not $1.25B. Slide 9 then annualises the nine-month repurchase to $1.67B and confirms the gate at 'at or above $1.67B', which is a third number for the same pace. Three pages, three versions of one quantity: both are invalid; slide 7: The title 'The $1.25B pace retires 2.02% of shares a year and stays inside cash' is a description of the data, not an insight. It tells the reader what happened, not what it means for the decision. The page's own body says 'Leverage is the trade-off,' which is the real insight the title should carry. The rest are in qa.json. Not ready to send: 8 slides not ready: slide 1 (a figure on the page has no source); slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a figure on the page has no source); slide 5 (a client reading it cold would not follow the slide); slide 6 (a figure is stated more than twice on the slide); slide 7 (the slide is empty under its title) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r5a/a/work/deck.pptx"
+ ],
+ "seconds": 1156,
+ "spend_usd": 0.3227,
+ "calls": 121,
+ "tokens": {
+  "in": 783433,
+  "cached": 231680,
+  "cache_write": 0,
+  "out": 155035,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.3227,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 121,
+   "cost": 0.3227,
+   "in": 783433,
+   "out": 155035
+  }
+ },
+ "totals_raw": {
+  "in": 783433,
+  "cached": 231680,
+  "cache_write": 0,
+  "out": 155035,
+  "reasoning": 0,
+  "calls": 121,
+  "cost": 0.32266647,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.14062715999999997,
+  "list_calls": 121,
+  "budget_cost": 0.32266647
+ },
+ "review_rounds": 4,
+ "status": "revise",
+ "verdict": "Senior partner 6.6/10: revise, top issue: The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp (slide 2); MD 5.7/10: revise, top issue: Two pages carry two different versions of the same carry: slide 2's footnote says 'The 165bp spread is the 4.12% earnings yield plus the 2.53% buyback yield les (slide 2 vs slide 6)",
+ "scores": [
+  6.13,
+  5.65,
+  6.13,
+  5.94
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2",
+   "issue": "The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp over 5.00%. But slide 6 displays the buyback yield as 2.02%, and 4.12% + 2.02% = 6.14%, which is only 114bp over 5.00%. The deck gives two different values for the same figure and two different spreads.",
+   "fix": "Pick one buyback-yield figure. If it is 2.53% (the 9M buyback of $1.25B divided by the $49.5B market cap at $237.82 and 208.0M shares), then slide 6 must show 2.53% and the spread is 165bp. If it is 2.02% (the $1B scaling rule), then slide 2 must show 114bp. Recompute once and carry that number to slides 2 and 6.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The title says 'The FY24 reset makes growth organic and index-linked,' but the page never explains what the reset is or why it happened. 'The post-transition model is the change' is a statement, not evidence. The reader has to guess whether 'reset' means a restatement, a new pricing model, or a go-to-market overhaul. The page also commits the 'no synthesis' error: it states 'Pricing is now indexed' without saying what the index is or why that matters for underwriting.",
+   "fix": "Add one sentence at the top of the left column: 'In FY24, Autodesk replaced legacy subscription billing with a token-based Flex model and moved pricing to CPI + 2%, removing acquisition-driven growth from the base.' Then in the right column, replace 'Pricing is now indexed' with the implication: 'Index-linked pricing adds ~200bp of revenue growth at 2% inflation; the 27.5% margin already reflects this, so the multiple is not the risk.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7",
+   "issue": "Slide 7 title says the $1.25B pace retires 2.02% of shares a year, but the chart on the same page shows $1.0B = 2.02%, $1.25B = 2.53% and $2.0B = 4.04%. The title's 2.02% is the $1.0B row, not $1.25B. Slide 9 then annualises the nine-month repurchase to $1.67B and confirms the gate at 'at or above $1.67B', which is a third number for the same pace. Three pages, three versions of one quantity: both are invalid.",
+   "fix": "Recompute once. Set the annual pace the deck underwrites (9M $1.25B x 12/9 = $1.67B, or the reported 12-month figure), carry it to slide 7's title, slide 7's chart label, slide 8's 'Base buyback pace' cell and slide 9's gate. Make slide 7's title 'The $1.67B annual pace retires 2.7% of shares a year and stays inside cash' or whatever the single recomputed figure is, and label the $1.0B / $2.0B rows as alternative paces.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 vs slide 6",
+   "issue": "Consistency check confirmed: slide 2 states an earnings-plus-buyback yield spread over the 5.00% 10-year that implies a 5.00% buyback yield, while slide 6 shows the buyback yield at ~2%. The same quantity takes two values in the deck.",
+   "fix": "Recompute the spread on slide 2 from slide 6's own figures. If earnings yield is 4.1% and buyback yield is 2.5%, the spread over 5.00% is 1.6%, and 4.1% + 2.5% = 6.6% is 160bp over 5.00%, not the 163bp the brief itself flagged. Put one arithmetic line on slide 2 and carry the identical number to slide 6: '4.1% + 2.5% = 6.6%, 160bp over the 5.00% 10-year'. Do not leave two versions.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The exec summary promises a gate 'gated on organic growth' with no pass/fail threshold, no owner and no date, and the deck's actual gate elsewhere is the buyback pace, not organic growth. One ask, one wording.",
+   "fix": "Pick one gate and one number. State on slide 2: 'Gate: trailing 12-month buyback at or above $X; below that, do not add.' Carry that exact sentence and figure to slide 9. Name the person who confirms it (the analyst) and the date (Q4 FY26 print, [date]). Delete 'gated on organic growth' from slide 2's title unless organic growth is the gate you are actually underwriting.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 vs slide 6",
+   "issue": "Two pages carry two different versions of the same carry: slide 2's footnote says 'The 165bp spread is the 4.12% earnings yield plus the 2.53% buyback yield less the 5.00% 10-year Treasury yield', while slide 6's headline says 'The earnings yield sits 88bp below the 10-year' and its right panel labels the 88bp a 'Shortfall against the 10-year'. 4.12% + 2.53% - 5.00% = 165bp; 5.00% - 4.12% = 88bp. Both cannot be the headline carry.",
+   "fix": "Pick one definition and carry it everywhere: use the 88bp earnings-yield shortfall to the 10-year (5.00% - 4.12%) and move the 165bp +2.53% buyback-inclusive figure to a labelled secondary line, or vice versa. Rewrite slide 2's footnote and slide 6's headline so both state the same number on the same basis.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 6, chart 'Earnings yield vs risk-free rates, 7 December 2026'",
+   "issue": "The annotation arrow on the Earnings yield bar points right and reads '+0.88 pp', but the label on the same chart says '88bp shortfall' and the right panel says 'Shortfall against the 10-year' \u2014 4.12% is below 5.00%, so the sign is reversed. The chart contradicts its own label.",
+   "fix": "Redraw the comparison bar as a differential (10-year 5.00% less earnings yield 4.12% = 0.88pp) with the arrow direction and sign matching, and label it 'earnings yield 88bp below the 10-year' consistently with the right panel.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 vs slide 7",
+   "issue": "The share-retirement rate differs across pages for the same $1B of spend: slide 2's tile says 'The $1.25B buyback retires about 2.5% of the share count' and slide 6 says 'every $1B retires 4.20M shares, 2.53% of the share count', while slide 7's headline says 'The $1.25B pace retires 2.02% of shares a year'. 4.20M/208.0M = 2.02%; 2.53% is the figure for a different spend or an unreconciled base.",
+   "fix": "Recompute on one base and carry it: state $1B retires 2.02% of the 208.0M share count (4.20M shares), the $1.25B nine-month pace retires ~2.53% annualised or 2.02% for the period \u2014 pick one convention and make slides 2, 6 and 7 agree, in one wording.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 6",
+   "issue": "The page's thesis is circular and the sign is wrong in the direction stated: the headline says 'the buyback carries the case' but the right panel concedes 'The multiple alone does not clear the hurdle' \u2014 the buyback yield is 2.53%, less than the 4.12% earnings yield, so 'the buyback carries the case' overstates what the page proves. The reader is told the buyback closes an 88bp gap that arithmetic shows it does not close (2.53% of $1B is 2.53%, and a 2.53% buyback yield against 88bp is not a cash return).",
+   "fix": "Retitle to what the page actually shows, e.g. 'Earnings yield 4.12% sits 88bp below the 10-year; only a sustained ~2% buyback plus mid-single-digit growth closes the gap to a required return', and cut the 88bp-to-buyback-yield claim, or restate it as a required-return calculation with the 2.53% buyback yield shown as a component.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 8 [grid]",
+   "issue": "The bear case is a price event, not a fundamental scenario: it adopts the 52-week low of $187.72 as the down case with 'organic growth stalls at 0% and buyback slows to $1.0B', with no EPS, no multiple, and no stated loss beyond '-21.1% return'. The 52-week low is a market price, not a modelled outcome; the committee asked what happens to the fundamentals.",
+   "fix": "Show the bear as a sourced scenario with its drivers and outputs: state the growth rate (0%), the buyback ($1.0B), the resulting EPS and the multiple applied (e.g. 19.2x on the bear EPS), and reconcile the resulting price to $187.72. Label $187.72 as the 52-week low used as a cross-check, not as the scenario's derivation.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 3 [agenda]",
+   "issue": "The agenda is four bare section labels \u2014 'Where we stand', 'Why it matters now', 'The options', 'What to do next' \u2014 with one-line descriptions that are not the thesis and do not match the page titles that follow (slide 4's title is 'The business funds the buyback', slide 6's is 'The earnings yield sits 88bp below...'). A contents page with no synthesis is a blocking finding under the house lessons.",
+   "fix": "Either cut the page, or convert it to a storyline of one-line claims whose text mirrors the following page titles: '1. Cash funds the buyback ($1.99B OCF covers $1.25B returned) \u2014 slide 4; 2. The FY24 reset means pre-FY24 trends are not the base \u2014 slide 5; 3. Earnings yield 4.12% vs 5.00% 10-year, so the buyback carries the case \u2014 slide 6; 4. The bear case costs $10.6M on a $50M starter \u2014 slide 8; 5. Approve a $50M starter at \u2264$237.82, capped at $100M, gated on buyback pace \u2014 slide 9.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 7",
+   "issue": "The title says 'The $1.25B pace retires 2.02% of shares a year' but the exhibit shows $1.0B = 2.02%, $1.25B = 2.53%, and $2.0B = 4.04%. The title claims the $1.25B pace retires 2.02% when the chart shows it retires 2.53%. The slide's own headline contradicts its own chart.",
+   "fix": "Either retitle to 'The $1.25B pace retires 2.53% of shares a year' and adjust any downstream math, or restate the bars so $1.25B = 2.02% \u2014 but first reconcile which number is correct against the model and carry it to slides 6 and 9.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "The headline only restates the page's data ('retires 2.02% of shares a year and stays inside cash'). It does not say what that means for the buy case or the decision \u2014 no insight, no so-what.",
+   "fix": "Rewrite the title as the insight the data proves: e.g. 'At $1.25B a year the buyback adds ~2.5% to EPS mechanically and consumes 63% of operating cash flow \u2014 the base case, not the stretch case.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 8",
+   "issue": "The Base case row shows organic growth 5%, buyback pace $1.25B, price $237.82, return 0.0%. A base case cannot have a 0% return against the entry price \u2014 if the stock stays at $237.82 and the company retires shares, the position returns the EPS accretion and any multiple change. 0.0% is not a base-case return; it's the entry-price convention being smuggled in as a result.",
+   "fix": "Show the base-case return as the modelled outcome (price appreciation from EPS growth plus buyback accretion at a stated exit multiple), not 0.0%. At minimum, label the row 'Base return from entry at unchanged multiple' and add the metric the committee actually decides against \u2014 the expected return at the 24.3x entry multiple after 2.5% annual share retirement.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "The title 'The $1.25B pace retires 2.02% of shares a year and stays inside cash' is a description of the data, not an insight. It tells the reader what happened, not what it means for the decision. The page's own body says 'Leverage is the trade-off,' which is the real insight the title should carry.",
+   "fix": "Rewrite the title to: 'At $1.25B a year the buyback retires 2.02% of shares and consumes 63% of cash flow, so the pace\u2014not the price\u2014is the gating variable.' Then move the leverage trade-off (the $3.48B long-term debt and $1B commercial paper) into a clear callout: 'A larger pace would require CP funding at 4.30%, adding $43M of annual interest on $1B.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "The subtitle says 'The cash engine funds the buyback, the balance sheet absorbs it,' but 'absorb' is vague and the reader does not know what it means. The page also uses 'cash engine' without defining it, while slide 4 shows the actual figures.",
+   "fix": "Replace the subtitle with: 'The business generates $1.99B of operating cash flow, which covers the $1.25B buyback with $740M left over.' Drop 'cash engine' and use 'operating cash flow' throughout.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3",
+   "issue": "The agenda page is a contents list with no synthesis. It repeats the section titles from the outline and adds no new information. The user's house lessons explicitly say to either cut this page or make it a one-line storyline.",
+   "fix": "Either delete slide 3 and let the deck flow from slide 2 to slide 4, or replace it with a one-line storyline: 'The business funds the buyback, the reset makes growth organic, and the buyback pace is the gate\u2014approve a $50M starter at $237.82.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "Headline still describes the data: 'The $1.25B pace retires 2.02% of shares a year and stays inside cash.' It tells the reader what the bar chart says, not what it means for the decision.",
+   "fix": "Rewrite as the insight: 'At $1.67B a year the buyback retires 2.7% of shares without new debt: the annual pace is the only variable the committee needs to gate.' Push the mechanical per-size arithmetic into the chart label and use the body text for the implication.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The right-hand panel's three boxes and the four bullets repeat what the chart already plots and what slides 4 and 6 already state: 'operating cash flow $1.99B against capex $44.0M', 'funded with commercial paper', '$3.48B long-term debt and $3.50B notes outstanding'. Same numbers, third appearance.",
+   "fix": "Delete the panel's restatement of $1.99B / $44.0M and the two debt figures. Keep one framed panel, one message: what the pace means. Use the space to state the gate mechanism: 'Below $1.67B the buyback falls short of the 2.0% share-retirement underwriting case; above $2.0B the pace is funded by CP and leverage starts to matter.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The bear case is a price-based drawdown to the 52-week low, not a fundamental sensitivity. Three of the table's cells ($187.72, -21.1%, $10.6M) are the same fact said three times, while the two fundamental variables a committee would actually stress, organic growth and the buyback pace, sit in the table with no sized value attached to them.",
+   "fix": "Keep the two columns: 'Bear case: organic growth 0%, buyback slows to $1.0B, multiple compresses to the 52-week low of $187.72, a 21.1% loss on the $50M tranche, $10.6M.' Turn that into the only subtitle on the page. Delete the '-21.1%' and '$10.6M' callout tiles, they restate the table. Use the freed space for the missing sensitivity: what the loss is if organic growth holds at 2% but the buyback stops, or if the exit multiple is Xx.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r5a/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  4,
+  0,
+  0,
+  0,
+  3,
+  0,
+  4
+ ],
+ "research": {
+  "companies": [
+   [
+    "Autodesk, Inc.",
+    "ADSK",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 7,
+  "facts": 43,
+  "failures": [
+   "{'what': 'https://manage.autodesk.com/', 'why': 'too many redirects from manage.autodesk.com'}",
+   "{'what': 'https://www.autodesk.com/?msockid=2b8a9a4c5ccb60a8279d82645d08615a', 'why': 'HTTP 403 from https://www.autodesk.com/?msockid=2b8a9a4c5ccb60a8279d82645d08615a (the site blocks automated readi",
+   "{'what': 'https://manage.autodesk.com/login', 'why': 'too many redirects from manage.autodesk.com'}",
+   "{'what': 'https://www.autodesk.com/education/edu-software/overview?msockid=2b8a9a4c5ccb60a8279d82645d08615a', 'why': 'HTTP 403 from https://www.autodesk.com/education/edu-software/overview?msockid=2b8",
+   "{'what': 'https://autodesk.einnews.com/', 'why': 'too little text'}",
+   "{'what': 'https://manage.autodesk.com/', 'why': 'too many redirects from manage.autodesk.com'}"
+  ]
+ }
+}

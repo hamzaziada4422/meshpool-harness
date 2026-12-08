@@ -13,4 +13,6 @@ except ModuleNotFoundError:          # Python 3.10
 p = tomllib.loads((Path(sys.argv[1]) / "pyproject.toml").read_text(encoding="utf-8"))["project"]
 extras = p.get("optional-dependencies") or {}
 for r in [*p.get("dependencies", []), *extras.get("acp", []), *extras.get("mcp", []), *extras.get("anthropic", [])]:
+    if r.replace(" ", "").lower().startswith("certifi=="):      # Hermes pins an exact certifi; curl_cffi (requirements-cli.txt)
+        r = "certifi"                                            # needs a newer one, and certifi is only a CA list: any release works
     print(r)

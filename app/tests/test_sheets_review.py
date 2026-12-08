@@ -229,14 +229,14 @@ def test_review_is_off_by_default_and_on_when_asked(monkeypatch):
 
 
 def test_deck_review_is_on_by_default_and_off_when_asked(monkeypatch):
-    """Dec 2026: every live deck goes through the partner and MD review (up to 10 rounds); MH_REVIEW=0 turns it off."""
+    """Dec 2026: every live deck goes through the partner and MD review (up to 3 rounds); MH_REVIEW=0 turns it off."""
     from engines.forge.build import _review_on
     from engines.forge.common import load_rules
     live = object.__new__(LiveClient)
     rules = load_rules()
     monkeypatch.delenv("MH_REVIEW", raising=False)
     assert _review_on(live, rules) and not _review_on(MockClient([]), rules)   # live builds only, never stubs
-    assert rules["review"]["personas"]["max_review_rounds"] == 10
+    assert rules["review"]["personas"]["max_review_rounds"] == 3
     assert not _review_on(live, dict(rules, review={"enabled": False}))
     monkeypatch.setenv("MH_REVIEW", "1")
     assert _review_on(live, dict(rules, review={"enabled": False})) and not _review_on(MockClient([]), rules)

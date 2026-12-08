@@ -1,0 +1,184 @@
+{
+ "governing_thought": "Run a gated pilot in 2-3 Tier-1 European cores on an attached-to-retail format, because density is the lever that sets unit cost and the vendor scenario has three scaled players holding the best catchments by end-2027, while the facts give the five cost lines but no European input for any of them, so the pilot's first job is to build the European cost base and prove density and contribution margin against the grocer's own hurdle rate.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "store",
+   "title": "Should a mid-size European grocer launch quick commerce?",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover carries the question as the main title, the audience (leadership and board) and the date December 2026 as the subtitle. No recommendation line, no governing-thought paragraph, no evidence-gap caveat: those belong on slide 2."
+  },
+  {
+   "node": "1",
+   "section": "The answer in one line",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Run a gated pilot in 2-3 Tier-1 cores; the facts do not yet support a full launch",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F19"
+   ],
+   "needs": "Answer first, one point per section in order. Section 1: quick commerce is a top-up habit and the vendor scenario has three scaled players holding the best EU catchments by end-2027, so the entry window is closing. Section 2: density is the lever that sets unit cost; five cost lines are identified but no European input exists for any of them, so the pilot's first deliverable is the European cost base. Section 3: the EU platform-worker ruling shifts the burden of proof onto the platform and its cost is not quantified; the pilot must model a 100% reclassification case and test whether attached-to-retail keeps labour cost variable (hypothesis, not proven). Section 4: the do-nothing case is a strategic risk, not a modelled loss, because the facts do not quantify the cost of waiting. Metrics panel, four lines, each labelled: pilot scope 2-3 Tier-1 cores (governing thought); target delivery time 10-15 min (F12, source-market proxy, shipsy.ai); cost lines tracked 5 (F3); not yet known: European contribution margin, cost per order, density threshold. Decision line: approve a gated pilot in 2-3 Tier-1 cores, not a national rollout."
+  },
+  {
+   "node": "2",
+   "section": "The window is closing",
+   "section_no": "1",
+   "section_icon": "users",
+   "title": "Consolidation to three players by end-2027 is the base case; catchment control is the swing factor",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "growth",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F20",
+    "F21"
+   ],
+   "needs": "Left: a timeline of the vendor scenario, marked as a vendor prediction adopted as the pilot's downside scenario, not a board forecast: Flink holds 4 of the top 5 EU Q-com markets today and is positioned in DACH, BeNeLux and France; Getir is #1 in Southern Europe (Spain, Italy, Turkey) and is doubling down on the Mediterranean; Zapp is positioned in UK premium; by end-2027 the scenario is three players. Right: the argument that consumers use quick commerce for urgent top-up missions (milk in the morning, snacks at night, forgotten ingredients before dinner), evidenced on Indian urban consumers, so demand is a habit rather than a fad, and the window to enter closes as three scaled players lock the best catchments. State the research question on the page: what share of EU Tier-1 grocery baskets are urgent top-up, from a European basket or panel source. Callout: the board is underwriting the pilot against this vendor scenario, not against it as a board forecast; one independent EU market-structure source is still needed. Source note: F6-F8 are undated vendor posts; treat catchment-holder identities as unverified until Phase 0 confirms."
+  },
+  {
+   "node": "3",
+   "section": "The window is closing",
+   "section_no": "1",
+   "section_icon": "clock",
+   "title": "Attached-to-retail is the pilot format; it uses existing store staff and infrastructure",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F12",
+    "F13",
+    "F14"
+   ],
+   "needs": "A choice-vs-criteria page: state the criteria (capex per site, density required, labour model, regulatory exposure) and the ranking, with the recommended model named in the title. Left: a 2x2 of the two candidate formats (attached-to-retail, micro-dark-store) against catchment type (Tier-1 urban core), each cell carrying the one line that the model works only when its cost structure matches its demand curve. Mark the uniform 9-15 min everywhere model as out of favour. Right: the criteria table with the two formats scored on capex per site, density required, labour model and regulatory exposure; attached-to-retail ranks first on labour model and regulatory exposure because it uses existing store staff and infrastructure, a hypothesis rather than a proven advantage. Takeaway: the pilot tests two formats, not one, and the format decision sits inside gate 1. Footnote: the tier taxonomy and the 10-15 min expectation are the source's, from a source market; the pilot must restate them in named EU catchments (London Zone 1, Paris intra-muros, Amsterdam corridor) and source the delivery-time expectation to a European operator or survey, which the facts do not yet give. Tier-2 and suburban expectations (20-30 min, 45 min) are noted in the source but are not part of this pilot."
+  },
+  {
+   "node": "4",
+   "section": "What the economics require",
+   "section_no": "2",
+   "section_icon": "warehouse",
+   "title": "No sourced European cost-per-order exists; the pilot's first deliverable is a five-line cost stack",
+   "archetype": "grid",
+   "visual": "exhibit + argument",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F18",
+    "F19"
+   ],
+   "needs": "One page, one headline. Left: the five cost lines that make up cost per order (procurement, dark store, picking and packing, delivery, marketing) drawn as a structure diagram, with the source-market monthly fixed cost lines shown beside them as a labelled structure proxy only (rent, core staff, utilities and maintenance, technology and overheads, setup amortised over three years, total 7.5 lakh a month, source market, structure only, not a European cost base). Show F4's cost composition as a percentage of the 7.5 lakh total (rent 27%, staff 43%, utilities 8%, tech 7%, setup 16%), labelled 'source-market cost mix, structure only'. Beneath the structure, the four European inputs the pilot must build, shown as named blanks with no euro figures: rent per sqm in the named catchments, loaded hourly store and driver cost, average basket, orders per store per day. Right: the argument that delivery cost per order falls as orders per square kilometre rise, so density is the lever; the facts give no European contribution margin, cost per order or density threshold; the pilot's first deliverable is the European cost base, not a rollout case. Footnote: the source-market cost lines are shown as structure only; no European point value exists in the facts. Do not include the three gates here; they belong on slide 9."
+  },
+  {
+   "node": "5",
+   "section": "What the economics require",
+   "section_no": "2",
+   "section_icon": "map",
+   "title": "Catchment access is unverified, and it decides whether the pilot is greenfield",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F20"
+   ],
+   "needs": "A numbered matrix of the four things the pilot must verify before a greenfield build, each with its evidence and its consequence. Rows: catchment availability in the 2-3 target Tier-1 cores, unverified, and if the cores are already served the route becomes partnership or acquisition of an existing operator rather than a greenfield pilot; addressable density (orders per sq km per day) in those cores, not in the facts, and it sets the store count and the delivery radius; competitor presence (Flink, Getir, Zapp or a local operator) in those cores, vendor scenario only, see slide 3; European cost inputs, not in the facts, and they set the gate thresholds. Callout: the pilot cannot be approved as a greenfield build until catchment availability is confirmed; if the cores are taken, the recommendation routes through partnership or acquisition. Source note: competitor presence is from the vendor scenario on slide 3; an independent EU market-structure source is still needed."
+  },
+  {
+   "node": "6",
+   "section": "The risks and enablers",
+   "section_no": "3",
+   "section_icon": "shield",
+   "title": "Reclassification moves labour cost from variable to fixed; the pilot must model a 100% case",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "risk",
+   "evidence": [
+    "F15",
+    "F16",
+    "F17"
+   ],
+   "needs": "Left: a three-step diagram of the regulatory shift: EU countries must verify and ensure the correct employment status of platform workers; a legal presumption of employment applies where the platform controls and directs the work; the platform, not the worker, carries the burden of proving genuine self-employment. Right: the argument that this raises labour costs and capital needs for every operator, and that the format choice between attached-to-retail and micro-dark-store is exactly what the pilot must test, because attached-to-retail is the structure most likely to keep labour cost variable by using existing store staff and infrastructure, a hypothesis rather than a proven advantage. State on the page: reclassification cost is not quantified; the board should require the pilot to model a 100% reclassification case with European payroll inputs to be sourced. Callout: the board should stress-test the P&L under reclassification before scaling, and the pilot should test both attached-to-retail and micro-dark-store formats, with the format decision inside gate 1. Cross-reference: format choice tested inside the pilot, see slide 4."
+  },
+  {
+   "node": "7",
+   "section": "The risks and enablers",
+   "section_no": "3",
+   "section_icon": "brain",
+   "title": "Waiting until after 2027 risks pre-empted catchments and a larger catch-up build",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "risk",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F20",
+    "F21"
+   ],
+   "needs": "A from-to comparison of the two positions the board can take: enter now with a gated pilot against wait until after 2027. Rows: catchment access (open now, unverified, against pre-empted by three scaled players under the vendor scenario, see slide 3); density (built by the pilot against built by competitors first); evidence (European cost base, contribution margin and cost per order generated by the pilot against none); capital at risk (pilot seed only against a later, larger catch-up build). Add a bounded downside: if the grocer waits, it loses first-mover access to the best Tier-1 catchments and faces a larger catch-up build; the facts do not quantify the loss, so the board is weighing strategic risk, not a modelled NPV. State the trigger that would make 'do nothing' the right answer: if Phase 0 confirms the target cores are already served by three scaled players and no partnership or acquisition route is available at a cost below the grocer's own build cost, the pilot should not proceed. Footnote: the three-player end-2027 outcome is the vendor scenario the pilot is bought against, not a board forecast; source is a single vendor blog, undated."
+  },
+  {
+   "node": "8",
+   "section": "What it means for the reader",
+   "section_no": "4",
+   "section_icon": "flag",
+   "title": "Approve a gated pilot in 2-3 Tier-1 cores; gates use the board's own baselines",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F15",
+    "F16",
+    "F17",
+    "F19"
+   ],
+   "needs": "The recommendation and next steps as a phased roadmap with three decision gates, each gate carrying a baseline the board already owns. Phase 0: confirm catchment availability in the 2-3 target Tier-1 cores and build the European cost inputs (rent per sqm, loaded hourly store and driver cost, average basket, orders per store per day); if the cores are already served, the route becomes partnership or acquisition. Phase 1: stand up an attached-to-retail dark store and a micro-dark-store comparison using existing store staff and infrastructure, and measure cost per order and density against the gate tests. Phase 2: read the gates and decide scale, hold or exit. Gate 1 density, measured against the grocer's existing store cohort density; gate 2 contribution margin, measured against the grocer's own hurdle rate, passes only if pilot contribution margin is at or above the hurdle rate for two consecutive quarters; gate 3 the scale decision. State that the hurdle rate and cohort density are to be inserted from the grocer's own management accounts (the MA pack) and confirmed by Finance before Phase 1. AI runs as a workstream inside the pilot with named metrics (promotion incrementality, waste as a share of COGS, catchment contribution margin). Each phase states what it involves and why, with its numbers where the facts give them. No owner or date is invented; where the brief or facts give none, leave them out. Add a pilot envelope line: capex per store for an attached-to-retail and a micro-dark-store format, sourced from a European dark-store fit-out benchmark, plus the spend-to-gate-1 budget; if the facts cannot supply this, state the request explicitly (research: European dark-store capex per sqm)."
+  }
+ ]
+}

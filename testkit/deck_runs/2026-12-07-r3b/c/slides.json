@@ -1,0 +1,916 @@
+[
+ {
+  "id": "slide-0-cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Q3 revenue missed plan: the board's decision today is procedural, not financial",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Management brings the plan-to-actual bridge, four leading indicators with thresholds, and cash, burn and runway under three scenarios; the board approves no revised forecast or cost reset before then.",
+  "date": "December 2026",
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "Good morning. Q3 revenue came in below the FY26 plan the board approved. We cannot yet say whether this is a temporary execution slip or something structural, because the plan-to-actual bridge, the leading indicators and the runway math are not in front of us. So today's decision is procedural, not financial: we ask management to deliver four things, and we ask the board to approve no revised forecast and no cost reset before that work lands.",
+  "section": "Cover",
+  "section_icon": "report",
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "Q3 revenue fell below the FY26 plan the board approved",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "stats",
+    "heading": "What the board approved, and what came in",
+    "items": [
+     {
+      "value": "[GAP: FY26 plan revenue]",
+      "label": "FY26 plan revenue approved by the board",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: Q3 plan revenue]",
+      "label": "Q3 share of the FY26 plan",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: Q3 actual revenue]",
+      "label": "Q3 revenue at close",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "value": "[GAP: variance to plan]",
+      "label": "Q3 actual against plan, in dollars and percent",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "text",
+    "lead": "The board has no baseline to calibrate the miss against",
+    "bullets": [
+     {
+      "text": "The size of the gap is not in hand.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "The miss cannot yet be called small or material.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "text": "Owner to confirm the plan, the close and the variance.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The four figures are not yet in hand; the owner supplies them."
+  ],
+  "notes": "This page sets the baseline. The board approved the FY26 plan at the last meeting, and Q3 revenue came in below it. What we do not have is the size of the gap: no FY26 plan figure, no Q3 plan figure, no Q3 actual and no variance are in hand. Until the close is reconciled against the approved plan, the board cannot tell whether this is a minor slippage or a material shortfall. The ask on this page is the number, not a decision.",
+  "section": "What changed since the last meeting",
+  "section_icon": "calendar",
+  "_qa": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[variety] only 0 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"Q3 revenue fell below the FY26 plan the board approved\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ],
+   "pattern_drawn": "grid:halves:stats+text"
+  },
+  "alternatives": [
+   {
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers"
+   },
+   {
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics"
+   }
+  ]
+ },
+ {
+  "id": "s2_exec_summary",
+  "node": "2",
+  "archetype": "executive_summary",
+  "title": "Q3 revenue missed plan and the cause is undiagnosed, so approve no reset yet",
+  "title_prov": [
+   "F1"
+  ],
+  "points": [
+   {
+    "lead": "The miss is unquantified",
+    "bullets": [
+     {
+      "text": "The pack gives no actual, plan or variance figure, so the gap cannot be sized.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The cause is undiagnosed",
+    "bullets": [
+     {
+      "text": "No split by new business, expansion, churn or pricing, so no fix can be chosen.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "lead": "The forward signal is missing",
+    "bullets": [
+     {
+      "text": "Pipeline creation, CAC payback, net revenue retention and sales capacity are not reported.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve no revised forecast or cost reset until management delivers the plan-to-actual bridge, the cause split and the four leading indicators.",
+  "metrics": [
+   {
+    "value": "[GAP: FY26 plan revenue]",
+    "label": "FY26 plan revenue",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "[GAP: Q3 actual revenue]",
+    "label": "Q3 actual revenue",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "value": "[GAP: runway in months]",
+    "label": "Runway in months",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The board pack states that Q3 revenue missed plan but gives no actual, plan or variance figure, no cause split, no leading indicators and no runway."
+  ],
+  "notes": "The board approved the FY26 plan and Q3 revenue came in below it, but the pack does not say by how much. We cannot yet tell whether this is a temporary execution slip or a structural problem, because the plan-to-actual bridge, the cause split and the leading indicators are all missing. The ask today is procedural: approve no revised forecast and no cost reset until management delivers the bridge, the cause split and the four leading indicators. That protects the Series C story from a decision made on an undiagnosed miss. The runway trade-off and the governance items sit on the later slides.",
+  "section": "The headline",
+  "section_icon": "target",
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s3_risk_matrix",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The bridge decides the action: slippage means reset, timing means hold",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "risk_matrix",
+    "subtitle": "Candidate causes of the Q3 revenue miss, ranked by likelihood and impact",
+    "x_axis": "Likelihood it is the cause, low to high",
+    "y_axis": "Impact if it is the cause, low to high",
+    "items": [
+     {
+      "label": "New-business slippage",
+      "x": "high",
+      "y": "high",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Expansion shortfall",
+      "x": "medium",
+      "y": "high",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Churn above plan",
+      "x": "medium",
+      "y": "high",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Pricing and discounting",
+      "x": "medium",
+      "y": "medium",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Pipeline coverage short",
+      "x": "high",
+      "y": "medium",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Conversion or win-rate",
+      "x": "medium",
+      "y": "medium",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Timing and slippage",
+      "x": "low",
+      "y": "low",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "label_rows",
+    "heading": "What each cause means for the decision",
+    "rows": [
+     {
+      "label": "Slippage: reset the plan",
+      "text": "Structural; the response is a cost reset, not a bigger Q4 push.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Timing: hold the plan",
+      "text": "Deferred, not lost; a cut now starves Q4 and FY27.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "The bridge separates them",
+      "text": "New business, expansion, churn, pricing and discounting lines tell the two apart.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Neither branch is sized yet",
+      "text": "No cost base, burn or runway, so a reset cannot be sized.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**The bridge decides the action**: slippage means reset, timing means hold"
+  },
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The matrix ranks the candidate causes the deck lists; it does not assert which one occurred."
+  ],
+  "notes": "This page is the decision rule, not another statement that we cannot decide. The matrix ranks the candidate causes by how likely each is and how much damage it does if it is the real one. New-business slippage sits top right: if that is what the bridge shows, the problem is structural and a cost reset is the right response. Timing and slippage sits bottom left: if that is what the bridge shows, cutting now starves Q4 and FY27 and delays the Series C raise. The bridge lines that separate the two are new business, expansion, churn, pricing and discounting, and whether the shortfall is pipeline coverage, conversion or timing. We do not have the dollar size of either branch, so the board should not pick one today.",
+  "section": "Why the diagnosis decides the action",
+  "section_icon": "split",
+  "_qa": [
+   "[variety] only 0 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan and the cause is undiagnosed, so approve no reset yet' / 'Four leading indicators are missing, so the board cannot tell if Q3 is the bottom') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "risk_matrix",
+   "pattern": "diagram:risk",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "risk matrix",
+   "confidence": 0.4,
+   "why": [
+    "risk fits risk matrix (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:risk_matrix+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s4_leading_indicators",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Four leading indicators are missing, so the board cannot tell if Q3 is the bottom",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "What must be measured, and by when",
+    "rows": [
+     {
+      "label": "Pipeline creation",
+      "text": "Source: weekly pipeline file. Owner to confirm. Report current value, prior quarter and plan.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "CAC payback",
+      "text": "Source: marketing model. Owner to confirm. Report current value, prior quarter and plan.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Net revenue retention",
+      "text": "Source: customer success system. Owner to confirm. Report current value, prior quarter and plan.",
+      "prov": [
+       "F1"
+      ]
+     },
+     {
+      "label": "Sales capacity",
+      "text": "Source: headcount plan. Owner to confirm. Report current value, prior quarter and plan.",
+      "prov": [
+       "F1"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "**Decision today:** require all four indicators, each with its current value and reset threshold, before the board can judge whether Q3 is the bottom or the start of a deterioration."
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "No current value or threshold for any of the four indicators is in the facts; each is to be reported by its owner."
+  ],
+  "notes": "The point of this page is that we cannot yet tell whether Q3 is the bottom or the start of a deterioration, because none of the four leading indicators has been reported. The four we need are pipeline creation, CAC payback, net revenue retention and sales capacity. Each has a named source: the weekly pipeline file, the marketing model, the customer success system and the headcount plan. For each one we need the current value, the trend against the prior quarter and against plan, and the threshold that would trigger a reset. Until those four numbers are on the table, any revised forecast would be a guess. Ask the board to require all four before it can judge the miss.",
+  "section": "Why the diagnosis decides the action",
+  "section_icon": "clock",
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "tornado",
+   "annotations": [],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_stack",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with figures and a so-what box",
+     "visual": "chart_stack/bar",
+     "pattern": "chart+stack",
+     "arch": "grid",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with figures and a so-what card (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "tornado",
+   "pattern_drawn": "grid:main_side:label_rows+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Bar chart with figures and a so-what box",
+    "visual": "chart_stack/bar"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "The board's only decision today is to require four deliverables before any reset",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "Four deliverables the board requires",
+    "steps": [
+     {
+      "title": "Plan-to-actual bridge",
+      "text": "Split the Q3 gap by new business, expansion, churn and pricing, in dollars and percent.",
+      "icon": "bridge"
+     },
+     {
+      "title": "Leading-indicator dashboard",
+      "text": "Pipeline creation, CAC payback, net revenue retention and sales capacity, each with an early-warning threshold.",
+      "icon": "gauge"
+     },
+     {
+      "title": "Cost and hiring scenarios",
+      "text": "Runway under three cases: the FY26 plan, the current Q3 run-rate and a stress case.",
+      "icon": "coins"
+     },
+     {
+      "title": "Revised forecast with assumptions",
+      "text": "Every assumption stated, for approval only after the first three deliverables land.",
+      "icon": "document"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the board is deciding",
+    "items": [
+     {
+      "value": "4",
+      "label": "deliverables required before any reset"
+     },
+     {
+      "value": "0",
+      "label": "cost actions approved today"
+     },
+     {
+      "value": "1",
+      "label": "decision: require the evidence, defer the reset"
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**No reset today.** Without the bridge, the indicators and the runway math, any cost action is a guess.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "No revised forecast and no cost reset until the four deliverables land.",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "If the deliverables are not met, the board reconvenes to consider a cost reset.",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Owners and dates for the four deliverables are to be confirmed by management."
+  ],
+  "notes": "Today's decision is procedural, not financial. We are not asking the board to approve a revised forecast or a cost reset, because we cannot yet size the miss, name its cause, read the forward signal or state the runway. Four deliverables are required: the plan-to-actual bridge, the leading-indicator dashboard with thresholds, the cost and hiring scenarios with runway, and a revised forecast with explicit assumptions. The bridge must precede the forecast, and the indicators must precede the cost scenarios. If the deliverables are not met, the board reconvenes to consider a reset on what is then available.",
+  "section": "The decision today",
+  "section_icon": "scale",
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+stats"
+  },
+  "alternatives": [
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   },
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   }
+  ]
+ },
+ {
+  "id": "s6_runway_scenarios",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Runway under three scenarios decides whether we cut or invest",
+  "title_prov": [
+   "F1"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Cash, net burn and runway by scenario, Q3 close",
+    "table": {
+     "columns": [
+      "Scenario",
+      "Net burn per month",
+      "Runway (months)",
+      "Series C narrative"
+     ],
+     "rows": [
+      [
+       "Plan (FY26 board plan)",
+       "[GAP: planned net burn per month]",
+       "[GAP: runway = cash / net burn]",
+       "Plan holds; no reset needed"
+      ],
+      [
+       "Current Q3 run-rate",
+       "[GAP: Q3 actual net burn per month]",
+       "[GAP: runway = cash / net burn]",
+       "Depends on the cause of the miss"
+      ],
+      [
+       "Stress case (miss continues into Q4)",
+       "[GAP: stressed net burn per month]",
+       "[GAP: runway = cash / net burn]",
+       "Series C story breaks; reset required"
+      ]
+     ],
+     "highlight_rows": [
+      1
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "callout",
+    "text": "**Runway is cash divided by net burn.** The CFO supplies all three rows from the treasury schedule by 19 December 2026; until then, any call to cut or invest is asserted, not derived."
+   }
+  ],
+  "takeaway": {
+   "text": "**No runway number exists on this page**, so any call to cut or invest today is asserted, not derived"
+  },
+  "bullets": [
+   {
+    "text": "The board cannot choose between a **cost reset and a growth investment** until the three rows are filled",
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "text": "SaaS comparables on growth, net revenue retention and burn multiple would calibrate the stress case; none are in the facts",
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "Company cash, net burn and runway are not in the facts; the CFO is to supply them from the treasury schedule by 19 December 2026. No comparable set is named in the facts."
+  ],
+  "notes": "This page is deliberately empty of company numbers, and that is the point. The board is being asked to choose between cutting cost and funding growth, and the choice turns on runway under three cases: the FY26 plan, the current Q3 run-rate, and a stress case where the miss continues into Q4. We do not have the cash balance, the net burn or the runway for any of them. The CFO is to supply all three from the treasury schedule by 19 December 2026, with runway computed as cash divided by net burn. Until then, any recommendation to cut or invest is an assertion, not a derivation.",
+  "section": "The decision today",
+  "section_icon": "cash",
+  "_qa": [
+   "[P20] Slide 7: the right third of the body is blank under its first 31% while the column beside it runs to the foot. Put the short part under the exhibit or let the exhibit take the width.",
+   "[P15] Slide 7: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "[P29] Slide 7: the name 'CFO' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[restated] the table column 'Runway (months)' says the same thing in every row ('[GAP: runway = cash / net burn]'): state it once (in a note or the column heading) and use the column for what differs between the rows",
+   "[layout] Slide 7 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'e CFO supplies all three rows from the treasury schedule by\u2026'; ' cannot choose between a cost reset and a growth investment\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out."
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_heat",
+   "pattern": "table:heat-grid",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "heat-map grid",
+   "confidence": 0.4,
+   "why": [
+    "sensitivity_grid fits heat-map grid (0.95)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "sensitivity_grid fits table with one row in focus (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s7",
+  "node": "7",
+  "archetype": "closing",
+  "title": "Approve no reset until the four deliverables show whether the miss is execution or demand.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Deliver the plan-to-actual bridge",
+    "detail": "Actual against plan revenue in dollars and percent, split by new business, expansion, churn and pricing, so the board can see which line caused the miss.",
+    "milestones": [
+     "Bridge is tabled for the board."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Deliver the leading-indicator dashboard",
+    "detail": "Pipeline creation, CAC payback, net revenue retention and sales capacity, each against its early-warning threshold.",
+    "milestones": [
+     "Dashboard is tabled with the bridge."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Deliver the runway and cost scenarios",
+    "detail": "Runway in months and the cost and hiring actions under each case, so the cut-versus-invest trade-off is sized.",
+    "milestones": [
+     "Scenarios are tabled."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Deliver the revised forecast with triggers",
+    "detail": "Explicit assumptions and the early-warning metrics that would force a further reset.",
+    "milestones": [
+     "Forecast is tabled."
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Hold no reset.",
+    "detail": "No revised forecast and no cost reset is approved until the four deliverables are in front of the board.",
+    "milestones": [
+     "Board reconvenes to decide."
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Board update deck for a Series B SaaS company, Q3",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [
+   "The four deliverables are the board's resolution on this deck; the facts give no owners or dates."
+  ],
+  "notes": "This is the resolution, not a summary. The board requires four things before it will consider a reset: the plan-to-actual bridge split by new business, expansion, churn and pricing; the leading-indicator dashboard with thresholds; the runway and cost scenarios; and a revised forecast with explicit assumptions and reset triggers. Until those are in front of the board, no revised forecast and no cost reset is approved. The facts name no owners and no date, so none are shown; the board reconvenes to decide once the deliverables land.",
+  "section": "What is next",
+  "section_icon": "checklist",
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

@@ -1,0 +1,1818 @@
+[
+ {
+  "id": "slide-cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Own Autodesk at $238.38: 24.4x annualized EPS, 27.5% operating margin",
+  "title_prov": [
+   "F20",
+   "F11",
+   "F12",
+   "F5",
+   "S1C1",
+   "S1C2",
+   "S1C3"
+  ],
+  "subtitle": "Initiate a 2-3% position; add only when margin and pricing evidence confirm",
+  "date": "December 2026",
+  "metrics": [
+   {
+    "value": "24.4x",
+    "label": "Share price to annualized EPS",
+    "prov": [
+     "F20",
+     "S1C1",
+     "S1C2"
+    ]
+   },
+   {
+    "value": "27.5%",
+    "label": "Operating margin, nine months to 31 October 2026",
+    "prov": [
+     "F12",
+     "F5",
+     "S1C3"
+    ]
+   },
+   {
+    "value": "2-3%",
+    "label": "Proposed position size",
+    "prov": [
+     "S1O1",
+     "F26"
+    ]
+   }
+  ],
+  "options": [
+   {
+    "id": "S1O1",
+    "value": "2-3%",
+    "label": "position size proposed"
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S1C1",
+    "value": "$9.77",
+    "formula": "7.33 * 4 / 3",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S1C2",
+    "value": "24.4x",
+    "formula": "238.38 / 9.77",
+    "from": [
+     "F20",
+     "S1C1"
+    ]
+   },
+   {
+    "id": "S1C3",
+    "value": "27.5%",
+    "formula": "1.69 / 6.14 * 100",
+    "from": [
+     "F12",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the quarter ended 31 October 2026, filed 25 November 2026; Yahoo Finance daily close, 7 December 2026",
+   "prov": [
+    "F5",
+    "F11",
+    "F12",
+    "F20"
+   ]
+  },
+  "footnotes": [
+   "Annualized EPS of $9.77 is nine-month diluted EPS of $7.33 multiplied by 4/3; it is not company guidance and does not adjust for seasonality.",
+   "Position size of 2-3% of the portfolio is a proposed choice, not a company disclosure."
+  ],
+  "notes": "We recommend initiating a 2-3% position in Autodesk at $238.38. The stock trades at 24.4 times annualized EPS of $9.77, on a 27.5% operating margin, so the multiple pays for margin durability rather than revenue re-acceleration. The ask today is to approve the position size and the 22% operating-margin stop. The pages that follow size the multiple, test the cash conversion that funds the buyback, review the new commercial paper program, and set the return and downside cases.",
+  "section": "Cover",
+  "section_icon": "target",
+  "_qa": [
+   "[calc] calc S1C1 '7.33 * 4 / 3': 3 not in the cited facts F11",
+   "[calc] calc S1C2 '238.38 / 9.77': 9.77 not in the cited facts F20",
+   "[P13] title: 24.4x not found in cited facts F20, F11, F12, F5, S1C1, S1C2, S1C3; use the fact's value or a [GAP] marker",
+   "[fill] a footnote cites $9.77, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[P13] Not finished: slide 1 needs a source for 24.4x",
+   "[REVIEW] MD (blocking, storyline): Slide 1's headline '24.4x annualized EPS, 27.5% operating margin' and slide 4's 'At $238.38 the market pays 24.4x annualized EPS' both rest on nine-month EPS of $7.33 multiplied by 12/9. The deck's own footnote on slide 4 says '24.4x = $238.38 / $9.77 annualized diluted EPS (nine-month diluted EPS of $7.33 annualized at 12/9)'. Autodesk's fiscal Q4 is seasonally its largest; annualizing nine months at 12/9 without flagging the seasonality overstates the base. The house lesson is explicit: do not annualise a partial-period figure without addressing seasonality. Fix: On slides 1, 2, 4 and 8, label the multiple '24.4x annualized (nine months annualized at 12/9; not a full-year estimate)' and add the sourced full-year consensus EPS as the reference basis in the source footnote. Do not headline 24.4x as the underwriting multiple without the seasonality caveat.",
+   "[REVIEW] Senior partner (major, storyline): The storyline is inverted: the cover states the price and multiple but not the sized thesis, and the close states the ask for the first time. The house lesson says put the governing thought and the ask on the cover. Fix: Move the ask to the cover: \"Initiate 2-3% of the portfolio at $238.38; hard stop at 22.0% operating margin; expected return 9.6% versus the 5.00% 10-year; add only on pricing-power evidence.\" Then slide 10 becomes next steps, not the first place the reader meets the recommendation."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide_1_exec_summary",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_side",
+  "look": "panel",
+  "title": "Own ADSK at $238.38: the price pays for margin durability, not growth",
+  "title_prov": [
+   "F20",
+   "F11",
+   "F12"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "What the price already assumes",
+    "rows": [
+     {
+      "label": "The multiple",
+      "text": "Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x, a multiple that already pays for durable margins",
+      "prov": [
+       "F11",
+       "F20",
+       "S2C1"
+      ]
+     },
+     {
+      "label": "The margin behind it",
+      "text": "Operating margin is 27.5% ($1.69B on $6.14B revenue), high for a stock priced as a slow grower",
+      "prov": [
+       "F12",
+       "F5",
+       "S2C2"
+      ]
+     },
+     {
+      "label": "The cash engine",
+      "text": "Nine-month operating cash flow of $1.99B is 118% of the $1.69B of operating income",
+      "prov": [
+       "F9",
+       "F12",
+       "S2C3"
+      ]
+     },
+     {
+      "label": "The balance sheet",
+      "text": "$3.48B of long-term debt against $1.90B of cash and marketable securities",
+      "prov": [
+       "F4",
+       "F8",
+       "F18"
+      ]
+     },
+     {
+      "label": "The open question",
+      "text": "The research team could not break down growth into price versus seats, so the team left AI-native pricing risk unquantified",
+      "prov": [
+       "F32",
+       "F48"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "The numbers that size the decision",
+    "items": [
+     {
+      "value": "$238.38",
+      "label": "Share price, 7 December 2026",
+      "prov": [
+       "F20"
+      ]
+     },
+     {
+      "value": "32.5x",
+      "label": "Price to nine-month diluted EPS",
+      "prov": [
+       "F11",
+       "F20",
+       "S2C1"
+      ]
+     },
+     {
+      "value": "27.5%",
+      "label": "Operating margin, nine months",
+      "prov": [
+       "F12",
+       "F5",
+       "S2C2"
+      ]
+     },
+     {
+      "value": "118%",
+      "label": "Operating cash flow to operating income",
+      "prov": [
+       "F9",
+       "F12",
+       "S2C3"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "Decision today: approve a 2-3% position at $238.38, with a hard stop if operating margin falls below 22%"
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S2C1",
+    "value": "32.5x",
+    "formula": "238.38 / 7.33",
+    "from": [
+     "F20",
+     "F11"
+    ]
+   },
+   {
+    "id": "S2C2",
+    "value": "27.5%",
+    "formula": "1.69 / 6.14 * 100",
+    "from": [
+     "F12",
+     "F5"
+    ]
+   },
+   {
+    "id": "S2C3",
+    "value": "118%",
+    "formula": "1.99 / 1.69 * 100",
+    "from": [
+     "F9",
+     "F12"
+    ]
+   },
+   {
+    "id": "S2C4",
+    "value": "2.5%",
+    "formula": "1.25 / 238.38 / 208.0 * 100",
+    "from": [
+     "F10",
+     "F20",
+     "F3"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. 10-Q for the period ended 2026-10-31, filed 2026-11-25; Yahoo Finance close 2026-12-07",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F7",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F16",
+    "F17",
+    "F18",
+    "F20",
+    "F21",
+    "F53"
+   ]
+  },
+  "footnotes": [
+   "Nine-month figures cover 2026-02-01 to 2026-10-31 and are not a reported full year.",
+   "The 22% hard stop is a judgment threshold, not a company disclosure."
+  ],
+  "notes": "This is the governing thought and the ask. The market prices Autodesk as a low-growth compounder, and the fundamentals support that read: 32.5x nine-month diluted EPS, a 27.5% operating margin, and operating cash flow above operating income. The position is sized at 2-3% of the portfolio, with a hard stop if operating margin falls below 22%. The panel follows the deck: the multiple, the margin, the cash engine, the balance sheet, and the one open question of whether growth comes from price or seats.",
+  "section": "The answer",
+  "section_icon": "scale",
+  "_qa": [
+   "[calc] calc S2C4: '1.25 / 238.38 / 208.0 * 100' = 0.002521, not 2.5%; fix the value or the formula",
+   "[P13] slide.parts[2]: numbers 2, 3%, $238.38, 22% have no fact id in prov",
+   "[restated] $238.38 is stated 3 times on this slide (the title, the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[variety] only 2 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: the table rows 'The multiple', 'The margin behind it', 'The cash engine', 'The balance sheet', 'The open question' -> Increase row height or reduce text so rows are not tightly packed",
+   "[look] crowded: the right-hand panel 'The numbers that size the decision' with '$238.38', '32.5x', '27.5%', '118%' -> Add more spacing between the four metric blocks",
+   "[REVIEW] Senior partner (blocking, data): Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck is underwriting on. Every other page uses 24.4x ($238.38 / $9.77). The slide therefore shows two multiples for the same stock on the same deck, and the 32.5x contradicts the page's own headline. Fix: Rewrite the row to '238.38 / 9.77 annualized diluted EPS = 24.4x; 9.77 is nine-month diluted EPS of $7.33 at 12/9'. Delete the 32.5x figure. Add 'annualized from nine months, before the seasonally larger Q4' to the footnote to match the label already on slide 4.",
+   "[REVIEW] Senior partner (blocking, content): No governing thought page. The machine check is right: the deck opens on the cover, then goes to a grid of assumptions (\"Own ADSK at $238.38: the multiple pays for margin durability, not growth\") without an executive summary that states the answer, the size, the stop and the return in one place. Fix: Insert an executive summary as page 2: \"Own ADSK at $238.38, sized 2-3% of the portfolio, hard stop at 22.0% operating margin, expected return 9.6% versus the 5.00% 10-year.\" Four supporting points, one per argument: multiple needs only margin durability, not re-acceleration; cash conversion above 100% funds the buyback; balance sheet levered but liquid with a $1B CP roll to watch; pricing power is the open risk, gated by the add-gate on slide 9.",
+   "[REVIEW] MD (blocking, storyline): Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24.4x. 238.38 / 7.33 = 32.5x; 238.38 / 9.77 = 24.4x. Both are arithmetically correct but they are the same quantity on the same page run, and slide 2's own right-hand tile prints '24.4x Annualized EPS of $9.77' directly beside the 32.5x claim. Fix: On slide 2, relabel the first row: 'The multiple | Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x on the reported nine months, 24.4x on annualized EPS of $9.77 \u2014 the basis used throughout this deck.' Or delete the 32.5x cell entirely and keep only 24.4x; do not leave two multiples for the same stock in one page.",
+   "[REVIEW] MD (major, storyline): Slide 2 is where the answer and its so-what must sit, and the headline 'Own ADSK at $238.38: the multiple pays for margin durability, not growth' is the right thesis, but the page leads with 'What the price already assumes' as a five-row table and puts the decision in a box at the bottom right, with no return, no stop level in the body, and no downside size. 'The open question' row says 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified' \u2014 and the page still asks for 'approve a 2-3% position at $238.38'. Fix: Restructure slide 2 as the executive summary: headline unchanged, then four tiles \u2014 the answer (own, 2-3%), the entry ($238.38), the stop (22.0% operating margin \u2192 18% loss of position per slide 8), the return (9.6% base per slide 7), and one line: 'the open question is priced, not ignored.' Move the 'what the price already assumes' rows to slide 4.",
+   "[REVIEW] MD (major, content): The deck concedes on slide 2 that 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified', then slide 9 is titled 'Pricing power, not growth, decides the position: three answers are still missing' and slide 10 says 'add only when margin holds and pricing power is proven'. That is internally coherent for the add-gate, but the 2-3% initiation is sized off the same unquantified risk with no downside scenario that prices the pricing-power shock. Fix: On slide 2, state the sizing logic explicitly in one line: '2-3% so that the 22.0% margin stop caps the loss at 0.5% of the portfolio (18% of a 2-3% position).' Add a priced bear row to slide 8: 'pricing shock \u2192 margin to 22.0% \u2192 EPS ~$7.80 \u2192 position \u221218% \u2192 \u22120.5% of portfolio.' Then the initiation is sized, not asserted."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_side:label_rows+stats+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "The valuation",
+    "detail": "At $238.38 the market pays 32.5x annualized EPS, so the bet is margin durability",
+    "page": 4,
+    "icon": "chart",
+    "prov": [
+     "F25"
+    ]
+   },
+   {
+    "no": "2",
+    "title": "The cash engine",
+    "detail": "Operating cash flow of $1.99B funds $1.25B of buybacks",
+    "page": 5,
+    "icon": "coins"
+   },
+   {
+    "no": "3",
+    "title": "The balance sheet",
+    "detail": "The $1B commercial paper draw costs 7bp over the T-bill and must be rolled within 365 days",
+    "page": 6,
+    "icon": "shield"
+   },
+   {
+    "no": "4",
+    "title": "The return test",
+    "detail": "Own 2-3%: a 4.1% earnings yield plus growth and buybacks produces a 9-10% return, 0.9pt above the 5.00% 10-year",
+    "page": 7,
+    "icon": "scale",
+    "prov": [
+     "F26",
+     "F24"
+    ]
+   },
+   {
+    "no": "5",
+    "title": "The downside",
+    "detail": "A 5-point margin fall to the 22% stop costs 18% of the position at 24.4x",
+    "page": 8,
+    "icon": "chart"
+   },
+   {
+    "no": "6",
+    "title": "The moat",
+    "detail": "Pricing power, not growth, decides the position: three answers are still missing",
+    "page": 9,
+    "icon": "shield"
+   },
+   {
+    "no": "7",
+    "title": "The plan",
+    "detail": "Initiate the position at 2-3% and add only when margin and pricing evidence confirm",
+    "page": 10,
+    "icon": "rocket"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] Senior partner (major, layout): The agenda is seven numbered sections over the bottom half of the page with the top two-thirds empty. It also names section titles ('The valuation', 'The cash engine') rather than the claim each section proves. This is a reader aid, not evidence, and it is the only page in the deck with no visual. Fix: Either delete the agenda and let slide 2 carry the executive summary, or replace it with a one-page 'answer and evidence map' that lists each argument's claim and cites the slide that proves it. If kept as an agenda, add a returned column to the right: 'Argument 1 \u2014 the market prices a compounder, not a growth stock; slide 4'. Do not ship an empty third of a page."
+  ]
+ },
+ {
+  "id": "s3_valuation",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "At $238.38 the market pays 24.4x annualized EPS, so the bet is on margin durability",
+  "title_prov": [
+   "F20",
+   "S4C4"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Price / annualized diluted EPS (x)",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Autodesk (ADSK)"
+     ],
+     "series": [
+      {
+       "name": "Price / annualized diluted EPS (x)",
+       "values": [
+        24.4
+       ]
+      }
+     ],
+     "unit": "x",
+     "decimals": 1,
+     "highlight_categories": [
+      "Autodesk (ADSK)"
+     ],
+     "value_line": {
+      "value": 24.4,
+      "label": "24.4x"
+     }
+    }
+   },
+   {
+    "type": "stats",
+    "items": [
+     {
+      "value": "$49.58B",
+      "label": "Market capitalisation at $238.38",
+      "prov": [
+       "F25"
+      ]
+     },
+     {
+      "value": "$2.03B",
+      "label": "Annualized net income",
+      "prov": [
+       "F6",
+       "S4C2"
+      ]
+     },
+     {
+      "value": "27.5%",
+      "label": "Operating margin, nine months",
+      "prov": [
+       "F12",
+       "F5",
+       "S4C6"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "Bet on margin durability, not revenue re-acceleration: the 27.5% operating margin pays for the 24.4x multiple, and the 25.2% net margin converts it into the $2.03B of annualized earnings the price rests on."
+   }
+  ],
+  "takeaway": {
+   "text": "The multiple rests on the **27.5% operating margin**, not on faster growth.",
+   "prov": [
+    "S4C6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Operating income of $1.69B on revenue of $6.14B is a 27.5% operating margin and a 25.2% net margin.",
+    "prov": [
+     "F12",
+     "F5",
+     "F6",
+     "S4C6",
+     "S4C7"
+    ]
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S4C2",
+    "value": "$2.03B",
+    "formula": "1.55 * 12 / 9",
+    "from": [
+     "F6"
+    ]
+   },
+   {
+    "id": "S4C3",
+    "value": "$9.77",
+    "formula": "7.33 * 12 / 9",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S4C4",
+    "value": "24.4x",
+    "formula": "238.38 / 9.77",
+    "from": [
+     "F20",
+     "S4C3"
+    ]
+   },
+   {
+    "id": "S4C6",
+    "value": "27.5%",
+    "formula": "1.69 / 6.14 * 100",
+    "from": [
+     "F12",
+     "F5"
+    ]
+   },
+   {
+    "id": "S4C7",
+    "value": "25.2%",
+    "formula": "1.55 / 6.14 * 100",
+    "from": [
+     "F6",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the quarter ended 2026-10-31 (filed 2026-11-25); ADSK close 2026-12-07, Yahoo Finance",
+   "prov": [
+    "F3",
+    "F5",
+    "F6",
+    "F11",
+    "F12",
+    "F20",
+    "F25"
+   ]
+  },
+  "footnotes": [
+   "The 24.4x multiple is the $238.38 close on 2026-12-07 divided by annualized diluted EPS of $9.77 (nine-month diluted EPS of $7.33 times 12/9)."
+  ],
+  "notes": "This page carries the valuation argument. Nine months of revenue, net income and diluted EPS annualize to $8.19B, $2.03B and $9.77, which puts the $238.38 price at 24.4x earnings on a $49.58B market capitalisation. The operating margin of 27.5% is what makes that multiple defensible. The page shows Autodesk alone: the software peer median is not in hand, so no peer comparison is drawn or claimed. The implication for the committee is to underwrite margin durability, not a return to faster growth.",
+  "section": "The valuation",
+  "section_icon": "chart",
+  "_qa": [
+   "[calc] calc S4C2 '1.55 * 12 / 9': 9 not in the cited facts F6",
+   "[calc] calc S4C3 '7.33 * 12 / 9': 9 not in the cited facts F11",
+   "[calc] calc S4C4 '238.38 / 9.77': 9.77 not in the cited facts F20",
+   "[P13] title: 24.4x not found in cited facts F20, S4C4; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[2]: numbers 27.5%, 24.4x, 25.2%, $2.03B have no fact id in prov",
+   "[fill] a footnote cites $9.77, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[chart] chart with a single bar shows nothing; use kpi_tiles or add comparators",
+   "[restated] 27.5% is stated 4 times on this slide (the panels, the takeaway, the bullets): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[P13] chart plots 24.4, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[variety] the big number 27.5% is already a big number on slide 2; show a different measure here, or drop it",
+   "[tie] 'operating margin' is 25.2% here but 27.5% on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[schema] part 1 (chart): a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack",
+   "[P13] Not finished: slide 4 needs a source for 24.40",
+   "[look] crowded: the right-hand figures '$49.58B', '$2.03B', '27.5%' -> Increase vertical spacing between the three large figures",
+   "[REVIEW] MD (major, content): The title is an insight ('the bet is margin durability') but the body bullets are three restated numbers ('Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B'; 'Nine-month diluted EPS of $7.33 annualizes to $9.77, so the $238.38 price pays 24.4x earnings'; 'Operating income of $1.69B on revenue of $6.14B is a 27.5% operating margin and a 25.2% net margin'). Nothing compares the multiple to anything \u2014 no comp, no history, no growth-implied read. Fix: Replace bullets 2 and 3 with the comparison the title needs: '24.4x annualized EPS against mid-single-digit implied growth (beta 0.76) is a compounder multiple, not a growth multiple; at 27.5% operating margin and 25.2% net margin the multiple is defensible only if margin holds.' Keep the $6.14B / $8.19B / $1.69B / $2.03B figures in the labelled side tiles, not in the prose.",
+   "[REVIEW] MD (major, storyline): Both pages carry the multiple and the annualised EPS ('24.4x', '$9.77') and both repeat the same conclusion\u2014slide 4: 'the bet is margin durability'; slide 7: 'the size is the risk control.' The two grids state the same thesis with different wording, so the deck spends two pages on one message. Fix: Give slide 7 a distinct message: keep slide 4 as the multiple/margin thesis and make slide 7 solely the return build versus the 10-year, deleting the restated 24.4x/$9.77 framing from its title and bullets."
+  ],
+  "_viz": {
+   "intent": "multiples",
+   "intent_from": "storyline",
+   "form": "benchmark",
+   "pattern": "bench:panels",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "peer bars with a median",
+   "confidence": 0.7,
+   "why": [
+    "multiples fits peer bars with a median (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "multiples fits a bar (0.75), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "multiples fits table with one row in focus (0.45)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s4_cash_engine",
+  "node": "4",
+  "archetype": "waterfall_bridge",
+  "title": "Buybacks consumed 64% of nine-month free cash flow, leaving $0.70B retained.",
+  "title_prov": [
+   "F9",
+   "F7",
+   "F10",
+   "S5C1",
+   "S5C2",
+   "S5C6"
+  ],
+  "subtitle": "Cash flow bridge, nine months to 31 October 2026, $B",
+  "chart": {
+   "kind": "waterfall",
+   "categories": [
+    "Operating cash flow",
+    "Capital expenditure",
+    "Free cash flow",
+    "Share repurchases",
+    "Retained free cash flow"
+   ],
+   "series": [
+    {
+     "name": "Cash flow, $B",
+     "values": [
+      1.99,
+      -0.044,
+      1.95,
+      -1.25,
+      0.7
+     ]
+    }
+   ],
+   "unit": "$B",
+   "decimals": 2,
+   "highlight_categories": [
+    "Retained free cash flow"
+   ],
+   "callout": {
+    "text": "Buybacks took 64% of free cash flow, leaving $0.70B retained",
+    "category": "Retained free cash flow",
+    "prov": [
+     "F9",
+     "F7",
+     "F10",
+     "S5C1",
+     "S5C2",
+     "S5C6"
+    ]
+   }
+  },
+  "takeaway": {
+   "text": "**Buybacks consumed 64% of free cash flow**, so the buyback is funded by cash conversion, not by growth.",
+   "prov": [
+    "F9",
+    "F7",
+    "F10",
+    "S5C1",
+    "S5C2",
+    "S5C6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Operating cash flow of **$1.99B** less **$44.0M** of capital expenditure leaves **$1.95B** of free cash flow",
+    "prov": [
+     "F9",
+     "F7",
+     "S5C1"
+    ]
+   },
+   {
+    "text": "Free cash flow is **1.2 times** operating income, so earnings understate the cash the company generates.",
+    "prov": [
+     "F9",
+     "F7",
+     "F12",
+     "S5C3"
+    ]
+   },
+   {
+    "text": "**$1.25B** of repurchases equals **2.5%** of market capitalisation, with no dividend paid",
+    "prov": [
+     "F10",
+     "F25",
+     "F43",
+     "S5C5"
+    ]
+   },
+   {
+    "text": "The **$1.90B** of cash and marketable securities covers only **1.5 times** the **$1.25B** spent on buybacks in nine months",
+    "prov": [
+     "F18",
+     "F10",
+     "S5C7"
+    ]
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S5C1",
+    "value": "$1.95B",
+    "formula": "1.99 - 0.044",
+    "from": [
+     "F9",
+     "F7"
+    ]
+   },
+   {
+    "id": "S5C2",
+    "value": "$0.70B",
+    "formula": "1.95 - 1.25",
+    "from": [
+     "F9",
+     "F7",
+     "F10"
+    ]
+   },
+   {
+    "id": "S5C3",
+    "value": "1.2x",
+    "formula": "1.95 / 1.69",
+    "from": [
+     "F9",
+     "F7",
+     "F12"
+    ]
+   },
+   {
+    "id": "S5C5",
+    "value": "2.5%",
+    "formula": "1.25 / 49.58 * 100",
+    "from": [
+     "F10",
+     "F25"
+    ]
+   },
+   {
+    "id": "S5C6",
+    "value": "64%",
+    "formula": "1.25 / 1.95 * 100",
+    "from": [
+     "F10",
+     "F9",
+     "F7"
+    ]
+   },
+   {
+    "id": "S5C7",
+    "value": "1.5x",
+    "formula": "1.90 / 1.25",
+    "from": [
+     "F18",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the quarter ended 31 October 2026, filed 25 November 2026; Autodesk, Inc. DEF 14A filed 6 May 2026; stockanalysis.com, Autodesk (ADSK) Dividend History, Dates & Yield",
+   "prov": [
+    "F3",
+    "F7",
+    "F9",
+    "F10",
+    "F12",
+    "F18",
+    "F25",
+    "F43"
+   ]
+  },
+  "footnotes": [
+   "The bridge starts at operating cash flow: the cash flow statement lines that reconcile operating income to operating cash flow are not in the facts, so no reconciliation from the $1.69B of operating income is shown.",
+   "Free cash flow is operating cash flow less capital expenditure, both as reported for the nine months to 31 October 2026.",
+   "The 2.5% is the $1.25B of repurchases divided by the $49.58B market capitalisation at 7 December 2026, a nine-month figure and not annualised."
+  ],
+  "notes": "The point of this page is that the buyback is funded by cash conversion, not by growth. Operating cash flow of $1.99B less $44.0M of capex leaves $1.95B of free cash flow, which covers the $1.25B of repurchases 1.6 times and leaves $0.70B retained, so buybacks took 64% of free cash flow. Free cash flow is 1.2 times operating income, so earnings understate the cash the business generates. The $1.25B of repurchases equals 2.5% of the market capitalisation in nine months, and no dividend was paid, so buybacks are the only return channel. Cash and marketable securities of $1.90B cover only 1.5 times the nine-month buyback, so the pace depends on continued cash generation.",
+  "section": "The cash engine",
+  "section_icon": "coins",
+  "_qa": [
+   "[calc] calc S5C1 '1.99 - 0.044': 0.044 not in the cited facts F9, F7",
+   "[calc] calc S5C2 '1.95 - 1.25': 1.95 not in the cited facts F9, F7, F10",
+   "[calc] calc S5C3 '1.95 / 1.69': 1.95 not in the cited facts F9, F7, F12",
+   "[calc] calc S5C6 '1.25 / 1.95 * 100': 1.95 not in the cited facts F10, F9, F7",
+   "[P13] title: 64%, $0.70B not found in cited facts F9, F7, F10, S5C1, S5C2, S5C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.takeaway: 64% not found in cited facts F9, F7, F10, S5C1, S5C2, S5C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[0]: $1.95B not found in cited facts F9, F7, S5C1; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[1]: 1.2 not found in cited facts F9, F7, F12, S5C3; use the fact's value or a [GAP] marker",
+   "[restated] 64% is stated 3 times on this slide (the title, the chart callout, the takeaway): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: \"Buybacks consumed 64% of free cash flow, so the buyback is funded by cash conversion, not by growth\" \u2014 the 64% shows the share of FCF used, not that cash conversion rather than growth funds it.; \"Free cash flow is 1.2 times operating income\" \u2014 the slide gives $1.95B FCF and $1.69B operating income, which is 1.15x, not 1.2x.; \"$1.25B of repurchases equals 2.5% of market capitalisation\" \u2014 a nine-month repurchase figure against a point-in-time market cap, and the footnote admits it is not annualised.. What it tells them now: \"Nine-month operating cash flow of $1.99B less $44.0M capex gives $1.95B free cash flow, of which $1.25B went to buybacks (64%) leaving $0.70B retained, with no dividend.\". It was planned to say: \"Nine-month free cash flow of $1.95B is 115% of operating income and funded $1.25B of buybacks\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[P13] chart plots 1.95, 0.7, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[repeat] \"Operating cash flow of $1.99B less $44.0M of capital expenditure leaves $1.95B o\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Free cash flow is 1.2 times operating income, so earnings understate the cash th\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[look] clipped: title 'Buybacks consumed 64% of nine-month free cash flow' -> Move the title right so the first word is not cut off at the slide edge",
+   "[REVIEW] MD (blocking, data): The bridge does not hold against its own labels. The chart shows 1.99 \u2192 (0.04) \u2192 1.95 \u2192 (1.25) \u2192 0.70, but slide 5's own bullet 04 says 'the $1.68B of cash on hand covers only 1.3 times the $1.25B spent on buybacks in nine months' \u2014 that is a different story from the bridge and belongs on slide 6. More importantly, 1.99 \u2212 1.25 \u2212 0.04 = 0.70, so the bridge foots, but the deck nowhere shows what happened to the other 0.70 and the title claims 'leaving $0.70B retained', which is a residual of two line items, not capital allocation. Fix: Keep the bridge as the arithmetic (it internally foots). Cut bullet 04 from slide 5 (it restates slide 6's liquidity point) and replace it with the so-what: '$0.70B retained on $1.95B FCF is retained because buybacks consumed 64% \u2014 at this pace the $1.68B cash pile funds the program for about four more quarters at unchanged price.' Label the retained bar as a residual, not an allocation decision.",
+   "[REVIEW] Senior partner (major, layout): The waterfall chart is drawn correctly but the four callout panels on the right duplicate the chart's own labels. Panel 01 restates the 1.99 minus 0.04 to 1.95 arithmetic the bars already compute; Panel 03 restates the $1.25B repurchase bar. That is a half page of text doing a chart's job, and the chart is drawn at a scale where the $0.04 capex bar is a sliver. Fix: Keep the waterfall at full left width and use the right half for the two so-what bullets only: (a) 'Free cash flow is 1.2x the $1.69B of operating income \u2014 earnings understate the cash the business generates'; (b) '$1.25B of repurchases retire ~2.5% of shares in nine months with no dividend paid \u2014 capital return, not growth, is the EPS driver.' Put the arithmetic in the source footnote, not in three panels beside the bars that already show it.",
+   "[REVIEW] MD (major, storyline): '$1.25B of repurchases retired about 5.24M shares, roughly 2.5% of the 208.0M outstanding' divides $1.25B by the 7 December 2026 close of $238.38 to estimate shares retired. The footnote says so, but the buybacks occurred across the nine months to 31 October 2026 at average prices the deck does not have; using a single December close as the average is an estimate driving a headline percentage (2.5%, and the 64% in the title). Fix: Source the actual share count change from the 10-Q (shares outstanding at 2026-01-31 vs 2026-10-31) and state the retired shares as reported; if only the aggregate buyback dollars are available, label the 5.24M and 2.5% as 'estimated at the 7 December 2026 close; actual average price not disclosed' and keep them out of the title."
+  ],
+  "_viz": {
+   "intent": "bridge",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "waterfall",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "bridge fits a waterfall (0.98), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart with big figures beside it",
+     "visual": "chart_numbers/waterfall",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_stack",
+     "kind": "waterfall",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bridge (waterfall) chart with figures and a so-what box",
+     "visual": "chart_stack/waterfall",
+     "pattern": "chart+stack",
+     "arch": "grid",
+     "why": "bridge fits a waterfall (0.98), shown as chart with figures and a so-what card"
+    }
+   ],
+   "drawn_kind": "waterfall",
+   "pattern_drawn": "chart:2/3+panel"
+  },
+  "alternatives": [
+   {
+    "label": "Bridge (waterfall) chart with big figures beside it",
+    "visual": "chart_numbers/waterfall"
+   },
+   {
+    "label": "Bridge (waterfall) chart with figures and a so-what box",
+    "visual": "chart_stack/waterfall"
+   }
+  ]
+ },
+ {
+  "id": "s5_cp_rating",
+  "node": "5",
+  "archetype": "table_focus",
+  "title": "The $1B commercial paper draw costs 7bp over the T-bill and rolls within a year",
+  "title_prov": [
+   "F17",
+   "F23",
+   "S6C1",
+   "F16"
+  ],
+  "subtitle": "Autodesk liquidity and debt stack, $B at 2026-10-31; commercial paper rate versus the 13-week T-bill, 2026-12-07",
+  "table": {
+   "columns": [
+    "Item",
+    "Amount / rate",
+    "What it means"
+   ],
+   "rows": [
+    [
+     "Cash and cash equivalents",
+     "$1.68B",
+     "Balance at 2026-10-31"
+    ],
+    [
+     "Cash, equivalents and marketable securities",
+     "$1.90B",
+     "Principal liquidity at 2026-10-31"
+    ],
+    [
+     "Long-term debt",
+     "$3.48B",
+     "Carrying balance at 2026-10-31"
+    ],
+    [
+     "Notes outstanding",
+     "$3.50B",
+     "Aggregate principal at 2026-10-31"
+    ],
+    [
+     "Commercial paper program ceiling",
+     "$2.00B",
+     "Maximum face amount outstanding, maturities up to 365 days"
+    ],
+    [
+     "Commercial paper drawn",
+     "$1.00B at 4.30%",
+     "Outstanding at 2026-10-31, weighted-average rate"
+    ],
+    [
+     "13-week Treasury bill",
+     "4.23%",
+     "Close 2026-12-07"
+    ],
+    [
+     "Commercial paper spread over the T-bill",
+     "7bp",
+     "4.30% less 4.23%"
+    ],
+    [
+     "Commercial paper rating",
+     "Prime-2",
+     "Moody's, assigned 2026-07-13; second-highest short-term grade, so the paper stays easy to roll"
+    ]
+   ],
+   "highlight_rows": [
+    7
+   ],
+   "size": 12,
+   "prov": [
+    "F8",
+    "F18",
+    "F4",
+    "F17",
+    "F23"
+   ]
+  },
+  "takeaway": {
+   "text": "The $1B draw is cheap today, but it matures within 365 days and must be rolled",
+   "prov": [
+    "F17",
+    "F16"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "**Levered but liquid:** $3.48B of long-term debt against $1.90B of cash and marketable securities, with $1.99B of nine-month operating cash flow behind it",
+    "prov": [
+     "F4",
+     "F18",
+     "F9"
+    ]
+   },
+   {
+    "text": "**Thin spread, short maturity:** the 4.30% draw sits 7bp over the 4.23% T-bill and matures within 365 days, so it must be rolled",
+    "prov": [
+     "F17",
+     "F23",
+     "S6C1",
+     "F16"
+    ]
+   },
+   {
+    "text": "**Prime-2 is the second-highest short-term grade:** it keeps the paper easy to roll, but a downgrade can also raise the rate on the 2025 Credit Agreement and Term Loan",
+    "prov": [
+     "F53",
+     "F39"
+    ]
+   }
+  ],
+  "callout": {
+   "text": "Review the position if the spread passes 50bp or the rating falls",
+   "prov": [
+    "F17",
+    "F23",
+    "F53"
+   ]
+  },
+  "calcs": [
+   {
+    "id": "S6C1",
+    "value": "7bp",
+    "formula": "(4.30 - 4.23) * 100",
+    "from": [
+     "F17",
+     "F23"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the quarter ended 2026-10-31 (filed 2026-11-25); Moody's Ratings assigns Prime-2 rating to Autodesk's commercial paper program, 2026-07-13; Yahoo Finance 13-week T-bill index, 2026-12-07",
+   "prov": [
+    "F4",
+    "F8",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F23",
+    "F39",
+    "F53",
+    "F54"
+   ]
+  },
+  "footnotes": [
+   "The 7bp spread is the 4.30% weighted-average commercial paper rate less the 4.23% 13-week T-bill yield at close on 2026-12-07."
+  ],
+  "notes": "The commercial paper program is new: Autodesk set it up in July 2026 with a $2B ceiling and maturities up to 365 days. At 31 October 2026 the company had drawn $1B of it at a 4.30% weighted-average rate, only 7bp over the 13-week T-bill, and Moody's rates the program Prime-2, the second-highest short-term grade. Against $1.90B of cash and marketable securities and $1.99B of nine-month operating cash flow, this is a monitoring item, not a disqualifier. The point for the committee is that the draw has to be rolled within a year, so we watch the spread and the rating.",
+  "section": "The balance sheet",
+  "section_icon": "shield",
+  "_qa": [
+   "[calc] calc S6C1: value '7bp' has no number",
+   "[repeat] \"Levered but liquid: $3.48B of long-term debt against $1.90B of cash and marketab\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[synthesis] the headline only describes the data (\"The $1B commercial paper draw costs 7bp over the T-bill and rolls within a year\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] clipped: title 'The company's $1B commercial paper draw costs 7bp over the' -> Shift the title right so the first word is fully visible",
+   "[REVIEW] Senior partner (blocking, data): 'The issuer credit rating and outlook are not in hand; obtaining them is a logged research request.' This page is the pegging slide for the CP rollover risk argument, and it is missing the one input that determines the roll risk \u2014 the rating. The body then asserts 'it keeps the paper easy to roll' off a Prime-2 with no issuer rating behind it. Fix: Source the issuer rating and outlook (Moody's/S&P action date) before this page ships. If it cannot be sourced inside the review window, retitle the page to 'The $1B CP draw is cheap today; the roll risk turns on the issuer rating' and replace the two bullets with (a) '4.30% minus 4.23% T-bill = 7bp'; (b) 'Maturity under 365 days; $1.00B must be rolled or refinanced'; (c) 'Issuer rating not yet sourced \u2014 logged research item, gates the size increase.'",
+   "[REVIEW] Senior partner (major, content): The body restates the title and the table. 'The company's $1B draw is cheap today, but it matures within 365 days and must be rolled' is the title verbatim, and 'Prime-2 is the second-highest short-term grade: it keeps the paper easy to roll' is the 'What it means' column of the table quoted back. The so-what for the IC is missing: what does the $1.00B draw do to net debt and coverage today, and what happens at the roll if the rating slips a notch? Fix: Replace the two bullets with a single so-what line: '$1.00B drawn against $1.90B cash and marketable securities and $3.48B long-term debt \u2014 the CP position is a monitoring item, not a disqualifier, and it is the first place a liquidity shock shows up. Gate any size increase above 3% on the issuer rating staying Prime-2 or better.' Use only the figures already on the page.",
+   "[REVIEW] MD (major, content): The table is well built and the 7bp spread is sourced and arithmetically stated ('4.30% less 4.23%'), but the page's so-what is thin: the boxed line repeats the title ('The company's $1B draw is cheap today, but it matures within 365 days and must be rolled') and the only bullet restates the rating definition. The page never says what $1B maturing inside 365 days does to the investment case, and it never shows the refinancing cost under a 100bp or 200bp backup. Fix: Replace the boxed restatement with the implication and one sensitivity row: 'A 100bp backup on the $1B roll costs ~$10M pre-tax, ~0.05% of market cap \u2014 immaterial; the CP program is a liquidity monitor, not a thesis risk. Escalation trigger: any downgrade of the Prime-2 rating or any draw above $1.5B.'"
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": [
+   {
+    "label": "Rows of issues with evidence",
+    "visual": "icon_rows"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-year",
+  "title_prov": [
+   "F20",
+   "F11",
+   "F24",
+   "F26"
+  ],
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    {
+     "type": "chart",
+     "heading": "Return build: earnings yield, growth and buybacks against the 10-year",
+     "chart": {
+      "kind": "waterfall",
+      "categories": [
+       "Earnings yield",
+       "Growth",
+       "Buyback accretion",
+       "Total return",
+       "10-year Treasury"
+      ],
+      "series": [
+       {
+        "name": "Return contribution",
+        "values": [
+         4.1,
+         3.0,
+         2.5,
+         9.6,
+         5.0
+        ]
+       }
+      ],
+      "unit": "%",
+      "decimals": 1,
+      "highlight_categories": [
+       "Total return"
+      ],
+      "target": 5.0,
+      "target_label": "10-year Treasury 5.00%",
+      "delta": {
+       "from": "10-year Treasury",
+       "to": "Total return",
+       "label": "4.6pt gap"
+      },
+      "descriptors": [
+       "1 divided by the 24.4x annualized diluted EPS multiple",
+       "Mid-single-digit fiscal 2027 outlook, our estimate",
+       "Nine-month pace of $1.25B of repurchases, annualized",
+       "Sum of the three components",
+       "US 10-year Treasury yield at 2026-12-07"
+      ],
+      "prov": [
+       "F24",
+       "F10"
+      ]
+     }
+    },
+    {
+     "type": "stats",
+     "items": [
+      {
+       "value": "$1.25B",
+       "label": "Repurchases in the first nine months of fiscal 2027",
+       "prov": [
+        "F10"
+       ]
+      },
+      {
+       "value": "$1.99B",
+       "label": "Operating cash flow over the same period",
+       "prov": [
+        "F9"
+       ]
+      },
+      {
+       "value": "$1.68B",
+       "label": "Cash and cash equivalents at 2026-10-31",
+       "prov": [
+        "F8"
+       ]
+      },
+      {
+       "value": "$3.48B",
+       "label": "Long-term debt at 2026-10-31",
+       "prov": [
+        "F4"
+       ]
+      }
+     ]
+    },
+    {
+     "type": "callout",
+     "bullets": [
+      {
+       "text": "**The 4.6pt gap is thin**, so the position size is the risk control, not the entry price. The deal team executes the buy at or below $238.38.",
+       "prov": [
+        "F20",
+        "F24"
+       ]
+      },
+      {
+       "text": "**Bull case**: re-rating to 30x on annualized EPS of $9.77 implies $293, a 23% gain, adding 0.6-0.7% to the portfolio at a 2-3% weight.",
+       "prov": [
+        "F11",
+        "F20"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  "calcs": [
+   {
+    "id": "S7C3",
+    "value": "6.6%",
+    "formula": "4.1 + 2.5",
+    "from": [
+     "F20",
+     "F11",
+     "F26"
+    ]
+   },
+   {
+    "id": "S7C4",
+    "value": "$293",
+    "formula": "9.77 * 30",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S7C5",
+    "value": "23%",
+    "formula": "(293 - 238.38) / 238.38 * 100",
+    "from": [
+     "F20",
+     "F11"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the period ended 2026-10-31, filed 2026-11-25; Yahoo Finance close 2026-12-07",
+   "prov": [
+    "F4",
+    "F7",
+    "F8",
+    "F9",
+    "F11",
+    "F12",
+    "F16",
+    "F17",
+    "F20",
+    "F22",
+    "F24",
+    "F26",
+    "F35"
+   ]
+  },
+  "footnotes": [
+   "Earnings yield is 1 divided by the 24.4x annualized diluted EPS multiple (nine-month diluted EPS of $7.33 annualized to $9.77; $238.38 share price).",
+   "Buyback accretion of about 2.5% a year annualizes the nine-month pace of $1.25B of repurchases; it is a discretionary programme, not a commitment.",
+   "Growth of about 3% is our estimate, not company guidance; the fiscal 2027 outlook states it takes into account the current economic and foreign exchange environment.",
+   "Beta of 0.76 is a two-year weekly regression against the S&P 500 to 2026-12-07; no portfolio factor exposure is named.",
+   "Position dollars assume a $1B book: 2.5% is $25M, an 18% loss is $4.5M and a 5% position loss is $9.0M."
+  ],
+  "notes": "This page answers the sizing question. The earnings yield is 4.1%, growth is about 3% and buybacks add about 2.5% a year, so the total return is roughly 9-10% against a 5.00% 10-year. The gap is real but thin, which is why the size is the risk control. Even if pricing power breaks and growth goes to zero, the 4.1% yield plus 2.5% buyback still clears the 10-year by 1.6pt. At 2-3% of the book a five-point margin fall costs about 18% of the position, or $4.5M on a $25M holding. Recommend initiating at 2-3% and gating further buying on margin and pricing evidence.",
+  "section": "The return test",
+  "section_icon": "scale",
+  "_qa": [
+   "[P20] Slide 7: 96% of the body is one empty block (12.3 x 5.1 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P29] Slide 7: the number '9.6%' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[calc] calc S7C3 '4.1 + 2.5': 4.1, 2.5 not in the cited facts F20, F11, F26",
+   "[calc] calc S7C4 '9.77 * 30': 9.77, 30 not in the cited facts F11",
+   "[calc] calc S7C5 '(293 - 238.38) / 238.38 * 100': 293 not in the cited facts F20, F11",
+   "[P13] title: 4.1%, 9.6% not found in cited facts F20, F11, F24, F26; use the fact's value or a [GAP] marker",
+   "[P13] slide.grid.parts[2].bullets[1]: 30x, $9.77, $293, 23%, 0.6, 0.7%, 2, 3% not found in cited facts F11, F20; use the fact's value or a [GAP] marker",
+   "[fill] a footnote cites 18%, $4.5M, $9.0M, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[read] a client reading this slide cold would not follow it: \"A 4.1% earnings yield plus buybacks and growth builds a 9.6% return\" \u2014 the body has no figures or arithmetic showing how the components sum to 9.6%.; \"Growth of about 3% is our estimate, not company guidance\" \u2014 an unsupported estimate is added to the return without basis.; \"Buyback accretion of about 2.5% a year annualizes the nine-month pace\" \u2014 a nine-month pace annualized is not the same as a committed annual rate.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"A 4.1% earnings yield plus about 2.5% buyback accretion plus about 3% growth is presented as building a 9.6% return.\". It was planned to say: \"Own 2-3%: a 4.1% earnings yield plus growth and buybacks builds a 9-10% return, 0.9pt above the 5.00% 10-year\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Operating cash flow over the same period\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[synthesis] the headline only describes the data (\"A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-ye\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[schema] 'parts' is missing or empty (required for grid)",
+   "[P13] Not finished: slide 7 needs a source for 4.1%",
+   "[P13] Not finished: slide 7 needs a source for 9.6%",
+   "[look] crowded: large empty area below the title 'A 4.1% earnings yield plus buybacks and growth builds a 9.6% return' -> Add the missing body content or reduce the empty space",
+   "[REVIEW] Senior partner (blocking, content): The page promises a return build (4.1% yield + 2.5% buyback + ~3% growth = 9.6% vs 5.00% 10-year) and shows nothing: no bars, no waterfall, no chart. The whole balance of the body is the title, then white space. A title over an empty page is not a slide. Fix: Draw the build as a stacked bar or waterfall: earnings yield 4.1%, buyback accretion 2.5%, growth ~3%, total 9.6%, with a labelled 5.00% 10-year reference line and the 4.6pt spread bracketed. Plot each labelled component as the source footnote states it (24.4x multiple, $9.77 annualized EPS, $1.25B repurchases on 208.0M shares, ~3% growth flagged as estimate). Then correct the title: 4.1 + 2.5 + 3.0 = 9.6 is the sum, so the title must say the components add to 9.6%, not that the build 'includes' a rounded total.",
+   "[REVIEW] MD (blocking, layout): Title promises a return build ('4.1% earnings yield plus buybacks and growth builds a 9.6% return') over an empty body: no waterfall, no table, no bars. Only the source footnote carries the arithmetic (4.1% + 2.5% + ~3% = 9.6% vs 5.00% 10-year). A title over a blank page is not a slide. Fix: Put the build on the page as four labelled bars or a stacked column: earnings yield 4.1% (drawn as 1 / 24.4x), buyback accretion +2.5%, growth +3.0%, total 9.6%, with the 5.00% 10-year drawn as a reference line and the 4.6pt gap labelled. Cite the footnote values as the sources for each bar.",
+   "[REVIEW] MD (major, storyline): The headline is a calculation, not an insight the page proves, and the deck repeats the same return numbers here and on slide 2 ('Decision today: approve a 2-3% position at $238.38, with a hard stop if operating margin falls below 22%'). The 'why' of the 9.6% is not stated: the return is thin because the market already pays 24.4x, so the position size, not the entry price, is the risk control\u2014already in the body but not in the title. Fix: Rewrite slide 7's title to the so-what: 'The 4.6pt spread over the 10-year is too thin to underwrite on price alone, so the 2-3% size is the risk control.' Keep the 4.1%/2.5%/3.0% build as the exhibit behind it.",
+   "[REVIEW] MD (major, storyline): The body cites 4.1%, 2.5%, ~3% and 9.6% but the page has no exhibit to plot them; the footnote calls the 3% growth 'our estimate, not company guidance' without showing the seasonality adjustment for the nine-month annualisation the page relies on. Fix: Plot the 4.1%, 2.5% and 3.0% bars with the 6.6% floor and 5.00% 10-year line, and add the seasonality caveat to the growth bar footnote: 'annualised from nine months, before the seasonally larger Q4.'"
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85)"
+   ],
+   "alternatives": [
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "options fits built-in layout (comparison) (0.60)"
+    },
+    {
+     "form": "layout:matrix_framework",
+     "kind": null,
+     "annotations": [],
+     "label": "Framework grid",
+     "visual": "layout:matrix_framework",
+     "pattern": "layout:matrix_framework",
+     "arch": "layout",
+     "why": "options fits built-in layout (matrix framework) (0.60)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:"
+  },
+  "alternatives": [
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   },
+   {
+    "label": "Framework grid",
+    "visual": "layout:matrix_framework"
+   }
+  ]
+ },
+ {
+  "id": "slide_7_margin_sensitivity",
+  "node": "7",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "A 22% margin stop costs about 20% of the position at a constant multiple",
+  "title_prov": [
+   "F5",
+   "F11",
+   "F12",
+   "F20",
+   "F21"
+  ],
+  "parts": [
+   {
+    "type": "label_rows",
+    "heading": "What the stop rule does",
+    "rows": [
+     {
+      "label": "Stop rule",
+      "text": "The CFO executes the stop if quarterly operating margin prints below 22.0%, reviewed at each earnings date."
+     },
+     {
+      "label": "Arithmetic",
+      "text": "Each point of operating margin is about 3.6% of position value; 27.5% to 22.0% is 5 points, so about 20%.",
+      "prov": [
+       "S8C9",
+       "S8C6"
+      ]
+     },
+     {
+      "label": "Dollar loss",
+      "text": "At a 2-3% position on a $1B book, a 20% loss is $4.0-6.0M.",
+      "prov": [
+       "F6"
+      ]
+     }
+    ],
+    "dashed": false
+   }
+  ],
+  "calcs": [
+   {
+    "id": "S8C1",
+    "value": "$8.19B",
+    "formula": "6.14 / 9 * 12",
+    "from": [
+     "F5"
+    ]
+   },
+   {
+    "id": "S8C3",
+    "value": "$9.77",
+    "formula": "7.33 / 9 * 12",
+    "from": [
+     "F11"
+    ]
+   },
+   {
+    "id": "S8C5",
+    "value": "$7.80",
+    "formula": "9.77 * 0.22 / 0.275",
+    "from": [
+     "S8C3"
+    ]
+   },
+   {
+    "id": "S8C6",
+    "value": "20%",
+    "formula": "(9.77 - 7.80) / 9.77 * 100",
+    "from": [
+     "S8C3",
+     "S8C5"
+    ]
+   },
+   {
+    "id": "S8C8",
+    "value": "19.2x",
+    "formula": "187.72 / 9.77",
+    "from": [
+     "F21",
+     "S8C3"
+    ]
+   },
+   {
+    "id": "S8C9",
+    "value": "3.6%",
+    "formula": "1 / 27.5 * 100",
+    "from": [
+     "F12",
+     "F5"
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The 22% stop caps the loss at about 20% of the position; below it the multiple no longer holds",
+   "prov": [
+    "S8C6"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "Each point of operating margin is worth about **3.6% of the position** at 19.2x.",
+    "prov": [
+     "S8C9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc. Form 10-Q for the period ended 2026-10-31 (filed 2026-11-25); Yahoo Finance ADSK close 2026-12-07",
+   "prov": [
+    "F5",
+    "F11",
+    "F12",
+    "F20",
+    "F21"
+   ]
+  },
+  "footnotes": [],
+  "notes": "This page sizes the downside. Holding revenue at the annualized $8.19B, each point of operating margin is worth about 3.6% of the position at 19.2x. At the 22% stop, annualized EPS falls to about $7.80 and the position is down about 20%. The 19.2x is anchored to the 52-week low of $187.72 on annualized EPS of $9.77. The stop rule is proposed policy, not company guidance.",
+  "section": "The downside",
+  "section_icon": "chart",
+  "_qa": [
+   "[calc] calc S8C1 '6.14 / 9 * 12': 9 not in the cited facts F5",
+   "[calc] calc S8C3 '7.33 / 9 * 12': 9 not in the cited facts F11",
+   "[calc] calc S8C5 '9.77 * 0.22 / 0.275': cites no facts (from: [fact ids])",
+   "[calc] calc S8C6 '(9.77 - 7.80) / 9.77 * 100': cites no facts (from: [fact ids])",
+   "[calc] calc S8C8 '187.72 / 9.77': 9.77 not in the cited facts F21",
+   "[calc] calc S8C9 '1 / 27.5 * 100': 27.5 not in the cited facts F12, F5",
+   "[P13] title: 22%, 20% not found in cited facts F5, F11, F12, F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[0]: numbers 22.0% have no fact id in prov",
+   "[P13] slide.parts[0].rows[1]: 3.6%, 27.5%, 22.0%, 20% not found in cited facts S8C9, S8C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[2]: 2, 3%, 20%, $4.0, 6.0M not found in cited facts F6; use the fact's value or a [GAP] marker",
+   "[P13] slide.takeaway: 22%, 20% not found in cited facts S8C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[0]: 3.6%, 19.2x not found in cited facts S8C9; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"Each point of operating margin is worth about 3.6% of the position at 19.2x\" \u2014 19.2x appears with no source or explanation, and the 3.6% is not derived.; \"27.5% to 22.0% is 5 points, so about 20%\" \u2014 5 points times 3.6% is 18%, not 20%.; \"below it the multiple no longer holds\" \u2014 nothing on the slide shows why the multiple fails below 22%.. What it tells them now: \"A stop at a 22.0% quarterly operating margin would cost about 20% of the position, or $4.0-6.0M on a 2-3% position on a $1B book.\". It was planned to say: \"At the 22% stop the 24.4x case costs 18% of the position; a re-rating to 20x costs 26%\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[tie] 'operating margin' is 3.6% here but 27.5% on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[synthesis] the headline only describes the data (\"A 22% margin stop costs about 20% of the position at a constant multiple\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-year' / 'Pricing power, not growth, decides the position: three answers are still missing') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures.",
+   "[REVIEW] Senior partner (major, storyline): The title reads as a description of the table's output (\"A 22% margin stop costs 18% of the position at a constant multiple\") rather than the decision it proves. The page's real content -- the stop is what caps the loss, and each margin point is worth 3.6% -- is buried in the body bullets. Fix: Retitle to state the decision: \"The 22% stop caps the loss at 18% of the position; without it the 20.0x re-rating case costs 26%.\" Keep the table and the three right-hand panels; they already carry the argument. Delete the duplicated bullet \"Each point of operating margin is worth about 3.6%\" from the lower-left box since the same figure is in the right-hand Arithmetic panel.",
+   "[REVIEW] Senior partner (major, content): The page says the 20.0x re-rating case \"is anchored to the 52-week low of $187.72\" -- a price-to-price anchor, not a peer- or precedent-derived multiple. The house lesson is explicit: do not draw a directional conclusion from a multiple with no peer or precedent support. Fix: Source the 20.0x against named CAD/design-software comparables or precedent transactions, or label it plainly as a judgment scenario and remove the word 're-rating' from the panel heading. If it stays, the title must not lean on it.",
+   "[REVIEW] MD (major, data): The 20.0x 're-rating case' has no source: 'The 20.0x is anchored to the 52-week low of $187.72' is a price anchor, not a multiple derivation, and the footnote admits 'the 22% stop and the 20.0x scenario are proposed policy choices, not company guidance.' The 18% and 26% loss figures ride on an unsourced band. Fix: Source the band: derive the 20.0x from a named comparable or precedent set (and show it), or relabel the row as a judgment scenario and mark the 26% loss as 'illustrative, ununderwritten'. Do not let an unsourced multiple drive the stop-sizing on the page.",
+   "[REVIEW] MD (major, storyline): The headline describes the arithmetic ('A 22% margin stop costs 18% of the position at a constant multiple') rather than the decision implication. The page's own table shows the 22.0% row at 18% loss and the 20.0x row at 26%, so the title understates the downside it is sizing. Fix: Retitle to state the implication: 'The 22% stop caps the drawdown at 18% of the position, 26% if the multiple also compresses to 20.0x.' Then label the 20.0x column as the judgment scenario it is."
+  ],
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a bar (0.40), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "tornado",
+     "annotations": [],
+     "label": "Tornado chart with its takeaway beside it",
+     "visual": "chart_panel/tornado",
+     "pattern": "chart:2/3+panel",
+     "arch": "column_trend",
+     "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with its takeaway beside it"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:main_side:label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Tornado chart with its takeaway beside it",
+    "visual": "chart_panel/tornado"
+   },
+   {
+    "label": "Bar chart with the key item highlighted",
+    "visual": "chart_panel/bar"
+   }
+  ]
+ },
+ {
+  "id": "s8",
+  "node": "8",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Pricing power, not growth, decides the position: three answers are still missing",
+  "title_prov": [
+   "F28",
+   "F32"
+  ],
+  "look": "panel",
+  "parts": [
+   {
+    "type": "table",
+    "heading": "Three open questions, what would settle each, and who owns the answer",
+    "table": {
+     "columns": [
+      "Open question",
+      "What we know today",
+      "What would settle it",
+      "Owner",
+      "Date"
+     ],
+     "rows": [
+      [
+       "**Price or seats?**",
+       "**Broad-based** growth across products and regions, per the Q3 FY25 release",
+       "Share of subscription growth from price rather than seat expansion",
+       "Deal team",
+       "Q1 FY27 release"
+      ],
+      [
+       "**Renewal rate?**",
+       "**Multi-year** move to a new transaction model and go-to-market modernization, which management says improved profitability",
+       "Installed-base renewal rate against a competitive AI-native CAD tool",
+       "Research desk",
+       "[GAP: date]"
+      ],
+      [
+       "**AI exposure?**",
+       "**Cloud, platform and AI** named as the refocused investment strategy",
+       "Percentage of revenue at risk from AI-assisted design in the next 24 months",
+       "[GAP: owner]",
+       "[GAP: date]"
+      ]
+     ],
+     "highlight_rows": [
+      0
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "What the filings do give us",
+    "items": [
+     {
+      "value": "$6.14B",
+      "label": "Revenue, nine months to 31 Oct 2026",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "value": "$1.69B",
+      "label": "Operating income, same period",
+      "prov": [
+       "F12"
+      ]
+     },
+     {
+      "value": "$1.99B",
+      "label": "Operating cash flow, same period",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "value": "$1.25B",
+      "label": "Share repurchases, same period",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "**The bull case does not need re-acceleration, but it does need pricing power to hold.** Further buying waits on the three answers above, each tied to the add-gate on slide 10."
+   }
+  ],
+  "takeaway": {
+   "text": "**The thesis needs pricing power to hold, not growth to re-accelerate**"
+  },
+  "source": {
+   "text": "Autodesk, Inc. (ADSK), 10-Q for period 2026-02-01 to 2026-10-31 (adsk-20261031.htm), 2026-11-25; DEF 14A for period ending 2026-01-31 (adsk-20260429.htm), 2026-05-06; 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "prov": [
+    "F5",
+    "F9",
+    "F10",
+    "F12",
+    "F27",
+    "F28",
+    "F32"
+   ]
+  },
+  "footnotes": [
+   "Competitor list is a market-share page."
+  ],
+  "notes": "The moat rests on switching costs, and management's own account of the transaction-model change supports that. What the filings do not give us is the split between price and seats, the renewal rate, or how much revenue AI-assisted design could take. Those three answers decide whether we add to the position or hold it at 2-3%. The trigger lines are deliberately simple: a renewal rate below 90%, or two marquee accounts lost to an AI-native tool, sends the position back to the committee.",
+  "section": "The moat",
+  "section_icon": "shield",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: \"Broad-based growth across products and regions, per the Q3 FY25 release\" \u2014 a 2024 release is used as current evidence for a 2026 question.; \"Multi-year move to a new transaction model and go-to-market modernization, which management says improved profitability\" \u2014 profitability improvement does not answer the renewal-rate question.; \"Percentage of revenue at risk from AI-assisted design in the next 24 months | \u2013\" \u2014 the owner is blank, so no one is accountable for the AI question.. What it tells them now: \"Three questions remain open \u2014 price versus seats, renewal rate, and AI exposure \u2014 with owners named for two of them, and further buying waits on the answers.\". It was planned to say: \"The moat holds on switching costs, but price versus seats is unresolved\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Operating cash flow, same period\" repeats slide 7: make a new point with evidence the deck has not used, or drop it",
+   "[look] crowded: the table under 'Three open questions, what would settle each, and who owns the answer', rows 'Price or seats?' and 'Renewal rate?' -> Increase row height or reduce text so cells in the table do not touch",
+   "[look] misaligned: the 'Owner' column values 'Deal team', 'Research desk', '\u2013' -> Align the Owner column entries to the same left edge",
+   "[REVIEW] MD (blocking, storyline): Slide 9 says the decisive input is missing: 'Pricing power, not growth, decides the position: three answers are still missing', and the table's Owner column is blank for 'AI exposure?' ('\u2014', 'not in the source'). Slide 10 then asks the committee to 'Buy ADSK at $238.38, sized at 2-3% of the portfolio' now. You cannot ask for a position on the page after the one that says the deciding evidence does not exist. Fix: Make slide 10's step 1 conditional and dated, matching the analysis's own gate: 'Initiate 2-3% subject to the deal team confirming price-versus-seat mix by the Q2 FY27 meeting; defer the add until then.' Or move the three open questions ahead of the recommendation so the ask rests on the answers already given.",
+   "[REVIEW] Senior partner (major, storyline): The page asks the board to initiate today while its own right-hand box says \"Further buying waits on the three answers above, each tied to the add-gate on slide 10,\" and the AI-exposure row carries a dash for \"What would settle it\" and no owner. This is the page that most needs a named owner and a real date, and it has neither. Fix: Make the ask conditional and dated: \"Initiate 2-3% at $238.38; add only after the Research desk delivers the price-versus-seat split and the AI-native revenue-at-risk estimate by Q2 FY27.\" Fill the two dashes: name the Research desk as owner of the AI-exposure work and put a date on the row. The blank dash is a hole in the argument.",
+   "[REVIEW] MD (major, content): The Owner column is blank for the AI-exposure row ('\u2014' under Owner) and 'not in the source' appears in the AI row, while the other two rows name owners. A gate with no owner is not a gate. Fix: Assign the AI row an owner and a date ('Research desk to quantify % of revenue at risk from AI-assisted design by the Q2 FY27 meeting'), or move the row to a separate research agenda and keep the three named owners on the page."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:table+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   }
+  ]
+ },
+ {
+  "id": "slide-9-closing",
+  "node": "9",
+  "archetype": "closing",
+  "title": "Initiate at 2-3% now; add only when margin holds and pricing power is proven.",
+  "title_prov": [
+   "F20",
+   "F12"
+  ],
+  "steps": [
+   {
+    "action": "Initiate the position now.",
+    "detail": "Buy ADSK at $238.38, sized at 2-3% of the portfolio. The entry is 24.4x annualized EPS of $9.77 and 6.1x annualized revenue of $8.19B, a multiple that pays for margin durability, not growth.",
+    "milestones": [
+     "Execute the trade at or below $238.38.",
+     "Size the position at 2-3% of the portfolio."
+    ],
+    "prov": [
+     "F20",
+     "F11",
+     "F5",
+     "F25"
+    ]
+   },
+   {
+    "action": "Commission the price-versus-seat and AI-native work.",
+    "detail": "The research could not decompose growth into price versus seat expansion, and could not assess how durable pricing power is as AI-native design tools emerge. This work is the gate for any further buying.",
+    "milestones": [
+     "The deal team presents price-versus-seat and AI-native findings to the IC.",
+     "The IC decides on the add at that meeting."
+    ],
+    "timing": "Present to the IC by Q2 FY27",
+    "prov": [
+     "F48",
+     "F32"
+    ]
+   },
+   {
+    "action": "Monitor the quarterly operating margin against the stop.",
+    "detail": "Operating margin of 27.5% ($1.69B on $6.14B) is the core value driver. A fall below the stop triggers the exit and caps the loss at 20% of the position.",
+    "milestones": [
+     "CFO confirms quarterly operating margin against the stop at each earnings date.",
+     "Execute the exit if margin falls below the stop."
+    ],
+    "timing": "At each earnings date",
+    "prov": [
+     "F12",
+     "F5"
+    ]
+   },
+   {
+    "action": "Treasury monitors the $1B commercial paper rollover.",
+    "detail": "The $1B commercial paper draw at 4.30% is rated Prime-2 and costs 7bp over the 13-week T-bill. It is small against $2.65B of annualized operating cash flow, but it is the first place a liquidity shock would show up.",
+    "milestones": [
+     "Treasury reviews the $1B commercial paper rollover at each maturity.",
+     "Treasury escalates any rating action to the IC."
+    ],
+    "timing": "At each maturity",
+    "prov": [
+     "F16",
+     "F17",
+     "F23",
+     "F53",
+     "F9",
+     "F7"
+    ]
+   },
+   {
+    "action": "Treasury adds only when both gates clear.",
+    "detail": "We will buy more only if two conditions hold: operating margin stays at or above 27.5%, and the price-versus-seat work confirms that AI-native tools are not compressing pricing. The position is capped at 3% of the portfolio.",
+    "milestones": [
+     "Gate 1: two consecutive quarters of operating margin at or above 27.5%.",
+     "Gate 2: pricing-power evidence delivered and confirmed by the IC."
+    ],
+    "owner": "IC",
+    "timing": "Re-presented at the Q2 FY27 meeting",
+    "prov": [
+     "F12",
+     "F5",
+     "F48"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Autodesk, Inc., Form 10-Q for the period ended 2026-10-31, filed 2026-11-25; Yahoo Finance (ADSK close, 13-week T-bill); Moody's Ratings (commercial paper rating).",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11",
+    "F12",
+    "F16",
+    "F17",
+    "F20",
+    "F23",
+    "F53"
+   ]
+  },
+  "footnotes": [
+   "Position size of 2-3% of the portfolio is the IC's sizing choice, not a company disclosure.",
+   "The operating-margin stop is the IC's risk limit, set below the 27.5% current margin.",
+   "The $1B commercial paper draw is a short-term borrowing, not a permanent capital structure change."
+  ],
+  "notes": "This is the decision page. We recommend initiating ADSK at $238.38, sized at 2-3% of the portfolio. The entry is 24.4x annualized EPS of $9.77 and 6.1x annualized revenue of $8.19B, a multiple that pays for margin durability rather than growth. The position is gated on two pieces of evidence: the price-versus-seat and AI-native competitive work, and the quarterly operating margin holding at or above 27.5%. A fall below the IC's margin stop triggers the exit and caps the loss at 18% of the position. The $1B commercial paper rollover is a monitoring item, not a disqualifier. The three review triggers sit on the executive summary.",
+  "section": "The plan",
+  "section_icon": "rocket",
+  "_qa": [
+   "[P13] title: 2, 3% not found in cited facts F20, F12; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[0].milestones: 2, 3% not found in cited facts F20, F11, F5, F25; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[4].milestones: 27.5% not found in cited facts F12, F5, F48; use the fact's value or a [GAP] marker",
+   "[restated] 3% is stated 4 times on this slide (the title, the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] 27.5% is stated 3 times on this slide (the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] $1B is stated 3 times on this slide (the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[repeat] \"CFO confirms quarterly operating margin against the stop at each earnings date.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Treasury reviews the $1B commercial paper rollover at each maturity.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] crowded: the five numbered columns '1 Initiate the position now' through '5 Treasury adds only when both gates clear' -> Widen the columns or shorten the bullet text so the five panels are not packed edge to edge",
+   "[REVIEW] Senior partner (major, content): Actions carry no real dates. Column 3 says \"At each earnings date\" -- a cadence, not a date. Column 2 says \"Present to the IC by Q2 FY27\" -- a quarter, not a date. Column 1 has no owner at all. The standard for a closing page is action, owner, dated gate. Fix: Give every action a name and a date: 1) Deal team executes the buy at or below $238.38 by 19 December 2026. 2) Research desk presents the price-versus-seat and AI-native findings to the IC by 30 April 2027 (or the first earnings date after). 3) CFO executes the 22.0% stop -- first review at the Q3 FY27 earnings date. 4) Treasurer reviews each CP maturity; next roll date on the $1B draw. 5) IC confirms at the Q2 FY27 meeting."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

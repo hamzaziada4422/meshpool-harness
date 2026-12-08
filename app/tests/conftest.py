@@ -149,6 +149,23 @@ def _env_guard():
 
 
 @pytest.fixture(autouse=True)
+def _deck_type_scale_guard():
+    """The deck renderer keeps its type scale (T, DENSE, ARGUMENT, DENSITY) in module globals, set per deck and per
+    slide by its density mode. A test that drew a present- or dense-mode deck left that scale behind and changed the
+    next test on the worker (library checks measuring a layout against the wrong scale, panel text sizes). Every test
+    starts and ends on the default scale."""
+    import sys
+    R = sys.modules.get("engines.forge.render")
+    if R is not None:
+        R.set_density(None)
+    yield
+    R = sys.modules.get("engines.forge.render")
+    if R is not None:
+        R.set_density(None)
+        R.DENSITY.pop("deck", None)
+
+
+@pytest.fixture(autouse=True)
 def _offline_gateway(monkeypatch, tmp_path):
     """No test probes the real endpoint, and no endpoint state leaks between tests."""
     from meshpool_harness.agent.core import Agent

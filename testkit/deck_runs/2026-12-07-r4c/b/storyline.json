@@ -1,0 +1,144 @@
+{
+ "governing_thought": "Approve a \u20ac500k, 6-month, 3-store store-picking pilot with third-party couriers, gated on basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order, rather than a dark-store rollout: the pilot caps capital at risk at \u20ac500k against \u20ac2m+ per dark store and contracts the rider-classification exposure out, while the pilot itself measures the two numbers that decide scale-up.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cart",
+   "title": "Should a mid-size European grocer launch quick commerce",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover carries the question the deck answers, the audience (Leadership Team / Board) and the date (December 2026). No recommendation, no contents list."
+  },
+  {
+   "node": "1",
+   "section": "The answer in one line",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Approve a \u20ac500k, 6-month, 3-store store-picking pilot, gated on basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order",
+   "archetype": "executive_summary",
+   "visual": "executive summary",
+   "intent": "argument",
+   "evidence": [
+    "F9",
+    "F10"
+   ],
+   "needs": "The answer in one line plus one point per section in order: rider classification risk, capital fit, what the pilot must prove, and what would change the answer. Metrics panel sizes the decision: \u20ac500k pilot capex, 6 months, 3 stores, store-picking model, and the two gates (basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order) stated as test thresholds to be calibrated in the pilot. Decision line asks the board to approve the bounded test, not a launch."
+  },
+  {
+   "node": "2",
+   "section": "The risk we would take on",
+   "section_no": "2",
+   "section_icon": "gavel",
+   "title": "Owning the rider fleet means owning the classification risk; partner instead",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "risk",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "needs": "Three rows: country-specific employment and social security rules raise rider-management complexity; non-compliance raises rider costs and brings fines; competitors classify riders as independent contractors. Two lenses: today's exposure and what it means for a grocer entering delivery. The implication is in the title: do not own the fleet. F6\u2013F10 move to the slides they support."
+  },
+  {
+   "node": "3",
+   "section": "How the pilot works",
+   "section_no": "3",
+   "section_icon": "route",
+   "title": "Store staff pick and third-party platforms deliver: the pilot contracts the classification risk out rather than owning it",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F9",
+    "F10"
+   ],
+   "needs": "Numbered steps, each paired with the risk it removes: pick in store by existing staff (avoids a picking-payroll liability); hand to a third-party courier platform (avoids rider classification); keep riders off the grocer's payroll (avoids social security exposure and fines); monitor classification rules as the EU directive is transposed (avoids regulatory drift). This is the bridge from the capital argument to the regulatory argument: one design, two risks removed."
+  },
+  {
+   "node": "4",
+   "section": "How the pilot works",
+   "section_no": "3",
+   "section_icon": "store",
+   "title": "Store picking caps capital at risk at \u20ac500k versus \u20ac2m+ per dark store",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "from_to",
+   "evidence": [
+    "F3",
+    "F5"
+   ],
+   "needs": "From-to rows: dark store (\u20ac2m+ irreversible capex per site, long payback, sunk if the model fails) against store picking (\u20ac500k incremental capex on existing space and staff, exit at low cost). The \u20ac500k and \u20ac2m+ figures are planning assumptions to be confirmed by the property and finance teams, labelled as such on the page. Argument panel says why this fits a mid-size balance sheet."
+  },
+  {
+   "node": "5",
+   "section": "What the pilot must prove",
+   "section_no": "4",
+   "section_icon": "flow",
+   "title": "Cannibalisation is unmeasured; the pilot must instrument it",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "flow",
+   "evidence": [
+    "F3"
+   ],
+   "needs": "A flow from existing store trips to delivery orders showing the two outcomes: incremental demand (new sales) and cannibalised trips (sales moved from a higher-margin channel). The share is not known, so the exhibit shows the measurement design: how the pilot will tag and track each delivery order back to a store trip, and the threshold at which cannibalisation makes the pilot margin-dilutive. The slide is titled as a measurement requirement, not a verdict."
+  },
+  {
+   "node": "6",
+   "section": "What the pilot must prove",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "The pilot's gates are \u20ac30 basket and \u20ac5 delivery cost, set as test thresholds not yet proven break-even",
+   "archetype": "grid",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F3",
+    "F5"
+   ],
+   "needs": "A sensitivity table of pilot economics across basket size and delivery cost per order, with the gate cells marked. The thresholds are stated as targets to be calibrated in the pilot, not as sourced benchmarks, and the table shows which combinations pass and which fail. No invented money: the table is a decision grid, and the pilot supplies the values."
+  },
+  {
+   "node": "7",
+   "section": "What would change the answer",
+   "section_no": "5",
+   "section_icon": "scale",
+   "title": "What would change the answer: basket size, delivery cost, cannibalisation and rider-cost pass-through",
+   "archetype": "grid",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F3",
+    "F5"
+   ],
+   "needs": "A sensitivity table showing how the pilot verdict changes with basket size, delivery cost per order, cannibalisation rate and rider-cost pass-through. Each row states the variable, its base case, its downside and the threshold at which the answer flips. The table is a decision grid, not a forecast; the pilot supplies the values."
+  },
+  {
+   "node": "8",
+   "section": "What it means for the reader",
+   "section_no": "6",
+   "section_icon": "check",
+   "title": "Approve the bounded test, set the gates, and revisit dark stores only on evidence",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F9",
+    "F10"
+   ],
+   "needs": "The report's implications for the board: approve a \u20ac500k, 3-store, 6-month store-picking pilot; measure basket size, delivery cost per order and cannibalisation; keep riders off the payroll; revisit dark stores only if the pilot proves incremental demand and viable economics. No owners, dates or budget invented beyond what the brief and facts give."
+  }
+ ]
+}

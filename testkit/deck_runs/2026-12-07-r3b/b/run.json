@@ -1,0 +1,242 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 9 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: the slide count matches the brief; blocks line up and fill the page (5 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides. Storyboard: 4 review rounds before any slide was written, not signed off; research answered 2 of 18 reviewer questions with 3 sourced facts. Review panel after 5 rounds: Senior partner 5.5/10: revise, top issue: The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole a (slide 4); MD 5.3/10: revise, top issue: The page has a title, an '02' marker and a footnote ('The two 2017 rulings are UK tribunal decisions; the sources do not establish that they apply across the EU (Slide 4). Not signed off: 20 open issues (14 blocking), among them slide 4: The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole argument rests on this page and it carries no chart, no map of cities that ration road space, no tribunal detail, no numbers; slide 6: The first gate is 'Courier cost per order is the first gate... only worth running if courier cost per order clears the sourced benchmark', and the source cell says 'Incumbent courier cost disclosures; our delivered-order cost data'. The kill rule is 'Stop if courier cost per order exceeds the sourced benchmark' \u2014 the benchmark does not exist on the page. You cannot ask a board to approve a pilot whose pass/fail line is unstated; slide 2: No executive summary carrying the thesis and the ask. The outline jumps from cover to an agenda page (slide 3) whose seven bare section titles carry no synthesis; slide 6: Contribution per order and incremental share of sales have kill rules that name no threshold: 'Stop if contribution per order is negative' and 'Stop if incremental share of sales falls below the share the pilot must pay back its fixed cost' \u2014 the reader cannot evaluate either without the number. The rest are in qa.json. Not ready to send: 7 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (the slide is empty under its title); slide 5 (the page shows only a couple of figures, which is too little evidence to stand on its own); slide 6 (a client reading it cold would not follow the slide); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r3b/b/work/deck.pptx"
+ ],
+ "seconds": 664,
+ "spend_usd": 0.1654,
+ "calls": 97,
+ "tokens": {
+  "in": 463550,
+  "cached": 162816,
+  "cache_write": 0,
+  "out": 73911,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.1654,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 97,
+   "cost": 0.1654,
+   "in": 463550,
+   "out": 73911
+  }
+ },
+ "totals_raw": {
+  "in": 463550,
+  "cached": 162816,
+  "cache_write": 0,
+  "out": 73911,
+  "reasoning": 0,
+  "calls": 97,
+  "cost": 0.165418092,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.07156536000000002,
+  "list_calls": 97,
+  "budget_cost": 0.165418092
+ },
+ "review_rounds": 5,
+ "status": "revise",
+ "verdict": "Senior partner 5.5/10: revise, top issue: The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole a (slide 4); MD 5.3/10: revise, top issue: The page has a title, an '02' marker and a footnote ('The two 2017 rulings are UK tribunal decisions; the sources do not establish that they apply across the EU (Slide 4)",
+ "scores": [
+  4.75,
+  5.39,
+  4.97,
+  5.22,
+  5.17
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole argument rests on this page and it carries no chart, no map of cities that ration road space, no tribunal detail, no numbers.",
+   "fix": "Build the exhibit: one panel with the first year each named city scheme started (London, Paris, Milan, Madrid, etc. from your source), one panel with what employment rights the 2017 rulings granted and the courier cost line they touch. Title must state the takeaway \u2014 e.g. 'Every dense market we would enter already rations road space; UK tribunals have already repriced the courier' \u2014 with the source named under each panel.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "The first gate is 'Courier cost per order is the first gate... only worth running if courier cost per order clears the sourced benchmark', and the source cell says 'Incumbent courier cost disclosures; our delivered-order cost data'. The kill rule is 'Stop if courier cost per order exceeds the sourced benchmark' \u2014 the benchmark does not exist on the page. You cannot ask a board to approve a pilot whose pass/fail line is unstated.",
+   "fix": "Put the number on the page: 'Gate: courier cost per order must be at or below \u20acX.XX at week 12' (source it from incumbent disclosures, dated). If it is not yet sourced, retitle: 'We ask approval to run the pilot on condition the CFO sources the courier cost benchmark by [date]; week 12 then applies the kill rule' \u2014 and give the CFO a real date.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "No executive summary carrying the thesis and the ask. The outline jumps from cover to an agenda page (slide 3) whose seven bare section titles carry no synthesis.",
+   "fix": "Replace the agenda with an executive summary whose title states the recommendation and the ask, with one bullet proving each of the three decisive metrics.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The title promises the pilot must 'price the third number', but the body says 'We have no sourced benchmark' beside 'Courier cost per order'. A board cannot approve an unpriceable pilot.",
+   "fix": "State a sourced benchmark or a range in the 'Courier cost per order' box, and in 'Contribution per order' show a worked example or sourced range.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "Action 1's 'Budget: an illustrative planning band, to be confirmed by the CFO' is an unbounded ask. The cover refers to a 'stated budget band' but no figure is given.",
+   "fix": "Replace with 'Pilot budget \u00a3X\u2013\u00a3Y for 12 weeks, set by CFO'; ensure the cover and action 1 use the same figure.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "Slide 4",
+   "issue": "The page has a title, an '02' marker and a footnote ('The two 2017 rulings are UK tribunal decisions; the sources do not establish that they apply across the EU') and no body, no exhibit, no chart. The load-bearing argument of the whole deck (labour repricing plus road-space rationing) is a blank page.",
+   "fix": "Build the exhibit: a chart of cities that ration road space by licence plate with year of scheme, beside a table of the two 2017 tribunal rulings (name, date, what was granted: employment rights and holiday pay) and a line stating the \u00a3/order or % uplift to courier cost, or state on the page that the uplift is unquantified and is what the pilot measures \u2014 and remove the empty half.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "Slide 6, row 'Courier cost per order', kill rule cell",
+   "issue": "The kill rule is 'Stop if courier cost per order exceeds the sourced benchmark' and the benchmark is 'Incumbent courier cost disclosures; our delivered-order cost data', with footnote 'The courier cost benchmark is to be sourced before the pilot starts; approval depends on that benchmark.' This is a gate with no number \u2014 the pilot's first gate cannot be a placeholder.",
+   "fix": "State the benchmark and threshold on the page before the ask, e.g. 'stop if courier cost per order exceeds \u00a3X, the incumbent disclosed cost per delivered order (source, period)' \u2014 the figure must be sourced, not invented; if it cannot be sourced now, make the ask conditional: 'COO sources the benchmark by [date]; approval of spend above study cost is gated on it.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "Slides 1, 2, 6, 9",
+   "issue": "The pilot budget is never a number. Slide 1 says 'capped at the stated budget band'; slide 2's 'The pilot we are asking for' shows 2-3 stores, 12 weeks, 3 metrics and no budget; slide 9 asks to 'Approve the pilot scope and budget'. An unbounded ask cannot be approved.",
+   "fix": "Put one sized band with its pieces on slide 2 and carry the identical figures to the cover and close, e.g. 'Pilot budget \u20acX-Y: courier payroll for 2-3 stores x 12 weeks (\u20acA), technology/dark-store fit-out (\u20acB), measurement and analytics (\u20acC)'. Every piece to a source; the same band everywhere.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "Slide 2 vs slides 4 and 6",
+   "issue": "Slide 2 asserts 'Courts have already ruled ... employment rights and holiday pay' and slide 6 says 'the 2017 rulings reprice that cost', while slide 4's own footnote says 'the sources do not establish that they apply across the EU'. The deck states as settled what it simultaneously marks unsettled (the analysis itself lists Argument 3 and 5 as unanswered), and the reclassification uplift is never quantified anywhere in the deck.",
+   "fix": "Pick one basis: either quantify the courier-cost uplift from a sourced UK/EEA benchmark and headline it ('UK tribunal rulings of 2017 put courier pay on an employed basis, \u00a3X per order, and the pilot tests whether that clears in our estate'), or retitle slide 4 to the open question and make slide 2's claim conditional, e.g. 'UK courts have ruled; the EU position is the first thing the pilot's benchmark must test.'",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The approval is unbounded and unsized: body says 'Budget: an illustrative planning band, to be confirmed by the CFO', and the kill thresholds are 'to be set by the CFO and COO' before the first weekly report. Slide 1 promises 'capped at the stated budget band' and 'the stated budget band' as the cover headline label, but no figure appears anywhere; the name 'courier cost per order threshold' is given with no value (slide 9, item 3: 'Kill threshold 1: courier cost per order, to be set by the CFO and COO'). This violates the house rule 'Put a sized budget band on the page before asking the board to approve spend' and 'Never let a page promise numbers it does not show'.",
+   "fix": "Put the budget band on slide 9 with a figure and a range, and the gate values on the page: e.g. 'Pilot budget $XB-XC for 2-3 stores over 12 weeks (CFO confirms by [date])'; 'Gate 1: courier cost per order <= $X by week 12; between $X and $Y pause; above $Y stop.' If the figures do not exist yet, change slide 9's action to 'Approve the pilot subject to the CFO confirming the $XB-XC band by [date]' rather than an unconditional approve, and carry that conditional wording to slide 1.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 8",
+   "issue": "The page's own telos is 'the pilot must price the third number before any fleet spend', and yet the right-hand panel admits 'Courier cost per order: We have no sourced benchmark', 'Contribution per order: Not measured', 'Incremental share of sales: Not measured'. The page therefore proves the analysis is missing, not the insight. Combined with the 2017 tribunal claim on the left, which is asserted ('Two UK tribunal rulings gave bike couriers employment rights and holiday pay, so courier pay carries payroll and back-pay exposure') with no % uplift and no \u00a3/order, the deck's central cost claim is unquantified.",
+   "fix": "Either source the benchmark before the meeting (courier cost per order peer range and the tribunal-derived uplift in \u00a3/order, with the arithmetic shown) or restate the page: 'The two settled rules are quantified; the third number is the one the pilot buys. Basis: [courier cost per order] benchmark $X-Y from [source]; the pilot tests our basket against it.' Do not carry the word 'settled' over the word 'no sourced benchmark'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "The only source is 'Gorillas (company) - Wikipedia' and the footnote says 'the underlying company statements were not reviewed.' A key competitive proof point \u2014 '$1.2bn' for Gorillas and the 'April 2024' withdrawal from every market outside Turkey \u2014 rests on an unvetted tertiary source, and the $1.2bn figure also appears on slide 5 ('Getir paid $1.2bn for Gorillas in December 2022'). Two pages carry the same figure and neither is tied to the deal or the company's own disclosure.",
+   "fix": "Replace the Wikipedia source with the company's own disclosures or dated press: state the source of the $1.2bn purchase price (Getir/Gorillas announcements, December 2022) and the source for the April 2024 market withdrawals; put one source footnote on slide 7 and use the same wording on slide 5. If the primary source cannot be found, label the figure 'reported'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1 vs slide 2",
+   "issue": "Slide 1 (cover) already carries the recommendation and the decision requested; slide 2 is a second grid repeating the same thesis with the same wording ('Do not build a courier fleet: approve a 2-3 store employed-courier pilot'). Per the house rules, 'Do not build a summary page that repeats earlier pages' numbers; make it add synthesis or delete it' and 'Give each page a unique message; merge or delete pages whose titles make the same claim.' Slide 2's title is a restatement, not a new claim.",
+   "fix": "Either delete slide 2 and open the body at slide 3, or convert slide 2 into the executive summary the machine check asks for: slide 2's title becomes the answer plus its so-what, and its body carries one line per argument (labour repricing, road-space rationing, partner-vs-build, and the pilot gates), each linking to the slide that proves it. Do not restate the cover's decision wording on slide 2.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 4",
+   "issue": "The headline 'Courier labour is now a worker cost and city road space is rationed' describes the two forces but does not say what they mean for the decision. The body itself admits the EU-wide question is open: 'Whether EU-wide reclassification follows is a question to answer, not a settled fact.' The page therefore has a descriptive headline over an unresolved body.",
+   "fix": "Rewrite the title as the insight: e.g. 'Two forces raise the last mile's cost and the densest demand sits where road space is rationed: the low-price promise is the first casualty' \u2014 then make the body prove the 'what it means' by adding the direction and size of the cost move (the \u00a3/order uplift, or the sample of cities and years already footnoted on slide 8). If the size is not available, retitle to what the page shows and move the EU-wide doubt to a labelled footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "Contribution per order and incremental share of sales have kill rules that name no threshold: 'Stop if contribution per order is negative' and 'Stop if incremental share of sales falls below the share the pilot must pay back its fixed cost' \u2014 the reader cannot evaluate either without the number.",
+   "fix": "Add the threshold beside each: 'Stop if contribution per order is below \u20acX.XX' and 'Stop if incremental share is below Y%'. Use the pilot's own fixed-cost arithmetic to derive both and show it on the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3",
+   "issue": "The Agenda lists six bare section titles ('Two structural forces', 'Partner versus build', ...) with no synthesis. This is a contents page for a deck that already made its argument on slide 2.",
+   "fix": "Cut the page, or turn it into a one-page storyline: 'Two forces reprice the courier; the market has already punished scale; the pilot buys three numbers \u2014 approve it.' If kept, replace the six section names with the six claims in one line each.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The chart's second bar is '0.0' \u2014 a two-bar chart where one bar is a zero adds nothing beyond the caption. The bullet list then repeats the same facts already in the chart ('Getir paid $1.2bn for Gorillas in December 2022'). The page reads as a story, not an argument.",
+   "fix": "Drop the zero bar. Replace with a small table: deal (Getir/Gorillas, Dec-2022, $1.2bn) \u2014 outcome (withdrew from every market outside Turkey, Apr-2024, 16 months later). Use the space freed to state the so-what: 'A platform partner assumes the courier cost and the capital risk; our only spend is the 2-3 store pilot'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "Title says 'The best-funded European pure-play left every market outside Turkey 16 months after its $1.2bn deal' \u2014 this is a label (the same fact stated on slide 1, 2 and 5) not the insight. It also begs the risk: one company's failure is a data point, not a market verdict.",
+   "fix": "State the pattern claim: 'Every large European quick-commerce land-grab under $1bn+ has failed to hold scale, so the phase is over, not won.' Then show the second and third case (at minimum one other European exit) in the same format as Getir \u2014 deal size, date, exit date \u2014 so the conclusion is about the phase, not one firm.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The title 'Two rules already fix courier pay and van access, so the pilot must price the third number before any fleet spend' asserts two settled rules and a third number; the fact sheet shows no figures \u2014 no % uplift, no \u00a3/order, no list of which rules. This is an assertion page dressed as a finding.",
+   "fix": "Name the two rules on the page (which rulings / which schemes, with year) and put a number on each: the courier cost uplift the rulings imply (\u00a3/order or %), the vans and hours the road-space schemes remove. Then state the third number on the same page, not deferred.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "cover, slide 1",
+   "issue": "The cover's action title asks the board to approve a '12-week employed-courier pilot, capped at the stated budget band' \u2014 but no budget band appears on the cover or anywhere on slides 2-6. An unbounded ask cannot be approved.",
+   "fix": "Put the band on the cover: 'Pilot budget \u20acX.Xm-\u20acY.Ym over 12 weeks; COO owns it; week 12 review against three kill rules.' Carry the same band on slide 2 and 9.",
+   "persona": "partner"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r3b/b/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 1,
+  "facts": 3,
+  "failures": [
+   "{'what': 'search: grocery omnichannel cannibalization click and collect incremental', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectErr",
+   "{'what': 'search: dark store capex opex quick commerce model', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error",
+   "{'what': 'search: Tesco Whoosh results scaling exit', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error sending ",
+   "{'what': 'search: Getir Gorillas Flink consolidation Europe', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: RequestError: RequestError('error "
+  ]
+ }
+}

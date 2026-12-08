@@ -1,0 +1,159 @@
+{
+ "governing_thought": "Initiate a starter position in Autodesk at or below $237.82: the 24.3x on annualized nine-month EPS of $9.77 is a derived, non-guidance figure, but a 4.12% earnings yield plus a 2.53% buyback yield gives a 165bp spread over the 5.00% risk-free rate, the $1.25B nine-month buyback retires 2.5% of the count gross, and net debt of $2.58B is 1.0x operating cash flow, so approve a starter position funded from cash flow with the buyback pace and Q4 billings as gates.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Initiate a starter position in Autodesk at or below $237.82",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F20",
+    "F25",
+    "F3"
+   ],
+   "needs": "Cover states the recommendation (starter position, not a full position) and the price $237.82, dated December 2026. No metrics panel on the cover; the three metrics live on the executive summary. Footnote: the 24.3x is on annualized nine-month EPS of $9.77, derived, not company guidance."
+  },
+  {
+   "node": "1",
+   "section": "The answer",
+   "section_no": "1",
+   "section_icon": "check",
+   "title": "Initiate a starter position at or below $237.82: a buyback compounder with a 165bp spread, gated on Q4 FY26 organic growth at or above 0%",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F5",
+    "F9",
+    "F10",
+    "F11",
+    "F20",
+    "F24",
+    "F25",
+    "F26"
+   ],
+   "needs": "Governing thought as title; one point per section in order (cash engine and balance sheet, organic growth, the spread, the buyback mechanics, the risk); decision line 'Decision today: approve a starter position at or below $237.82, funded from cash flow'; metrics panel with the 24.3x on annualized EPS of $9.77 (labelled derived, not guidance), the 32.4% cash conversion, the 2.5% buyback yield and the 165bp spread over the 5.00% 10-year. Add one line: 'The 24.3x multiple requires post-FY24 organic growth to hold at the trailing rate; this is the single largest unverified assumption.' State the sizing rule once: starter position, size set by the fund's framework, which is not in evidence. Gate: Q4 FY26 organic growth at or above 0% and buyback pace at or above $1.25B per nine months, confirmed by the CFO on the Q4 FY26 earnings call (February 2027)."
+  },
+  {
+   "node": "2",
+   "section": "Where we stand",
+   "section_no": "2",
+   "section_icon": "cash",
+   "title": "The cash engine funds the buyback and the balance sheet absorbs it: 32.4% conversion, net debt 1.0x operating cash flow",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F5",
+    "F7",
+    "F9",
+    "F10",
+    "F12",
+    "F4",
+    "F17",
+    "F18",
+    "F19",
+    "F40",
+    "F41"
+   ],
+   "needs": "Two panels. Left: the conversion bridge from revenue $6.14B to operating cash flow $1.99B, a 32.4% conversion, with capex of only $44M so free cash flow is roughly equal to operating cash flow; the cash returned is $1.25B of buybacks and no dividend. Right: the net-debt bridge, long-term debt $3.48B plus $1.00B commercial paper equals $4.48B gross debt, less liquidity of $1.90B (cash, equivalents and marketable securities) equals net debt $2.58B, about 1.0x annualized operating cash flow; show receivables of $939M as a separate working-capital bar, never netted into the debt offset. Takeaway on the 4.30% weighted-average commercial paper cost and covenant compliance confirmed at Q2 FY26, to be refreshed at Q4 FY26. Do not plot revenue and the smaller flows on one axis."
+  },
+  {
+   "node": "3",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "refresh",
+   "title": "Organic-only growth, no acquisitions since May 2024, is the higher-quality but lower-ceiling case",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "from_to",
+   "evidence": [
+    "F28",
+    "F29",
+    "F35",
+    "F36",
+    "F37",
+    "F43"
+   ],
+   "needs": "Rows for the new transaction model introduced in FY24, the go-to-market change, the FY27 outlook consideration, the shift to organic growth (last acquisition Aether Media in May 2024, none in FY26) and pricing tied to CPI plus 2%. Each row states what changed and what it means for underwriting. State plainly that the post-transition growth rate is a research item pending FY27 guidance; do not put a growth number on the page. The title carries the claim the rows support."
+  },
+  {
+   "node": "4",
+   "section": "Why it matters now",
+   "section_no": "3",
+   "section_icon": "chart",
+   "title": "The 4.12% earnings yield plus a 2.53% buyback yield gives a 165bp spread over the 5.00% risk-free rate",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "deviation",
+   "evidence": [
+    "F11",
+    "F20",
+    "F23",
+    "F24",
+    "F25",
+    "F26"
+   ],
+   "needs": "Chart comparing the 4.12% earnings yield on annualized EPS of $9.77 with the 5.00% 10-year Treasury and the 4.23% 13-week T-bill; argument panel showing the arithmetic on the page: earnings yield = 1 / 24.3x = 4.12%; buyback yield = $1.25B / $49.47B = 2.53% (label '9M run-rate, not guidance'); 4.12% plus 2.53% equals 6.65%, a 165bp spread over the 5.00% 10-year. State that the buyback is the mechanism that lifts EPS, not a second yield added to the earnings yield. Show the EPS accretion from 5.25M shares retired (5.25/208.0 = 2.5%), labelled 'mechanical, cumulative'. No growth rate asserted. Footnote the risk-free rate as the closes of 2026-12-07."
+  },
+  {
+   "node": "5",
+   "section": "The options",
+   "section_no": "4",
+   "section_icon": "coins",
+   "title": "The $1.25B nine-month buyback retires 2.5% of the count, and $2B would lift net debt to 1.7x cash flow",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F3",
+    "F7",
+    "F9",
+    "F10",
+    "F20",
+    "F26"
+   ],
+   "needs": "Scaling table split into two explicitly labelled columns: 'funded from operating cash flow' (rows $1B / $1.25B / $1.99B) and 'funded from commercial paper' (rows $1B / $2B / $3B), showing shares retired at $237.82, percentage of the 208.0M count, buyback as a percentage of nine-month operating cash flow, and the implied net debt and leverage if funded with commercial paper. Highlight the $1.25B nine-month run-rate row as the base case. State on the slide: 'the base case is a $1.25B buyback funded from the 9M $1.99B operating cash flow; incremental CP-funded rows are leverage scenarios, not the recommended path.' Add the sources-and-uses footnote: '9M sources: $1.99B operating cash flow. Uses: $0.044B capex plus $1.25B buybacks = $1.29B; discretionary balance about $0.70B.' Do not claim a net share count change the page cannot source."
+  },
+  {
+   "node": "6",
+   "section": "The options",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "The bear case is a 21% loss to the 52-week low, where the multiple falls to 19.2x on annualized EPS",
+   "archetype": "table_focus",
+   "visual": "table",
+   "intent": "risk",
+   "evidence": [
+    "F11",
+    "F20",
+    "F21",
+    "F26"
+   ],
+   "needs": "Three-case table with explicit figures and a fundamental driver column: bear at the 52-week low of $187.72, a 21% loss from $237.82, implying 19.2x on annualized EPS of $9.77, driver 'organic growth decelerates to low single digit or below'; base at 24.3x on annualized EPS, driver 'trailing growth holds'; bull with the buyback and a higher multiple, driver 'growth accelerates plus $2B buyback'. State that the bear case is defined by price and multiple, not by a fundamental driver, and that the driver decomposition is a research item. Every number ties to F11, F20, F21 or F26."
+  },
+  {
+   "node": "7",
+   "section": "What to do next",
+   "section_no": "5",
+   "section_icon": "calendar",
+   "title": "Approve a starter position at or below $237.82, with the buyback pace and Q4 billings as gates",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F10",
+    "F11",
+    "F20",
+    "F21",
+    "F26"
+   ],
+   "needs": "Three to five steps with owners and dates after December 2026, the decision gates (buyback at or above the $1.25B nine-month run-rate, Q4 FY26 billings, the multiple below the 24.3x base case on the next reported quarter) and the measure of success; one reconciled sizing rule stated once, with the fund's sizing framework noted as not in evidence. Split the page: left, the dated steps with owners; right, the gates as a checklist. Label the visual 'decision gates', not 'roadmap'."
+  }
+ ]
+}

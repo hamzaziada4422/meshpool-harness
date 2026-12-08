@@ -58,6 +58,10 @@ Work it through:
 5. The tension: the strongest argument against your answer, and why it does or does not change it.
 6. The recommendation: what to do, the conditions it depends on, and 3-5 concrete next steps.
 
+When the facts hold a peer comparison ("vs peer median", price / FCF, FCF yield, margin, growth for peers), at least
+one argument MUST rest on it: is the subject cheap or dear against peers, and is the gap earned (margin, growth) or
+not? That comparison is what turns a company summary into a view. Quote its figures as written; never recompute.
+
 An insight states a cause, a consequence, a comparison that changes the decision, or an action. "Revenue grew 13% a
 year" is a fact. "Growth is not the problem: the 4-point margin gap to peers is what keeps the multiple low" is an
 insight. Never invent a number: every figure comes from the facts or is derived from them, and a derived figure
@@ -331,6 +335,48 @@ def check(syn: dict, facts: list[dict]) -> list[str]:
     return issues
 
 
+def rubric_block(target: str = "storyboard") -> str:
+    """What the senior partner and the MD look for, written into the builder's prompt up front (the builder plans
+    against the rubric, not against its first rejection). "" when the review personas are off (MH_PERSONAS=0)."""
+    if os.environ.get("MH_PERSONAS") == "0" or os.environ.get("MH_RUBRIC_UP_FRONT") == "0":
+        return ""
+    try:
+        from engines.review import personas as PE
+        txt = PE.rubric_text(target)
+    except Exception:  # noqa: BLE001 - no rubric: the prompt is as before
+        return ""
+    return ("\n\nTHE REVIEWERS' CHECKLIST. Your work goes to these two people before anyone else sees it. Write it "
+            "so it passes on the first read. The user's own request overrides this checklist wherever it is specific:\n"
+            + txt) if txt else ""
+
+
+CONSULT = """You are the MD this analysis will go to. Before the team builds a single slide, the associate asks you
+one question: would you accept this answer, or what is the one thing you would change first? Be blunt and specific.
+You accept only if the governing thought answers the question with a number, each argument is an insight with
+evidence from the facts, the recommendation follows from the analysis rather than being asserted, and nothing in it
+is a figure the facts do not give. Return ONLY JSON:
+{"accept": true|false, "objections": ["the most important first, each one concrete and quoting what is wrong"],
+ "change": "the single change you would make first, as an instruction"}"""
+
+
+def consult(call, syn: dict, brief: str, facts: list[dict], task_id: str = "forge") -> dict:
+    """One-on-one with the MD, before the storyline: would you accept this? {"accept", "objections", "change"}, or
+    {} when it cannot run. A cheap call that costs less than a rejected deck."""
+    if os.environ.get("MH_CONSULT") == "0":
+        return {}
+    ids = ", ".join(str(f.get("id")) for f in facts if isinstance(f, dict) and f.get("id"))
+    user = (f"The request:\n{(brief or '')[:3000]}\n\nThe analysis:\n{block(syn, 6000)}\n\n"
+            f"Fact ids that exist: {ids[:600]}")
+    try:
+        got = call(CONSULT, user, f"{task_id}-consult", 1500) or {}
+    except Exception:  # noqa: BLE001 - no consultation: the analysis stands
+        return {}
+    if not isinstance(got, dict) or "accept" not in got:
+        return {}
+    return {"accept": bool(got.get("accept")), "objections": [str(x) for x in got.get("objections") or []][:4],
+            "change": str(got.get("change") or "")[:600]}
+
+
 def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id: str = "forge") -> tuple[dict, dict]:
     """call(system, user, task_id, max_tokens) -> dict (the build's model call). Returns (analysis, log): one
     call, then one repair call when check() finds gaps. ({}, log) when the model fails: the build then plans the
@@ -341,7 +387,7 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
     log: dict = {"calls": 0, "issues": [], "repaired": False}
     syn: dict = {}
     try:
-        syn = call(SYSTEM, user, f"{task_id}-synthesis", 8000) or {}
+        syn = call(SYSTEM + rubric_block("storyboard"), user, f"{task_id}-synthesis", 8000) or {}
         log["calls"] += 1
     except Exception as e:  # noqa: BLE001 - the storyline is planned without it
         log["error"] = str(e)[:300]
@@ -359,6 +405,25 @@ def synthesize(call, brief: str, facts: list[dict], findings: str = "", task_id:
                 log["issues_after"] = check(again, facts)
         except Exception as e:  # noqa: BLE001 - keep the first analysis
             log["repair_error"] = str(e)[:300]
+    if isinstance(syn, dict) and syn.get("governing_thought"):
+        md = consult(call, syn, brief, facts, task_id)        # one-on-one with the MD before the storyline
+        log["consult"] = md
+        if md:
+            log["calls"] += 1
+        if md and not md["accept"] and (md["objections"] or md["change"]):
+            try:
+                again = call(SYSTEM + rubric_block("storyboard"),
+                             user + "\n\nYour analysis:\n" + json.dumps(syn)[:12000]
+                             + "\n\nThe MD would not accept it as it stands. Address every objection with the facts "
+                             "(never invent a figure) and return the whole analysis:\n- "
+                             + "\n- ".join(md["objections"] + ([f"First change: {md['change']}"] if md["change"] else [])),
+                             f"{task_id}-synthesis3", 8000) or {}
+                log["calls"] += 1
+                if isinstance(again, dict) and again.get("governing_thought") and len(check(again, facts)) <= len(
+                        check(syn, facts)):
+                    syn, log["revised_after_md"] = again, True
+            except Exception as e:  # noqa: BLE001 - keep the analysis the MD saw
+                log["consult_error"] = str(e)[:300]
     return (syn if isinstance(syn, dict) else {}), log
 
 

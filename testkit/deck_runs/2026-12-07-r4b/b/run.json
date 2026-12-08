@@ -1,0 +1,44 @@
+{
+ "key": "b",
+ "prompt": "strategy deck: should a mid-size european grocer launch quick commerce",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "RuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-round/code/testkit/deck_bench/run_deck.py\", line 57, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-round/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-round/code/app/engines/forge/engine.py\", line 1154, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-round/code/app/engines/forge/build.py\", line 3006, in build\n    raise RuntimeError(f\"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}\")\nRuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.\n",
+ "seconds": 8,
+ "spend_usd": 0.0,
+ "calls": 0,
+ "tokens": {
+  "in": 0,
+  "cached": 0,
+  "cache_write": 0,
+  "out": 0,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.0,
+ "unpriced_calls": 0,
+ "by_model": {},
+ "totals_raw": {
+  "in": 0,
+  "cached": 0,
+  "cache_write": 0,
+  "out": 0,
+  "reasoning": 0,
+  "calls": 0,
+  "cost": 0.0,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": 0.0,
+  "list_calls": 0,
+  "budget_cost": 0.0
+ },
+ "research": {
+  "companies": [],
+  "questions": 0,
+  "found": 0,
+  "facts": 0,
+  "failures": []
+ }
+}

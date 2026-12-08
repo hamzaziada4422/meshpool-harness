@@ -505,6 +505,8 @@ def office(h: Health):
     h.mcp(S, "check_document", lambda: expect_no_crash(m(S, "check_document", {"path": "health.docx"}, want_ok=False)))
     h.mcp(S, "measure_office_file", lambda: expect_no_crash(m(S, "measure_office_file", {"path": "health.pptx"})))
     h.mcp(S, "slide_layouts", lambda: expect_no_crash(m(S, "slide_layouts", {"message": "Revenue grew 12%"})))
+    h.mcp(S, "ask_md", lambda: expect_no_crash(m(S, "ask_md", {"question": "Is a 12% revenue growth assumption defensible?"},
+                                                 want_ok=False)))      # the MD is a model call: offline it answers or says it is out
 
     def job(tool, args):
         n = model_calls(h)

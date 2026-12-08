@@ -451,8 +451,10 @@ def _learn_comment(task: str, client, model, deck: str):
     if not m:
         return None
     import threading
-    t = threading.Thread(target=_MEM.learn_from_comment, args=("slides", task, client, m, deck), daemon=True,
-                         name="deck-lesson")
+    def _both():                  # the user's comment teaches the reviewers' rules and the analyst's own notes
+        _MEM.learn_from_comment("slides", task, client, m, deck)
+        _MEM.learn_from_comment("analyst", task, client, m, deck)
+    t = threading.Thread(target=_both, daemon=True, name="deck-lesson")
     t.start()
     return t
 

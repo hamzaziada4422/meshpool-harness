@@ -1,0 +1,119 @@
+{
+ "governing_thought": "Q3 revenue missed plan and the cause is undiagnosed, so the board's decision today is procedural: require the plan-to-actual bridge, the four leading indicators with thresholds, and cash, burn and runway under three scenarios by 19 December 2026, and approve no revised forecast or cost reset until then.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "report",
+   "title": "Q3 revenue missed plan: the board's decision today is procedural, not financial",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F3"
+   ],
+   "needs": "Cover states the governing thought: Q3 revenue missed plan; the cause is undiagnosed; the board's decision today is procedural, not financial. Subtitle names the ask: management is asked to deliver the plan-to-actual bridge, the four leading indicators with thresholds, and cash, burn and runway under three scenarios by 19 December 2026; the board is asked to approve no revised forecast or cost reset before that date. Date December 2026. No contents list."
+  },
+  {
+   "node": "1",
+   "section": "What changed since the last meeting",
+   "section_no": "1",
+   "section_icon": "calendar",
+   "title": "The board approved the FY26 plan; Q3 revenue came in below it and the gap is not yet quantified",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A baseline slide that states what the board approved at the last meeting and what has changed. Three big numbers: FY26 plan revenue (from the board-approved plan), Q3 plan revenue (the quarter's share of that plan), and Q3 actual revenue (from the Q3 close). The variance in dollars and percent is the fourth figure. Where a figure is not yet in hand, the tile says so in plain words and names the owner and the date it will be supplied (CFO, 19 December 2026). No row of dashes. Takeaway: the board has no baseline to calibrate the miss against until the Q3 close and the FY26 plan are reconciled."
+  },
+  {
+   "node": "2",
+   "section": "The headline",
+   "section_no": "2",
+   "section_icon": "target",
+   "title": "Q3 revenue missed plan and the cause is undiagnosed: the board's decision today is procedural",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Executive summary states the governing thought as its title and one point per section, in section order: (1) the miss is unquantified, require the plan-to-actual bridge; (2) the cause is undiagnosed, require the split by new business, expansion, churn and pricing; (3) the forward signal is absent, require the four leading indicators with thresholds; (4) the runway trade-off is undecided, require cash, burn and runway under three scenarios; (5) governance is missing, require a revised forecast with explicit assumptions and reset triggers. Each point is an ask with its number and its owner and date where the brief or facts give them. Metrics panel shows the two figures we have (the FY26 plan revenue figure and the Q3 close figure) and an explicit 'not yet reported' for the two we do not (actual Q3 revenue and runway in months). Never a row of dashes."
+  },
+  {
+   "node": "3",
+   "section": "Why the diagnosis decides the action",
+   "section_no": "3",
+   "section_icon": "split",
+   "title": "If the bridge shows new-business slippage, reset; if it shows timing, hold",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "risk",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A decision rule, not a restatement that the board cannot decide. Three columns: 'If structural', 'If timing', and 'What the bridge must show'. The first two columns each state the dollar consequence of choosing wrong (e.g. 'If structural: cost reset of $Z.ZM, runway extends to Q_; if timing: cutting now starves Q4/FY27 and delays Series C by two quarters'). The third column names the specific bridge lines that discriminate between the two causes: new-business slippage, expansion, churn, pricing/discounting, pipeline coverage vs conversion/win-rate vs timing. A single takeaway strip at the bottom quantifies the shared downside: the current cash position, the runway implied by the current burn, and the Series C timing a structural miss would jeopardise. The financing-risk row is not a cause; cut it from the matrix and fold it into the bottom strip as the shared downside."
+  },
+  {
+   "node": "4",
+   "section": "Why the diagnosis decides the action",
+   "section_no": "3",
+   "section_icon": "clock",
+   "title": "Four leading indicators are missing; here are the thresholds that will tell us the miss is deteriorating",
+   "archetype": "grid",
+   "visual": "small multiples",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Four small-multiple panels, one per leading indicator (pipeline creation, CAC payback, net revenue retention, sales capacity), each with its heading, unit, current value, trend (vs prior quarter and vs plan) and the threshold number that would trigger a reset. Each panel names its source and owner: pipeline creation from the weekly pipeline file, NRR from the customer success system, CAC payback from the marketing model, sales capacity from the headcount plan. Where a current value or threshold is not yet in hand, the panel says 'not reported - owner, by 19 Dec' and the takeaway still works. Takeaway that the board cannot tell whether Q3 is the bottom or the start of a deterioration until these four are reported against their thresholds."
+  },
+  {
+   "node": "5",
+   "section": "The decision today",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "The decision today is procedural: require these four deliverables by 19 December 2026, and approve no reset until then",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A numbered process of what management must deliver before the board can approve a revised forecast or a cost reset: (1) plan-to-actual bridge (CFO, 19 Dec), (2) leading-indicator dashboard with thresholds (CFO/CRO, 19 Dec), (3) cost and hiring scenarios with runway under plan, current Q3 run-rate and stress (CFO, 19 Dec), (4) revised forecast with explicit assumptions (CEO/CFO, 19 Dec). Each step names its owner, the analyst or workstream owner, and the 19 December 2026 date. State the dependency chain: the bridge must precede the revised forecast; the indicators must precede the cost scenarios. Add a fifth step or takeaway: 'If the 19 December deliverables are not met, the board reconvenes on [date] to consider a cost reset on the information then available.' Takeaway that governance of the recovery is impossible without these, and that the board's only decision today is to require them."
+  },
+  {
+   "node": "6",
+   "section": "The decision today",
+   "section_no": "4",
+   "section_icon": "cash",
+   "title": "Runway under three scenarios decides whether we cut or invest, and we do not have it",
+   "archetype": "grid",
+   "visual": "table",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "A scenario table with three rows (plan, current Q3 run-rate, stress case) and columns for cash balance, net burn, runway in months and the Series C narrative each implies. The company's own cash, burn and runway as of the Q3 close are the first row, to be supplied by the CFO from the treasury schedule by 19 December 2026. State the source and the date for each input on the page: cash and net burn from the treasury schedule, runway from the cash balance divided by the current net burn. A second panel shows listed SaaS comparables on revenue growth, net revenue retention and burn multiple from their latest filed results, as the calibration the board will ask for. Name the comparables (tickers) and the as-of filing dates. Takeaway that any recommendation to cut or invest is asserted, not derived, until the company's own runway is on the page."
+  },
+  {
+   "node": "7",
+   "section": "What is next",
+   "section_no": "5",
+   "section_icon": "checklist",
+   "title": "Resolved: the board requires the four deliverables by 19 December 2026 and approves no reset before then",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F1"
+   ],
+   "needs": "Closing slide with the board's resolution: 'Resolved: the board requires the four deliverables by 19 December 2026 and approves no revised forecast or cost reset before that date.' Show the calendar of what happens on 19 December and when the board reconvenes. Owners and dates only where the brief or facts give them; otherwise leave out. No re-explanation of earlier pages."
+  }
+ ]
+}

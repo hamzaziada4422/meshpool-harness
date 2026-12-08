@@ -1,0 +1,2116 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r3b/b/work/deck.pptx",
+ "sha256": "6dba919b37e898344ea667e879a382c41ca86326aeba3a57bfcf2de6b1cc2687",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "fail",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "pass",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 4: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 4,
+   "measured": 1.0,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "thin",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 4: the content ends 5.3in above the foot of the body (100% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "slide": 4,
+   "measured": 1.0,
+   "limit": 0.15
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 6, Table: 1 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 6,
+   "shape": "Table"
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 7, Table1: 1 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 7,
+   "shape": "Table1"
+  },
+  {
+   "rule": "P16",
+   "check": "slide_count",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "The main section has 9 slides; the brief asks for 10. Move backup material to the appendix section.",
+   "measured": 9,
+   "limit": 10
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 9,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 8
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 69,
+   "Arial": 221
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:bar:clustered": 1
+  },
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 0,
+  "avg_body_words": 65.4,
+  "max_body_words": 121,
+  "avg_bullets": 1.6,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.3,
+  "source_line_share": 0.78,
+  "autofit": {
+   "none": 124
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.2,
+  "font_size_hist": {
+   "title": {
+    "25.0": 8,
+    "28.0": 1
+   },
+   "body": {
+    "11.0": 3,
+    "12.0": 12,
+    "15.0": 11,
+    "16.0": 27,
+    "18.0": 19,
+    "26.0": 7
+   },
+   "subtitle": {
+    "16.0": 3,
+    "18.0": 1
+   },
+   "footnote": {
+    "9.0": 15,
+    "10.0": 17,
+    "11.0": 1
+   },
+   "chart_labels": {
+    "13.0": 3
+   }
+  },
+  "rendered_pages": 9,
+  "empty_share_by_slide": [
+   0.04,
+   1.0,
+   0.09,
+   0.11,
+   0.1,
+   0.05,
+   0.1
+  ],
+  "bottom_blank_by_slide": [
+   0.06,
+   1.0,
+   0.03,
+   0.04,
+   0.0,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 9
+ },
+ "evidence": {
+  "generator": "EV-6dba919b-generator",
+  "generator_version": "EV-6dba919b-generator_version",
+  "slides": "EV-6dba919b-slides",
+  "masters": "EV-6dba919b-masters",
+  "layouts_available": "EV-6dba919b-layouts_available",
+  "layouts_used": "EV-6dba919b-layouts_used",
+  "body_in_placeholders_share": "EV-6dba919b-body_in_placeholders_share",
+  "theme_fonts": "EV-6dba919b-theme_fonts",
+  "typefaces": "EV-6dba919b-typefaces",
+  "embedded_fonts": "EV-6dba919b-embedded_fonts",
+  "scheme_color_share": "EV-6dba919b-scheme_color_share",
+  "native_charts": "EV-6dba919b-native_charts",
+  "charts_with_embedded_workbook": "EV-6dba919b-charts_with_embedded_workbook",
+  "chart_types": "EV-6dba919b-chart_types",
+  "native_tables": "EV-6dba919b-native_tables",
+  "pictures": "EV-6dba919b-pictures",
+  "icons": "EV-6dba919b-icons",
+  "avg_body_words": "EV-6dba919b-avg_body_words",
+  "max_body_words": "EV-6dba919b-max_body_words",
+  "avg_bullets": "EV-6dba919b-avg_bullets",
+  "max_bullet_levels": "EV-6dba919b-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-6dba919b-titles_in_placeholder_share",
+  "avg_title_words": "EV-6dba919b-avg_title_words",
+  "source_line_share": "EV-6dba919b-source_line_share",
+  "autofit": "EV-6dba919b-autofit",
+  "overflow_shapes": "EV-6dba919b-overflow_shapes",
+  "notes_share": "EV-6dba919b-notes_share",
+  "slide_numbers_share": "EV-6dba919b-slide_numbers_share",
+  "sections": "EV-6dba919b-sections",
+  "max_group_depth": "EV-6dba919b-max_group_depth",
+  "avg_distinct_left_edges": "EV-6dba919b-avg_distinct_left_edges",
+  "font_size_hist": "EV-6dba919b-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 39,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 33,
+   "undone": []
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 28,
+   "undone": [
+    8
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 24,
+   "undone": [
+    2,
+    9
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 27,
+   "undone": [
+    4,
+    5,
+    9
+   ]
+  },
+  {
+   "round": "dedupe=3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 24
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 3,
+   "content_failures": 24
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 30
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 40
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 35
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail"
+   },
+   "content_failures": 32
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 31
+  },
+  {
+   "round": "gate-kept=5",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 28
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 2,
+   "before": 7
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 2,
+   "before": 2
+  }
+ ],
+ "unresolved": {
+  "4": [
+   "[P20] Slide 4: 100% of the body is one empty block (12.3 x 5.2 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P20] Slide 4: the content ends 5.3in above the foot of the body (100% of it blank at the bottom): the slide is thin. Add a real part from evidence the deck has not used (a chart, a stats row, an implication callout), or merge this slide with its neighbour. Never pad.",
+   "[read] a client reading this slide cold would not follow it: \"Courier labour now counts as a worker cost\" \u2014 the slide provides no evidence or explanation for this claim.; \"cities ration road space\" \u2014 the slide provides no evidence or explanation for this claim.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The slide states that courier labour now counts as a worker cost and cities ration road space, with a footnote that the two 2017 rulings are UK tribunal decisions and the sources do not establish that\". It was planned to say: \"Two 2017 UK tribunals granted bike couriers employment rights and holiday pay; city access is tightening across Europe\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Courier labour now counts as a worker cost and cities ration road space\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[schema] 'parts' is missing or empty (required for grid)"
+  ],
+  "5": [
+   "[P13] slide.parts[1]: numbers $1.2bn have no fact id in prov",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[restated] $1.2bn is stated 3 times on this slide (the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: \"Getir paid $1.2bn for Gorillas in December 2022\" \u2014 the slide does not explain how this supports the claim that a partner caps our downside at the pilot.; \"A platform partner employs or contracts the couriers\" \u2014 the slide does not say why this matters to the decision or how it caps downside.; \"2 courier employment-rights wins that reset the labour cost base\" \u2014 the slide does not explain what these wins are or how they relate to the partner route.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"The slide argues for partnering rather than building, using Getir's $1.2bn purchase of Gorillas and its subsequent exit from all markets outside Turkey as evidence that a partner route caps downside a\". It was planned to say: \"If we enter, partner rather than build: a platform partner shifts the unit-economics risk, a pilot tests it at our cost\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The proposed pilot runs 2-3 stores for 12 weeks and measures courier cost per or\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Getir's price for Gorillas, December 2022\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[layout] Slide 5 could not be laid out cleanly after 0 automatic attempts (text hardly stands out from what is behind it: '9' (2.6 to 1); '9' (2.6 to 1); '9' (2.6 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "9": [
+   "[P13] slide.steps[2].milestones: 20% not found in cited facts F3, F4; use the fact's value or a [GAP] marker",
+   "[P13] slide._qa: numbers 60,000, 90,000, 20% have no fact id in prov",
+   "[read] a client reading this slide cold would not follow it: \"Budget: an illustrative planning band, to be confirmed\" \u2014 the budget amount is not given, so the financial commitment is unclear.; \"Kill threshold 1: the owner sets courier cost per order before the first report\" \u2014 the threshold is not specified, so the decision criterion is unclear.. What it tells them now: \"The slide asks the board to approve a 2-3 store, 12-week employed-courier pilot with an illustrative budget, run with weekly reporting, and review at week 12 against kill thresholds set by the owner a\". It was planned to say: \"Decision mechanics: approver, review date, two kill thresholds, weekly reporting owner\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Owner names the 2-3 stores and starts the pilot\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Owner and finance set the three metric thresholds\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"The owner brings the week-12 verdict to the board. The pilot is the prerequisite\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Owner brings the week-12 verdict to the board\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] misaligned: the 'Next step' column, rows '1 Approve the pilot scope and budget', '2 Run the pilot with weekly reporting', '3 Review at week 12 against the kill thresholds' -> Align the three row numbers and their bold step labels to a common left edge so the column reads as one straight line."
+  ],
+  "7": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: \"The two best-funded players in the markets we would enter are gone.\" \u2014 the slide does not specify which markets we would enter or provide evidence that these were the best-funded players in those markets.; \"A bike courier won employment rights in a gig-economy case, and another won holiday pay at tribunal.\" \u2014 the slide does not say when or where these rulings occurred, or why they matter to the decision.; \"Cities are rationing road space and charging for road use to limit urban car traffic.\" \u2014 the slide does not provide evidence or examples of this.. What it tells them now: \"The slide states that the two best-funded European players, Getir and Gorillas, are gone, with Getir buying Gorillas for $1.2bn and both leaving all markets outside Turkey by April 2024, and that the \". It was planned to say: \"The two best-funded European pure-plays sold at $1.2bn and were gone within 16 months\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The combined Getir and Gorillas business left every market outside Turkey by Apr\" repeats slide 5: make a new point with evidence the deck has not used, or drop it"
+  ],
+  "2": [
+   "[read] a client reading this slide cold would not follow it: \"A platform partner carries the courier cost risk, so we test demand without owning the fleet or building the technology.\" \u2014 the reason (partner carries cost risk) does not by itself support the conclusion that demand is; \"Getir bought Gorillas for $1.2 billion in December 2022; by April 2024 both had withdrawn from every market outside Turkey.\" \u2014 the slide does not say why this is relevant to our decision or what it implies for the pilot; \"Two UK tribunals in 2017 granted bike couriers employment rights and holiday pay\" \u2014 the slide does not say why this matters to the decision or how it affects the pilot.. What it tells them now: \"The slide recommends approving a 2-3 store, 12-week employed-courier pilot instead of building a courier fleet, because courts have granted courier employment rights, cities are rationing road space, \". It was planned to say: \"Do not build a proprietary gig-courier fleet: approve a 2-3 store employed-courier pilot\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] only 1 of 6 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: the table rows 'Courts have already ruled', 'Cities are closing roads to cars', 'The best-funded rivals sold and left', 'Partner, do not own' -> Increase row height and add padding so the label column and description text do not touch"
+  ],
+  "6": [
+   "[read] a client reading this slide cold would not follow it: \"The 2017 rulings granted bike couriers employment rights and holiday pay, so the courier labour line is repriced and this cost sits under every delivery fee\" \u2014 the reason (rulings granted rights) does not directly suppo; \"Stop if incremental share of sales falls below the share the pilot must add to pay back its fixed cost\" \u2014 the share the pilot must add is not specified, making the kill rule unclear.; \"The courier cost benchmark is sourced before the pilot starts; approval depends on that benchmark\" \u2014 the benchmark is not provided, so the first gate cannot be evaluated.. What it tells them now: \"The slide presents a pilot scorecard with three metrics\u2014courier cost per order, contribution per order, and incremental share of sales\u2014each with a reason, source, and kill rule, and states that courie\". It was planned to say: \"Three metrics decide the pilot: courier cost per order, contribution per order, incremental share of sales\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] overlap: top-left title 'Three metrics decide the pilot' is cut by the slide edge -> Move the title down so the full heading is visible"
+  ],
+  "8": [
+   "[read] a client reading this slide cold would not follow it: \"Two UK tribunal rulings gave bike couriers employment rights and holiday pay, so courier pay now carries payroll and back-pay exposure.\" \u2014 the reason (rulings gave rights) does not directly support the conclusion that c; \"Licence-plate rationing is in force in ten cities, from Athens in 1982 to Quito in 2010\" \u2014 the slide does not explain what licence-plate rationing is or how it affects van access.; \"Not measured for our basket; the pilot reports the metric per store per week against the same benchmark set at week 2.\" \u2014 the benchmark is not specified, making it unclear how the metric will be evaluated.. What it tells them now: \"The slide states that two rules already fix courier pay and van access\u2014UK tribunal rulings on employment rights and city licence-plate rationing\u2014while the pilot will measure courier cost per order, co\". It was planned to say: \"The evidence supports a bounded pilot, not a proprietary fleet\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Two rules already fix courier pay and van access; the pilot prices the third number\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ]
+ },
+ "render_errors": [
+  "slide 4 (grid): 'parts' is missing or empty (required for grid)"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 5.5/10: revise, top issue: The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole a (slide 4); MD 5.3/10: revise, top issue: The page has a title, an '02' marker and a footnote ('The two 2017 rulings are UK tribunal decisions; the sources do not establish that they apply across the EU (Slide 4)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.35,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.75,
+      "md": 2.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "Beyond the two 2017 UK tribunal rulings, what European court or regulatory decisions since 2018 have reclassified gig couriers as employees, and in which countries?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Which European quick-commerce markets have published or credibly leaked unit economics \u2014 basket size, orders per dark store per day, cost per delivery \u2014 and what are the break-even thresholds?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the dated European road-restriction measures (city, measure, effective year) that raise cost or cut reliability for van-based last-mile delivery?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino disclosed about their quick-commerce ventures \u2014 investment, exit, or pivot \u2014 and what did Getir and Gorillas' consolidation actually leave behind?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of quick-commerce orders are incremental versus cannibalised from in-store and click-and-collect, from any published European customer-level study?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the binding reclassification rulings and the EU platform-work directive's transposition status as of December 2026, with the specific cost increase they impose (payroll tax, holiday pay, back pay) per courier per market?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 4.35,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.75,
+      "md": 3.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [
+      "F6",
+      "F7"
+     ],
+     "research": [
+      {
+       "question": "What is the legal status of gig-worker reclassification in each target European market - country, court or authority, year, and outcome - beyond the two 2017 UK tribunal rulings?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Which European cities have road-space rationing or road-use charges in force or announced, with scheme name, start date, charge or restriction, and area covered?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "For a mid-size European grocer, what are typical fixed cost per dark store, variable courier cost per order and contribution per order in quick commerce, and at what order density do they break even?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of quick-commerce orders at European grocers is incremental versus cannibalised from existing store and click-and-collect sales, where measured?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino actually done in quick commerce - build, partner, exit - and what have they disclosed on returns?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What consolidation events and valuations have occurred among Getir, Gorillas, Flink, Zapp and Jokr - dates, acquirers, consideration?",
+       "status": "found",
+       "facts": [
+        "F6",
+        "F7"
+       ]
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 5.46,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.45,
+      "md": 4.47
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 19,
+     "replanned": true,
+     "new_facts": [
+      "F8"
+     ],
+     "research": [
+      {
+       "question": "Which EU/EEA countries have reclassified gig couriers as employees, and what did it add to courier cost per order (payroll tax, holiday pay, back pay)?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Which European cities have live road-space rationing or road-use charges, with dates and the tariff or restriction in force?",
+       "status": "found",
+       "facts": [
+        "F8"
+       ]
+      },
+      {
+       "question": "What are the benchmark ranges for dark-store fixed cost, courier cost per order and contribution per order in European quick commerce, and what thresholds stop a pilot?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "How have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino performed in quick commerce, with disclosed returns or writedowns?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of quick-commerce orders at European grocers were incremental versus cannibalised from store or click-and-collect?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the current legal status of gig-economy couriers in the grocer's target markets (not the UK), with the governing rulings, directives or statutes and their effective dates?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 5.83,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.0,
+      "md": 4.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.0,
+     "md": 4.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The ask and the logic are board-ready; the killer argument is missing and half your exhibit list is missing its evidence, so this goes out as a revise, not a sign-off.",
+     "md": "The thesis \"Do not build a proprietary fleet\" is the right call, but the deck does not yet stand on numbers: the labour-repricing argument rests on a 2017 UK tribunal page whose date field is internally inconsistent, the traffic argument rests on an undated Wikipedia line, the mobile-market size (TAM/SAM) and the pilot's budget and economics are absent, and no competitive response is planned against Deliveroo, Uber Eats, Bolt, Glovo, Wolt or Just Eat. Rebuild slides 3, 4, 5 and 7 around sourced figures before this sees a board."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyline, Argument 5 (cannibalisation), absent from slides 2-8",
+      "issue": "The analysis names cannibalisation as a major risk and a driver, but no slide makes the point. Slide 2 lists only structural cost, partner vs build, the three pilot metrics and the competitive record. The cannibalisation argument is stated only inside the metric list on slides 5 and 8, never argued.",
+      "fix": "Add the cannibalisation claim to slide 4 or a new slide: 'Quick commerce can dilute our economics: every incremental order that shifts from store or click-and-collect adds delivery cost with no new margin.' Carry it into the slide 2 summary as the second point and into slide 5's metrics already there.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Storyboard, all 8 slides",
+      "issue": "The storyline describes topics and supporting facts (\"Two 2017 UK tribunals granted bike couriers employment rights and holiday pay\"; \"The two best-funded European pure-plays sold at $1.2bn and were gone within 16 months\") rather than answering the question with a governing thought, 3-5 arguments, and a recommendation. The governing thought appears only at slide 2's title and at slide 8; slides 3, 6 and 7 are descriptions of evidence, not arguments that answer \"Should a mid-size European grocer launch quick commerce, and if so, how.\"",
+      "fix": "Restructure the deck to: governing thought on slide 2 verbatim; one argument per slide 3-7, each as an action title that states the implication, not the topic; and the recommendation (approve a 2-3 store employed-courier pilot against orders per store per day, courier cost per order in euros, and incremental versus cannibalised sales as a share of orders, review at week 12, 1 March 2027) on slide 8. If a slide cannot carry a distinct argument with evidence and implication, merge it.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 3, right half",
+      "issue": "The city-access argument rests on F5: \"Techniques such as road space rationing and road use charges have been introduced to limit urban car traffic\" (Source: en.wikipedia.org, City - Wikipedia, 2001-11-13). There is no date, no named city, no mechanism, and no link to delivery cost. The slide uses the source as direction, not a tariff, but a committee cannot calibrate the cost impact from an undated generic line.",
+      "fix": "Either drop slide 3's right half or replace it with a dated, sourced set of urban-access measures affecting the target European cities in scope (e.g., London ULEZ, Paris Crit'Air and the 2024-2026 restrictions, Madrid, Milan Area B/C, Amsterdam). State the measure, the date, and whether it applies to light commercial vehicles and cargo bikes. Where specific figures are not in hand, list the research request (see research_requests).",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 3, F3 and F4",
+      "issue": "F3 (\"Bike courier wins 'gig' economy employment rights case\") and F4 (\"Second cycle courier wins holiday pay at gig economy tribunal\") both carry the same date field 2017-04-24 and the same Wikipedia source, yet the title and the analysis distinguish between two separate rulings. The deck cannot show a timeline of \"two 2017 UK tribunal rulings\" with one date and one source. This is exactly the kind of internal inconsistency a board will catch.",
+      "fix": "Separate F3 and F4 into their actual decision dates and case names. Source from a primary source: the Employment Tribunal decision, the GOV.UK tribunal decision database, or the judgment on BAILII / the Employment Appeal Tribunal. If the two rulings are the same case at different stages, say so and show one timeline, not two. If the dates cannot be established, put the two rulings on one line with the date range and a research request for the specific decision dates.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slides 4, 5, 6 and 7",
+      "issue": "Argument 3 (unit economics unknown) is the load-bearing argument for the recommendation, but no slide proposes how the missing numbers will be obtained. Slide 5 names sources (internal store P&L for an equivalent dark store; incumbent courier cost disclosures; the grocer's own delivered-order cost data) but no specific figures, no benchmark basket size, no order-density threshold, no delivery cost per order. The recommendation \"approve a pilot against three named metrics\" is therefore asserted, not derived from any number in the material.",
+      "fix": "Add the specific inputs the pilot must obtain before approval: (a) the required orders per store per day and basket size for contribution break-even, sourced from a named dark-store P&L or a competitor disclosure; (b) the courier cost per order under employed terms, built from the tribunal-implied payroll, benefits and back-pay cost plus the courier's hourly cost; (c) the capital and opex envelope for 2-3 stores over 12 weeks. If these are not in hand, put them in research_requests and state on slide 5 that thresholds are research outputs set at approval, with the named role that owns each.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slide 4, scale line",
+      "issue": "Slide 4 says \"caps our downside at the pilot, not at a $1.2bn land-grab\" and cites \"2-3 stores, 12 weeks, $1.2bn\". The deck never states the pilot's own budget, opex, or capital at risk. The $1.2bn is the Getir-Gorillas transaction price (a third-party M&A outcome), not the pilot's exposure. The comparison is invalid for a board deciding whether to authorise spend, because the user cannot see the denominator.",
+      "fix": "Replace the scale line with the pilot's own numbers: store count (2-3), duration (12 weeks), and the pilot's budget envelope and maximum capital at risk, in euros. If the budget is not established, name it as a research request and state the decision rule: the pilot is approved only at a budget below the value of the option to enter, which is itself to be estimated. Keep the $1.2bn only if you explain on slide 6 what it buys (a Gorillas-scale network) and why a mid-size grocer cannot fund it.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 5, 6, 7 (back-up pages)",
+      "issue": "Three of the eight slides (5, 6, 7) cover the same ground: the unit economics are unmeasured and a land-grab is unaffordable. Slide 7 ('The evidence supports a bounded pilot, not a proprietary fleet') is pure synthesis of slides 3, 5 and 6 and says nothing new.",
+      "fix": "Cut slide 7. Fold its one useful line ('the legal and traffic facts are structural; the pure-play record is exit') into the takeaway of slide 3 and the closing of slide 6, and use the freed slot for the cannibalisation argument.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3, 6, 7",
+      "issue": "The argument rests on three pillars but three of the five arguments cite no evidence (Argument 3 unit economics, Argument 4 incumbent track record, Argument 5 cannibalisation). The deck currently answers 'is this risky' but not 'what would the numbers have to be' or 'what have peers actually earned'.",
+      "fix": "Slide 5 is the right place: add a named research request per row: incumbent courier cost disclosures, internal delivered-order cost from our own click-and-collect P&L, and one European incumbent's disclosed quick-commerce return or exit. Do not assert thresholds; name the source and the owner.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3 and 4, sources F3/F4 (Wikipedia, Independent Workers' Union of Great Britain)",
+      "issue": "The single most important structural claim in the deck (courier labour is repriced) rests on a Wikipedia entry for two 2017 UK tribunal rulings, cited four times on the page. That will not survive a board member's counsel.",
+      "fix": "Replace F3/F4 on slides 3, 4 and 5 with the tribunal decisions themselves or a law-firm/press summary of them; state the jurisdiction (UK) and that EU-wide reclassification is a research request, which slide 3 already does.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, competitive landscape",
+      "issue": "The deck talks about \"pure-plays\" and Getir/Gorillas (slide 6) but never names the competitors the target grocer would actually face: Deliveroo, Uber Eats, Bolt Food, Glovo, Wolt, Just Eat Takeaway, or the incumbent grocers' own q-commerce (Tesco Whoosh, Carrefour, Ahold Delhaize's AH.nl, Rewe, Edeka). The analysis treats the field as two funded pure-plays that have exited, which is not the current competitive set.",
+      "fix": "Rebuild slide 6 as the competitive record: name the platform incumbents and the grocers that have entered, with what each has disclosed on returns, order economics and store count. If those figures are not in hand, they are research requests (see research_requests). Drop the framing \"the two best-funded European pure-plays sold at $1.2bn and were gone within 16 months\" if Getir is still operating in Turkey, as F7 states.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 6, F6 and F7",
+      "issue": "F6 states Getir acquired Gorillas for $1.2bn in December 2022, sourced from a Wikipedia page on Gorillas (Source: en.wikipedia.org, Gorillas (company) - Wikipedia, 2021-05-02). F7 states Getir and Gorillas announced withdrawal from all operating locations in April 2024, with only Getir remaining in Turkey. A $1.2bn acquisition price and the subsequent exit are material facts that a board will test; both are sourced to an encyclopedia and the dates are used without the underlying filings or press releases.",
+      "fix": "Source F6 to Getir's or Gorillas' official announcement, the purchaser's or target's press release, or a reported transaction value from a named financial outlet with the date. Source F7 to Getir's and Gorillas' official announcements of withdrawal, the relevant national regulator or company filings, and state the specific markets and dates (UK, Germany, France, Netherlands, Spain, Italy, Portugal, US) rather than \"all its operating locations\". Reconcile the two: if Getir survived in Turkey, the claim \"were gone within 16 months\" is wrong and must be rewritten.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 3, F3 and F4 as applied to a mid-size European grocer",
+      "issue": "The two 2017 UK tribunal rulings are UK decisions. The recommendation is to approve a pilot in the grocer's chosen European market, but the deck does not establish that the UK reclassification applies to the target jurisdiction. The governing thought says \"two 2017 UK tribunal rulings already reprice courier labour\", which overstates the transferability of UK employment law to other European markets.",
+      "fix": "Add a column or line on slide 3 that distinguishes the status of gig-courier reclassification by market: UK (tribunal rulings 2017 and subsequent Supreme Court / Court of Appeal decisions), Spain (Rider Law 2021), Netherlands (Deliveroo rulings), Germany, France, Italy. If the pilot market is outside the UK, the labour-cost reprice must be sourced in that market, not imported from a 2017 UK case. If not in hand, make it a research request.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 4, options-versus-criteria comparison",
+      "issue": "Slide 4 compares \"partner vs. build\" against three criteria, but the option set is incomplete. The analysis argues in favour of partnering or waiting, yet \"wait / no entry / monitor\" is not a column, and the partner option is not named (which platform, what economic terms, what exclusivity, who bears the courier cost after tribunal repricing). A board will ask for the third option and the commercial term sheet.",
+      "fix": "Add a third column, \"Wait / monitor\". Name at least one candidate partner platform (e.g., Deliveroo, Uber Eats, Glovo, Wolt) and state the terms that would make partnering acceptable: who employs the courier, who bears the employed-courier cost, commission rate, minimum orders per store per day, data and customer-ownership terms. If the terms are unknown, name them as research requests and state that the partner option is approved only on those terms.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Storyline, Argument 5 (cannibalisation) and Argument 3 (unit economics)",
+      "issue": "The analysis depends on the unknowns in Arguments 3 and 5, but the deck does not say what evidence would falsify its thesis. A board needs to see the scenario in which quick commerce is worth building: at what orders per store per day, basket size, courier cost per order and incremental share does the model work? Without that, the recommendation to pilot is a hedge, not a decision.",
+      "fix": "Add one slide (or convert slide 7) to present the break-even condition: the combination of orders per store per day, basket size, contribution per order and incremental share of sales at which the pilot or a proprietary fleet creates value. State what gets tested in the 12 weeks and what result triggers scale, partner or exit. If the break-even numbers are not in hand, make them the primary research request and say so on the slide.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 7, \"Three big numbers that size the case\"",
+      "issue": "Slide 7's three big numbers are \"2-3 stores, 12 weeks, $1.2bn\". Two of the three are the pilot scope (2-3 stores, 12 weeks), already stated on slides 2, 4, 5 and 8, and the third is a third-party M&A price. The slide adds no new number to the case and is a restatement of the governing thought, not a cross-cutting read. It also carries no budget, target or approval beyond the pilot scope, so it cannot size the decision.",
+      "fix": "Either cut slide 7 and merge its takeaway into slide 2's executive summary, or rebuild it around the decision-relevant numbers: the pilot budget and capital at risk, the break-even orders per store per day and basket size, the courier cost per order under employed terms, and the incremental-share threshold. Do not repeat the pilot scope a fifth time.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.0/10: revise, top issue: The analysis names cannibalisation as a major risk and a driver, but no slide makes the point. Slide 2 lists only structural cost, partner vs build, the three p (Storyline, Argument 5 (cannibalisation), absent from slides 2-8); MD 4.7/10: revise, top issue: The storyline describes topics and supporting facts (\"Two 2017 UK tribunals granted bike couriers employment rights and holiday pay\"; \"The two best-funded Europ (Storyboard, all 8 slides)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 4.75,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.03,
+      "md": 4.47
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 49,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       2,
+       6,
+       7
+      ],
+      "unplaced": 3,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Do not build quick commerce: pilot 2-3 stores with employed couriers, then partner if it fails"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Approve a 2-3 store, 12-week employed-courier pilot; stop if courier cost per order breaches its week-12 threshold"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Two forces are settled, one number is not: the pilot prices courier cost per order"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Labour is repriced and city access keeps tightening, so the speed promise costs more"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Partnering caps our downside at the pilot; building cost Getir and Gorillas $1.2bn and zero markets outside Turkey"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Three metrics decide the pilot, each with a source, a value or a dated gate, and a kill rule"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The two best-funded European pure-plays bought scale and still could not make the model work"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Two rules are settled, so the pilot exists to price the third"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Approve a 2-3 store, 12-week employed-courier pilot; stop if courier cost per order breaches its week-12 threshold"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the actual courier cost per order (in euros) for an employed-courier model in the target city, and what is the break-even order density for a 2-3 store footprint?",
+        "Which European markets have published, verifiable unit economics for quick commerce (basket size, order density, contribution per order) and at what scale do they break even?",
+        "What was the actual 2017 UK tribunal outcome on bike-courier employment status, with case names and dates, and what has happened to comparable reclassification cases in the EU since?",
+        "What is a defensible courier cost per order for employed couriers in the target European market, and what is the break-even threshold for a 2-3 store pilot?",
+        "What are the unit economics benchmarks (basket size, order density, delivery cost per order) for quick commerce in comparable European cities?",
+        "What are the sourced courier cost per order, contribution per order and incremental share of sales for a 2-3 store employed-courier quick-commerce pilot in our target cities, and what are the threshold values that make each pass or fail?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.39,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.5,
+      "md": 5.28
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 48,
+     "actions": {
+      "content": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       7,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 8 slides, the deck 9"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the courier cost per order that the pilot must clear \u2014 i.e. the incumbent-disclosed courier cost per order benchmark, in \u20ac per delivered order, for a comparable European grocery delivery operation?",
+        "What is the incremental share of sales (or order share) threshold below which the pilot's fixed cost cannot be repaid?",
+        "Which European cities have road-space rationing schemes, in which first year, and what do they restrict (van access, hours, plates)?",
+        "Which European grocery quick-commerce ventures above roughly $1bn committed capital have exited or written down, and on what date?",
+        "What is the sourced courier cost per order benchmark for a mid-size European grocer running employed couriers in the target cities?",
+        "What is a plausible contribution per order and incremental share of sales range for a 2-3 store pilot, based on comparable grocers or pilot results?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 4.97,
+     "signed_off": false,
+     "scores": {
+      "partner": 4.95,
+      "md": 5.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 51,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       7,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 8 slides, the deck 9"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the courier cost per order that the pilot must clear \u2014 i.e. the incumbent-disclosed courier cost per order benchmark, in \u20ac per delivered order, for a comparable European grocery delivery operation?",
+        "What is the incremental share of sales (or order share) threshold below which the pilot's fixed cost cannot be repaid?",
+        "Which European cities have road-space rationing schemes, in which first year, and what do they restrict (van access, hours, plates)?",
+        "Which European grocery quick-commerce ventures above roughly $1bn committed capital have exited or written down, and on what date?",
+        "What is the sourced courier cost per order benchmark for a mid-size European grocer running employed couriers in the target cities?",
+        "What is a plausible contribution per order and incremental share of sales range for a 2-3 store pilot, based on comparable grocers or pilot results?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.22,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.25,
+      "md": 5.2
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 52,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       4,
+       7,
+       9
+      ],
+      "unplaced": 4,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan has 8 slides, the deck 9"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the courier cost per order that the pilot must clear \u2014 i.e. the incumbent-disclosed courier cost per order benchmark, in \u20ac per delivered order, for a comparable European grocery delivery operation?",
+        "What is the incremental share of sales (or order share) threshold below which the pilot's fixed cost cannot be repaid?",
+        "Which European cities have road-space rationing schemes, in which first year, and what do they restrict (van access, hours, plates)?",
+        "Which European grocery quick-commerce ventures above roughly $1bn committed capital have exited or written down, and on what date?",
+        "What is the sourced courier cost per order benchmark for a mid-size European grocer running employed couriers in the target cities?",
+        "What is a plausible contribution per order and incremental share of sales range for a 2-3 store pilot, based on comparable grocers or pilot results?"
+       ]
+      },
+      "layout_fixed": {
+       "7": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 5,
+     "score": 5.17,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.5,
+      "md": 4.85
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "reverted_to": 2
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 5.5,
+     "md": 5.28
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "You have a crisp answer on the cover and an empty slide behind it \u2014 slide 4 is a title with nothing on it, and slides 6, 7 and 8 stake their conclusions on benchmarks you admit you have not sourced; fix the evidence or this cannot go to the board.",
+     "md": "Slide 4 is an empty page, slide 6's first gate is a to-be-sourced blank, the budget band is never sized, and the legal reclassification is still an open question in your own footnote \u2014 I cannot approve an unbounded, unbenchmarked pilot on this."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The body of the page is entirely blank \u2014 only the title 'Courier labour is now a worker cost and city road space is rationed' and a footnote. The deck's whole argument rests on this page and it carries no chart, no map of cities that ration road space, no tribunal detail, no numbers.",
+      "fix": "Build the exhibit: one panel with the first year each named city scheme started (London, Paris, Milan, Madrid, etc. from your source), one panel with what employment rights the 2017 rulings granted and the courier cost line they touch. Title must state the takeaway \u2014 e.g. 'Every dense market we would enter already rations road space; UK tribunals have already repriced the courier' \u2014 with the source named under each panel.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "The first gate is 'Courier cost per order is the first gate... only worth running if courier cost per order clears the sourced benchmark', and the source cell says 'Incumbent courier cost disclosures; our delivered-order cost data'. The kill rule is 'Stop if courier cost per order exceeds the sourced benchmark' \u2014 the benchmark does not exist on the page. You cannot ask a board to approve a pilot whose pass/fail line is unstated.",
+      "fix": "Put the number on the page: 'Gate: courier cost per order must be at or below \u20acX.XX at week 12' (source it from incumbent disclosures, dated). If it is not yet sourced, retitle: 'We ask approval to run the pilot on condition the CFO sources the courier cost benchmark by [date]; week 12 then applies the kill rule' \u2014 and give the CFO a real date.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "No executive summary carrying the thesis and the ask. The outline jumps from cover to an agenda page (slide 3) whose seven bare section titles carry no synthesis.",
+      "fix": "Replace the agenda with an executive summary whose title states the recommendation and the ask, with one bullet proving each of the three decisive metrics.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The title promises the pilot must 'price the third number', but the body says 'We have no sourced benchmark' beside 'Courier cost per order'. A board cannot approve an unpriceable pilot.",
+      "fix": "State a sourced benchmark or a range in the 'Courier cost per order' box, and in 'Contribution per order' show a worked example or sourced range.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "Action 1's 'Budget: an illustrative planning band, to be confirmed by the CFO' is an unbounded ask. The cover refers to a 'stated budget band' but no figure is given.",
+      "fix": "Replace with 'Pilot budget \u00a3X\u2013\u00a3Y for 12 weeks, set by CFO'; ensure the cover and action 1 use the same figure.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "Slide 4",
+      "issue": "The page has a title, an '02' marker and a footnote ('The two 2017 rulings are UK tribunal decisions; the sources do not establish that they apply across the EU') and no body, no exhibit, no chart. The load-bearing argument of the whole deck (labour repricing plus road-space rationing) is a blank page.",
+      "fix": "Build the exhibit: a chart of cities that ration road space by licence plate with year of scheme, beside a table of the two 2017 tribunal rulings (name, date, what was granted: employment rights and holiday pay) and a line stating the \u00a3/order or % uplift to courier cost, or state on the page that the uplift is unquantified and is what the pilot measures \u2014 and remove the empty half.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "Slide 6, row 'Courier cost per order', kill rule cell",
+      "issue": "The kill rule is 'Stop if courier cost per order exceeds the sourced benchmark' and the benchmark is 'Incumbent courier cost disclosures; our delivered-order cost data', with footnote 'The courier cost benchmark is to be sourced before the pilot starts; approval depends on that benchmark.' This is a gate with no number \u2014 the pilot's first gate cannot be a placeholder.",
+      "fix": "State the benchmark and threshold on the page before the ask, e.g. 'stop if courier cost per order exceeds \u00a3X, the incumbent disclosed cost per delivered order (source, period)' \u2014 the figure must be sourced, not invented; if it cannot be sourced now, make the ask conditional: 'COO sources the benchmark by [date]; approval of spend above study cost is gated on it.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "Slides 1, 2, 6, 9",
+      "issue": "The pilot budget is never a number. Slide 1 says 'capped at the stated budget band'; slide 2's 'The pilot we are asking for' shows 2-3 stores, 12 weeks, 3 metrics and no budget; slide 9 asks to 'Approve the pilot scope and budget'. An unbounded ask cannot be approved.",
+      "fix": "Put one sized band with its pieces on slide 2 and carry the identical figures to the cover and close, e.g. 'Pilot budget \u20acX-Y: courier payroll for 2-3 stores x 12 weeks (\u20acA), technology/dark-store fit-out (\u20acB), measurement and analytics (\u20acC)'. Every piece to a source; the same band everywhere.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 2 vs slides 4 and 6",
+      "issue": "Slide 2 asserts 'Courts have already ruled ... employment rights and holiday pay' and slide 6 says 'the 2017 rulings reprice that cost', while slide 4's own footnote says 'the sources do not establish that they apply across the EU'. The deck states as settled what it simultaneously marks unsettled (the analysis itself lists Argument 3 and 5 as unanswered), and the reclassification uplift is never quantified anywhere in the deck.",
+      "fix": "Pick one basis: either quantify the courier-cost uplift from a sourced UK/EEA benchmark and headline it ('UK tribunal rulings of 2017 put courier pay on an employed basis, \u00a3X per order, and the pilot tests whether that clears in our estate'), or retitle slide 4 to the open question and make slide 2's claim conditional, e.g. 'UK courts have ruled; the EU position is the first thing the pilot's benchmark must test.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 9",
+      "issue": "The approval is unbounded and unsized: body says 'Budget: an illustrative planning band, to be confirmed by the CFO', and the kill thresholds are 'to be set by the CFO and COO' before the first weekly report. Slide 1 promises 'capped at the stated budget band' and 'the stated budget band' as the cover headline label, but no figure appears anywhere; the name 'courier cost per order threshold' is given with no value (slide 9, item 3: 'Kill threshold 1: courier cost per order, to be set by the CFO and COO'). This violates the house rule 'Put a sized budget band on the page before asking the board to approve spend' and 'Never let a page promise numbers it does not show'.",
+      "fix": "Put the budget band on slide 9 with a figure and a range, and the gate values on the page: e.g. 'Pilot budget $XB-XC for 2-3 stores over 12 weeks (CFO confirms by [date])'; 'Gate 1: courier cost per order <= $X by week 12; between $X and $Y pause; above $Y stop.' If the figures do not exist yet, change slide 9's action to 'Approve the pilot subject to the CFO confirming the $XB-XC band by [date]' rather than an unconditional approve, and carry that conditional wording to slide 1.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 8",
+      "issue": "The page's own telos is 'the pilot must price the third number before any fleet spend', and yet the right-hand panel admits 'Courier cost per order: We have no sourced benchmark', 'Contribution per order: Not measured', 'Incremental share of sales: Not measured'. The page therefore proves the analysis is missing, not the insight. Combined with the 2017 tribunal claim on the left, which is asserted ('Two UK tribunal rulings gave bike couriers employment rights and holiday pay, so courier pay carries payroll and back-pay exposure') with no % uplift and no \u00a3/order, the deck's central cost claim is unquantified.",
+      "fix": "Either source the benchmark before the meeting (courier cost per order peer range and the tribunal-derived uplift in \u00a3/order, with the arithmetic shown) or restate the page: 'The two settled rules are quantified; the third number is the one the pilot buys. Basis: [courier cost per order] benchmark $X-Y from [source]; the pilot tests our basket against it.' Do not carry the word 'settled' over the word 'no sourced benchmark'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The only source is 'Gorillas (company) - Wikipedia' and the footnote says 'the underlying company statements were not reviewed.' A key competitive proof point \u2014 '$1.2bn' for Gorillas and the 'April 2024' withdrawal from every market outside Turkey \u2014 rests on an unvetted tertiary source, and the $1.2bn figure also appears on slide 5 ('Getir paid $1.2bn for Gorillas in December 2022'). Two pages carry the same figure and neither is tied to the deal or the company's own disclosure.",
+      "fix": "Replace the Wikipedia source with the company's own disclosures or dated press: state the source of the $1.2bn purchase price (Getir/Gorillas announcements, December 2022) and the source for the April 2024 market withdrawals; put one source footnote on slide 7 and use the same wording on slide 5. If the primary source cannot be found, label the figure 'reported'.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1 vs slide 2",
+      "issue": "Slide 1 (cover) already carries the recommendation and the decision requested; slide 2 is a second grid repeating the same thesis with the same wording ('Do not build a courier fleet: approve a 2-3 store employed-courier pilot'). Per the house rules, 'Do not build a summary page that repeats earlier pages' numbers; make it add synthesis or delete it' and 'Give each page a unique message; merge or delete pages whose titles make the same claim.' Slide 2's title is a restatement, not a new claim.",
+      "fix": "Either delete slide 2 and open the body at slide 3, or convert slide 2 into the executive summary the machine check asks for: slide 2's title becomes the answer plus its so-what, and its body carries one line per argument (labour repricing, road-space rationing, partner-vs-build, and the pilot gates), each linking to the slide that proves it. Do not restate the cover's decision wording on slide 2.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4",
+      "issue": "The headline 'Courier labour is now a worker cost and city road space is rationed' describes the two forces but does not say what they mean for the decision. The body itself admits the EU-wide question is open: 'Whether EU-wide reclassification follows is a question to answer, not a settled fact.' The page therefore has a descriptive headline over an unresolved body.",
+      "fix": "Rewrite the title as the insight: e.g. 'Two forces raise the last mile's cost and the densest demand sits where road space is rationed: the low-price promise is the first casualty' \u2014 then make the body prove the 'what it means' by adding the direction and size of the cost move (the \u00a3/order uplift, or the sample of cities and years already footnoted on slide 8). If the size is not available, retitle to what the page shows and move the EU-wide doubt to a labelled footnote.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6",
+      "issue": "Contribution per order and incremental share of sales have kill rules that name no threshold: 'Stop if contribution per order is negative' and 'Stop if incremental share of sales falls below the share the pilot must pay back its fixed cost' \u2014 the reader cannot evaluate either without the number.",
+      "fix": "Add the threshold beside each: 'Stop if contribution per order is below \u20acX.XX' and 'Stop if incremental share is below Y%'. Use the pilot's own fixed-cost arithmetic to derive both and show it on the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 3",
+      "issue": "The Agenda lists six bare section titles ('Two structural forces', 'Partner versus build', ...) with no synthesis. This is a contents page for a deck that already made its argument on slide 2.",
+      "fix": "Cut the page, or turn it into a one-page storyline: 'Two forces reprice the courier; the market has already punished scale; the pilot buys three numbers \u2014 approve it.' If kept, replace the six section names with the six claims in one line each.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The chart's second bar is '0.0' \u2014 a two-bar chart where one bar is a zero adds nothing beyond the caption. The bullet list then repeats the same facts already in the chart ('Getir paid $1.2bn for Gorillas in December 2022'). The page reads as a story, not an argument.",
+      "fix": "Drop the zero bar. Replace with a small table: deal (Getir/Gorillas, Dec-2022, $1.2bn) \u2014 outcome (withdrew from every market outside Turkey, Apr-2024, 16 months later). Use the space freed to state the so-what: 'A platform partner assumes the courier cost and the capital risk; our only spend is the 2-3 store pilot'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "Title says 'The best-funded European pure-play left every market outside Turkey 16 months after its $1.2bn deal' \u2014 this is a label (the same fact stated on slide 1, 2 and 5) not the insight. It also begs the risk: one company's failure is a data point, not a market verdict.",
+      "fix": "State the pattern claim: 'Every large European quick-commerce land-grab under $1bn+ has failed to hold scale, so the phase is over, not won.' Then show the second and third case (at minimum one other European exit) in the same format as Getir \u2014 deal size, date, exit date \u2014 so the conclusion is about the phase, not one firm.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The title 'Two rules already fix courier pay and van access, so the pilot must price the third number before any fleet spend' asserts two settled rules and a third number; the fact sheet shows no figures \u2014 no % uplift, no \u00a3/order, no list of which rules. This is an assertion page dressed as a finding.",
+      "fix": "Name the two rules on the page (which rulings / which schemes, with year) and put a number on each: the courier cost uplift the rulings imply (\u00a3/order or %), the vans and hours the road-space schemes remove. Then state the third number on the same page, not deferred.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "cover, slide 1",
+      "issue": "The cover's action title asks the board to approve a '12-week employed-courier pilot, capped at the stated budget band' \u2014 but no budget band appears on the cover or anywhere on slides 2-6. An unbounded ask cannot be approved.",
+      "fix": "Put the band on the cover: 'Pilot budget \u20acX.Xm-\u20acY.Ym over 12 weeks; COO owns it; week 12 review against three kill rules.' Carry the same band on slide 2 and 9.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 19.7,
+     "questions": [
+      {
+       "question": "Beyond the two 2017 UK tribunal rulings, what European court or regulatory decisions since 2018 have reclassified gig couriers as employees, and in which countries?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Which European quick-commerce markets have published or credibly leaked unit economics \u2014 basket size, orders per dark store per day, cost per delivery \u2014 and what are the break-even thresholds?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the dated European road-restriction measures (city, measure, effective year) that raise cost or cut reliability for van-based last-mile delivery?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino disclosed about their quick-commerce ventures \u2014 investment, exit, or pivot \u2014 and what did Getir and Gorillas' consolidation actually leave behind?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of quick-commerce orders are incremental versus cannibalised from in-store and click-and-collect, from any published European customer-level study?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the binding reclassification rulings and the EU platform-work directive's transposition status as of December 2026, with the specific cost increase they impose (payroll tax, holiday pay, back pay) per courier per market?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 18.8,
+     "questions": [
+      {
+       "question": "What is the legal status of gig-worker reclassification in each target European market - country, court or authority, year, and outcome - beyond the two 2017 UK tribunal rulings?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Which European cities have road-space rationing or road-use charges in force or announced, with scheme name, start date, charge or restriction, and area covered?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "For a mid-size European grocer, what are typical fixed cost per dark store, variable courier cost per order and contribution per order in quick commerce, and at what order density do they break even?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of quick-commerce orders at European grocers is incremental versus cannibalised from existing store and click-and-collect sales, where measured?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino actually done in quick commerce - build, partner, exit - and what have they disclosed on returns?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What consolidation events and valuations have occurred among Getir, Gorillas, Flink, Zapp and Jokr - dates, acquirers, consideration?",
+       "status": "found",
+       "facts": [
+        "F6",
+        "F7"
+       ],
+       "sources": [
+        "https://en.wikipedia.org/wiki/Gorillas_%28company%29"
+       ]
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F6",
+       "text": "In December 2022, Getir, a competitor based in Istanbul, acquired Gorillas for $1.2 billion. (Source: en.wikipedia.org, Gorillas (company) - Wikipedia, 2021-05-02; https://en.wikipedia.org/wiki/Gorillas_%28company%29)",
+       "url": "https://en.wikipedia.org/wiki/Gorillas_%28company%29"
+      },
+      {
+       "id": "F7",
+       "text": "In April 2024, Getir and Gorillas announced their withdrawal from all its operating locations with only Getir remaining in operation in its home market of Turkey. (Source: en.wikipedia.org, Gorillas (company) - Wikipedia, 2021-05-02; https://en.wikipedia.org/wiki/Gorillas_%28company%29)",
+       "url": "https://en.wikipedia.org/wiki/Gorillas_%28company%29"
+      }
+     ]
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 19.1,
+     "questions": [
+      {
+       "question": "Which EU/EEA countries have reclassified gig couriers as employees, and what did it add to courier cost per order (payroll tax, holiday pay, back pay)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Which European cities have live road-space rationing or road-use charges, with dates and the tariff or restriction in force?",
+       "status": "found",
+       "facts": [
+        "F8"
+       ],
+       "sources": [
+        "https://en.wikipedia.org/wiki/Road_space_rationing"
+       ]
+      },
+      {
+       "question": "What are the benchmark ranges for dark-store fixed cost, courier cost per order and contribution per order in European quick commerce, and what thresholds stop a pilot?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "How have Carrefour, Ahold Delhaize, Tesco, Rewe, Edeka and Casino performed in quick commerce, with disclosed returns or writedowns?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of quick-commerce orders at European grocers were incremental versus cannibalised from store or click-and-collect?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the current legal status of gig-economy couriers in the grocer's target markets (not the UK), with the governing rulings, directives or statutes and their effective dates?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F8",
+       "text": "Road space rationing based on license numbers has been implemented in cities such as Athens (1982), Santiago, Chile (1986 and extended 2001), M\u00e9xico City (1989), Metro Manila (1995), S\u00e3o Paulo (1997), Bogot\u00e1, Colombia (1998), La Paz, Bolivia (2003), San Jos\u00e9, Costa Rica, (2005) countrywide in Honduras (2008), and Quito, Ecuador (2010). (Source: en.wikipedia.org, Road space rationing - Wikipedia, 2008-04-08; https://en.wikipedia.org/wiki/Road_space_rationing)",
+       "url": "https://en.wikipedia.org/wiki/Road_space_rationing"
+      }
+     ]
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Do not build a proprietary gig-courier fleet: pilot 2-3 stores with employed couriers, then partner if it fails",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Do not build a courier fleet: approve a 2-3 store employed-courier pilot",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "Courier labour is now a worker cost and city road space is rationed",
+    "problems": [
+     "the slide is empty under its title",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Partner rather than build: a partner caps our downside at the pilot",
+    "problems": [
+     "the page shows only a couple of figures, which is too little evidence to stand on its own",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "thin_evidence",
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "Three metrics decide the pilot, each with a source and a kill rule",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "The two best-funded European players are gone, so the land-grab phase is over",
+    "problems": [
+     "large parts of the page are blank",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "Two rules already fix courier pay and van access, so the pilot must price the third number before any fleet spend",
+    "problems": [
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Approve the 2-3 store employed-courier pilot; COO owns it, board reviews at week 12",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "7 slides not ready: slide 2 (a client reading it cold would not follow the slide); slide 4 (the slide is empty under its title); slide 5 (the page shows only a couple of figures, which is too little evidence to stand on its own); slide 6 (a client reading it cold would not follow the slide); slide 7 (large parts of the page are blank); slide 8 (a client reading it cold would not follow the slide) ....",
+  "rework_rounds": {
+   "2": 1,
+   "5": 12,
+   "7": 9,
+   "8": 1
+  }
+ }
+}

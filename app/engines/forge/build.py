@@ -383,6 +383,18 @@ def add_agenda(plan: list) -> list:
     return plan[:at] + [{"node": "0.1", "section": "", "title": "Agenda", "archetype": "agenda", "evidence": []}] + plan[at:]
 
 
+def carry_answer(slides: list, thought) -> None:
+    """The cover and the contents page carry the answer (the governing thought), not a question or a bare label."""
+    gt = re.sub(r"\s+", " ", str(thought or "")).strip()
+    if not gt:
+        return
+    for s in slides:
+        if s.get("archetype") == "cover" and (str(s.get("title") or "").rstrip().endswith("?") or not s.get("subtitle")):
+            s["subtitle"] = gt if len(gt) <= 170 else gt[:167].rstrip(" ,;:") + "..."
+        elif s.get("archetype") == "agenda" and str(s.get("title") or "Agenda") == "Agenda":
+            s["title"] = gt[:150]
+
+
 KEEP_IN_COUNT = ("cover", "executive_summary", "closing", "next_steps", "end")
 
 
@@ -2183,7 +2195,8 @@ def prose_checks(slides) -> dict[int, list[str]]:
             if re.search(r"(?:^|[.;:]\s+)[A-Z][a-z]+\.\s*$", t.strip()) and len(t.split()) > 3:   # "... Franchise."
                 out.setdefault(n, []).append(f"{where}: ends on a one-word fragment ('...{t.strip()[-30:]}'); "
                                              "finish the sentence or cut it")
-            if re.search(r"[,;:]\s*[.!?]|\bTBD\b|\bXX+\b|lorem|\[\s*\]|\{\w+\}", t, re.I):
+            if re.search(r"[,;:]\s*[.!?]|\bTBD\b|\bXX+\b|lorem|\[\s*\]|\{\w+\}", t, re.I) \
+                    or re.search(r"[$€£][XYZ]\b|\b(?:EUR|USD|GBP)\s?[XYZ]\b|\b[XYZ]\s?%|\b[XYZ]\s?(?:bp|pp)\b", t):
                 out.setdefault(n, []).append(f"{where}: broken or placeholder text ('{t.strip()[:60]}')")
             ids = re.findall(r"\b(?:S\d+[OC]\d+|S\d{3,}|[FW]\d{1,3})\b", t)
             if ids and not where.startswith(("calcs", "options")) and not where.endswith((".from", ".prov")) \
@@ -2747,8 +2760,10 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
           insert: bool = False, research: bool | None = None, design: str | None = None,
           design_images=None, data_expectations: list | None = None, revise: dict | None = None,
-          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None) -> dict:
-    """strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
+          required_topics: list | None = None, strict: bool = False, house_rules: str | None = None,
+          project: str | None = None) -> dict:
+    """project: the folder whose engagement record names the DCF workbook the deck quotes (default: the output folder).
+    strict / house_rules: build on the company's own master exactly, and follow the rules text that came with it.
     research: allow the reviewers' research step (None: on for live builds, see research.allowed()).
     design: "image" | "auto" | "archetype" (None: env MH_DESIGN, then rules design.mode): content slides drawn
     design-first (an image model designs the page, a vision model reads it back, the page is rebuilt natively;
@@ -2771,7 +2786,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from engines.forge.playbooks import playbook_for   # every writer prompt of this build (storyline, slides,
     from engines.review import memory as _MEM          # and the partner's and MD's masterclass, every model
     CONSULTING = CONSULTING_BASE + ("\n" + playbook_for(brief) if playbook_for(brief) else "") + \
-        ("\n\n" + _MEM.load("slides") if _MEM.load("slides") else "") + "\n" + today_line() + _user_prefs()
+        ("\n\n" + _MEM.load("slides") if _MEM.load("slides") else "") + ("\n\n" + _MEM.load("analyst") if _MEM.load("analyst") else "") + "\n" + today_line() + _user_prefs()
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
@@ -2887,6 +2902,36 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             from engines.research.dossier import sec_filer     # SEC and US quotes only for US-listed subjects
             subjects[:] = [c.get("short") or c.get("name") for c in (dossier.get("identity") or {}).get("companies")
                            or [] if isinstance(c, dict) and sec_filer(c)]
+        # peers and their multiples, computed in code: without a comparison the synthesis can only say "own it, the
+        # cash is fine" (engines/forge/peers.py; MH_PEERS=0 off). One model call names the peers, the SEC file checks them.
+        if len(subjects) == 1 and os.environ.get("MH_PEERS", "1") != "0":
+            from engines.forge import peers as _PE
+            from engines.forge.research import next_fact_no as _nf
+            try:
+                pf, pused = _PE.peer_facts(
+                    subjects[0], facts,
+                    lambda sy, us: _call(client, MODEL, sy, us, f"{task_id}-peers", 1500), _nf(facts),
+                    market=str(((dossier.get("identity") or {}).get("market") or {}).get("name") or ""))
+                if pf:
+                    facts.extend(pf)
+                    dossier["facts"] = list(dossier.get("facts") or []) + pf
+                    dossier["peers"] = pused
+            except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
+                swallowed(_pe, "forge.build.peers")
+    # the DCF this engagement built: its headline figures enter as facts read from the workbook's named cells, so the deck
+    # quotes the model and never a number a writer typed (engines/review/engagement.py, forge/peers.workbook_facts)
+    if not insert and not start:
+        try:
+            from engines.review import engagement as _EG
+            from engines.forge import peers as _PE2
+            from engines.forge.research import next_fact_no as _nf2
+            _wb = _EG.workbook(project or out)
+            if _wb:
+                facts.extend(_PE2.workbook_facts(_wb, _nf2(facts)))
+        except ImportError:                            # the engagement record is not in this build
+            pass
+        except Exception as _we:  # noqa: BLE001
+            swallowed(_we, "forge.build.workbook_facts")
     calls = 0
     findings = ""
     if dossier:
@@ -2947,6 +2992,15 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                                                                               budget_),
                                      brief, facts, findings, task_id)
         calls += syn_log.get("calls", 0)
+        try:                          # what the MD objected to teaches the next deck (the team's lasting rules)
+            _md = (syn_log.get("consult") or {})
+            if _md and not _md.get("accept") and _md.get("objections"):
+                from engines.review import memory as _MEM2
+                _l2 = [f"Before building, the MD pushed back on an analysis: {o}" for o in _md["objections"][:3]]
+                _MEM2.record("slides", _l2, "md one-on-one")
+                _MEM2.record("analyst", _l2, "md one-on-one")
+        except Exception as _swx:  # noqa: BLE001 - lessons are best effort
+            swallowed(_swx, "forge.build.consult_lessons")
         (out / "synthesis.json").write_text(json.dumps({"analysis": syn, "log": syn_log}, indent=1))
     elif start and (out / "synthesis.json").exists():
         try:
@@ -2969,7 +3023,7 @@ Exactly {narrative_n} slides: {opening}then the argument in 3-4 sections; {closi
 {CONSULTING}
 {VISUALS}
 {VG.menu(viz_cons)}
-{layout_catalogue()}
+{layout_catalogue()}{SY.rubric_block("storyboard")}
 Each slide must have the evidence its point needs. Plan ONLY slides whose evidence
 is in the facts: a table needs >= 3 comparable rows of facts, a chart >= 3 data
 points in one unit. If the facts are thin on a point, merge it into another slide instead of planning a gap. Read top to bottom, the titles alone must tell the whole story; no two titles
@@ -3078,6 +3132,28 @@ supports it. Choose varied archetypes that prove each title.{SY.STORY_RULES if s
     else:
         sb["off"] = "reviewers off (offline client, MH_REVIEW=0, MH_PERSONAS=0 or rules)" if not insert else \
             "slides added to an existing deck"
+    if story.get("slides") and not insert:       # the MD sees the finished storyline with the whole engagement in view
+        try:
+            from engines.review import deck_md as _DM
+            from engines.review import engagement as _EG
+            _proj = os.environ.get("MH_PROJECT") or str(out.parent)
+            _EG.note(_proj, "plan", f"deck: {(syn or {}).get('governing_thought') or brief[:200]}", "deck")
+            _mdv = _DM.story_consult(lambda sys_, user_, tid_, b_: _call(client, STORY_MODEL, sys_, user_, tid_, b_),
+                                     story, brief, _proj, SY.block(syn) if syn else "", task_id)
+            calls += 1 if _mdv else 0
+            if _mdv and not _mdv["accept"]:
+                _again = replan_storyline(client, story_sys, story, _DM.as_panel(_mdv), [], None, brief, facts,
+                                          narrative_n, f"{task_id}-story-md")
+                calls += 1
+                if _again and len(_again.get("slides") or []) >= 1:
+                    story = _again
+                from engines.review import memory as _MEM3
+                _lines = [f"The MD sent a storyline back: {o['issue']} Fix: {o.get('fix', '')}"[:260]
+                          for o in _mdv["objections"][:3]]
+                _MEM3.record("slides", _lines, "md one-on-one")
+                _MEM3.record("analyst", _lines, "md one-on-one")
+        except Exception as _mdx:  # noqa: BLE001 - supervision is advice; the build goes on
+            swallowed(_mdx, "forge.build.md_story")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
     nodes = [{"id": s.get("node"), "title": s.get("title")} for s in story.get("slides", [])]
 
@@ -3171,7 +3247,7 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
 {CONSULTING}
 {WRITE[density]}
 {SLIDE_SHAPE}
-{SY.WRITER_RULES if syn_txt else ""}
+{SY.WRITER_RULES if syn_txt else ""}{SY.rubric_block("deck")}
 {help_}{spec_txt}{VG.spec_text(x)}""", (f"The deck's analysis (what this slide's insight serves):\n{syn_txt}\n\n"
                                          if syn_txt else "")
                 + "Storyline (whole deck, for context):\n" + "\n".join(f"{y.get('node')}: {y.get('title')}" for y in plan)
@@ -3205,6 +3281,12 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
             content = {"slides": list(ex.map(one_as_planned, plan))}
         calls += len(plan) + len(retried)
     slides = [s for s in content.get("slides", []) if isinstance(s, dict)]
+    for _s in slides:                    # a grid whose parts sit inside a "grid" object came out blank on the page
+        _g = _s.get("grid")
+        if _s.get("archetype") == "grid" and isinstance(_g, dict) and not _s.get("parts") and _g.get("parts"):
+            _s["parts"] = _g["parts"]
+            _s.setdefault("layout", _g.get("layout"))
+            _s.pop("grid", None)
     for s_ in slides:                                          # the planned annotations the data allows (a growth arrow)
         if viz_by_node.get(str(s_.get("node"))):
             try:
@@ -3227,6 +3309,8 @@ design. {HONESTY} A number that is not in the facts is written [GAP: what is mis
         plan[at:at] = [{"node": p.get("node"), "title": p.get("title"), "archetype": p.get("archetype")} for p in fixed]
         nodes = [{"id": x.get("node"), "title": x.get("title")} for x in plan]
     fill_agenda(slides, plan)
+    if not insert:
+        carry_answer(slides, (story or {}).get("governing_thought"))
     is_fixed = lambda i: bool(slides[i].get("fixed")) or slides[i].get("archetype") in ("agenda", "section_divider")  # noqa: E731
     from engines.forge import clarity                          # a second, smaller model reads every line once
     _stage("checking that every line reads clearly")
@@ -3734,8 +3818,8 @@ slide JSON.
             rt = critics.route(pn, slides, is_fixed)
             act: dict = {"content": sorted(rt["content"]), "layout": sorted(rt["layout"]), "unplaced": len(rt["unplaced"])}
             asks: dict[int, list[str]] = {}
-            if rt["storyline"]:
-                act["storyline"], remap, extra = replan_deck(rt["storyline"], tag)
+            if rt["storyline"] and tag == "panel1":           # later rounds never re-plan: 12 bench runs showed every
+                act["storyline"], remap, extra = replan_deck(rt["storyline"], tag)   # round after the first re-sampled the deck
                 if remap is not None:                         # issues follow their slide to its new place
                     rt["content"] = {remap[n]: m for n, m in rt["content"].items() if n in remap}
                     rt["layout"] = {remap[n]: m for n, m in rt["layout"].items() if n in remap}
@@ -3775,7 +3859,7 @@ slide JSON.
                 asks.setdefault(n, []).extend(msgs)
             for n in asks:                                     # with the slide's open rule failures, fixed together
                 asks[n] += [m for m in fails.get(n, []) if m not in asks[n]]
-            for r in pn.get("reviews") or []:                  # the reviewers' coaching: their path to an 8 goes in
+            for r in (pn.get("reviews") or []) if tag == "panel1" else []:   # the reviewers' coaching: their path to an 8 goes in
                 who = critics.NAMES.get(r.get("persona"), r.get("persona"))   # as asks, what works is protected
                 for t in r.get("to_8") or []:
                     n = critics.P.slide_of(t) or 1
@@ -3787,7 +3871,7 @@ slide JSON.
                     if n and n in asks:
                         asks[n].append(f"[keep] {who} says this works, keep it: {x.get('what')}")
             act["to_writer"] = sorted(asks)
-            whole = revise_deck(asks, tag) if asks and os.environ.get("MH_DECK_REVISE", "1") != "0" else None
+            whole = revise_deck(asks, tag) if asks and tag == "panel1" and os.environ.get("MH_DECK_REVISE", "1") != "0" else None
             if whole is not None:                         # one pass over the whole deck keeps numbers and story tied
                 act["rewritten"], act["revision"] = whole, "whole deck"
             else:
