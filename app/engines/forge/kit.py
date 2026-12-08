@@ -387,4 +387,19 @@ def lint(prs, min_words=45, max_title_words=30):
                 if any(0 < abs(v) < top * 0.04 for v in vals) and ch.chart_type in (51, 52, 57, 58, 59):
                     bad.append((i, "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"))
             if len(set(cats)) != len(cats): bad.append((i, "a chart repeats a category"))
+    for i, sl in enumerate(prs.slides, 1):                     # dead whitespace: the body must be mostly filled
+        if i == 1: continue
+        grid = [[False] * 24 for _ in range(10)]                # body 0.5-12.8 in wide, 1.45-6.1 in high, 0.5 in cells
+        for sh in sl.shapes:
+            if sh.width is None or not (sh.has_chart or sh.has_table or (sh.has_text_frame and sh.text_frame.text.strip())): continue
+            x0, x1 = sh.left / 914400, (sh.left + sh.width) / 914400
+            y0, y1 = sh.top / 914400, (sh.top + sh.height) / 914400
+            if sh.has_text_frame and not (sh.has_chart or sh.has_table):   # text fills only as far as it is written
+                words = len(sh.text_frame.text.split()); y1 = min(y1, y0 + 0.25 + words / 9.0 * 0.28 * max(1, 1))
+            for r in range(10):
+                for c in range(24):
+                    cx, cy = 0.5 + c * 0.52 + 0.26, 1.45 + r * 0.47 + 0.23
+                    if x0 <= cx <= x1 and y0 <= cy <= y1: grid[r][c] = True
+        fill = sum(map(sum, grid)) / 240.0
+        if fill < 0.55: bad.append((i, f"the body is only {fill:.0%} filled: enlarge the exhibit or add evidence so no area sits empty"))
     return bad

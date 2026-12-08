@@ -36,6 +36,11 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   the facts do not give is left out or written as a labelled assumption; never invent a number, owner, date or source.
 - Settle the deck's figures in one dict at the top of the script (name -> value, from the facts) and format every number
   on every slide from that dict, so one quantity has one value everywhere. Do arithmetic in code from the facts.
+- An investment or valuation deck states a price target or value range with scenarios (bull/base/bear with the inputs
+  that drive each) and a football field or equivalent; it sizes the position and names the exit trigger. A peer comparison
+  states why the peer set is comparable and tests the conclusion with and without the weakest peers. Do not assign
+  owners or dates that the facts do not give. Do not add yields on different bases (annualise or not, consistently).
+- Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
 - Sentence case, no em dashes, no typed arrows, no all-caps words, no filler.
 - Exhibits must not overlap and must stay inside the slide; leave 0.25 in of margin. Check text fits its box (about
