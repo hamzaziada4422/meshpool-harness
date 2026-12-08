@@ -1037,7 +1037,9 @@ class Session:
             self.agent.mcp = self.mcp
             self.mcp.model = lambda: getattr(self.agent, "model", None) or ""
             ok = [s for s in self.mcp.status() if s["status"] == "connected"]
-            bad = [s for s in self.mcp.status() if s["status"] == "error"]
+            # a connector (GitHub, GitLab ...) that cannot connect is for Settings and the trace, not a line in a chat
+            # that did not ask for it: the request may have nothing to do with it (Hamza, 8 Dec 2026)
+            bad = [s for s in self.mcp.status() if s["status"] == "error" and not s.get("connector")]
             txt = ("MCP: " + ", ".join(f"{s['name']} ({len(s['tools'])} tools)" for s in ok)) if ok else "No MCP servers enabled."
             if bad:
                 txt += ". Failed: " + "; ".join(f"{s['name']}: {s['error']}" for s in bad)

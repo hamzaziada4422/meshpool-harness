@@ -2147,7 +2147,7 @@ class Manager:
 
     def status(self) -> list[dict]:
         rows = [{"name": s.name, "status": s.status, "tools": [t["name"] for t in s.tools], "error": s.error,
-                 "offline": bool(getattr(s, "offline", False)),
+                 "offline": bool(getattr(s, "offline", False)), "connector": bool(s.spec.get("connector")),
                  "reason": short_reason(getattr(s, "reason", "") or s.error) if s.status == "error" else "",
                  "transport": ("sse" if isinstance(s.t, _Sse) else "http") if s.spec.get("url") else "stdio",
                  "server": (s.info.get("name") or "") + (" " + s.info.get("version", "") if s.info.get("version") else "")}

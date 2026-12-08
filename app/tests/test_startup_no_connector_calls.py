@@ -105,3 +105,41 @@ def test_opencode_missing_node_says_what_to_do_in_plain_words(monkeypatch):
     note = H.OPENCODE["install"]
     assert "Node.js" in note and "nodejs.org" in note
     assert "installs on first use" not in note and "connected apps" not in H.OPENCODE["description"]
+
+
+def test_failed_connector_is_not_a_line_in_an_unrelated_chat():
+    """GitLab timing out on a water-cycle deck request: Settings and the trace know, the chat does not say."""
+    from meshpool_harness.agent import mcp as MM
+    s = MM.Server("gitlab", {**SPEC, "url": "https://gitlab.example.test/mcp"}, MM.C.runs_dir() / "mcp-logs", [])
+    s.status, s.error = "error", "could not reach it: handshake timed out"
+    mgr = MM.Manager(["."])
+    mgr.servers["gitlab"] = s
+    row = mgr.status()[0]
+    assert row["connector"] is True and row["status"] == "error"
+
+
+def test_opencode_model_ids_are_matched_with_their_provider_prefix():
+    from meshpool_harness.harnesses import acp
+    a = acp.ACPAgent.__new__(acp.ACPAgent)
+    a.model, a.acp_session, a.manifest = "deepseek-v4.1-flash", "s1", {"id": "opencode", "name": "OpenCode"}
+    a.available_models = [{"id": "meshpool/deepseek-v4.1-flash"}, {"id": "meshpool/other"}]
+    a.model_now, a.effort, a.events = "", "", []
+    sent = []
+    a._request = lambda m, p, timeout=0: sent.append((m, p))
+    a._emit = lambda ev: sent.append(("emit", ev))
+    a._apply_model()
+    assert sent == [("session/set_model", {"sessionId": "s1", "modelId": "meshpool/deepseek-v4.1-flash"})]
+
+
+def test_a_refused_model_change_stays_out_of_the_chat():
+    from meshpool_harness.harnesses import acp
+    a = acp.ACPAgent.__new__(acp.ACPAgent)
+    a.model, a.acp_session, a.manifest = "deepseek-v4.1-flash", "s1", {"id": "opencode", "name": "OpenCode"}
+    a.available_models, a.model_now, a.effort = [], "", ""
+    said = []
+
+    def refuse(m, p, timeout=0):
+        raise acp.ACPError("Invalid params: model not found")
+    a._request, a._emit = refuse, said.append
+    a._apply_model()
+    assert said == []
