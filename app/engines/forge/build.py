@@ -3411,6 +3411,27 @@ built by the engine: do not write them.""",
         # CODE MODE: the model writes a python-pptx script against engines/forge/kit.py (engines/forge/codedeck.py); a
         # file always comes out, its lint findings go back for repair rounds and are reported, never block.
         from engines.forge import codedeck as CDK
+        if not insert and not fixed_pages and os.environ.get("MH_DOSSIER", "1") != "0":
+            # research is a pipeline step, not an option: a deck about facts starts only with sourced figures in hand
+            from engines.forge import research as _RS2, critics as _CR
+            _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+            if not _ok and dossier is None:                    # skipped above: try once more past the client-type guard
+                try:
+                    _why = _RS2.allowed(client, rules, brief, True)
+                    if _why[0]:
+                        from engines.research.dossier import build_dossier as _bd
+                        dossier = _bd(brief, facts, client=client, models=_CR.text_models(_CR.settings(rules)) or [MODEL],
+                                      out_dir=str(out), rules=rules, task_id=f"{task_id}-dossier2")
+                        facts.extend(dossier["facts"])
+                    else:
+                        TLN.fallback("research rescue", _why[1])
+                except Exception as _re:  # noqa: BLE001
+                    swallowed(_re, "forge.build.research_rescue")
+                _ok, _have, _need = _RS2.gate(client, facts, deck_kind)
+            (out / "facts_gate.json").write_text(json.dumps({"figures": _have, "need": _need, "ok": _ok}))
+            if not _ok:
+                raise _RS2.NeedFacts(f"Only {_have} sourced figures found, {_need} needed: check the internet connection "
+                                     "or attach the figures, then try again.")
         _stage("writing the deck as code")
         def _cd_chat(system, user, mt):
             # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the

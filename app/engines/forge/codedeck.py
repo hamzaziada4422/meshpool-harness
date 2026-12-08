@@ -163,6 +163,49 @@ _TYPE_WORDS = (("cycle", r"\b(cycle|loop|flywheel|circular|closed circuit)\b"), 
                ("chart", r"\b(grew|growth|revenue|share|trend|margin|%|cagr)\b"), ("table", r"\b(compare|comparison|versus|peers?|comps)\b"))
 
 
+LIB_TYPES = {"cycle": "cycle", "process": "process_flow", "funnel": "funnel", "pyramid": "pyramid", "venn": "venn",
+             "timeline": "timeline", "matrix": "matrix"}
+
+
+def page_types(outline: list[dict], want_slides: int = 0) -> list[tuple[int, str]]:
+    """[(slide number, slide type)] for the pages whose type the company skill says has a library layout: the index is
+    asked once per page, here, so the check below does not depend on the writer's memory."""
+    try:
+        from engines.forge import company_skill as CS
+        sk = CS.active() or CS.Skill(CS.build(None))
+    except Exception:  # noqa: BLE001
+        return []
+    has_cover = any(o.get("archetype") == "cover" for o in outline)
+    out = []
+    for i, x in enumerate(outline, 1):
+        if x.get("archetype") in ("cover", "agenda", "section_divider", "closing"):
+            continue
+        text = " ".join([str(x.get("title") or "")] + [str(d) for d in x.get("dashes") or []]).lower()
+        st = x.get("archetype") if x.get("archetype") in sk.d["slide_types"] else None
+        for k, rx in _TYPE_WORDS:
+            if not st and re.search(rx, text):
+                st = k
+        if st in LIB_TYPES and sk.library(st):
+            out.append((i if has_cover else i + 1, st))
+    return out
+
+
+def library_findings(pairs: list[tuple[int, str]], usage: dict) -> list[tuple[int, str]]:
+    """Pages the skill typed as cycle/process/funnel... that were drawn without a library layout: each is a finding on that
+    page, so the per-page repair rebuilds it from the library (a plain table or loose shapes is not accepted)."""
+    lib = {u.get("page") for u in usage.get("library", [])}
+    drawn = {d.get("page") for d in usage.get("drawn", [])}
+    bad = []
+    for n, st in pairs:
+        if n in lib or n in drawn:              # drawn = K.cycle / K.chevrons, which ask the library first
+            continue
+        kind = LIB_TYPES[st]
+        extra = ""
+        bad.append((n, f"this is a {st} page and the library has {kind} layouts: draw it with K.library('{kind}', items, box) "
+                       f"and use K.cycle / K.chevrons only if it returns None{extra}"))
+    return bad
+
+
 def skill_notes(outline: list[dict]) -> str:
     """What the company skill (engines/forge/company_skill.py) says for each page: slide type, chart kind, whether icons
     belong, and the client's colours. The writer follows these answers instead of guessing; a cycle page must be drawn with
@@ -271,6 +314,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         if want and not usage.get("library") and not usage.get("cycle_used"):
             issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))
                            + "): draw those pages with K.library(...) first, falling back to K.cycle / K.chevrons only when it returns None"))
+        issues += library_findings(page_types(outline, want_slides), usage)
         if re.search(r"icons allowed", skill) and not usage.get("icons"):
             issues.append((0, "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"))
         score = None

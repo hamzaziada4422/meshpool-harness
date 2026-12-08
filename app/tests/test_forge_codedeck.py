@@ -413,3 +413,46 @@ def test_at_most_n_pages_is_met_by_fewer_and_exact_count_is_a_finding(tmp_path):
     assert not hard and p.exists()
     _, ans, hard = EN.mark_draft(str(p), [], 14, 15, "ok", "Make it 15 pages")
     assert "P16" in hard
+
+
+def test_research_gate_counts_only_sourced_figures(monkeypatch):
+    from engines.forge import research as RS
+    facts = [{"id": "F1", "text": "Revenue was 6.68 bn in 2024", "source": "10-K"},
+             {"id": "F2", "text": "A famous brand", "source": "brief"},                 # no number
+             {"id": "F3", "text": "Net profit 1.3 bn", "source": ""}]                  # no source
+    assert RS.figures(facts) == 1
+    monkeypatch.delenv("MH_DECK_MIN_FIGURES", raising=False)
+    ok, have, need = RS.require(facts, "decision")
+    assert (ok, have, need) == (False, 1, 8)
+    assert RS.require(facts, "explainer")[2] == 5
+    monkeypatch.setenv("MH_DECK_MIN_FIGURES", "1")
+    assert RS.require(facts, "decision")[0] is True
+
+
+def test_library_findings_flag_pages_drawn_without_the_library():
+    from engines.forge import codedeck as CD
+    outline = [{"archetype": "cover", "title": "Water"},
+               {"archetype": "content", "title": "The water cycle is a closed loop of four stages", "dashes": []},
+               {"archetype": "content", "title": "Wells hold most of the fresh water", "dashes": []}]
+    pairs = CD.page_types(outline)
+    assert pairs and pairs[0] == (2, "cycle")
+    assert CD.library_findings(pairs, {"library": [], "drawn": []})[0][0] == 2
+    assert CD.library_findings(pairs, {"library": [{"page": 2}], "drawn": []}) == []
+    assert CD.library_findings(pairs, {"library": [], "drawn": [{"page": 2, "kind": "cycle"}]}) == []
+
+
+def test_water_concepts_have_honest_icons():
+    from engines.forge import render as R
+    for w in ("water", "rain", "river", "ocean", "evaporation", "condensation", "precipitation", "collection"):
+        assert R.icon_concept(w), w
+
+
+def test_gate_is_exempt_for_stub_clients_and_blocks_live_ones_without_figures(monkeypatch):
+    from engines.forge import research as RS
+    from meshpool_harness.core.client import LiveClient
+    monkeypatch.delenv("MH_DECK_MIN_FIGURES", raising=False)
+    assert RS.gate(object(), [], "decision")[0] is True
+    live = LiveClient.__new__(LiveClient)
+    assert RS.gate(live, [], "decision") == (False, 0, 8)
+    got = [{"text": f"Figure {i}: {i} units", "source": "10-K"} for i in range(8)]
+    assert RS.gate(live, got, "decision")[0] is True

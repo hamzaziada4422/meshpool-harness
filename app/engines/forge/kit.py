@@ -309,6 +309,7 @@ def picture(sl, path, x, y, w=None, h=None):
 
 def chevrons(sl, x, y, w, steps, h=0.85, size=12):
     """steps = [(heading, detail)]: a left-to-right process row, heading on the arrow, detail under it."""
+    _drawn(sl, "process")
     n = len(steps); cw = w / n
     for i, st in enumerate(steps):
         s = sl.shapes.add_shape(MSO_SHAPE.CHEVRON if i else MSO_SHAPE.PENTAGON, Inches(x + i * cw), Inches(y), Inches(cw + 0.12), Inches(h))
@@ -328,7 +329,11 @@ def _page_of(sl):
         return 0
 
 
-USAGE = {"library": [], "icons": [], "charts": [], "skill_asks": []}
+USAGE = {"library": [], "icons": [], "charts": [], "skill_asks": [], "drawn": []}
+
+
+def _drawn(sl, kind):
+    USAGE["drawn"].append({"page": _page_of(sl), "kind": kind})
 
 
 class _Ctx:
@@ -388,6 +393,7 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
     if library(sl, "cycle", [(st[0], st[1] if len(st) > 1 else "") for st in steps], box=(x, y, w, h)):
         return                                    # a library cycle layout fitted: used as it is
     USAGE["cycle_used"] = True
+    _drawn(sl, "cycle")
     n = len(steps); cx, cy = x + w / 2, y + h / 2
     rx, ry = w / 2 - 1.55, h / 2 - 0.62
     nw, nh = min(2.7, max(1.6, w / 2 - 1.5)), 0.95

@@ -748,3 +748,46 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},
             "failures": corpus.failures[-10:]}
+
+
+class NeedFacts(RuntimeError):
+    """A deck about facts cannot be written without sourced figures (owner, Dec 2026: three decks scored 4/10 because the
+    bench build did no research and the writer had two figures to work with)."""
+
+
+_FIG = re.compile(r"\d")
+
+
+def figures(facts: list[dict]) -> int:
+    """Facts that carry a number and name where it came from: the figures a deck can stand on."""
+    n = 0
+    for f in facts or []:
+        if not isinstance(f, dict):
+            continue
+        if _FIG.search(str(f.get("text") or "")) and str(f.get("source") or f.get("src") or "").strip():
+            n += 1
+    return n
+
+
+def min_figures(kind: str = "") -> int:
+    try:
+        return int(os.environ["MH_DECK_MIN_FIGURES"])
+    except (KeyError, ValueError):
+        return 8 if kind in ("decision", "diagnosis", "update", "results") else 5
+
+
+def require(facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+    """(enough, have, need)."""
+    have, need = figures(facts), min_figures(kind)
+    return have >= need, have, need
+
+
+def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+    """require() for a live client only: a stub client (tests, offline replay) has no research to run."""
+    try:
+        from meshpool_harness.core.client import LiveClient
+    except Exception:  # noqa: BLE001
+        return True, 0, 0
+    if not isinstance(client, LiveClient):
+        return True, 0, 0
+    return require(facts, kind)
