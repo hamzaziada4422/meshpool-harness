@@ -846,6 +846,11 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
         return f"The {j['engine']} engine failed. {err}", True
     notes = "\n".join((s.get("answer") or "") for s in res.get("steps") or []).strip()
     if not made and not res.get("ok"):
+        asked = [str(s.get("answer") or "").strip() for s in res.get("steps") or []
+                 if str(s.get("reason") or "") == "needs an answer" and str(s.get("answer") or "").strip()]
+        if asked:                                    # a recipe's one question (engines/sheets/pipeline.Ask): not a failure to retry
+            return (f"Nothing was built yet: the person has to answer one question first. Ask them this with ask_user, in "
+                    f"these words, and call the same tool again with their answer added to the request: {asked[0]}"), False
         # Priya: the engine stopped after one step (a slow model call) and saved nothing, and the report read "finished;
         # its quality checks did not all pass (review the file). Files:" with no file. The agent then checked a file
         # that did not exist, three times, and wrote it with a script. Say what happened and what to do.
