@@ -244,6 +244,7 @@
  "MH_SCRATCH_RM": "0: every recursive delete counts as destructive, even one that only clears scratch files or caches.",
  "MH_SCREEN_MAX_W": "Width in pixels computer use screenshots are scaled down to (default 1366).",
  "MH_SEARCH_IGNORED": "1: search also looks in files git ignores.",
+ "MH_SELF_LEARN": "0 turns off the background review of whole turns that saves facts and skills (memory off also stops it).",
  "MH_SESSION_HEADERS": "1 adds a session_id header, from the task id, to model requests.",
  "MH_SESSION_ID": "Set by meshpool from --session-id: the id of the new session.",
  "MH_SESSION_NAME": "Set by meshpool from --name: the session's title.",

@@ -266,6 +266,9 @@ def handle(method: str, u, body: bytes = b"") -> tuple:
             return 200, view(q)
         if path == "/api/memory/portrait":
             return 200, MS.portrait(force=(q.get("force") or [""])[0] == "1")
+        if path == "/api/memory/learned":
+            from meshpool_harness import skill_learn as SL
+            return 200, SL.learned_view()
         if path == "/api/memory/history":
             return 200, {"history": MS.history(300)}
         if path == "/api/memory/export":
@@ -295,6 +298,12 @@ def handle(method: str, u, body: bytes = b"") -> tuple:
             return 200, act(b)
         except KeyError as e:
             return 404, {"error": str(e).strip("'\"")}
+    if path == "/api/memory/learned/undo":
+        from meshpool_harness import skill_learn as SL
+        try:
+            return 200, {"result": SL.undo(str(b.get("skill", "")))}
+        except ValueError as e:
+            return 400, {"error": str(e)}
     if path == "/api/memory/exclude":
         from meshpool_harness.ui import agent_api as AG
         cid = b.get("chat", "")

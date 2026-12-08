@@ -2297,6 +2297,12 @@ class Session:
                      "undo": {"ids": list(LRN.LAST_IDS.get(self.id, []))}}))
             except Exception as _e:  # noqa: BLE001 - learning never touches the turn
                 swallowed(_e, "ui.agent_api.Session._after_turn")
+            try:                                    # Hermes's review loop: facts and skills from the whole turn
+                from meshpool_harness import skill_learn as SL
+                SL.review_async(self.id, list(getattr(self.agent, "messages", None) or []), text0,
+                                on_learned=lambda lines: [self.emit({"type": "status", "text": x}) for x in lines])
+            except Exception as _e:  # noqa: BLE001 - learning never touches the turn
+                swallowed(_e, "ui.agent_api.Session._after_turn")
         try:                                        # the receipt: time, cost and the agent Auto chose
             from meshpool_harness import receipts as RC
             r = RC.receipt_for(self.id)
