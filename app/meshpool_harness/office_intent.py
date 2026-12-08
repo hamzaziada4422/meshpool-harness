@@ -136,6 +136,21 @@ def valuation_job(text: str) -> bool:
     return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
 
 
+_SHEET_ASK = re.compile(r"\b(?:dcf|valuation model|three[- ]statement|spreadsheet|workbook|excel|xlsx)\b", re.I)
+
+
+def wants_workbook(text: str) -> bool:
+    """The request is for an Excel model: a DCF or valuation, a three-statement model, or a spreadsheet by name. The
+    first message of a chat decides it (UI-13: a DCF ask that ended on a Word file named "spend")."""
+    t = str(text or "").split(SEP)[0]
+    return valuation_job(t) or statements_job(t) or bool(_SHEET_ASK.search(t) and _OFFICE_ASK.search(t))
+
+
+def lacks_workbook(text: str, paths) -> bool:
+    """An Excel model was asked for and no workbook was made: whatever else the turn wrote is not the result."""
+    return wants_workbook(text) and not any(str(p).lower().endswith((".xlsx", ".xlsm", ".xls")) for p in paths or [])
+
+
 _TARGET = re.compile(
     r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
     r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
