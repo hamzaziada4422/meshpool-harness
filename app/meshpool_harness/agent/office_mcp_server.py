@@ -31,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -172,6 +173,28 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if asked and engine == "slides":             # the user's own words ride along: the engine keeps a unit on the
         from engines.forge.units import with_user_words   # user's figures only when the user gave it (p3 battery:
         request = with_user_words(request, asked)          # "£m" on a bridge the user gave without units)
+    lost_note = ""
+    try:                                         # a job this process does not hold: a restarted server must not build it twice
+        st, rec = OJ.disk_job(_scope(), engine=engine, request=request, paths=OJ._inputs(paths))
+    except Exception as e:  # noqa: BLE001 - the record is a courtesy
+        st, rec = "", {}
+        swallowed(e, "office_mcp_server.engine.disk_job")
+    if st == "finished":
+        return (f"Already built, not built again: {', '.join(rec['delivered'])}. Tell the user where it is; build "
+                "again only for a materially different request."), False
+    if st == "running":
+        mins = int((time.time() - float(rec.get("started") or time.time())) // 60)
+        return (f"The same request is already being built (job {rec['id']}, {mins} min so far, by another office "
+                "process). Do not start it again: the file lands in the user's folder when it is done. Wait with "
+                "office_job_status, or tell the user it is still building."), False
+    if st == "lost":
+        lost_note = (f"The earlier build of this request (job {rec['id']}) was lost when the office engine restarted, "
+                     "so nothing from it was saved; this is a fresh build of the same request. Say so to the user. ")
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("office", "job_lost_restart", engine, msg=f"job {rec['id']} lost, rebuilt")
+        except Exception:  # noqa: BLE001, S110
+            pass
     jid, reused = OJ.start(engine, request, paths, _project(), scope=_scope(),
                            model=getattr(_CALL, "model", None) or None)   # the chat's model, as office_task passes it
     if reused == "refused":
@@ -179,7 +202,8 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     if save_as and str(save_as).strip() and not SAVE_AS.get(jid):
         SAVE_AS[jid] = str(save_as).strip()
     if reused == "done":
-        return _report(jid, reused=reused)
+        out = _report(jid, reused=reused)
+        return (lost_note + str(out[0]), out[1]) if lost_note and isinstance(out, tuple) else out
     if reused == "running":                      # a retry of a build that still runs: wait on it, never a second one
         OJ.JOBS[jid]["event"].wait(WAIT)
         return _report(jid)
@@ -189,7 +213,10 @@ def _engine(engine: str, request: str, files: list | None, save_as: str | None =
     t = threading.Thread(target=_run_job, args=(jid, stop_check()), daemon=True)
     t.start()
     OJ.JOBS[jid]["event"].wait(WAIT)             # set once the file is delivered and checked: the report is quick
-    return _report(jid)
+    out = _report(jid)
+    if lost_note and isinstance(out, tuple):
+        return lost_note + str(out[0]), out[1]
+    return out
 
 
 _ASSUMED = re.compile(r"(?i)\b(?:illustrative|hypothetical|placeholder|dummy|made[- ]up|for illustration|"
@@ -242,6 +269,26 @@ def invented_figures(request: str, asked: str, file_texts: list[str] | None = No
     return out
 
 
+def _figure_audit(request: str, files: list | None) -> str:
+    """"" when the series in the request match the workbook they come from; else the refusal (series_check.py)."""
+    # 0 stops a deck brief being checked against the workbook it says its figures come from (swapped or invented series)
+    if os.environ.get("MH_FIGURE_AUDIT", "1") == "0":
+        return ""
+    try:
+        from meshpool_harness.agent import series_check as SC
+        paths, _ = OJ.resolve_files(_project(), files)
+        bad = SC.audit(request, paths)
+    except Exception as e:  # noqa: BLE001 - the audit is a safeguard, never the reason nothing is built
+        swallowed(e, "office_mcp_server.figure_audit")
+        return ""
+    if not bad:
+        return ""
+    return ("Refused, nothing was built: the figures in this brief do not match the workbook it comes from. "
+            + " ".join(f"({i}) {b}." for i, b in enumerate(bad, 1))
+            + " Read the sheet for each company by name (the sheet's own rows, not a search of the whole workbook), "
+              "keep the company and the cell with every figure, and call make_deck again with those values. A figure "
+              "you worked out yourself needs its formula in the request.")
+
 def _input_texts(files: list | None) -> list[str]:
     from meshpool_harness.agent.honesty import read_text
     paths, _ = OJ.resolve_files(_project(), files)
@@ -255,6 +302,9 @@ def make_deck(request: str, files: list | None = None, audience: str | None = No
     """Settle the brief first (engines/forge/brief.py): if the request and fields leave audience, density, length
     or look open, return the questions (BRIEF NEEDED) instead of building. brief_ok, "use defaults" in the request,
     or a headless run (MH_ASK_AUTO=1) builds with the recommended answers."""
+    wrong = _figure_audit(request, files)
+    if wrong:
+        return wrong, True
     made_up = invented_figures(request, str(getattr(_CALL, "asked", None) or ""), _input_texts(files))
     if made_up:                                    # never a deck built on the user's figures that the user never gave
         return ("Refused, nothing was built: the request gives figures for the user's own business that the user did "
@@ -290,6 +340,12 @@ def add_slides(deck: str, request: str, slides: int = 1, files: list | None = No
     another app, or the request asks for one (engines/forge/engine.py deck_target). Daniel, round 2: "update the same
     deck" left a second deck beside the first."""
     n = max(1, min(int(slides or 1), 12))
+    try:                                         # the "wrong tool" of Edita, 0.0.29: add_slides on a deck that does not exist yet
+        if deck and not _resolve(deck).exists():
+            return (f"There is no deck named {deck} to add slides to. For a new deck use make_deck with the whole "
+                    "request (and the model or files it is built from); add_slides only changes a deck that exists."), True
+    except (OSError, ValueError):
+        pass
     return _engine("slides", f"[add to deck: {deck}] {request} ({n} slide{'s' if n != 1 else ''})",
                    [deck] + [f for f in files or [] if f != deck])
 
@@ -335,7 +391,25 @@ def analyze_data(request: str, files: list | None = None):
 
 def office_job_status(job_id: str):
     if job_id not in JOBS:
-        return f"No job with id {job_id} (a finished job is kept for an hour while this server runs).", True
+        try:
+            st, rec = OJ.disk_job(_scope(), jid=job_id)
+        except Exception as e:  # noqa: BLE001
+            st, rec = "", {}
+            swallowed(e, "office_mcp_server.job_status.disk_job")
+        if st == "finished":
+            return (f"The job finished and made: {', '.join(rec['delivered'])}. Tell the user where the file is."), False
+        if st == "running":
+            return (f"Job {job_id} is still being built by another office process. Wait; it needs no new call to "
+                    "start."), False
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("office", "job_lost", "office_job_status", msg="the job table no longer holds the job")
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return (f"The job {job_id} is gone: the office engine was restarted or stopped, and a job does not survive "
+                "that. Nothing was saved from it and searching the folder will not find it. Tell the user in one "
+                "sentence, then start the same request again with the same tool (make_deck, make_spreadsheet, "
+                "make_document) and wait for it."), True
     j = JOBS[job_id]
     if not j.get("done"):                        # wait for the job; still running at the end: say so, never a timeout
         if j.get("event") is not None:
@@ -886,6 +960,10 @@ def _local_filings(country, ticker) -> bool:
                           "qa", "qatar")
 
 
+_SAFE_RETRY: dict = {}
+_SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -909,7 +987,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                                                                "call dcf_from_scanned with financials and"), True)
         name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
         p = _project() / name
-        fin_spec, probs = _SN.financials_from_spec(financials, p)
+        try:
+            fin_spec, probs = _SN.financials_from_spec(financials, p)
+        except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
+            return f"Not built: the financials could not be read ({type(e).__name__}: {e}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
@@ -991,7 +1072,38 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         else:
             res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
-        return f"Could not build the DCF from {p.name}: {e}", True
+        # Edita, 0.0.29: "list index out of range" on a big call, with nothing to say where. The failure is recorded
+        # with its place, and the build runs once more with the live research steps off, so the user gets a
+        # workbook (its gate flags what could not be researched) instead of a crash.
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        where = f" ({_where(e)})"
+        short = where.strip(" ()")
+        # 0 stops a crashed DCF build being retried once with the live research steps off
+        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
+            return f"Could not build the DCF from {p.name}: {short}", True
+        _SAFE_RETRY["on"] = True
+        saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
+        try:
+            for k in _SAFE_KNOBS:
+                os.environ[k] = "0"
+            res = _build(answers or {})
+            note = (f"The live research step failed ({short}), so this workbook was built "
+                    "from the statements and the engine's defaults with the research steps off: say so to the user "
+                    "and treat every assumption flagged on the Assumption research tab as unresearched.")
+            res["_retry_note"] = note
+        except Exception as e2:  # noqa: BLE001
+            return f"Could not build the DCF from {p.name}: {type(e2).__name__}: {e2} (first error: {e}{where})", True
+        finally:
+            _SAFE_RETRY["on"] = False
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     if okey[1]:
         _ENGINE_OUT[okey] = res["path"]
         try:
@@ -999,6 +1111,38 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             _EG0.note(_project(), "workbook", f"{company}: DCF workbook built; the deck quotes its figures", res["path"])
         except Exception:  # noqa: BLE001, S110
             pass
+    try:
+        return _dcf_summary(res, p, statements_url, filename)
+    except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_summary_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return (f"Saved the DCF workbook: {res['path']}. This workbook ({Path(res['path']).name}) is the deliverable. "
+                f"The summary of its checks could not be written ({_where(e)}); open the Checks tab and report what "
+                "it shows. Fix it by calling dcf_from_scanned again with better inputs, never by building another by "
+                "hand."), False
+
+
+_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m")
+_SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
+    "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
+    "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
+    "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
+}
+_CONSULTED: set = set()
+_MASTER_SEEN: set = set()
+
+
+def _where(e: BaseException) -> str:
+    """"IndexError: list index out of range at file.py:123 in function": a bare exception text says nothing."""
+    tb = traceback.extract_tb(e.__traceback__)[-1:] if getattr(e, "__traceback__", None) else []
+    return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
+
+
+def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
+    """The reply for a built DCF workbook: what it holds, what is estimated, the gate and the MD review."""
     a = res.get("assumptions") or {}
     missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
     review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
@@ -1057,18 +1201,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
+    if res.get("_retry_note"):
+        out += " " + res["_retry_note"]
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
-
-
-_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m")
-_SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
-    "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
-    "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
-    "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
-}
-_CONSULTED: set = set()
-_MASTER_SEEN: set = set()
 
 
 def _masterclass_once(MD) -> str:
@@ -1211,7 +1347,12 @@ def _slow(tool: str, fn, path: str, **kw):
                     with _U.bind_chat(ctx.get("chat")):
                         j["result"] = fn(path, **kw)
                 except Exception as e:  # noqa: BLE001
-                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                    try:
+                        from meshpool_harness import incidents as _IN
+                        _IN.record("office", "tool_crash", tool, e)
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+                    j["result"] = (f"Could not finish {tool}: {_where(e)}", True)
                 finally:
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()
@@ -2297,13 +2438,13 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 TOOLS = {
     "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
                    "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 2-5 min.",
+                   "instead. Never hand-write slides with python-pptx. 5-10 min, 15 at most (reviews stop at 15).",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
                       "asks: the engine rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 2 to 5 minutes.",
+                      "(optional). 5 to 10 minutes, 15 at most.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"

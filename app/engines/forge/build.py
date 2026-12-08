@@ -2682,6 +2682,11 @@ Return ONLY JSON: {{"slides": [the full slide JSON for every slide, in order]}}.
 def _stage(text: str) -> None:
     """What the deck build is doing now, for the chat's working line (checks.stage; a no-op outside a chat)."""
     try:
+        from engines.forge import timeline as _TLN
+        _TLN.mark(text)
+    except Exception:  # noqa: BLE001, S110 - a timer never breaks a build
+        pass
+    try:
         from meshpool_harness import checks as CK
         CK.stage("Deck: " + text)
     except Exception:  # noqa: BLE001, S110 - a progress line never breaks a build
@@ -2815,6 +2820,9 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
         swallowed(_gx, "forge.build.decision_frame")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
+    from engines.forge import timeline as TLN
+    TLN.begin()
+    client = TLN.GuardedClient(client)              # every model call has a deadline: one retry, then a clear failure
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
     if start:                     # build on a previous run: its facts, storyline and slides; only the review loop runs
@@ -3128,6 +3136,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     if panel_on and not start:                         # a resumed run keeps its storyline; the deck panel still runs
         max_sb = _cap(max(1, int(os.environ.get("MH_STORYBOARD_ROUNDS") or cfg["max_storyboard_rounds"])))
         for rnd in range(1, max_sb + 1):
+            if rnd > 1 and TLN.over_budget("storyboard review"):
+                break
             _stage(f"reviewers read the storyline (round {rnd})")
             mat = critics.storyboard_material(story, facts, brief, narrative_n, agenda=agenda)
             if syn_txt:
@@ -3830,7 +3840,7 @@ slide JSON.
         rounds.append({"round": rnd, "rules": res["rules"], "content_failures": cf_,
                        "undone": [i_ + 1 for i_ in (back if edited and prev_slides is not None
                                                      and len(prev_slides) == len(slides) else [])]})
-        if not fails or rnd == max_repair:
+        if not fails or rnd == max_repair or (rnd >= 1 and TLN.over_budget("repair rounds")):
             break
         if len(rounds) >= 3 and rounds[-1]["content_failures"] >= rounds[-3]["content_failures"]:
             break                                            # two rounds without progress: stop paying for repairs
@@ -4035,6 +4045,8 @@ slide JSON.
         stall = 0
         max_rv = _cap(max(1, int(os.environ.get("MH_REVIEW_ROUNDS") or cfg["max_review_rounds"])))
         for rnd in range(1, max_rv + 1):
+            if rnd > 1 and TLN.over_budget("deck review"):
+                break
             _stage(f"reviewers read the deck (round {rnd})")
             n_samples = max(1, int(os.environ.get("MH_DECK_REVIEW_SAMPLES") or 1))
             if n_samples == 1:                                # the default: one panel, exactly as before
@@ -4139,7 +4151,7 @@ slide JSON.
                   if any(m.startswith("[quality]") for m in v) and not is_fixed(n - 1)}
             if g_best is None or len(qf) < g_best[0]:
                 g_best = (len(qf), _cp.deepcopy(slides))
-            if not qf or k == g_max:
+            if not qf or k == g_max or TLN.over_budget("quality rework"):
                 break
             for n in qf:                                     # the slide's other open failures are fixed together
                 qf[n] += [m for m in fails.get(n, []) if m not in qf[n]]
@@ -4356,8 +4368,9 @@ slide JSON.
         (out / "design.json").write_text(json.dumps(dz, indent=1, default=str))
         qa["design"] = dz
     (out / "qa.json").write_text(json.dumps(qa, indent=1, default=str))
+    timeline_rep = TLN.write(out)
     from .validate_pptx import unchecked_list as _unchecked_list
-    return {"pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
+    return {"timeline": timeline_rep, "pptx": str(pptx), "calls": calls, "rounds": rounds, "rules": res["rules"], "density": density,
             "not_checked": _unchecked_list(res.get("failures") or []),   # checks that could not run (LibreOffice)
             "unresolved": {k: v for k, v in left.items()}, "review": verdict, "panel": panel, "trace": trace_rep,
             "quality": quality,
