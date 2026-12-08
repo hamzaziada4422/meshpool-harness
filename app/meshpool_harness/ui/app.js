@@ -35,7 +35,7 @@ function routeMenu(anchor) {
   });
   m.querySelector("button")?.focus();
 }
-// One cost format: "$0.42", and "<$0.01" for anything under a cent (never "$0.0005"). One duration format: "<1 s",
+// One cost format (below). One duration format: "<1 s",
 // "42 s", "3 min 45 s", "1 h 5 min" (receipts.py writes the same).
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
@@ -44,7 +44,17 @@ const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messag
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
-function fmtCost(x) { x = Number(x) || 0; return x > 0 && x < 0.01 ? "<$0.01" : "$" + x.toFixed(2); }
+// One money format (core/usage.py fmt_usd, receipts.py fmt_cost): two decimals from one cent up, and under a cent
+// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD.
+function fmtCost(x) {
+  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Math.abs(x);
+  if (!(v > 0)) return "$0.00";
+  if (v >= 0.01) return sign + "$" + v.toFixed(2);
+  const dec = Math.min(8, Math.max(4, 1 - Math.floor(Math.log10(v))));
+  let t = v.toFixed(dec).replace(/0+$/, ""); const frac = t.split(".")[1] || "";
+  if (frac.length < 2) t += "0".repeat(2 - frac.length);
+  return sign + "$" + t;
+}
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
   s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
@@ -3975,13 +3985,14 @@ async function renderSection(sec) {
     // Cost: "$0.42" when every call was priced, "$0.42 + 3 unpriced calls" when some were not, "unpriced" when none were. Never $0.00 for unpriced.
     const usd = fmtCost;
     const money = r => !r.calls ? "-" : r.unpriced_calls >= r.calls ? "unpriced" : usd(r.cost || 0) + (r.unpriced_calls ? ` + ${r.unpriced_calls} unpriced call${r.unpriced_calls === 1 ? "" : "s"}` : "");
-    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Helpers", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
+    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Checks and tools", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
     const bySrc = {}; for (const [k, r] of Object.entries(u.by_source || {})) { const name = (SRC.find(([, re]) => re.test(k)) || ["Other"])[0]; const b = bySrc[name] || (bySrc[name] = {in: 0, cached: 0, out: 0, calls: 0, cost: 0, unpriced_calls: 0}); for (const f in b) b[f] += r[f] || 0; }
     const srcRows = [...SRC.map(x => x[0]), "Other"].filter(n => bySrc[n]);
     const gw = (u.gateway || []).filter(g => g.inflight || g.waiting);
     b.innerHTML = `${close}<h3>Usage</h3><p class="lead">Every model call meshpool's own agents made on this computer, including the ones its tools, checks and sub-agents made. A cost shows only where the model's price is known.</p>
-      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.saved > 0 ? `<div id="usSaved" title="What the same calls would cost at the labs' own list prices, less what they cost. Only calls whose list price is known count."><b>${esc(usd(t.saved))}</b><span>Saved vs provider list</span></div>` : ""}</div>
-      ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those are estimated.</p>` : ""}
+      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.list_calls && Math.abs(t.saved) > 1e-9 ? `<div id="usSaved" class="${t.saved < 0 ? "bad" : ""}" title="The same calls priced at the lab's own list price (DeepSeek: the off-peak list), minus what they cost here. Only calls whose list price is known count. Cache tokens count only where both sides publish a cache price."><b>${esc(usd(Math.abs(t.saved)))}</b><span>${t.saved < 0 ? "More than provider list" : "Saved vs provider list"}</span></div>` : ""}</div>
+      ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those tokens and their dollars are estimated.</p>` : ""}
+      <p class="pnote">All amounts are in US dollars, the tokens each call reported times the model's published price. A cache price the model does not publish is counted at its input price.</p>
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
       <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
       <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`; }).join("")}</table>`;
@@ -4017,7 +4028,7 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key));   // the last two live in Your data, where setting them asks first
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key));   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
@@ -4033,7 +4044,7 @@ async function renderSection(sec) {
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, below provider list prices.")],
+const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, at the prices on meshpool.ai/pricing.")],
   ["custom", T('onb.another_api_key'), T('onb.a_key_from_openai_or')],
   ["chatgpt", T('onb.chatgpt_subscription'), T('onb.your_chatgpt_plus_pro_or')]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
@@ -4376,7 +4387,7 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
     <div class="scope rows" role="radiogroup" aria-label=T('onb.where_meshpool_can_work')>
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}

@@ -108,8 +108,15 @@ FIELDS = [
     ("MH_FETCH_ALLOW", "Web pages: only these sites", "", "Comma-separated domains (example.com covers its subdomains). "
      "When set, agents read web pages only from these sites. Empty: any public site."),
     ("MH_FETCH_DENY", "Web pages: never these sites", "", "Comma-separated domains agents never read, even when allowed above."),
-    ("MH_BUDGET_USD", "Spending limit per task (USD)", "0", "A task stops when it reaches this. 0 means no limit. It "
-     "needs a cost: the endpoint's own figure per request, or your prices (MH_PRICE_IN and MH_PRICE_OUT)."),
+    ("MH_BUDGET_USD", "Spending limit per task (USD)", "5", "Each message you send is one task, and a task stops at "
+     "this amount (a check you run with /grade and helpers it starts share the task's money). The default is 5. "
+     "Blank, text or a negative number also mean 5. Type 0 only if you want no limit at all. A call that could take "
+     "the task past the limit is not sent."),
+    ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "0", "On: email addresses, phone numbers, social "
+     "security numbers, card numbers and the user name in home folder paths are replaced with [email], [phone], "
+     "[SSN], [card] and ~ in every request before it leaves this computer, so the model never sees them (and cannot "
+     "use them: it cannot write to an address it was not given). Off (the default): the model reads what you send. "
+     "What the chat shows, incident logs and support reports always hide them."),
     ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
      "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "
      "new files in the folder). It never clears deletes, installs, the network, secrets, paths outside the folder or "

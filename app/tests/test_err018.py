@@ -410,7 +410,7 @@ def test_er14_tool_card_for_a_damaged_document_and_on_reopen(env):
         {"id": "c1", "type": "function", "function": {"name": "read_file", "arguments": '{"path": "deck.pptx"}'}}]},
         {"role": "tool", "tool_call_id": "c1", "content": raw}]
     ends = [e for e in A.events_from_messages(msgs) if e["type"] == "tool_end"]
-    assert ends[0]["output"] == want
+    assert ends[0]["output"] == want.replace("'/home/u/deck.pptx'", "'~/deck.pptx'")   # M18: the card hides the user name in a home path
 
 
 # ---------- ER-15: the connection check reads every error body shape ---------------------------------------------

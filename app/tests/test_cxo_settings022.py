@@ -160,7 +160,7 @@ def test_retention_settings_default_to_keep_everything_and_stay_out_of_advanced(
     s2 = JS["settings.js"]
     assert '[[0, "Keep everything"]' in s2 and '[[0, "No limit"]' in s2
     assert 'if (v > 0 && !await ask(msg(v)))' in s2 and 'await ask({title: "Delete these?"' in s2
-    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key)' in JS["app.js"]
+    assert '"MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key)' in JS["app.js"]   # the limit moved to Plan and billing
 
 
 # ================================================================================================ in the app

@@ -410,14 +410,15 @@ def test_copy_has_no_greeting_and_one_cost_and_duration_format():
     assert "Good morning" not in comp and "greet()" not in comp and 'T("shell.new_chat")' in comp
     assert "${onbProviders().length > 1 ? T('onb.choose_what_meshpool_runs_on') : T('onb.connect_your_meshpool_account')}</h1>" in JS["app.js"] and "Welcome to" not in JS["app.js"]
     # CXO C-copy-1: the price line matches meshpool's stated pricing (it said "20% cheaper")
-    assert sum(len(re.findall("below provider list prices", s)) for s in js_strings(JS["app.js"])) == 1
+    assert sum(len(re.findall("at the prices on meshpool.ai/pricing", s)) for s in js_strings(JS["app.js"])) == 1   # M10: no list-price claim
     assert not any("20% cheaper" in s for src in JS.values() for s in js_strings(src))
     assert "Key: ${" not in JS["settings.js"]
-    assert RC.fmt_cost(0.0005) == RC.fmt_cost(0.002) == "<$0.01" and RC.fmt_cost(0.42) == "$0.42"
+    # M16: one money format that can be read back and added up: no "<$0.01"
+    assert RC.fmt_cost(0.0005) == "$0.0005" and RC.fmt_cost(0.002) == "$0.002" and RC.fmt_cost(0.42) == "$0.42"
     assert [RC._fmt_secs(s) for s in (0.6, 42.4, 225, 180, 3900)] == ["<1 s", "42 s", "3 min 45 s", "3 min", "1 h 5 min"]
     line = RC.line({"secs": 225, "cost": 0.002, "harness": "meshpool-work", "harness_name": "Meshpool Work",
                     "model": "deepseek-v4.1-flash", "reason": "docs words (1)"})
-    assert line == "3 min 45 s · <$0.01 · DeepSeek V4.1 Flash, chosen for documents", line
+    assert line == "3 min 45 s · $0.002 · DeepSeek V4.1 Flash, chosen for documents", line
 
 
 # ================================================================================================ US-11 colour

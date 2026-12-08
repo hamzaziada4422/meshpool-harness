@@ -523,6 +523,9 @@ class SimpleLedger:
         if temperature is not None:
             body["temperature"] = temperature
         body.update(extra or {})
+        if os.environ.get("MH_SCRUB_PERSONAL", "").strip() == "1" and isinstance(body.get("messages"), list):
+            from meshpool_harness.redact import scrub_messages     # personal data never leaves this computer
+            body["messages"] = scrub_messages(body["messages"])
         if body.get("max_completion_tokens"):            # the profile asked for the newer parameter name
             body.pop("max_tokens", None)
         if os.environ.get("MH_CACHE_KEY") == "1" and task_id:

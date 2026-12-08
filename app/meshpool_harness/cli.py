@@ -945,7 +945,8 @@ def ping(model: str | None = None, base: str = "", key: str = "", kind: str = ""
         model = m
         led.kind, led.api_version = kind, api_version    # an Azure kind or api-version typed but not saved yet
         r = led.chat(model=model, messages=[{"role": "user", "content": "Reply with the single word: ok"}],
-                     max_tokens=16, retries=1, timeout=60, key_only=True)   # Responses endpoints need at least 16
+                     max_tokens=16, retries=1, timeout=60, key_only=True,   # Responses endpoints need at least 16
+                     side=True)   # a check is a probe: a dead endpoint fails at once, it never waits out the 30-minute recovery
         msg_ = ((r.get("choices") or [{}])[0].get("message"))
         if not isinstance(msg_, dict):
             raise RuntimeError("meshpool HTTP 200 but not a model reply: no message")

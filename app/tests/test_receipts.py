@@ -54,8 +54,8 @@ def test_cost_comes_from_the_users_prices(monkeypatch):
     _row("c3")
     r = RC.receipt_for("c3")
     assert r["cost"] == round((5000 * 0.30 + 15000 * 0.03 + 3000 * 1.20) / 1e6, 4) == 0.0056
-    # under a cent reads "<$0.01" in the line (one cost format, 0.0.18 design pass); the exact cost stays in the field
-    assert r["cost_label"] == "" and "<$0.01" in r["text"] and "$0.0056" not in r["text"]
+    # M16: under a cent the line shows the amount (one money format, "$0.0056"), not "<$0.01", so receipts can be added up
+    assert r["cost_label"] == "" and "$0.0056" in r["text"] and "<$0.01" not in r["text"]
 
 
 def test_the_agent_model_and_reason_are_in_the_line():

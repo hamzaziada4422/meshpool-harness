@@ -152,7 +152,7 @@ def test_usage_cli_uses_shared_summary(monkeypatch, capsys):
         "usage": {"total": {"calls": 7, "in": 1234, "cached": 5, "out": 99, "cost": 0.5, "unpriced_calls": 0},
                   "by_model": {"mx": {"calls": 7, "cost": 0.5}}}, "days": [], "key": {}})
     rc, out, _ = run(capsys, "usage")
-    assert rc == 0 and "7 model calls" in out and "1,234 input" in out and "$0.5000" in out and "mx" in out
+    assert rc == 0 and "7 model calls" in out and "1,234 input" in out and "$0.50 (USD)" in out and "mx" in out   # M16: one money format, in USD
     src = inspect.getsource(cli_app)
     assert "cost_of" not in src and "price_for" not in src and "receipts import" not in src
     assert "core import usage" not in src and "U.summarize" not in src

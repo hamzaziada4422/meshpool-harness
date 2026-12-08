@@ -360,7 +360,7 @@ def provider_step(st, n: int = 1) -> bool:
     from meshpool_harness import harnesses as HR
     from meshpool_harness import providers as PV
     cur = HR.provider()
-    opts = [("meshpool", "meshpool API key", "recommended: every model on one key, below provider list prices"),
+    opts = [("meshpool", "meshpool API key", "recommended: every model on one key, at the prices on meshpool.ai/pricing"),
             ("custom", "Another API key", "OpenAI or any OpenAI-compatible provider"),
             ("chatgpt", "ChatGPT subscription", "your ChatGPT Plus, Pro or Business plan, for meshpool's agents, "
                                                 "Pi, Hermes and Codex")]

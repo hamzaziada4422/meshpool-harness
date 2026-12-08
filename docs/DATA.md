@@ -37,6 +37,16 @@ Today, **Report this** opens a new issue on GitHub in your browser, with a form 
 
 Nothing is sent until you press Submit on GitHub. Your chats and files are not added. Read the form before you submit, because error text can contain a file name.
 
+## Personal data on this computer
+
+What the chat shows, incident logs, support reports and error details hide email addresses, phone numbers, US social
+security numbers, card numbers (13 to 19 digits that pass the Luhn check) and the user name in a home folder path
+(`/home/jane` becomes `~`), next to keys and passwords (`redact.py`). Names and addresses written as words are not
+detected. The model still reads what you send: an agent that has to write to an address needs it. Turn on
+"Hide personal data from the model" (`MH_SCRUB_PERSONAL=1`) to replace the same data with `[email]`, `[phone]`, `[SSN]`,
+`[card]` and `~` in every request before it leaves this computer (keys and passwords are left alone there, because an
+agent may need them to fix a broken file). This is a local scrub. It does not replace masking on the gateway (below).
+
 ## Gateway controls (to be confirmed)
 
 These are set on the gateway, not in the app. We have not confirmed how each works, so none is promised here.
