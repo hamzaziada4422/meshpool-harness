@@ -33,7 +33,7 @@ ISO_HOME="$(mktemp -d "${TMPDIR:-/tmp}/mh_bench_home.XXXXXX")"
 for f in "$REAL_HOME"/*.config "$REAL_HOME"/settings* "$REAL_HOME"/config* "$REAL_HOME"/*.json; do
   [ -f "$f" ] && [ "$(wc -c < "$f")" -lt 200000 ] && cp "$f" "$ISO_HOME/" 2>/dev/null
 done
-export MESHPOOL_HOME="$ISO_HOME" MH_OFFICE_ISOLATED=1
+export MESHPOOL_HOME="$ISO_HOME" MH_OFFICE_ISOLATED=1 MH_SLOTS_DIR="$ISO_HOME/slots"; mkdir -p "$MH_SLOTS_DIR"
 trap 'rm -rf "$ISO_HOME"' EXIT
 # the code runs from a checkout, not the app bundle: point it at the app's own LibreOffice, or the review panel
 # cannot render the deck and no reviewer scores it (round 2: "the deck could not be rendered for review")
