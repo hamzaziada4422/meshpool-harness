@@ -308,3 +308,15 @@ def test_chase_finds_newer_results_by_targeted_search():
     fr = p.freshness()
     assert fr["newest_actual"]["end"] == "2026-09-30" and not fr["stale"]
     assert any(f.period == "2025-12-31" for f in p.get("earnings_releases")) and not any("Unrelated" in f.text for s in RP.SECTIONS for f in p.get(s))
+
+
+def test_chase_ignores_look_alike_words_and_encyclopedia_pages():
+    def locate(c, ticker="", country="", year=None):
+        return type("R", (), {"filings": [_F("https://i/edita-fs-31-12-2024.pdf", "Consolidated financial statements 31-12-2024", "annual", 2024)]})()
+
+    def search(q, n=8):
+        return [{"url": "https://en.wikipedia.org/wiki/Meditation", "title": "Meditation 9M 2026 results", "description": "meditation"},
+                {"url": "https://x.example/a", "title": "Meditation retreat Q3 2026 results", "description": "edita and meditation"}]
+    src = RP.Sources(search=search, fetch=lambda u: {"text": ""}, news=lambda q, n=12: [], sec_json=fake_sec, locate=locate)
+    p = RP.build("Edita Food Industries", ticker="EFID.CA", country="EG", sources=src, today=TODAY)
+    assert p.freshness()["newest_actual"]["end"] == "2024-12-31"

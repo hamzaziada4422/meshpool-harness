@@ -1066,7 +1066,11 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
             u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
             blob = f"{title} {desc} {urllib.parse.unquote(u)}"
             low = blob.lower()
-            if u in seen or not any(t in low for t in toks):
+            who = f"{title} {urllib.parse.unquote(u)}".lower()
+            if u in seen or not any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", who) for t in toks):
+                continue
+            if not re.search(r"(?i)results|earnings|release|financial|annual report|statements?|presentation|quarter", blob) or \
+                    re.search(r"(?i)wikipedia\.org|wikimedia", u):
                 continue
             pe = period_end(title) or period_end(urllib.parse.unquote(u)) or period_end(desc)
             if not pe or pe <= floor or pe > today.isoformat():
