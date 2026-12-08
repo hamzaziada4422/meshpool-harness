@@ -34,7 +34,7 @@ def test_a_session_becomes_replay_steps_with_the_cut_off_kept_and_the_content_re
     steps = cap.steps_from_session(SESSION)
     assert [list(s)[0] for s in steps] == ["cut", "call", "say"]
     text = json.dumps(steps)
-    assert "Acme" not in text and "ceo@acme.example" not in text and "<email>" in text
+    assert "Acme" not in text and "ceo@acme.example" not in text and "[email]" in text
     f = tmp_path / "fx.json"
     f.write_text(json.dumps({"steps": steps}))
     played = from_captured(f)

@@ -17,8 +17,11 @@ SPEC = json.loads((Path(__file__).resolve().parents[1] / "fixtures" / "dcf_spec_
 BUILD = {"volume_label": "Units shipped (index)", "volume": 100, "volume_growth": 0.03,
          "price_label": "Price per unit (index)", "price_growth": 0.025, "source": "Annual report FY2025 p.40",
          "rationale": "Shipments and pricing as reported"}
-ANSWERS = {"exit_multiple": 8.5, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, "
-           "Nov 2026, haircut"}
+ANSWERS = {"beta_unlevered": 0.85, "beta_unlevered_source": "Damodaran Jan 2026, Machinery industry unlevered beta 0.85; "
+           "peers Deere, Caterpillar, CNH", "cost_of_debt": 0.055, "cost_of_debt_source": "Example Industrial 5.5% senior notes due 2031, FY2025 annual report note 14",
+           "debt_weight": 0.12, "debt_weight_source": "Peer median net debt / (net debt + market cap), Deere Caterpillar CNH, Nov 2026",
+           "exit_multiple": 10.6, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, "
+           "Nov 2026, median 11.8x less a 10% haircut"}
 ASK = "Build a DCF valuation of Example Industrial Co in Excel. Research what you need and cite it."
 OFFLINE = {"MH_NO_INTERNET": "1", "MH_VALUATION_LIVE": "0", "MH_VALUATION_ANALYST": "0", "MH_VALUATION_AUTOPILOT": "0",
            "MH_VALUATION_REVIEW": "0", "MH_VALUATION_GUIDANCE": "0", "MH_VALUATION_TARGETS": "0"}

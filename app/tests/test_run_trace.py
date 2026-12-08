@@ -12,7 +12,7 @@ pytestmark = pytest.mark.golden
 def test_scrub_hides_keys_emails_and_home_names():
     s = RT.scrub("mail jane.doe@acme.com key sk-abcdefghijklmnopqrstuvwx at /Users/hamzaziada/Desktop/x.xlsx")
     assert "jane.doe" not in s and "sk-abcdef" not in s and "hamzaziada" not in s
-    assert "/Users/[user]/Desktop/x.xlsx" in s
+    assert "~/Desktop/x.xlsx" in s   # redact.scrub_personal turns the home folder into ~
 
 
 class _A:
