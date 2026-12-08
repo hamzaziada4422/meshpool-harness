@@ -435,7 +435,6 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
             y, gap = dropped[0]
             probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has (and no other complete earlier year is given): the filing "
                          "or results release shows the prior year beside the current one; read them there")
-        debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
         # no interest line: the cost of debt then comes from the researched rate (answers cost_of_debt), not an error
     if probs:
         return None, probs
