@@ -24,6 +24,7 @@ if [ -n "$MODEL" ]; then            # the builder model, in the isolated setting
   mv "$BENCH_HOME/cfg.tmp" "$BENCH_HOME/meshpool.config"
 fi
 export MESHPOOL_HOME="$BENCH_HOME"
+export MH_SLOTS_DIR="$BENCH_HOME/slots"; mkdir -p "$MH_SLOTS_DIR"   # its own slot locks: never Hamza's model slots
 env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
   MH_SOFFICE="$APP/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice" \
   "$APP/python/bin/python3.12" ../testkit/dcf_md_bench.py --out "$OUT" --only "$ONLY" --budget "$TOTAL" \
