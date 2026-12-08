@@ -87,8 +87,8 @@ def test_sbc_share_count_bridge_and_alerts(tmp_path):
         return wb[sh.strip("'")][c.replace("$", "")].value
     assert named("diluted_shares") == pytest.approx(48 + 4 * (1 - 18 / 36) + 1 + 0)          # convert out of the money
     ev = named("dcf_ev")
-    debt, cash = 300.0 + 10.0, 80.0
-    assert named("dcf_equity") == pytest.approx(ev - debt + cash - 25 - 40 + 15)
+    debt, cash, other_ncl = 300.0 + 10.0, 80.0, 60.0
+    assert named("dcf_equity") == pytest.approx(ev - debt - other_ncl + cash - 25 - 40 + 15)
     assert named("dcf_per_share") == pytest.approx(named("dcf_equity") / named("diluted_shares"))
     labels = [D.cell(row=r, column=1).value for r in range(1, D.max_row + 1)]
     assert "Less: minority interest ($m)" in labels and "Plus: equity investments and other non-operating assets ($m)" in labels

@@ -97,9 +97,9 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
         ws.cell(row=r, column=1, value="Primary method")
         ws.cell(row=r, column=2, value=f"{answers['primary_method']}: {answers['primary_method_reason']}")
         r += 2
-    B.section(ws, r, "Triangulation: the methods and the weights assigned to them (judgement, change them here)", 4)
+    B.section(ws, r, "Triangulation: the methods and the weights assigned to them (judgement, change them here)", 5)
     r += 1
-    B.header(ws, r, ["Method", "Value per share", "Weight", "Weighted"])
+    B.header(ws, r, ["Method", "Value per share", "Weight", "Weighted", "Source"])
     r += 1
     first = r
     for lab, name, key in (("DCF (Gordon growth)", "dcf_per_share", "dcf"), ("Trading multiples of named peers", "mv_per_share", "multiples"),
@@ -110,6 +110,8 @@ def write_triangulation(ws, wb, r: int, answers: dict) -> int:
         B._f(ws, f"B{r}", f"={name}", "usd2")
         B.input_cell(ws, f"C{r}", w[key], "pct")
         B._f(ws, f"D{r}", f"=B{r}*C{r}", "usd2")
+        ws.cell(row=r, column=5, value="Judgement of the analyst (answers method_weights), not a researched figure; change it here"
+                if answers.get("method_weights") else "Default weights, a judgement: change them here and say why")
         r += 1
     last = r - 1
     ws.cell(row=r, column=1, value="Weighted intrinsic value per share")

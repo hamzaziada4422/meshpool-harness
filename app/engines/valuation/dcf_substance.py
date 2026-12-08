@@ -379,5 +379,51 @@ def _football_complete(bk):
     return _item("football_complete", "pass", "the football field covers every method and the market ranges")
 
 
+def _wacc_build(bk):
+    """The arithmetic of the discount rate, wherever the workbook keeps it. Edita, Dec 2026: a free-built model counted tax
+    twice in the cost of debt (87.8% after tax), used the 22% risk-free rate as the cost of debt, and showed a 38% WACC."""
+    want = {"rf": r"^risk[- ]?free( rate)?\b", "kd": r"^(pre[- ]?tax cost of debt|cost of debt( \(pre[- ]?tax\))?|pre[- ]?tax kd)$",
+            "kd_at": r"^(after|post)[- ]?tax cost of debt|^cost of debt \((after|post)[- ]?tax\)|^(after|post)[- ]?tax kd",
+            "tax": r"^(effective |marginal |statutory )?tax rate\b", "ke": r"^cost of equity\b",
+            "wacc": r"^(wacc|weighted average cost of capital)$"}
+    got: dict = {}
+    for ws in bk.v.worksheets:
+        for r in range(1, min(ws.max_row, 400) + 1):
+            lab = ws.cell(r, 1).value
+            if not isinstance(lab, str):
+                continue
+            name = re.sub(r"\s*\((?:%|x|m|usd|eur|egp|[a-z]{3}(?: m)?|pct|percent)\)\s*:?\s*$", "", lab.strip(), flags=re.I).strip(" :")
+            for k, rx in want.items():
+                if k in got or not re.search(rx, name, re.I):
+                    continue
+                for c in range(2, 6):
+                    v = _num(ws.cell(r, c).value)
+                    if v is not None:
+                        got[k] = (v / 100 if abs(v) > 1.5 else v, f"{ws.title}!A{r}")
+                        break
+    g = {k: v[0] for k, v in got.items()}
+    bad = []
+    kd, at, t, rf, ke, w = (g.get(k) for k in ("kd", "kd_at", "tax", "rf", "ke", "wacc"))
+    if kd is not None and at is not None:
+        if at > kd + 1e-6:
+            bad.append(f"after-tax cost of debt {at:.1%} is above the pre-tax {kd:.1%}")
+        elif t is not None and 0 < t < 1 and abs(at - kd * (1 - t) ** 2) < abs(at - kd * (1 - t)) and \
+                abs(at - kd * (1 - t) ** 2) <= 0.03 * max(at, 1e-9):
+            bad.append(f"tax is counted twice in the cost of debt ({kd:.1%} pre-tax, {at:.1%} after tax at a {t:.0%} rate)")
+        elif t is not None and 0 <= t < 1 and abs(at - kd * (1 - t)) > 0.002 + 0.02 * kd:
+            bad.append(f"after-tax cost of debt {at:.1%} is not {kd:.1%} x (1 - {t:.0%})")
+    if kd is not None and rf is not None and kd <= rf + 0.0005:
+        bad.append(f"the cost of debt {kd:.1%} is not above the risk-free rate {rf:.1%} (no credit spread)")
+    lo = [x for x in (at, kd) if x is not None]
+    if w is not None and ke is not None and lo and not (min(lo) - 0.002 <= w <= max(ke, max(lo)) + 0.002):
+        bad.append(f"the WACC {w:.1%} is outside the cost of debt {min(lo):.1%} and the cost of equity {ke:.1%}")
+    where = next((got[k][1] for k in ("kd_at", "kd", "wacc") if k in got), "")
+    if bad:
+        return _item("wacc_build", "fail", "; ".join(bad), where)
+    if not (kd is not None or at is not None or w is not None):
+        return _item("wacc_build", "pass", "no WACC build found to test (the structure check covers its absence)")
+    return _item("wacc_build", "pass", "tax counted once, the cost of debt above the risk-free rate, the WACC between its parts", where)
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build)

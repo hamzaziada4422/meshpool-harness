@@ -1,0 +1,133 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 3.0,
+   "assumptions": 2.0,
+   "valuation": 1.0,
+   "structure": 2.0,
+   "outputs": 1.0
+  },
+  "overall": 1.95,
+  "calibrated": 1.95,
+  "verdict": "revise",
+  "headline": "There is no DCF here \u2014 there is a cover page and ten empty tabs with a table of contents for work that was never done; it cannot go to a client and it cannot go to an IC.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Assumptions, Historical & Common Size, Revenue Build, Margins/D&A/Capex/WC, UFCF & DCF, WACC, Bridge to Equity, Sensitivity \u2014 every sheet reports '3 rows x 3 cols'",
+    "issue": "Ten of the eleven tabs are shells: each holds a title and nothing else. Assumptions tab has 3 rows; UFCF & DCF, WACC and Bridge to Equity each 3 rows. There are no forecast years, no periods, no line items, no numbers. The workbook has a table of contents, not a model.",
+    "fix": "Rebuild each tab with a real grid: years across row 1 (FY23A-FY28E plus terminal), line items down column A, live formulas in the forecast columns. Do not resubmit until UFCF & DCF holds a complete 5-10 year unlevered FCF build and Bridge to Equity holds a value per share.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "M1, M7, M10, M11, M14, M15 \u2014 UFCF & DCF, WACC, Bridge to Equity",
+    "issue": "No revenue build, no UFCF row, no WACC (M8 lists all eight inputs as missing), no Gordon or exit terminal value, no EV-to-equity bridge, no value per share. There is no output of any kind: 'KEY OUTPUTS' is blank. An analyst has signed a cover page for a valuation that does not exist.",
+    "fix": "Build the DCF end to end: driver-based revenue (volume x price by segment), margin schedule, D&A, capex (maintenance vs growth), change in NWC, UFCF = EBITDA - tax on EBIT - capex - change in NWC; WACC from a dated risk-free rate, sourced beta, ERP, cost of debt and target weights; Gordon and exit-multiple TV with the cross-check; bridge debt/cash/minorities/leases; per share on diluted shares.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Assumptions tab \u2014 3 rows x 3 cols; M33 'the historical spread is empty or zero for: revenue, operating profit, D&A, capex, working capital'",
+    "issue": "There is no assumption book (program: 'no assumption book found'). Every driver the answer depends on \u2014 Edita's revenue growth, gross margin, capex intensity, working capital days, WACC inputs \u2014 is unstated, unsourced, unranged. M2 'ok \u2014 sources present' is a false comfort: sources exist on a research tab but nothing they source is modelled.",
+    "fix": "Complete the Assumptions tab: each driver as a named cell with value, unit, low/high range, source (filing page and date, guidance, consensus) and rationale. Populate the historical spread for every historical year for revenue, operating profit, D&A, capex and NWC (M33) so the forecast is visibly tied to Edita's filed history.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "M23 'could not compare EV with revenue'; M35 'no valuation date or last actual year could be read'; M25 'no share count on the inputs tab'",
+    "issue": "The workbook has no anchor: no valuation date, no last actual year, no share count, no currency and units declaration. Nothing in it can be tied to Edita Food Industries' filings (EFID.CA). Units (EGP m vs EGP '000) are undeclared, so even a correct EV could not be sanity-checked against revenue.",
+    "fix": "Add a header block: valuation date, last actual year, currency and unit (EGP m stated once), share count with filing and date (diluted, treasury stock method), and the balance-sheet debt and cash lines with their filing references.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "Checks tab \u2014 '0 checks, 0 not OK'",
+    "issue": "A Checks tab reporting zero checks is not a cleanliness signal, it is a blank page. Nothing asserts that the balance sheet balances, that cash ties, that UFCF ties to the sum of its parts, that the bridge reconciles or that the TV share of EV is under 85%. M19 and M21 pass by absence, not by evidence.",
+    "fix": "Write real checks, each returning OK/FAIL: sum-of-parts UFCF tie, EV bridge tie (EV - debt + cash - minorities - leases - pensions = equity value), balance sheet balance, cash tie, TV share of EV, g < WACC, implied vs exit multiple within 50%. Zero checks must show as FAIL, not as an empty grid.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "M34 'no revenue growth input found to test'; M1 'no revenue row with a formula in every forecast year'",
+    "issue": "Revenue is not built from a sourced market view or a driver build \u2014 there is no revenue row at all. History, if any, cannot sanity-check a forecast that does not exist, and there is no market size, growth or consensus figure to triangulate.",
+    "fix": "Build revenue from drivers (Egypt and export segments: volume x price, or capacity x utilisation x price), start the forecast from a sourced market or consensus growth view, and record market_cagr with its source and the weights used in any blended CAGR.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "outputs",
+    "where": "Sensitivity tab \u2014 empty; M16 and M17 fail",
+    "issue": "No WACC x terminal growth or WACC x exit multiple sensitivity, and no base/bull/bear switch (M20). With no live output there is nothing to sensitise, so the client cannot see what the answer depends on \u2014 the first thing a hostile committee asks.",
+    "fix": "Once value per share exists, build a live two-way data table for WACC x g and WACC x exit multiple, and a base/bull/bear switch driving the three or four assumptions the answer actually turns on.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "M36 \u2014 no reverse DCF, no comps or multiples tab, no weighted triangulation on a summary",
+    "issue": "There is no cross-check of any kind: no reverse DCF, no comps tab, no precedents, and no summary page weighting DCF against multiples (J4). A single unbuilt method is being presented as a valuation.",
+    "fix": "Add a comps tab (named peer set, each multiple, date), a reverse DCF that backs out the growth or margin implied by Edita's market price, and a summary triangulating DCF, multiples and precedents with stated weights and a recommendation the numbers support.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "presentation",
+    "where": "Cover tab \u2014 'Edita Food Industries S.A.E. (EFID.CA / EFID.L GDR)'",
+    "issue": "The cover shows two listings with no explanation of which share count the value per share will use. When the model is built, an unstated share class or GDR ratio will make the per-share figure incoherent against either listing.",
+    "fix": "State on the Assumptions tab which listing the valuation is on, the instrument and the share count used, and whether the GDR ratio is applied \u2014 sourced to the filing.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Cover",
+    "what": "The workbook is labelled 'Edita Food Industries S.A.E. (EFID.CA / EFID.L GDR)' and the eleven tab names follow a conventional DCF architecture (Assumptions, Revenue Build, Margins/D&A/Capex/WC, UFCF & DCF, WACC, Bridge to Equity, Sensitivity, Checks)",
+    "why": "The skeleton and the sequencing are right and should be kept; the problem is the tabs are empty, not that the map is wrong."
+   },
+   {
+    "where": "M2, M18, M21, M29, M30",
+    "what": "Sources are present and every forecast/valuation cell that exists is a live formula; no error cells; the model's own release gate has no BLOCK",
+    "why": "The housekeeping habits are correct \u2014 no hard-coded plugs and no #REF/#DIV/0 \u2014 so the rebuild can start from a clean base rather than an audit."
+   }
+  ],
+  "to_8": [
+   "Build the actual DCF. Fill UFCF & DCF with a five-to-ten year unlevered free cash flow build (revenue from drivers, margin schedule, D&A, capex, change in NWC) and Bridge to Equity with an EV-to-equity bridge and value per share on diluted shares. Nothing else matters until there is an output to review \u2014 today there is none.",
+   "Write the Assumptions tab as the single source of truth: each driver with value, unit, low/high range, source (page and date) and rationale, plus the full historical spread (revenue, operating profit, D&A, capex, NWC) for every historical year so the forecast visibly ties to Edita's filings.",
+   "Build WACC and both terminal values with the cross-check: dated risk-free rate, sourced beta and peer set with date, cost of debt, target weights; Gordon and exit-multiple TV shown side by side with the implied exit multiple and implied g and any gap over 25% explained in writing.",
+   "Replace the empty Checks tab with real reconciliations (sum-of-parts UFCF, EV bridge, balance sheet, cash, TV share of EV, g < WACC, implied vs exit multiple) and add the WACC x g and WACC x exit-multiple sensitivities plus base/bull/bear behind one switch."
+  ],
+  "research_requests": [
+   {
+    "question": "Edita Food Industries' filed financials (EFID.CA): revenue, operating profit, D&A, capex and working capital for the last three to five fiscal years, with the filing and page.",
+    "why": "M33 fails \u2014 the historical spread is empty \u2014 so there is no base to anchor the forecast or to sanity-check any growth rate."
+   },
+   {
+    "question": "Edita's debt and cash balances (including lease liabilities, minorities and any other claims) at the latest balance-sheet date, with filing and page.",
+    "why": "The EV-to-equity bridge (M14) cannot be built or checked without each claim on its own line tied to the balance sheet."
+   },
+   {
+    "question": "Diluted share count and any GDR ratio for EFID.CA / EFID.L, with filing and date.",
+    "why": "M25 fails \u2014 no share count on the inputs tab \u2014 so value per share cannot be computed or verified against either listing."
+   },
+   {
+    "question": "A dated Egyptian risk-free rate, a sourced equity risk premium and country premium, a levered beta from a named Edita peer set with each multiple, and an exit EV/EBITDA from those peers.",
+    "why": "The WACC build (M8), beta source (M9) and exit multiple (M27) are all empty; without dated, sourced inputs the discount rate and terminal value would be unsupported."
+   },
+   {
+    "question": "A sourced market view for Edita's categories (Egypt snacks and bakery market size and growth, or consensus revenue growth) to triangulate the top line.",
+    "why": "M34 fails \u2014 no revenue growth input \u2014 and M1 requires revenue from drivers rather than a single growth rate anchored on history."
+   }
+  ]
+ }
+}

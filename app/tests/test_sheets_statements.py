@@ -313,7 +313,8 @@ def recompute(case: str) -> dict:
     dw, tx = x["debt_weight"], x["tax_rate"]
     beta = x["beta_unlevered"] * (1 + (1 - tx) * dw / (1 - dw))
     wacc = (1 - dw) * (x["risk_free"] + beta * x["equity_risk_premium"]) + dw * x["cost_of_debt"] * (1 - tx)
-    debt, cash0, sh = x["term_debt_open"] + x["revolver_open"], x["cash_open"], x["diluted_shares"]
+    debt, cash0, sh = (x["term_debt_open"] + x["revolver_open"] + x["other_ncl_open"], x["cash_open"],
+                       x["diluted_shares"])
 
     def value(w, g):
         pv = sum(f / (1 + w) ** (t - x["mid_year"] / 2) for t, f in enumerate(o["fcf"], start=1))

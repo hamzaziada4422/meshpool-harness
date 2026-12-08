@@ -340,11 +340,111 @@ def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
         return {"status": "not_run"}
 
 
+def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None, str]:
+    """A valuation ask that reaches make_spreadsheet starts the DCF engine itself, with no model call: for a company it
+    can find (Egypt, the Gulf) the engine downloads the statements, researches the assumptions and builds every tab
+    (forecast, DCF, bridge, reverse DCF, multiples, precedents) with live formulas. Edita, Dec 2026: both arms of the
+    head-to-head spent their money on research and left empty tabs, and the model never called the engine. A built file
+    comes back as the result and the model refines it; otherwise (None, fact pack) and the free build goes ahead with
+    the research pack in its brief. MH_DCF_SCAFFOLD=0 turns it off."""
+    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
+        return None, ""
+    from meshpool_harness.office_intent import valuation_job, valuation_target
+    asked = str(getattr(_CALL, "asked", None) or "") or request
+    if not (valuation_job(asked) or valuation_job(request)):
+        return None, ""
+    company, ticker, country = valuation_target(asked)
+    if not company:
+        company, ticker, country = valuation_target(request)
+    if not company:
+        return None, ""
+    if country or ticker:                     # no country and no ticker: nothing is searched on a guess (audit M45)
+        try:
+            r = dcf_from_scanned(company=company, ticker=ticker or None, country=country or None)
+            out, err = (r if isinstance(r, tuple) else (r, False))
+            if STILL_READING in str(out):         # still working: the same call again waits on the same work
+                return (str(out).replace("Call dcf_from_scanned again with exactly the same arguments",
+                        f"Call dcf_from_scanned(company={company!r}, ticker={ticker!r}, country={country!r}) again"),
+                        False), ""
+            if not err and "Saved the" in str(out):
+                return (f"The DCF engine built this valuation for you ({company}); make_spreadsheet was not needed. "
+                        + str(out) + "\nRefine it by calling dcf_from_scanned again with better inputs and sourced "
+                        "answers; keep this file as the deliverable and make the deck from it.", False), ""
+        except Exception as e:  # noqa: BLE001 - never stops the free build
+            swallowed(e, "office_mcp_server.scaffold.engine")
+    pack = ""
+    try:                                      # the research is deterministic and costs no model tokens
+        pack, perr = research_pack(company, ticker=ticker, country=country)
+        pack = "" if perr else str(pack)
+    except Exception as e:  # noqa: BLE001 - the build goes on without the pack
+        swallowed(e, "office_mcp_server.scaffold.pack")
+    return None, pack
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
+    built, pack = _valuation_scaffold(request, files)
+    if built is not None:
+        return built
+    if pack:                                   # the free build starts from a finished fact pack, not a blank page
+        request = (request + "\n\nResearch already done for this company (use these facts, each with its source; do "
+                   "not search again):\n" + pack[:6000])
+    held = _valuation_rebuild_held(request, files)
+    if held:
+        return held, False
+    request = _valuation_plan(request)
     return _engine("sheets", request, files, save_as)
+
+
+_VAL_BUILDS: dict = {}
+
+
+def _valuation_rebuild_held(request: str, files: list | None) -> str:
+    """A second full build of the same valuation in one turn is held once. Edita, Dec 2026: after a 50-turn build that left
+    findings the model asked for a whole new build over the file, spent the rest of its budget on it and never got
+    to the fixes. The reply points at the findings and edit_office_file; the same call again goes ahead."""
+    try:
+        from meshpool_harness.office_intent import valuation_job
+        asked = str(getattr(_CALL, "asked", None) or "") or request
+        if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or not valuation_job(asked):
+            return ""
+        key = (str(_project()), re.sub(r"\s+", " ", asked.strip().lower())[:300])
+        n = _VAL_BUILDS[key] = _VAL_BUILDS.get(key, 0) + 1
+        if n == 2 and files:
+            return ("Not built: this valuation was built already in this turn; a second full build restarts the whole job and "
+                    "spends the budget before any fix lands. Read the checker's findings on the file, then fix each with "
+                    "edit_office_file (set_cell, set_range, add_sheet) in a few batches. If a full rebuild is really "
+                    "needed, call make_spreadsheet again with the same arguments.")
+    except Exception as e:  # noqa: BLE001 - never stops a build
+        swallowed(e, "office_mcp_server.valuation_rebuild")
+    return ""
+
+
+def _valuation_plan(request: str) -> str:
+    """A free-built valuation gets the playbook's sheet-by-sheet spec and a build order in its own brief. Edita, Dec 2026:
+    the sheets job had neither, explored for all 50 turns, and delivered ten tabs with no forecast, DCF or bridge, then
+    the model started a second full build. Said once; MH_DCF_SCAFFOLD=0 off."""
+    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0":
+        return request
+    try:
+        from meshpool_harness.office_intent import valuation_job
+        asked = str(getattr(_CALL, "asked", None) or "") or request
+        if not (valuation_job(asked) or valuation_job(request)) or "DCF BUILD PLAN" in request:
+            return request
+        from engines.valuation import dcf_md as _MD
+        return (request + "\n\nDCF BUILD PLAN (follow it; the reviewer checks every point):\n"
+                "1. Write the whole model in ONE script that builds every tab with live formulas, run it, and save by turn 10: "
+                "an empty tab at any time is a failure. Then fix what the checker lists, one batch per turn.\n"
+                "2. Never stop to research again: use the facts above and mark a missing input as missing with its reason.\n"
+                "3. Every tab below must hold numbers: summary, inputs, historicals, revenue build from market drivers, "
+                "forecast, WACC, DCF (Gordon and exit multiple), EV to equity bridge, value per share, sensitivities, "
+                "reverse DCF, trading multiples, precedents, football field, checks.\n\n"
+                + _MD.masterclass(asked)[:14000] + "\n\n" + _MD.brief())
+    except Exception as e:  # noqa: BLE001 - the build goes on with the request as it is
+        swallowed(e, "office_mcp_server.valuation_plan")
+        return request
 
 
 def analyze_data(request: str, files: list | None = None):
@@ -876,7 +976,7 @@ def _find_filing(company: str, ticker: str | None, country: str | None, year: in
     read. Looks on the company's investor relations site first, then the exchange (engines/valuation/filings.py)."""
     from engines.valuation import filings as FL
     try:
-        res = FL.locate(company, ticker=ticker or "", country=country or "EG", year=year)
+        res = FL.locate(company, ticker=ticker or "", country=country or "", year=year)
     except Exception as e:  # noqa: BLE001
         return None, None, f"Could not search for {company}'s financial statements: {e}"
     tried = []
@@ -911,6 +1011,22 @@ SPEC_ASK = ("{company}'s statements are not filed as a scanned report this tool 
             "sensitivities, checks) with live formulas. Format: " + "{fmt}")
 
 
+def _sec_statements(company, ticker, country) -> tuple:
+    """(financials spec, "") for a US filer from the SEC's company facts, or (None, one short question). A company with
+    no country and no ticker is asked for them: nothing is searched on a guess (audit M44, M45)."""
+    c = str(country or "").strip().lower()
+    t = str(ticker or "").strip()
+    foreign = c and c not in ("us", "usa", "united states", "united states of america", "u.s.", "america")
+    if foreign or (t and "." in t):
+        return None, (f"I cannot find {company}'s statements by myself outside the US and the Gulf yet. Attach its latest "
+                      "annual report as a PDF or Excel file and I will build the valuation from it.")
+    if not (c or t):
+        return None, f"Which country or exchange is {company} listed on, and what is its ticker?"
+    from engines.sheets import sec_financials as _SF
+    spec, ask = _SF.statements_spec(company, t, cache_dir=str(_project() / "sec"))
+    return (spec, "") if spec else (None, ask)
+
+
 def _local_filings(country, ticker) -> bool:
     """Whether the filings finder covers the company: Egypt and the Gulf exchanges it knows (engines/valuation/
     filings.py). Elsewhere (a US 10-K) the agent researches the statements and passes them as financials."""
@@ -918,8 +1034,8 @@ def _local_filings(country, ticker) -> bool:
     t = str(ticker or "").upper()
     if t.endswith((".CA", ".SR", ".AD", ".DU", ".KW", ".QA")):
         return True
-    return not c or c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
-                          "qa", "qatar")
+    return c in ("eg", "egypt", "sa", "saudi arabia", "ae", "uae", "united arab emirates", "kw", "kuwait",
+                 "qa", "qatar")        # a blank country is not Egypt (audit M45)
 
 
 _SAFE_RETRY: dict = {}
@@ -941,8 +1057,17 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     company name, the statements are found and downloaded first (the company's own site, then the exchange)."""
     statements_url = src_url = ""
     from engines.sheets import scanned as _SN
+    sec_auto = False
+    if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
+        got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
+        if got is None:
+            return ask_, True
+        financials, sec_auto = got, True
+        country = country or "United States"
+        statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
+        src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
-        if not (revenue_build or revenue_mix):
+        if not (revenue_build or revenue_mix) and not sec_auto:
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
                     + _masterclass_once(_MD, f"{brief or ''} {company or ''}") + " " + _MD.SCANNED_FIX["revenue_build"].replace("call dcf_from_scanned again with the same arguments",
@@ -956,7 +1081,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
-        hold = _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
+        hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
         if hold:
             return hold, True
     elif not (path or "").strip():
@@ -1145,20 +1270,28 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
         out += f" The revenue_build was not used: {rb['why']}."
     try:                                         # the MD rubric (docs/dcf/MD_RUBRIC.md): what a reviewer would send back
         from engines.valuation import dcf_md as _MD
-        note = _MD.tool_note(_MD.grade(res["path"]), _MD.SCANNED_FIX)
+        graded = _MD.grade(res["path"])
+        res["rubric_passed"] = graded.get("passed") is not False
+        note = _MD.tool_note(graded, _MD.SCANNED_FIX)
         if note:
             out += " " + note
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
-    out += (f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
-            "better inputs, never by editing its cells or building another by hand."
+    ready = bool((res.get("gate") or {}).get("passed", True)) and bool(res.get("rubric_passed", True))
+    out += ((f" This workbook ({Path(res['path']).name}) is the deliverable: fix it by calling dcf_from_scanned again with "
+             "better inputs, never by editing its cells or building another by hand." if ready else
+             f" This workbook ({Path(res['path']).name}) is a draft, not ready to send (the cover says so): tell the user what "
+             "is open, then fix it by calling dcf_from_scanned again with better inputs and sourced answers.")
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
     if res.get("_retry_note"):
         out += " " + res["_retry_note"]
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
+    dq = next((q for q in qs if q.get("key") == "dividends_since_m"), None)
+    if dq:                                      # it moves the value, and it is zero until the user says: lead with it
+        out = f"Ask the user first: {dq['ask']} It is counted as zero until they answer. " + out
     return out, False
 
 
@@ -1179,6 +1312,7 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
+    "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
@@ -1409,7 +1543,7 @@ def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages
                  **extra)
 
 
-XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
+XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
             "set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
@@ -1535,7 +1669,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
     # Read from the source and write a part file next to `out`, moved into place only once it is whole: a failed
     # edit leaves no half-made copy behind, and a failed in-place save never truncates the user's file.
     part = out.with_name(f".{out.stem}.{os.getpid()}.{threading.get_ident()}.part{ext}")
-    done, errors = [], []
+    done, errors, broken = [], [], []
     words0 = _docx_words(p) if ext == ".docx" else None
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -1588,12 +1722,24 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     v = o.get("value", o.get("formula"))
                     if isinstance(v, str) and o.get("formula") is not None and not v.startswith("="):
                         v = "=" + v
+                    old = ws[o["cell"]].value
+                    if _is_formula(old) and not _is_formula(v) and not o.get("replace_formula"):
+                        errors.append(f"{ws.title}!{o['cell']} holds the formula {old} and was not overwritten with a "
+                                      "typed value: that would freeze the model. Put a formula there, or pass "
+                                      "replace_formula=true if the user wants the formula gone")
+                        continue
                     ws[o["cell"]] = v
                     done.append(f"{ws.title}!{o['cell']} set")
                 elif op == "clear_cell":
                     refs = [r for r in (o.get("cells") or [o.get("cell") or o.get("range")]) if r]
                     if not refs:
                         errors.append("clear_cell needs cell, range or cells")
+                        continue
+                    held = [c.coordinate for ref in refs for row in (ws[ref] if ":" in str(ref) else ((ws[ref],),))
+                            for c in row if _is_formula(c.value)]
+                    if held and not o.get("replace_formula"):
+                        errors.append(f"{ws.title}: {', '.join(held[:6])} hold formulas and were not cleared; pass "
+                                      "replace_formula=true if the user wants them gone")
                         continue
                     for ref in refs:
                         rows = ws[ref] if ":" in str(ref) else ((ws[ref],),)
@@ -1604,9 +1750,17 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                 elif op == "set_range":
                     start = openpyxl.utils.cell.coordinate_from_string(o.get("start") or o.get("cell") or str(o.get("range", "A1")).split(":")[0])
                     c0, r0 = openpyxl.utils.column_index_from_string(start[0]), start[1]
+                    kept = []
                     for i, vals in enumerate(o.get("values") or []):
                         for j, v in enumerate(vals if isinstance(vals, list) else [vals]):
-                            ws.cell(row=r0 + i, column=c0 + j, value=v)
+                            cell = ws.cell(row=r0 + i, column=c0 + j)
+                            if _is_formula(cell.value) and not _is_formula(v) and not o.get("replace_formula"):
+                                kept.append(cell.coordinate)
+                                continue
+                            cell.value = v
+                    if kept:
+                        errors.append(f"{ws.title}: {', '.join(kept[:6])} hold formulas and were left as they were; "
+                                      "pass replace_formula=true if the user wants them gone")
                     done.append(f"{ws.title}: {len(o.get('values') or [])} row(s) written from {start[0]}{start[1]}")
                 elif op == "delete_rows":
                     first = int(o.get("row") or o.get("start") or o.get("idx") or 0)
@@ -1615,7 +1769,9 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                         errors.append("delete_rows needs row (1-based) and optional count")
                         continue
                     ws.delete_rows(first, n)
-                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}")
+                    moved = _shift_refs_after_delete(wb, ws.title, first, n)
+                    done.append(f"deleted {n} row(s) from row {first} on {ws.title}"
+                                + (f"; {moved} formula(s) re-pointed to the rows' new places" if moved else ""))
                 elif op == "add_sheet":
                     name = o.get("name") or o.get("title") or o.get("new_sheet")
                     if not name or name in wb.sheetnames:
@@ -1643,6 +1799,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                         continue
                     ws.column_dimensions[col].width = width
                     done.append(f"set column {col} to width {width:g} on {ws.title}")
+                elif op == "add_sensitivity":
+                    try:
+                        done.append(_add_sensitivity(wb, o))
+                    except ValueError as e:
+                        errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
                     ws.append(o.get("values") or [])
                     done.append(f"row added to {ws.title}")
@@ -1651,6 +1812,7 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                     done.append(f"comment on {ws.title}!{o['cell']}")
                 else:
                     errors.append(f"unknown op {op!r} ({XLSX_OPS})")
+            broken = _broken_formulas(wb)
             wb.save(str(part))
         else:
             from pptx import Presentation
@@ -1702,6 +1864,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         if out == p:                                 # no backup copy in a scratch folder the user cannot see (Sara)
             msg += "Undo in meshpool takes this change back; no backup copy is needed. "
     msg += "; ".join(done)
+    if ext == ".xlsx" and broken:
+        msg += (f"\nBroken formula after this edit: {', '.join(broken[:8])}"
+                + (f" and {len(broken) - 8} more" if len(broken) > 8 else "")
+                + " now show #REF! or point at themselves. Fix them (give them a valid formula) before telling the "
+                "user the edit is done.")
     words1 = _docx_words(out) if words0 is not None and done else None
     if words1 is not None and words1 != words0:
         # Sara, round 4: "shorten section 3 by about a third" lost half its words and the reply said a third
@@ -1713,6 +1880,152 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
+
+
+def _sens_row(wb, pattern, sheet=None):
+    """(sheet title, row) of the first row whose column A label matches `pattern`."""
+    for ws in ([wb[sheet]] if sheet else wb.worksheets):
+        for r in range(1, ws.max_row + 1):
+            lab = ws.cell(row=r, column=1).value
+            if isinstance(lab, str) and re.search(pattern, lab, re.I):
+                return ws.title, r
+    return None
+
+
+def _add_sensitivity(wb, o: dict) -> str:
+    """A WACC x terminal growth grid of value per share, written on its own sheet from a DCF already in the workbook
+    (defined names dcf_wacc, dcf_per_share, dcf_ev, dcf_equity, terminal_growth, diluted_shares; a free cash flow row
+    and a discount period row). Every cell is a live formula; the centre is checked against dcf_per_share."""
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+    names = set(wb.defined_names)
+    nm = {k: o.get(k) or d for k, d in (("wacc", "dcf_wacc"), ("growth", "terminal_growth"), ("shares", "diluted_shares"),
+                                         ("per_share", "dcf_per_share"), ("ev", "dcf_ev"), ("equity", "dcf_equity"))}
+    missing = [v for v in nm.values() if v not in names]
+    if missing:
+        raise ValueError("this workbook has no DCF to read: define the names " + ", ".join(missing)
+                         + " (or pass them as wacc, growth, shares, per_share, ev, equity)")
+    if "equity_vd" in names or "dcf_equity_vd" in names:
+        raise ValueError("this DCF rolls its equity value forward to a valuation date; a grid cannot reproduce it here")
+    home = o.get("fcf_sheet") or str(wb.defined_names[nm["wacc"]].attr_text).rpartition("!")[0].strip("'")
+    home = home if home in wb.sheetnames else None
+    fcf = (_sens_row(wb, r"^unlevered free cash flow", home) or _sens_row(wb, r"^(unlevered )?free cash flow", home))
+    per = _sens_row(wb, r"^discount period", home)
+    if not fcf or not per or fcf[0] != per[0]:
+        raise ValueError("could not find the free cash flow row and the discount period row on one sheet")
+    fws = wb[fcf[0]]
+    cols = [c for c in range(2, fws.max_column + 1) if isinstance(fws.cell(row=fcf[1], column=c).value, str)
+            and str(fws.cell(row=fcf[1], column=c).value).startswith("=")]
+    if len(cols) < 3:
+        raise ValueError("the free cash flow row needs at least three forecast years")
+    a, z = get_column_letter(cols[0]), get_column_letter(cols[-1])
+    q = f"'{fws.title}'!"
+    frow, prow = f"{q}${a}${fcf[1]}:${z}${fcf[1]}", f"{q}${a}${per[1]}:${z}${per[1]}"
+    flast, plast = f"{q}${z}${fcf[1]}", f"{q}${z}${per[1]}"
+    title = o.get("name") or "Sensitivity"
+    if title in wb.sheetnames:
+        raise ValueError(f"a sheet named {title!r} already exists")
+    ws = wb.create_sheet(title)
+    ws["A1"] = "Sensitivity: value per share, WACC (rows) x terminal growth (columns)"
+    ws["A1"].font = Font(bold=True)
+    ws["A3"], ws["B3"] = "WACC step (%)", float(o.get("wacc_step", 0.005))
+    ws["A4"], ws["B4"] = "Terminal growth step (%)", float(o.get("g_step", 0.005))
+    for c in ("B3", "B4"):
+        ws[c].number_format = "0.0%"
+        ws[c].font = Font(color="0000FF")
+    ws["C3"] = ws["C4"] = "Input: step between rows / columns"
+    ws["A6"] = "WACC \\ terminal growth"
+    gcols = [get_column_letter(2 + j) for j in range(5)]
+    for j, c in enumerate(gcols):
+        ws[f"{c}6"] = f"={nm['growth']}+({j}-2)*$B$4"
+        ws[f"{c}6"].number_format = "0.0%"
+    adj = f"({nm['equity']}-{nm['ev']})"                 # debt, cash and every other claim of the base bridge
+    for i in range(5):
+        r = 7 + i
+        ws[f"A{r}"] = f"={nm['wacc']}+({i}-2)*$B$3"
+        ws[f"A{r}"].number_format = "0.0%"
+        for c in gcols:
+            w, g = f"$A{r}", f"{c}$6"
+            ev = (f"SUMPRODUCT({frow}/(1+{w})^{prow})+{flast}*(1+{g})/({w}-{g})/(1+{w})^{plast}")
+            ws[f"{c}{r}"] = f'=IF({w}<={g},"NM",IF({nm["shares"]}=0,0,({ev}+{adj})/{nm["shares"]}))'
+            ws[f"{c}{r}"].number_format = "#,##0.00"
+    ws["A13"], ws["B13"] = "Centre of the grid less the DCF value per share (must be 0)", f"=ROUND(D9-{nm['per_share']},6)"
+    ws["A14"] = "Rows read the free cash flow and discount periods on " + fws.title + "; the base case's debt, cash and claims are carried unchanged."
+    ws.column_dimensions["A"].width = 52
+    if "Checks" in wb.sheetnames:
+        ck = wb["Checks"]
+        ck.append([f"{title}: grid centre equals the DCF value per share", f"='{title}'!B13", '=IF(B%d=0,"OK","CHECK")' % (ck.max_row + 1)])
+    return f"added sheet {title!r}: a 5 x 5 live grid; its centre is checked against {nm['per_share']}"
+
+
+def _is_formula(v) -> bool:
+    return isinstance(v, str) and v.startswith("=") and len(v) > 1
+
+
+_A1 = re.compile(r"(?<![A-Za-z0-9_.!'\"])(?:(?:'((?:[^']|'')+)'|([A-Za-z_][A-Za-z0-9_.]*))!)?"
+                 r"(\$?)([A-Z]{1,3})(\$?)(\d+)(?::(\$?)([A-Z]{1,3})(\$?)(\d+))?(?![A-Za-z0-9_(])")
+
+
+def _shift_refs_after_delete(wb, sheet: str, first: int, n: int) -> int:
+    """Re-point every formula that reads rows of `sheet` after rows first..first+n-1 were deleted: references to a row
+    below move up, references into the deleted rows become #REF! (a range shrinks), as Excel does. openpyxl moves
+    the cells but leaves every formula as it was. Returns how many formulas changed."""
+    last = first + n - 1
+    changed = 0
+
+    def fix_row(r, end=False, single=True):
+        if r > last:
+            return r - n
+        if r < first:
+            return r
+        if single:
+            return None
+        return first - 1 if end else first      # range end / start inside the deleted block
+
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not _is_formula(v):
+                    continue
+
+                def sub(m, ws=ws):
+                    q = (m.group(1) or "").replace("''", "'") or m.group(2)
+                    if (q or ws.title) != sheet:
+                        return m.group(0)
+                    pre = m.group(0)[:m.start(3) - m.start(0)]
+                    r1 = int(m.group(6))
+                    if m.group(10):
+                        r2 = int(m.group(10))
+                        a, b = fix_row(r1, False, False), fix_row(r2, True, False)
+                        if a is None or b is None or b < a or (r1 >= first and r2 <= last):
+                            return pre + "#REF!"
+                        return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}:{m.group(7)}{m.group(8)}{m.group(9)}{b}"
+                    a = fix_row(r1)
+                    if a is None:
+                        return pre + "#REF!"
+                    return f"{pre}{m.group(3)}{m.group(4)}{m.group(5)}{a}"
+                parts = re.split(r'("(?:[^"]|"")*")', v)            # leave text inside quotes alone
+                new = "".join(x if i % 2 else _A1.sub(sub, x) for i, x in enumerate(parts))
+                if new != v:
+                    c.value = new
+                    changed += 1
+    return changed
+
+
+def _broken_formulas(wb) -> list[str]:
+    """Cells whose formula shows #REF! or reads its own cell."""
+    bad = []
+    for ws in wb.worksheets:
+        for row in ws.iter_rows():
+            for c in row:
+                v = c.value
+                if not _is_formula(v):
+                    continue
+                own = re.search(rf"(?<![A-Za-z0-9_!$]){re.escape(c.column_letter)}\$?{c.row}(?![0-9A-Za-z_(])", v.replace("$", ""))
+                if "#REF!" in v or (own and "!" not in v):
+                    bad.append(f"{ws.title}!{c.coordinate}")
+    return bad
 
 
 def _docx_words(path) -> int | None:
@@ -2477,7 +2790,7 @@ TOOLS = {
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
     "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. To build: spread_from_scanned (Excel), dcf_from_scanned (DCF).",
                         {"path": S, "pages": S}, ["path"]),
-    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
+    "spread_from_scanned": (spread_from_scanned, "Spread a scanned financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
@@ -2494,15 +2807,14 @@ TOOLS = {
                           "consensus_pe": {"type": "number"}, "market_file": S,
                           "revenue_build": {"type": "object"}, "financials": {"type": "object"},
                           "answers": {"type": "object"}}, []),
-    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx or .pptx, keeping its formats. "
-                         "in_place=false: a copy. operations: [{op,...}]. "
-                         "Word: replace_text, "
-                         "tracked_replace{find,replace}, tracked_delete, tracked_insert_after, add_comment. Excel: "
-                         "set_cell{sheet,cell,value; =formula}, set_range{start,values}, clear_cell, add_row, "
-                         "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
+    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
+                         "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
+                         "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
+                         "add_row, delete_rows, add_sheet, delete_sheet, freeze_panes, "
+                         "set_column_width{column,width}, add_sensitivity{name}. replace_formula=true overwrites a formula.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} is drawn as a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",

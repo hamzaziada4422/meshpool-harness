@@ -679,10 +679,9 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
     sq = next(q for q in res["questions"] if q["key"] == "shares_outstanding_m")   # found, used, and confirmed
     assert "issued capital" in sq["used"] and "665.1" in sq["used"]
-    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # estimated, and said, and asked
-    assert "parent" in dq["used"]
-    paid = 1551147666 / 1e6 * (1 - 1966368620 / 20832202240)                   # the parent's share of the line
-    assert paid / 1.04 < _named(wb, "dividends_since_fye") < paid               # less the employees' profit share
+    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # not assumed: zero, said, and asked
+    assert "parent" in dq["used"] and "not yet entered" in dq["used"]
+    assert _named(wb, "dividends_since_fye") == 0                               # a full extra year is never a default
     assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
     g = res["gate"]
     assert not [b for b in g["block"] if b["code"] != "review"], g["block"]
