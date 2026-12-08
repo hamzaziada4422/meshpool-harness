@@ -888,8 +888,7 @@ def _local_filings(country, ticker) -> bool:
 
 
 _SAFE_RETRY: dict = {}
-_SAFE_KNOBS = ("MH_VALUATION_LIVE", "MH_VALUATION_ANALYST", "MH_VALUATION_AUTOPILOT", "MH_VALUATION_REVIEW",
-               "MH_VALUATION_GUIDANCE", "MH_VALUATION_TARGETS")
+_SAFE_KNOBS = tuple("MH_VALUATION_" + k for k in ("LIVE", "ANALYST", "AUTOPILOT", "REVIEW", "GUIDANCE", "TARGETS"))
 
 
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
@@ -1010,6 +1009,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             pass
         tb = traceback.extract_tb(e.__traceback__)[-1:] if e.__traceback__ else []
         where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
+        # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
             return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
         _SAFE_RETRY["on"] = True
