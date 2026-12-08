@@ -25,6 +25,7 @@ ROUNDS = 3
 
 
 def on() -> bool:
+    # 0 stops the MD writing the maker's build brief and reviewing the finished file
     return os.environ.get("MH_MD_SUPERVISE", "1") != "0"
 
 

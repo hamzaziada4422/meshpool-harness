@@ -649,6 +649,7 @@ def _chat_brief() -> str:
 
 def _md_note(path, request: str = "") -> str:
     """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes)."""
+    # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
     if os.environ.get("MH_DOC_MD", "1") == "0":
         return ""
     try:

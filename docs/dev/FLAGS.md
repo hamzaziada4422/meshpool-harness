@@ -168,7 +168,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_DENY` | empty | `agent/core.py`, `cli.py` | Comma-separated tools the agent may not use. Set by --disallowed-tools. |
 | `MH_DOC_CACHE` | `1` | `docread.py`, `scanread.py`, `visionread.py` | 0 turns off the cache of document and scanned page reads. |
 | `MH_DOC_FIGURES` | `1` | `agent/core.py` | 0: when a message names a chart or figure, the document pages with figures are not sent to the model as pictures. |
-| `MH_DOC_MD` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | any workbook, by any harness: typed inputs carry a Source |
+| `MH_DOC_MD` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn |
 | `MH_DOOM` |  | `cli.py`, `core/guards.py` | 0 turns off the reminder after 3 identical tool calls in a row or a repeated 2 to 3 call pattern. |
 | `MH_DOWN_MARKER_S` |  | `core/gateway.py` | Seconds a marker that an endpoint is down stays valid for other meshpool processes (default 1800). |
 | `MH_E2E` | `1` | `agent/core.py` | 0 drops the finish-the-whole-job rules from the agent's prompt and keeps ask_user in headless runs. |
@@ -289,7 +289,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_MCP_LAZY_WORK` | `1` | `agent/mcp_assist.py` | 0: in Work chats, meshpool's own browser, assistant, tools and web servers are sent in full instead of lazily. |
 | `MH_MCP_POOL` | `1` | `agent/mcp.py` | 0: each chat starts its own copies of MCP servers instead of sharing them. |
 | `MH_MCP_START_S` | `60` | `agent/tui_session.py`, `ui/agent_api.py` | Seconds a chat waits for its MCP servers to start (default 45, 60 in the terminal). |
-| `MH_MD_SUPERVISE` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | Not described yet. |
+| `MH_MD_SUPERVISE` | `1` | `agent/office_mcp_server.py`, `office_finish.py` | 0 stops the MD writing the maker's build brief and reviewing the finished file |
 | `MH_MEMORY_MODEL` | `1` | `memstore.py` | 0: memory works without model calls. |
 | `MH_MODE` |  | `core/guards.py`, `core/loop.py`, `core/tools.py` | shell-made changes are invisible to the edit count |
 | `MH_MODEL_ALLOW` | empty | `core/client.py` | chain moves on |

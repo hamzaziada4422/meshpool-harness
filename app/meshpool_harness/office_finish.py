@@ -83,7 +83,8 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
                 model = is_model(wb.sheetnames)
             finally:
                 wb.close()
-            if os.environ.get("MH_DOC_MD", "1") != "0":      # any workbook, by any harness: typed inputs carry a Source
+            # (any workbook, by any harness: typed inputs carry a Source)
+            if os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.sheets import qa as _qa
                 gaps = _qa.missing_sources(str(p))
                 if gaps:
@@ -104,7 +105,8 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
             r = check(str(p))
             for x in r.get("problems") or []:
                 out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
-            if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":   # the MD's gate for any Word document
+            # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
+            if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":
                 from engines.review import doc_md
                 g = doc_md.grade(str(p))
                 for x in g["fails"]:
@@ -213,6 +215,7 @@ class Gate:
     def _md(self) -> None:
         """The MD reads each file that passed the checks against a client-ready standard; its blocking objections join the
         fails the author fixes (engines/review/maker_md.py; MH_MD_SUPERVISE=0 or no model: nothing)."""
+        # 0 stops the MD writing the maker's build brief and reviewing the finished file
         if os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1":
             return
         try:
