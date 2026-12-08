@@ -715,7 +715,12 @@ def report(jid: str, rel_to: Path | None = None, reused: str = "") -> tuple[str,
     deliver(jid)
     made = _made(j)
     if not res:
-        return f"The {j['engine']} engine failed. {j.get('stderr', '')}", True
+        err = str(j.get("stderr", ""))
+        if re.search(r"no api key|meshpool_api_key|\.config", err, re.I):    # never hand the user a config-file path
+            return ("No model is connected, so this file was not built. Tell the user to sign in or add a key under "
+                    "Settings, Keys, then ask again. A DCF on a named company can still be built from its filings "
+                    "without a model: call dcf_from_scanned with the company.", True)
+        return f"The {j['engine']} engine failed. {err}", True
     notes = "\n".join((s.get("answer") or "") for s in res.get("steps") or []).strip()
     if not made and not res.get("ok"):
         # Priya: the engine stopped after one step (a slow model call) and saved nothing, and the report read "finished;

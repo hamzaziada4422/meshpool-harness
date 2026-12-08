@@ -62,3 +62,14 @@ def test_a_clean_delete_reports_no_broken_formula(tmp_path, monkeypatch):
     p = _book(tmp_path)
     msg, _ = OM.edit_office_file(str(p), [{"op": "delete_rows", "sheet": "Budget", "row": 7, "count": 1}])
     assert "Broken formula" not in msg
+
+
+def test_no_key_failure_is_one_plain_sentence_without_a_config_path():
+    from meshpool_harness.agent import office_jobs as J
+    J.JOBS["t-nokey"] = {"done": True, "out": __import__("pathlib").Path("/tmp/t-nokey-out"), "delivered": [], "engine": "sheets", "result": {}, "files": [],
+                         "stderr": "error: no API key. Put MESHPOOL_API_KEY=... in /home/u/.local/share/meshpool/meshpool.config"}
+    try:
+        text, failed = J.report("t-nokey")
+    finally:
+        J.JOBS.pop("t-nokey", None)
+    assert failed is True and "config" not in text.lower() and "/home" not in text and "Settings" in text

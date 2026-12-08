@@ -1466,7 +1466,7 @@ def dcf_from_scanned(path: str | None = None, filename: str | None = None, pages
                  **extra)
 
 
-XLSX_OPS = ("set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
+XLSX_OPS = ("add_sensitivity, set_cell, add_row, add_comment, clear_cell, set_range, delete_rows, add_sheet, delete_sheet, freeze_panes, "
             "set_column_width")
 # names models reach for (seen in office1-3 transcripts: set_formula 58x, delete_rows 34x, set_value 30x, clear_cell 28x)
 _XLSX_ALIASES = {"set_formula": "set_cell", "set_value": "set_cell", "write_cell": "set_cell", "delete_row": "delete_rows",
@@ -1722,6 +1722,11 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
                         continue
                     ws.column_dimensions[col].width = width
                     done.append(f"set column {col} to width {width:g} on {ws.title}")
+                elif op == "add_sensitivity":
+                    try:
+                        done.append(_add_sensitivity(wb, o))
+                    except ValueError as e:
+                        errors.append(f"add_sensitivity: {e}")
                 elif op == "add_row":
                     ws.append(o.get("values") or [])
                     done.append(f"row added to {ws.title}")
@@ -1798,6 +1803,82 @@ def edit_office_file(path: str, operations: list, output: str | None = None, in_
         msg += (f"\nThe copy lacks the original's {what} (openpyxl cannot keep them). Tell the user before the copy "
                 "replaces the original.")
     return msg + (("\nNot done: " + "; ".join(errors)) if errors else ""), bool(errors) and not done
+
+
+def _sens_row(wb, pattern, sheet=None):
+    """(sheet title, row) of the first row whose column A label matches `pattern`."""
+    for ws in ([wb[sheet]] if sheet else wb.worksheets):
+        for r in range(1, ws.max_row + 1):
+            lab = ws.cell(row=r, column=1).value
+            if isinstance(lab, str) and re.search(pattern, lab, re.I):
+                return ws.title, r
+    return None
+
+
+def _add_sensitivity(wb, o: dict) -> str:
+    """A WACC x terminal growth grid of value per share, written on its own sheet from a DCF already in the workbook
+    (defined names dcf_wacc, dcf_per_share, dcf_ev, dcf_equity, terminal_growth, diluted_shares; a free cash flow row
+    and a discount period row). Every cell is a live formula; the centre is checked against dcf_per_share."""
+    from openpyxl.styles import Font
+    from openpyxl.utils import get_column_letter
+    names = set(wb.defined_names)
+    nm = {k: o.get(k) or d for k, d in (("wacc", "dcf_wacc"), ("growth", "terminal_growth"), ("shares", "diluted_shares"),
+                                         ("per_share", "dcf_per_share"), ("ev", "dcf_ev"), ("equity", "dcf_equity"))}
+    missing = [v for v in nm.values() if v not in names]
+    if missing:
+        raise ValueError("this workbook has no DCF to read: define the names " + ", ".join(missing)
+                         + " (or pass them as wacc, growth, shares, per_share, ev, equity)")
+    if "equity_vd" in names or "dcf_equity_vd" in names:
+        raise ValueError("this DCF rolls its equity value forward to a valuation date; a grid cannot reproduce it here")
+    home = o.get("fcf_sheet") or str(wb.defined_names[nm["wacc"]].attr_text).rpartition("!")[0].strip("'")
+    home = home if home in wb.sheetnames else None
+    fcf = (_sens_row(wb, r"^unlevered free cash flow", home) or _sens_row(wb, r"^(unlevered )?free cash flow", home))
+    per = _sens_row(wb, r"^discount period", home)
+    if not fcf or not per or fcf[0] != per[0]:
+        raise ValueError("could not find the free cash flow row and the discount period row on one sheet")
+    fws = wb[fcf[0]]
+    cols = [c for c in range(2, fws.max_column + 1) if isinstance(fws.cell(row=fcf[1], column=c).value, str)
+            and str(fws.cell(row=fcf[1], column=c).value).startswith("=")]
+    if len(cols) < 3:
+        raise ValueError("the free cash flow row needs at least three forecast years")
+    a, z = get_column_letter(cols[0]), get_column_letter(cols[-1])
+    q = f"'{fws.title}'!"
+    frow, prow = f"{q}${a}${fcf[1]}:${z}${fcf[1]}", f"{q}${a}${per[1]}:${z}${per[1]}"
+    flast, plast = f"{q}${z}${fcf[1]}", f"{q}${z}${per[1]}"
+    title = o.get("name") or "Sensitivity"
+    if title in wb.sheetnames:
+        raise ValueError(f"a sheet named {title!r} already exists")
+    ws = wb.create_sheet(title)
+    ws["A1"] = "Sensitivity: value per share, WACC (rows) x terminal growth (columns)"
+    ws["A1"].font = Font(bold=True)
+    ws["A3"], ws["B3"] = "WACC step (%)", float(o.get("wacc_step", 0.005))
+    ws["A4"], ws["B4"] = "Terminal growth step (%)", float(o.get("g_step", 0.005))
+    for c in ("B3", "B4"):
+        ws[c].number_format = "0.0%"
+        ws[c].font = Font(color="0000FF")
+    ws["C3"] = ws["C4"] = "Input: step between rows / columns"
+    ws["A6"] = "WACC \\ terminal growth"
+    gcols = [get_column_letter(2 + j) for j in range(5)]
+    for j, c in enumerate(gcols):
+        ws[f"{c}6"] = f"={nm['growth']}+({j}-2)*$B$4"
+        ws[f"{c}6"].number_format = "0.0%"
+    adj = f"({nm['equity']}-{nm['ev']})"                 # debt, cash and every other claim of the base bridge
+    for i in range(5):
+        r = 7 + i
+        ws[f"A{r}"] = f"={nm['wacc']}+({i}-2)*$B$3"
+        ws[f"A{r}"].number_format = "0.0%"
+        for c in gcols:
+            w, g = f"$A{r}", f"{c}$6"
+            ev = (f"SUMPRODUCT({frow}/(1+{w})^{prow})+{flast}*(1+{g})/({w}-{g})/(1+{w})^{plast}")
+            ws[f"{c}{r}"] = f'=IF({w}<={g},"NM",IF({nm["shares"]}=0,0,({ev}+{adj})/{nm["shares"]}))'
+            ws[f"{c}{r}"].number_format = "#,##0.00"
+    ws["A13"], ws["B13"] = "Centre of the grid less the DCF value per share (must be 0)", f"=ROUND(D9-{nm['per_share']},6)"
+    ws["A14"] = "Rows read the free cash flow and discount periods on " + fws.title + "; the base case's debt, cash and claims are carried unchanged."
+    ws.column_dimensions["A"].width = 52
+    if "Checks" in wb.sheetnames:
+        ck = wb["Checks"]
+        ck.append([f"{title}: grid centre equals the DCF value per share", f"='{title}'!B13", '=IF(B%d=0,"OK","CHECK")' % (ck.max_row + 1)])
+    return f"added sheet {title!r}: a 5 x 5 live grid; its centre is checked against {nm['per_share']}"
 
 
 def _is_formula(v) -> bool:
@@ -2632,7 +2713,7 @@ TOOLS = {
                       {"path": S, "sheet": S, "pages": S, "language": S, "ocr": S}, ["path"]),
     "read_financials": (read_financials, "Read the statements in a scanned or picture PDF (English or Arabic) as numbers by year with checks. `pages` optional. To build: spread_from_scanned (Excel), dcf_from_scanned (DCF).",
                         {"path": S, "pages": S}, ["path"]),
-    "spread_from_scanned": (spread_from_scanned, "Spread a scanned or picture financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
+    "spread_from_scanned": (spread_from_scanned, "Spread a scanned financial report (English or Arabic) into an .xlsx: numbers read are blue inputs with their page, totals are formulas, unclear numbers flagged, never guessed.",
                             {"path": S, "filename": S, "pages": S, "company": S}, ["path"]),
     "ask_md": (ask_md, "Ask the MD mid-build; it sees the whole job.",
                {"question": S, "about": S}, ["question"]),
@@ -2649,15 +2730,14 @@ TOOLS = {
                           "consensus_pe": {"type": "number"}, "market_file": S,
                           "revenue_build": {"type": "object"}, "financials": {"type": "object"},
                           "answers": {"type": "object"}}, []),
-    "edit_office_file": (edit_office_file, "Change a .docx, .xlsx or .pptx, keeping its formats. "
-                         "in_place=false: a copy. operations: [{op,...}]. "
-                         "Word: replace_text, "
-                         "tracked_replace{find,replace}, tracked_delete, tracked_insert_after, add_comment. Excel: "
-                         "set_cell{sheet,cell,value; =formula}, set_range{start,values}, clear_cell, add_row, "
-                         "delete_rows{row,count}, add_sheet, delete_sheet, freeze_panes, set_column_width{column,width}.",
+    "edit_office_file": (edit_office_file, "Edit a .docx, .xlsx or .pptx (in_place=false: a copy). operations: [{op,...}]. "
+                         "Word: replace_text, tracked_replace, tracked_delete, tracked_insert_after, "
+                         "add_comment. Excel: set_cell{sheet,cell,value; =formula}, set_range, clear_cell, "
+                         "add_row, delete_rows, add_sheet, delete_sheet, freeze_panes, "
+                         "set_column_width{column,width}, add_sensitivity{name}. replace_formula=true overwrites a formula.",
                          {"path": S, "operations": {"type": "array", "items": {"type": "object"}}, "output": S,
                           "in_place": {"type": "boolean"}}, ["path", "operations"]),
-    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} is drawn as a chart; ![caption](file.png) embeds an image.",
+    "make_pdf": (make_pdf, "Save Markdown as a PDF (`filename`). A fenced ```chart block with JSON {\"type\": bar|line|pie, \"title\", \"labels\", \"values\" or \"series\"} draws a chart; ![caption](file.png) embeds an image.",
                  {"markdown": S, "filename": S, "title": S, "paper": PAPER}, ["markdown"]),
     "convert_document": (convert_document, "Convert a document to another format (docx, pptx, xlsx, md to pdf; pdf to "
                          "docx). `to` is the target extension; `output` names the result.",
