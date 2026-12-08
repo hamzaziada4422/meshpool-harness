@@ -521,7 +521,26 @@ def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
         raise RuntimeError(f"{model} returned no JSON (finish_reason {ch.get('finish_reason')!r}, "
                            f"{len(txt)} chars of content)")
-    return _flat_ids(json.loads(txt[txt.find("{"): txt.rfind("}") + 1]))
+    return _flat_ids(loads_lenient(txt[txt.find("{"): txt.rfind("}") + 1]))
+
+
+def loads_lenient(txt: str):
+    """json.loads that mends what models actually get wrong in long JSON: a missing comma between items, a trailing comma,
+    an unclosed bracket at the end. Sonnet's 12 KB storyline had one missing comma and the whole build stopped (8 Dec
+    2026). Raises the original error when nothing mends it."""
+    try:
+        return json.loads(txt)
+    except ValueError as first:
+        t = re.sub(r",\s*([}\]])", r"\1", txt)
+        for _ in range(60):
+            try:
+                return json.loads(t)
+            except json.JSONDecodeError as e:
+                if e.msg.startswith("Expecting ',' delimiter") and 0 < e.pos <= len(t):
+                    t = t[:e.pos] + "," + t[e.pos:]
+                    continue
+                break
+        raise first
 
 
 ID_LISTS = ("prov", "title_prov", "evidence", "from", "highlight_categories", "highlight_rows")
