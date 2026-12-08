@@ -1,0 +1,41 @@
+DCF MD rubric: 6.1/10, 7 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 FAIL [blocking] revenue_build: revenue is last year's grown at Revenue growth (driver): one rate, no operating drivers. Build it from operating drivers (volume x price, customers x ARPU, capacity x utilisation x price) or from the reported segments, each driver sourced (DCF!A8)
+- M2 ok [blocking] sources: 34 inputs sourced
+- M3 ok [blocking] margins: EBITDA margin (%) (DCF!A10)
+- M4 ok [blocking] da: Depreciation and amortisation (currency m, negative) (DCF!A12)
+- M5 ok [blocking] capex: Capex (currency m, negative) (DCF!A16)
+- M6 ok [blocking] nwc: Investment in working capital (currency m, negative) (DCF!A17)
+- M7 ok [blocking] ufcf: from capex (currency m, negative) | investment in working capital (currency m, negative) | ebitda (currency m) | tax on ebit (currency m, negative; none on (DCF!A18)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (Summary!A11)
+- M8 ok [blocking] wacc_build: tax counted once, the cost of debt above the risk-free rate, the WACC between its parts (DCF!A32)
+- M9 ok [major] beta_source: A. Damodaran, NYU Stern, 2026-01-05 Damodaran's Emerging Markets unlevered beta for Total Market (without financials), c (Inputs!A49)
+- M10 ok [blocking] tv_gordon: Upside / (downside) to the market, Gordon value (Summary!A7)
+- M11 ok [blocking] tv_exit: Terminal value, exit multiple (currency m) (DCF!A52)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A54)
+- M13 ok [blocking] mid_year: Discount period (years from the last year end, mid-year convention) (DCF!A19)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A67)
+- M15 ok [blocking] per_share: Value per share, Gordon growth on Diluted shares (m) (Summary!A4)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 25 live cells (DCF!A75)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (DCF!A83)
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 ok [major] sanity: WACC 29.6%, g 7.0%, TV 45% of EV
+- M20 ok [major] scenarios: base / bull / bear behind the scenario switch
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given
+- M23 FAIL [blocking] units: value per share 2.448e+04 against a market price of 21.41: a scale factor is wrong (statements read in the wrong unit, or a conversion applied twice)
+- M24 ok [blocking] bridge_ties: debt and cash tie to the statements
+- M25 FAIL [blocking] shares_sourced: 1.0m shares is 'not read': source it (filing, date, basic plus dilution) or tie it to the statements' count (Inputs!B33)
+- M26 ok [blocking] terminal_reconcile: Gordon implies 3.8x against 6.1x (38% apart)
+- M27 FAIL [blocking] exit_peers: exit multiple 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2' names no peer set: give each peer's EV/EBITDA and the date (answer exit_multiple_source) (Inputs!B53)
+- M28 ok [blocking] rf_consistent: risk-free 27.40% on every tab (Inputs!B46)
+- M29 FAIL [blocking] research_sourced: the research tab shows no source for: risk free
+- M30 FAIL [blocking] own_gates: the engine's own release gate blocked this model (2): BLOCK: gate_market_extreme
+- M31 ok [blocking] history_tie: D&A and capex tie to the historical base
+- M32 ok [blocking] gap_explained: within 25% of the market, or no market price given
+- M33 ok [blocking] spread_filled: the spread carries revenue, operating profit, D&A, capex and working capital
+- M34 FAIL [blocking] market_driven: revenue growth at Inputs!B14 comes from the company's own history, not a sourced market view: give market_cagr (blended third-party market growth, consensus and guidance, weights shown) with market_cagr_source, revenue_method (why this build for this business) and market_triangulation, or build revenue from drivers
+- M35 ok [blocking] stale_data: last actual FY2025, valuation date 2026-12-09
+- M36 FAIL [major] structure: the workbook lacks a multiples or comps tab
+- M37 FAIL [major] primary_method: the summary does not name a primary method with its reason
+- M38 FAIL [major] football_complete: the football field lacks trading comps, precedents, the 52-week range, the broker target range
+- M40 REVIEW [major] reference_depth: Summary (summary) lacks primary method

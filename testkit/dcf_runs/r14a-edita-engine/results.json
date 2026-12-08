@@ -1,0 +1,50 @@
+{
+ "build_usd": 3.54,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1503,
+   "state": "working",
+   "error": null,
+   "build_usd": 3.536,
+   "workbook": "edita/old/Edita_DCF (2).xlsx",
+   "deck": null,
+   "rubric_score": 6.1,
+   "rubric_blocking": 7,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M23 units",
+    "M25 shares_sourced",
+    "M27 exit_peers",
+    "M29 research_sourced",
+    "M30 own_gates",
+    "M34 market_driven",
+    "M36 structure",
+    "M37 primary_method",
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": 4.1,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The share count is the typed formula '=1', source 'not read'. Equity of 18,761m, rolled to 24,475.82m, is divided by 1.0m shares, so Summary!B4 shows 24,475.82 against a market price of 21.41 and Summary!B7 shows +114,219.6% upside. It is a hard-coded plug dressed as a formula, and it fails M23 and M25. Market check!B10 inherits it, so mc_mcap, mc_ev and every market gap are 'n/a'.",
+     "Revenue is last year's figure grown at one rate, 24.0% fading to 7.0% (DCF!B6 to H6). There is no volume x price or segment build and no sourced market view. The 24.0% comes from the company's own history, not from market growth, consensus or guidance. Revenue reaches 56,270 by year 7, 2.7x FY2025, with nothing underneath it.",
+     "The exit multiple's source is 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2026-01-05'. No peer is named and no peer EV/EBITDA is shown. There is no comps tab, no precedents, and the multiple is neither dated nor ranged. It carries the exit-multiple value (29,811.32 per share, EV 23,516) and the TV cross-check.",
+     "Every headline assumption on the research tab reads 'source: MISSING', including 'risk free = 17.69%'. The tab also carries leftovers: '(review round 1) = 4' and 54 '(whole model)' rows. This is the tab the client opens to ask where a number comes from.",
+     "The engine's own release gate returned BLOCK (gate_market_extreme), a consequence of the share-count error. Checks!F3 still shows MasterCheck = OK."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
