@@ -3226,7 +3226,7 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
     story, why = (start_story if start else {}), ""
     if not start:
         _stage("planning the storyline")
-    for budget in (() if start else (24000, 24000) if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
+    for budget in (() if start else (min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
         try:
             story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
                           + (f"\n\n{findings}" if findings else "")

@@ -598,3 +598,19 @@ def test_secondary_sources_are_dropped_when_enough_primary_facts_remain():
            {"text": "c 3", "source": "Safekipedia"}, {"text": "d 4", "source": "NOAA"}]
     assert len(RS.drop_secondary(new, 2)) == 2
     assert len(RS.drop_secondary(new, 3)) == 4
+
+
+def test_a_title_figure_no_fact_holds_is_flagged_unless_the_page_shows_the_sum(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as CD
+    prs = Presentation()
+    for title, body in (("cover", "x"), ("Air refills about 400,000x faster than groundwater", "Source: USGS"),
+                        ("Air refills 3.65M / 9 = 405,555x faster", "Source: USGS"), ("Rivers hold 2,120 km3 of water", "Source: USGS")):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = title
+        sl.shapes.add_textbox(Inches(1), Inches(3), Inches(6), Inches(1)).text_frame.text = body
+    p = tmp_path / "d.pptx"
+    prs.save(str(p))
+    got = CD.numbers_unsupported(p, [{"text": "Rivers hold 2,120 km3 of water", "source": "USGS"}])
+    assert [n for n, _ in got] == [2]

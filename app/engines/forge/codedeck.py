@@ -182,6 +182,45 @@ def slide_dicts(path: Path) -> list[dict]:
     return out
 
 
+_NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|x|×|bn|b|m|k|million|billion|trillion|km3|km³|years?|days?)?", re.I)
+_SHOWN = re.compile(r"[=÷×]|\bderived\b|\bcalc|\bcomputed\b|\bour (?:own )?(?:arithmetic|estimate)\b|\b\d[\d,.]*\s*(?:/|÷)\s*\d", re.I)
+
+
+def _norm_num(t: str) -> str:
+    t = t.replace(",", "")
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
+def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
+    """Headline figures (a page's title) that no fact holds and whose page shows no arithmetic: the writer derived them
+    itself (the 400,000x headline on a residence time that conflicted with NOAA's). Each is a finding on its page."""
+    try:
+        from pptx import Presentation
+        have = set()
+        for f in facts:
+            for m in _NUM.finditer(str(f.get("text") or "")):
+                have.add(_norm_num(m.group(1)))
+        out = []
+        for i, sl in enumerate(Presentation(str(path)).slides, 1):
+            if i == 1:
+                continue
+            texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+            if not texts:
+                continue
+            title, body = texts[0], " ".join(texts[1:])
+            if _SHOWN.search(title + " " + body):
+                continue
+            bad = sorted({m.group(1) for m in _NUM.finditer(title)
+                          if len(re.sub(r"\D", "", m.group(1))) >= 2 and _norm_num(m.group(1)) not in have
+                          and not re.fullmatch(r"(19|20)\d\d", m.group(1))})
+            if bad:
+                out.append((i, "the title's figure " + ", ".join(bad) + " is in no fact and the page shows no arithmetic: take it from "
+                               "a fact id, or compute it in the script from fact values and show the sum in the Source line"))
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
 def structured_checks(path: Path) -> list[tuple[int, str]]:
     """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
     try:
@@ -363,7 +402,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
-        issues = lint_file(pptx, brief) + structured_checks(pptx)
+        issues = lint_file(pptx, brief) + structured_checks(pptx) + numbers_unsupported(pptx, facts)
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:
