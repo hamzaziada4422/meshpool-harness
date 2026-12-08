@@ -394,7 +394,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_SEARCH_CACHE_S` | `600` | `web.py` | Answers are kept for ten minutes (MH_SEARCH_CACHE_S, 0 turns it off): the same question asked again, by the agent or by a retry, costs no query. Keyed on... |
 | `MH_SEARCH_IGNORED` |  | `core/tools.py` | 1: search also looks in files git ignores. |
 | `MH_SEARCH_S` | `6` | `web.py` | MH_SEARCH_S: seconds one tier of search engines may take before the slow ones are left behind (default 6). |
-| `MH_SELF_LEARN` | `1` | `skill_learn.py` | Not described yet. |
+| `MH_SELF_LEARN` | `1` | `skill_learn.py` | 0 turns off the background review of whole turns that saves facts and skills (memory off also stops it). |
 | `MH_SESSION_HEADERS` |  | `core/wire.py` | 1 adds a session_id header, from the task id, to model requests. |
 | `MH_SESSION_ID` |  | `agent/core.py`, `cli.py` | Set by meshpool from --session-id: the id of the new session. |
 | `MH_SESSION_NAME` |  | `agent/core.py`, `cli.py` | Set by meshpool from --name: the session's title. |
