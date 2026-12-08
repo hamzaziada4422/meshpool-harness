@@ -587,9 +587,13 @@ def write_spread(ws, row: int, sp: Spread, order=("IS", "BS", "CF"), name_prefix
                     if cell.value is None:
                         continue
                     parts = DERIVED[key][2]
-                    expr = "=" + "".join(("+" if sg > 0 else "-") + f"{c}{where[k]}" for sg, k in parts
-                                         if k in where).lstrip("+")
-                    B._f(ws, f"{c}{r}", expr, fmt)
+                    if key.startswith("other_"):      # a disclosed residual of reported totals, held as a labelled input
+                        B.input_cell(ws, f"{c}{r}", cell.value, fmt)   # so it is not a formula that absorbs any imbalance
+                        ws[f"{c}{r}"].comment = Comment("Residual of reported totals: " + DERIVED[key][3], "meshpool")
+                    else:
+                        expr = "=" + "".join(("+" if sg > 0 else "-") + f"{c}{where[k]}" for sg, k in parts
+                                             if k in where).lstrip("+")
+                        B._f(ws, f"{c}{r}", expr, fmt)
                 elif cell.value is not None:
                     B.input_cell(ws, f"{c}{r}", cell.value, fmt)
                     ws[f"{c}{r}"].comment = Comment(cell.source() + f"\n{cell.url}", "SEC EDGAR")
