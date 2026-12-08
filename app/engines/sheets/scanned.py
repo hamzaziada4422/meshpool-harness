@@ -1573,7 +1573,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
     aset.checks["tv_share"] = MC.tv_share_of(p)
     write_research_tab(wb, aset)
     try:
-        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)))
+        from engines.sheets import multiples as _MU
+        _MU.write_multiples_tabs(wb, A.get("_answers") or {})
+    except Exception as _e:  # noqa: BLE001 - the extra tabs are findings, not a reason to stop the build
+        from meshpool_harness.core.swallowed import swallowed
+        swallowed(_e, "engines.sheets.scanned.multiples")
+    try:
+        write_summary_tab(wb, company, bool(getattr(mkt[0], 'price', None)), A.get("_answers") or {})
     except Exception as _e:  # noqa: BLE001 - the summary is a reading aid; the model stands without it
         from meshpool_harness.core.swallowed import swallowed
         swallowed(_e, "engines.sheets.scanned.summary")
@@ -2356,7 +2362,7 @@ _FEEDS = (("revenue|volume|price|subscri|growth, first|fade", "Revenue build (DC
           ("mid-year|valuation date|year end", "Discounting"), ("scenario|bull|bear", "Scenario switch"))
 
 
-def write_summary_tab(wb, company: str = "", price_given: bool = False) -> None:
+def write_summary_tab(wb, company: str = "", price_given: bool = False, answers: dict | None = None) -> None:
     """Summary, placed right after the Cover: the value against the market first, the drivers that matter, a football
     field, then the map of every assumption with its value, source and reason and where it enters the forecast. Every
     figure is a live link to the model, so the page cannot disagree with it."""
@@ -2411,10 +2417,15 @@ def write_summary_tab(wb, company: str = "", price_given: bool = False) -> None:
     if has("dcf_per_share") and has("dcf_per_share_exit"):
         methods.append({"label": "DCF: Gordon growth to exit multiple", "low": "=MIN(dcf_per_share,dcf_per_share_exit)",
                         "high": "=MAX(dcf_per_share,dcf_per_share_exit)"})
+    for lab, lo, hi in (("Trading multiples of named peers", "mv_low", "mv_high"), ("Precedent transactions", "pt_low", "pt_high")):
+        if has(lo) and has(hi):
+            methods.append({"label": lab, "low": f"=MIN({lo},{hi})", "high": f"=MAX({lo},{hi})"})
     if methods:
         info = B.football_field(ws, r, methods, marker={"label": "Market price", "value": "=mc_price"} if has("mc_price") and price_given else None,
                                 anchor=f"F3")
         r = info["last_row"] + (4 if info.get("marker") else 2)
+    from engines.sheets import multiples as _MU2
+    r = _MU2.write_triangulation(ws, wb, r, answers or {})
     B.section(ws, r, "Assumptions and drivers: value, source, reason, and where each enters the forecast", 5)
     r += 1
     B.header(ws, r, ["Assumption", "Value", "Source", "Reason", "Feeds"])
