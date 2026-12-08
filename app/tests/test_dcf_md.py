@@ -447,6 +447,8 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     assert failed and "beta_unlevered_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_unlevered_source": "x" * 40}, **kw)
     assert failed and "between 0.2 and 3" in text
+    text, failed = O._dcf_from_scanned_now(None, answers={"debt_m": 4703}, **kw)
+    assert failed and "debt_m_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={
         "beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)",
         "exit_multiple": 11.0, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026"},
@@ -510,3 +512,17 @@ def test_dcf_facts_reads_the_workbooks_named_cells():
     assert f["wacc"]["cell"] == "dcf_wacc" and f["wacc"]["text"].endswith("%")
     assert fact_line(f, "wacc", "WACC").startswith("WACC ")
     assert fact_line(f, "nope") == ""
+
+
+def test_engagement_remembers_the_latest_workbook_for_the_deck(tmp_path, monkeypatch):
+    from engines.review import engagement as EG
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "mh"))
+    proj = tmp_path / "proj"
+    proj.mkdir()
+    x = proj / "a.xlsx"
+    x.write_bytes(b"x")
+    assert EG.workbook(proj) == ""
+    EG.note(proj, "workbook", "Co: built", str(x))
+    assert EG.workbook(proj) == str(x)
+    x.unlink()
+    assert EG.workbook(proj) == ""
