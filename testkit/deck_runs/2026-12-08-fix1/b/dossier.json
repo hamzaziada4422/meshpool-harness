@@ -1,0 +1,247 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Whether a mid-size European grocery retailer should launch a quick commerce (q-commerce) operation, and if so how to enter and position it.",
+  "market": {
+   "name": "Quick commerce (grocery)",
+   "geography": "Europe"
+  },
+  "questions": [
+   "What is the realistic addressable demand for 10-30 minute grocery delivery in the specific European markets where this grocer operates, and how much of it is incremental versus cannibalised from existing stores?",
+   "Which European q-commerce players have reached contribution-margin breakeven, under what basket sizes, delivery fees, and rider-cost models, and what does that imply for a mid-size entrant?",
+   "What is the unit economics of a dark-store-led model versus a store-picking model for a mid-size grocer with an existing store estate, including pick/pack cost, last-mile cost per order, and required orders per hour?",
+   "How have European grocers that partnered with or acquired q-commerce platforms (e.g. through white-label or marketplace arrangements) performed versus those that built in-house, and what exit or scaling risks emerged?",
+   "What regulatory and labour risks (rider employment classification, dark-store permitting, urban congestion rules) could change the cost base in target cities over the next 2-3 years?",
+   "What is the defensive cost of not entering \u2014 how quickly could q-commerce players erode this grocer's urban convenience and top-up shopping missions, and which customer segments are most at risk?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What is the realistic addressable demand for 10-30 minute grocery delivery in the specific European markets where this grocer operates, and how much of it is incremental versus cannibalised from existing stores?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Which European q-commerce players have reached contribution-margin breakeven, under what basket sizes, delivery fees, and rider-cost models, and what does that imply for a mid-size entrant?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the unit economics of a dark-store-led model versus a store-picking model for a mid-size grocer with an existing store estate, including pick/pack cost, last-mile cost per order, and required orders per hour?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "sources": [
+    "https://www.mwpvl.com/html/online_grocery_order_fulfillment_cost_comparison.html",
+    "https://warehousingcosts.com/guides/last-mile-delivery-costs"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How have European grocers that partnered with or acquired q-commerce platforms (e.g. through white-label or marketplace arrangements) performed versus those that built in-house, and what exit or scaling risks emerged?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "sources": [
+    "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+    "https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What regulatory and labour risks (rider employment classification, dark-store permitting, urban congestion rules) could change the cost base in target cities over the next 2-3 years?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "sources": [
+    "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+    "https://www.coherentmarketinsights.com/industry-reports/europe-quick-e-commerce-market"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the defensive cost of not entering \u2014 how quickly could q-commerce players erode this grocer's urban convenience and top-up shopping missions, and which customer segments are most at risk?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "For picking of online orders, operators manually batch pick 5 orders per trip to a pick cart as they walk through the dark store. (Source: mwpvl.com, Online Grocery Order Fulfillment Cost Comparison; https://www.mwpvl.com/html/online_grocery_order_fulfillment_cost_comparison.html)",
+   "passage": "S8.p29",
+   "source": "mwpvl.com, Online Grocery Order Fulfillment Cost Comparison",
+   "url": "https://www.mwpvl.com/html/online_grocery_order_fulfillment_cost_comparison.html",
+   "tier": 3,
+   "research": true,
+   "question": "What is the unit economics of a dark-store-led model versus a store-picking model for a mid-size grocer with an existing store estate, including pick/pack cost, last-mile cost per order, and required orders per hour?"
+  },
+  {
+   "id": "F4",
+   "text": "From the table above we conclude that 76 seconds of labor is required for Scenario 4 at a cost of $0.50 per retail unit. (Source: mwpvl.com, Online Grocery Order Fulfillment Cost Comparison; https://www.mwpvl.com/html/online_grocery_order_fulfillment_cost_comparison.html)",
+   "passage": "S8.p29",
+   "source": "mwpvl.com, Online Grocery Order Fulfillment Cost Comparison",
+   "url": "https://www.mwpvl.com/html/online_grocery_order_fulfillment_cost_comparison.html",
+   "tier": 3,
+   "research": true,
+   "question": "What is the unit economics of a dark-store-led model versus a store-picking model for a mid-size grocer with an existing store estate, including pick/pack cost, last-mile cost per order, and required orders per hour?"
+  },
+  {
+   "id": "F5",
+   "text": "Divide labor cost across stop count and driver-side cost alone lands at $1.30-$2.40 per package before vehicle, fuel, dispatch software, and overhead are layered in. (Source: warehousingcosts.com, Last-Mile Delivery Costs (2026): Per-Package Rates, Surcharges & Regional Carrier Savings, 2026-08-10; https://warehousingcosts.com/guides/last-mile-delivery-costs)",
+   "passage": "S6.p6",
+   "source": "warehousingcosts.com, Last-Mile Delivery Costs (2026): Per-Package Rates, Surcharges & Regional Carrier Savings, 2026-08-10",
+   "url": "https://warehousingcosts.com/guides/last-mile-delivery-costs",
+   "tier": 3,
+   "research": true,
+   "question": "What is the unit economics of a dark-store-led model versus a store-picking model for a mid-size grocer with an existing store estate, including pick/pack cost, last-mile cost per order, and required orders per hour?"
+  },
+  {
+   "id": "F6",
+   "text": "However, niche and regional platforms such as Wolt (Nordics, acquired by DoorDash) and Everli (Italy, Poland, France) continue to operate through partnerships with supermarkets. (Source: researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Produ; https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast)",
+   "passage": "S12.p25",
+   "source": "researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Product Type, Payment Mode, Age Group, Location, Business Model, and Delivery Time - Databook Q1 2026 Update",
+   "url": "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+   "tier": 3,
+   "research": true,
+   "question": "How have European grocers that partnered with or acquired q-commerce platforms (e.g. through white-label or marketplace arrangements) performed versus those that built in-house, and what exit or scaling risks emerged?"
+  },
+  {
+   "id": "F7",
+   "text": "In contrast, Germany-based Flink remains active in approximately 90 cities but is now exploring funding options and even a potential sale, despite achieving EBITDA profitability in 2024, which highlights the capital intensity and thin margins of the model. (Source: researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Produ; https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast)",
+   "passage": "S12.p2",
+   "source": "researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Product Type, Payment Mode, Age Group, Location, Business Model, and Delivery Time - Databook Q1 2026 Update",
+   "url": "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+   "tier": 3,
+   "research": true,
+   "question": "How have European grocers that partnered with or acquired q-commerce platforms (e.g. through white-label or marketplace arrangements) performed versus those that built in-house, and what exit or scaling risks emerged?"
+  },
+  {
+   "id": "F8",
+   "text": "In fact, it appears most, if not all, of the biggest European q-commerce players have relationships with major grocers. (Source: pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market | PYMNTS.co, 2022-10-21; https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/)",
+   "passage": "S9.p9",
+   "source": "pymnts.com, Exits, Partnerships Signal Ongoing Shakeup In Competitive EU Q-Commerce Market | PYMNTS.com, 2022-10-21",
+   "url": "https://www.pymnts.com/news/cross-border-payments/europe/2022/exits-partnerships-signal-ongoing-shakeup-in-competitive-eu-q-commerce-market/",
+   "tier": 3,
+   "research": true,
+   "question": "How have European grocers that partnered with or acquired q-commerce platforms (e.g. through white-label or marketplace arrangements) performed versus those that built in-house, and what exit or scaling risks emerged?"
+  },
+  {
+   "id": "F9",
+   "text": "Amsterdam and Barcelona have already restricted or banned dark stores in residential areas, prompting q-commerce operators to relocate to industrial zones or convert to conventional warehouses or stores. (Source: researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Produ; https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast)",
+   "passage": "S12.p10",
+   "source": "researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Product Type, Payment Mode, Age Group, Location, Business Model, and Delivery Time - Databook Q1 2026 Update",
+   "url": "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory and labour risks (rider employment classification, dark-store permitting, urban congestion rules) could change the cost base in target cities over the next 2-3 years?"
+  },
+  {
+   "id": "F10",
+   "text": "In Paris, France\u2019s Conseil d\u2019\u00c9tat ruled in 2023 that dark stores are \u201cwarehouses\u201d under planning rules, giving the city greater control over their location and permitting. (Source: researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Produ; https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast)",
+   "passage": "S12.p11",
+   "source": "researchandmarkets.com, Europe Quick Commerce Market Size & Forecast by Value and Volume Across 100+ KPIs by Product Type, Payment Mode, Age Group, Location, Business Model, and Delivery Time - Databook Q1 2026 Update",
+   "url": "https://www.researchandmarkets.com/reports/6232815/europe-quick-commerce-market-size-and-forecast",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory and labour risks (rider employment classification, dark-store permitting, urban congestion rules) could change the cost base in target cities over the next 2-3 years?"
+  },
+  {
+   "id": "F11",
+   "text": "Stricter regulations on operating dark stores in residential areas, grocer licensing norms or mandatory employment benefits for gig workers can negatively impact costs and services for some players. (Source: coherentmarketinsights.com, Europe Quick E-Commerce (Quick Commerce) Market Size, 2033, 2026-04-27; https://www.coherentmarketinsights.com/industry-reports/europe-quick-e-commerce-market)",
+   "passage": "S21.p27",
+   "source": "coherentmarketinsights.com, Europe Quick E-Commerce (Quick Commerce) Market Size, 2033, 2026-04-27",
+   "url": "https://www.coherentmarketinsights.com/industry-reports/europe-quick-e-commerce-market",
+   "tier": 3,
+   "research": true,
+   "question": "What regulatory and labour risks (rider employment classification, dark-store permitting, urban congestion rules) could change the cost base in target cities over the next 2-3 years?"
+  }
+ ],
+ "changes": [
+  {
+   "change": "Regulatory reclassification of dark stores as warehouses in Paris, giving the city greater control over location and permitting.",
+   "when": "2023",
+   "evidence": [
+    "F10"
+   ],
+   "affects": [
+    "capex",
+    "leases",
+    "depreciation",
+    "working capital"
+   ],
+   "so_what": "Model must reflect potential relocation or conversion costs, higher lease/permitting costs, and possible asset write-downs or accelerated depreciation."
+  },
+  {
+   "change": "Restrictions or bans on dark stores in residential areas in Amsterdam and Barcelona, forcing relocation to industrial zones or conversion to conventional warehouses/stores.",
+   "when": "not specified",
+   "evidence": [
+    "F9"
+   ],
+   "affects": [
+    "capex",
+    "leases",
+    "depreciation",
+    "revenue mix",
+    "margins"
+   ],
+   "so_what": "Adjust capex for relocation/conversion, lease costs for industrial zones, depreciation for new assets, and revenue mix/margins for potential shift to conventional retail."
+  },
+  {
+   "change": "Stricter regulations on dark store operations, grocer licensing norms, or mandatory employment benefits for gig workers.",
+   "when": "not specified",
+   "evidence": [
+    "F11"
+   ],
+   "affects": [
+    "margins",
+    "working capital",
+    "tax"
+   ],
+   "so_what": "Model must incorporate higher labor costs, licensing fees, and potential tax changes affecting margins and working capital."
+  }
+ ],
+ "open": [
+  "What is the realistic addressable demand for 10-30 minute grocery delivery in the specific European markets where this grocer operates, and how much of it is incremental versus cannibalised from existing stores?",
+  "Which European q-commerce players have reached contribution-margin breakeven, under what basket sizes, delivery fees, and rider-cost models, and what does that imply for a mid-size entrant?",
+  "What is the defensive cost of not entering \u2014 how quickly could q-commerce players erode this grocer's urban convenience and top-up shopping missions, and which customer segments are most at risk?"
+ ],
+ "seconds": 87.1,
+ "failures": [
+  {
+   "what": "search: Getir Gorillas Flink profitability breakeven Europe",
+   "why": "search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Bing: Bing is resting after a rate limit; metasearch: ddgs is busy: too many searches in a row; Yahoo: Yahoo answered 500; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "https://racklify.com/encyclopedia/category-incrementality-vs-cannibalization-how-to-tell-the-difference/",
+   "why": "could not reach racklify.com: timed out"
+  }
+ ]
+}
