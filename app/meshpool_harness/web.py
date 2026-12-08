@@ -1344,6 +1344,12 @@ def research(question: str, queries: list | None = None, max_sources: int = 6, r
         pass
     finally:
         ex.shutdown(wait=False, cancel_futures=True)
+    for f, r in futs.items():                      # a page read that finished while the loop stopped is not dropped:
+        if f.done() and not f.cancelled() and r["url"] not in pages:    # the filings are never left in "Other results"
+            try:
+                pages[r["url"]] = f.result()
+            except Exception as _e:                # noqa: BLE001 - a dead source is skipped, not fatal
+                swallowed(_e, "web.research.late")
     out, n, budget = [], 0, max(1200, 16000 // max_sources)
     for r in ranked:
         p = pages.get(r["url"])
