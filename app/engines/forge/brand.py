@@ -750,7 +750,7 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
                      "fonts and logo.")
     logo_on_master = bool(logo and tdeck is ld and any(p == part for p, *_ in ld["pics_master"]))
     sizes = sorted({f"{dd['w_in']:.2f} x {dd['h_in']:.2f} in" for dd in decks})
-    return {"id": out.name if folder else pid, "name": name or nm or "", "footer": footer or "", "colors": colors,
+    prof = {"id": out.name if folder else pid, "name": name or nm or "", "footer": footer or "", "colors": colors,
             "fonts": fonts, "logo": logo, "logo_on_master": logo_on_master, "template": template,
             "template_mode": "master" if template else "forge", "master_note": "" if template else why,
             "master_corner": corner, "strict_master": strict, "follow_exactly": strict,
@@ -759,6 +759,12 @@ def learn(paths: list[str], name: str | None = None, folder: str | None = None) 
             "found": {"theme": theme, "top_colors": [h for h, _ in usage.most_common(12)],
                       "fonts_used": [f for f, _ in used.most_common(6)], "slide_sizes": sizes},
             "notes": notes, "problems": [] if strict else check_roles(colors)}
+    try:                                    # the company skill: keyed indexes of the master, built once here
+        from . import company_skill as CS
+        prof = CS.build_for_profile(prof, out)
+    except Exception as e:  # noqa: BLE001 - onboarding still succeeds; the skill can be rebuilt from Settings
+        prof["notes"] = list(prof["notes"]) + [f"The company skill could not be built ({type(e).__name__}); decks still use the look."]
+    return prof
 
 
 # ------------------------------------------------------------------ the store
