@@ -190,7 +190,7 @@ def test_an_incomplete_earlier_year_is_left_out_and_a_debt_total_is_kept(tmp_pat
     assert fin.value("long_debt", 2025) == 30 and any("FY2023 is left out" in n for n in fin.notes)
 
 
-def test_every_gap_comes_back_in_one_message_and_the_next_call_builds_with_them_flagged(tmp_path, monkeypatch):
+def test_every_gap_is_listed_together_and_the_file_is_built_with_them_flagged(tmp_path, monkeypatch):
     """A run must not spend its cap on serial rejections (r10): one pass lists every gap, and a file always comes out."""
     import json
     import test_dcf_md as TD
@@ -207,9 +207,8 @@ def test_every_gap_comes_back_in_one_message_and_the_next_call_builds_with_them_
     args = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
                 financials=spec, revenue_build=dict(TD.SPEC_BUILD))
     text, failed = O._dcf_from_scanned_now(None, answers=dict(ans), **args)
-    assert failed and all(k in text for k in ("beta_unlevered_source", "debt_weight_source", "exit_multiple_source", "cost_of_debt_source"))
-    text, failed = O._dcf_from_scanned_now(None, answers=dict(ans), **args)
     assert not failed, text
+    assert all(k in text for k in ("beta_unlevered_source", "debt_weight_source", "exit_multiple_source", "cost_of_debt_source"))
     ws = load_workbook(proj / "ex.xlsx")["Checks"]
     assert "Open items" in str(ws["C2"].value) and "beta_unlevered_source" in str(ws["C2"].value)
 

@@ -1114,6 +1114,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     statements_url = src_url = ""
     from engines.sheets import scanned as _SN
     sec_auto = False
+    open_gaps_: list = []
     path_given = bool((path or "").strip())
     if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
         got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
@@ -1220,13 +1221,13 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             gaps_ = gaps_ + _stage_gaps(revenue_build, ans0)
         if gaps_:                                  # every gap in one message; the third call builds with them flagged
             if _strike(company, ticker) < _STRIKE_LIMIT:
-                return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again "
-                        "(the next call builds the workbook with these left out and flagged on the Checks tab).", True)
+                return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again.", True)
             for k_, _m in gaps_:
                 if k_:
                     ans0.pop(k_, None)
                     ans0.pop(k_ + "_source", None)
             ans0["_build_gaps"] = [m for _, m in gaps_]
+            open_gaps_ = [m for _, m in gaps_]
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
@@ -1264,7 +1265,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
-            return f"Could not build the DCF from {p.name}: {short}", True
+            return _no_years_or(p.name, e, short), True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
@@ -1292,7 +1293,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         except Exception:  # noqa: BLE001, S110
             pass
     try:
-        return _dcf_summary(res, p, statements_url, filename)
+        out_, err_ = _dcf_summary(res, p, statements_url, filename)
+        if open_gaps_ and not err_:
+            out_ += (" OPEN ITEMS, left out of this build and flagged on its Checks tab: " + "; ".join(open_gaps_)
+                     + ". Research them and call dcf_from_scanned again with them (the rebuild replaces this file).")
+        return out_, err_
     except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
         try:
             from meshpool_harness import incidents as _IN
@@ -1409,7 +1414,7 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
-_STRIKE_LIMIT = 2                                # a build is refused once for fixable gaps; the next call builds with them flagged
+_STRIKE_LIMIT = 1                                # fixable gaps never refuse a build: it is made with them flagged, and the reply lists them
 _STRIKES: dict = {}
 
 
@@ -1505,6 +1510,17 @@ ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-
                "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
                "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
                "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
+
+
+def _no_years_or(name, e, short) -> str:
+    """A reader that found no statement years says what to do next, not a bare error: read the statements as text and pass them."""
+    if "no statement years were read" in str(e):
+        from engines.sheets import scanned as _SN
+        return (f"Not built: no statement years could be read from {name} (the pages are not a clean income statement, balance "
+                "sheet and cash flow). Do not build the model another way: open the statements with read_document (the pages "
+                "with the income statement, balance sheet and cash flow), then call dcf_from_scanned again with financials "
+                "in this shape: " + _SN.SPEC_FORMAT)
+    return f"Could not build the DCF from {name}: {short}"
 
 
 def _pack_handoff(company, ticker) -> dict:
