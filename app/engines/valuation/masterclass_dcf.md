@@ -21,8 +21,15 @@ Research: the 2 to 4 drivers the company reports: subscriptions and net revenue 
 (industrial, consumer), capacity x utilisation x price (plants), loans x yield (banks, valued on excess return).
 Anchor year 1 on company guidance (revenue, margin, free cash flow ranges) and year-to-date actuals; show a check that
 year-1 FCF reconciles to the guidance midpoint within a stated tolerance.
+Pick the build by business type and say why in the workbook (answer `revenue_method`): SaaS customers x ARPU x retention;
+consumer or telecom population x penetration x ARPU; industrial volume x price or end-market growth; bank loans x yield;
+retail stores x sales per store. History never drives growth: it only sanity-checks it.
+Research the market: size (TAM/SAM) and growth from named industry reports and consensus, company guidance, population
+or customer data. Blend the reliable sources into one CAGR with the weights shown (answers `market_cagr`,
+`market_cagr_source`). Show the triangulation of top-down, bottom-up and consensus (`market_triangulation`) and explain
+any gap between them.
 Formula: revenue = driver A x driver B each year; growth fades to the terminal rate in the last year.
-Gate: revenue is a formula of labelled drivers, not a growth plug; the reconcile check shows TRUE.
+Gate (M1, M34): revenue is a formula of labelled drivers or starts from a sourced market CAGR, never the company's own past growth alone; the reconcile check shows TRUE.
 
 ## Stage 3. Margins, D&A, capex, working capital, SBC (gate: M3-M6, M31)
 Research: margin history, mature-peer margin, D&A and capex as % of revenue, working capital days or % of revenue.

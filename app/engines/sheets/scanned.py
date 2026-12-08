@@ -1099,6 +1099,18 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         cx_a.low, cx_a.high = min(cx_a.value), max(cx_a.value)
         cx_a.status = _DV.Status.USER
         cx_a.reason += f" The last forecast year's capex is the user's: {answers['capex_end']:.1%} of revenue."
+    mc_ = answers.get("market_cagr")
+    if isinstance(mc_, float) and aset.get("revenue_growth") is not None and aset.get("terminal_growth") is not None:
+        rg_a = aset["revenue_growth"]             # growth starts from the blended market view; history is the sanity check
+        rg_a.value = _DV._fade(mc_, aset["terminal_growth"].at(0), forecast_years)
+        rg_a.low, rg_a.high = min(rg_a.value), max(rg_a.value)
+        rg_a.reason = (f"Year 1 growth is the blended market growth of {mc_:.1%} ({_ans_label('market_cagr', answers)}), "
+                       f"not the company's own past; it fades to terminal growth by year {forecast_years}. "
+                       + ("Method: " + answers["revenue_method"] + " " if answers.get("revenue_method") else "")
+                       + ("Triangulation: " + answers["market_triangulation"] + " " if answers.get("market_triangulation") else "")
+                       + "Reported history is a sanity check on this rate, not its source.")
+        rg_a._source_label = _ans_label("market_cagr", answers)
+        rg_a.status = _DV.Status.USER
     ronic_ = _ronic_for(fin, answers, aset)
     if ronic_ and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}):
         from engines.valuation import rules as _RU0

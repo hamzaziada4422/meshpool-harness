@@ -264,7 +264,7 @@ def test_the_scanned_dcf_passes_the_apps_own_final_gate(scanned):
     g = integrity.final_gate(str(scanned["vp"]["path"]))
     assert g["status"] == "pass", g
     g = integrity.final_gate(str(scanned["one"]["path"]))
-    assert g["status"] == "fail" and len(g["problems"]) == 1 and "revenue_build" in g["problems"][0], g
+    assert g["status"] == "fail" and len(g["problems"]) == 2 and "revenue_build" in g["problems"][0], g
 
 
 # ---- researched financials: the engine builds a company with no scanned report ----------------------------------------
@@ -641,3 +641,31 @@ def test_a_researched_dcf_has_a_filled_spread_and_a_summary_first(tmp_path, monk
     wb.save(proj / "empty.xlsx")
     st = {i["key"]: i["status"] for i in dcf_md.grade(str(proj / "empty.xlsx"))["items"]}
     assert st["spread_filled"] == "fail"
+
+
+
+@lo
+def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned, tmp_path):
+    """Growth taken from the company's own past is the extrapolation an MD rejects; a blended, sourced market CAGR with
+    its method and triangulation replaces it."""
+    import copy
+    from engines.valuation import dcf_md
+    from engines.sheets import scanned as SN
+    import test_valuation_engine as TV
+    assert _status(dcf_md.grade(scanned["one"]["path"]))["market_driven"] == "fail"
+    mp = pytest.MonkeyPatch()
+    for k, v in OFFLINE.items():
+        mp.setenv(k, v)
+    try:
+        fin = copy.deepcopy(TV._report())
+        fin.currency = "USD"
+        ans = {"market_cagr": 0.05, "market_cagr_source": "Blend: industry report 4.5% (50%), consensus 5.5% (30%), guidance 5% (20%), Nov 2026",
+               "revenue_method": "Software: customers x ARPU x retention", "market_triangulation": "Top-down 4.8%, bottom-up 5.2%, consensus 5.5%"}
+        peers = {"exit_multiple": 4.8, "_why": {"exit_multiple": "Given by the user, sourced: peer median EV/EBITDA, Adobe 22.0x "
+                 "Intuit 21.0x Autodesk 19.0x, Nov 2026, Bloomberg; haircut for a smaller peer"}}
+        out = SN.build_dcf(fin, tmp_path / "mkt.xlsx", assumptions=peers, market={"country": "United States", "answers": ans,
+                                                               "industry": "Software (System & Application)"})
+    finally:
+        mp.undo()
+    g = dcf_md.grade(out["path"])
+    assert _status(g)["market_driven"] == "pass", dcf_md.report(g)

@@ -81,6 +81,8 @@ ITEMS = [
      "blocking"),
     ("M33", "spread_filled", "The historical spread carries revenue, operating profit, D&A, capex and working capital for "
      "every historical year", "blocking"),
+    ("M34", "market_driven", "Revenue growth starts from a sourced market view or a driver build, never from the company's "
+     "own history alone", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -737,6 +739,10 @@ SCANNED_FIX = {
                    "terminal-year capex that is a multiple of history.",
     "spread_filled": "the statements you pass must carry every core line for every historical year (revenue, operating "
                      "income, da, capex, receivables, payables, inventory): research the missing years and call again.",
+    "market_driven": "research the market (size, growth, consensus, guidance) and call again with market_cagr + "
+                     "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
+                     "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
+                     "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
     "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
                      "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
                      "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "
