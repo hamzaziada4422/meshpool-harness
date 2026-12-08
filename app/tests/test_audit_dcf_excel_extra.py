@@ -106,3 +106,26 @@ def test_year_one_revenue_sits_on_the_evidence_the_model_gives(tmp_path, monkeyp
     ws = load_workbook(res["path"], data_only=False)["Inputs"]
     r = next(r for r in range(1, ws.max_row + 1) if str(ws.cell(r, 1).value).startswith("Revenue growth, first forecast"))
     assert abs(float(ws.cell(r, 2).value) - 0.30) < 0.005
+
+
+def test_revenue_from_reported_segments_gets_its_own_tab_and_ties_to_the_dcf(tmp_path, monkeypatch):
+    import test_dcf_md as TD
+    import test_valuation_engine as TV
+    from engines.sheets import scanned as SN
+    from openpyxl import load_workbook
+
+    for k, v in TD.OFFLINE.items():
+        monkeypatch.setenv(k, v)
+    fin = TV._egp()
+    rev = abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6
+    segs = [{"name": "Domestic", "revenue_m": rev * 0.7, "volume_growth": 0.05, "price_growth": 0.08, "source": "Segment note p.31, FY2025 annual report"},
+            {"name": "Export", "revenue_m": rev * 0.3, "volume_growth": 0.10, "price_growth": 0.12, "source": "Segment note p.31, FY2025 annual report"}]
+    res = SN.build_dcf(fin, tmp_path / "seg.xlsx", market={"country": "Egypt", "industry": "Apparel", "revenue_build": {"segments": segs}})
+    assert res["revenue_build"]["used"], res["revenue_build"]
+    wb = load_workbook(res["path"])
+    assert "Revenue build" in wb.sheetnames
+    labs = [str(c.value) for c in wb["Revenue build"]["A"] if c.value]
+    assert "Domestic: revenue" in labs and "Largest gap over the forecast" in labs
+    bad = SN.build_dcf(TV._egp(), tmp_path / "bad.xlsx", market={"country": "Egypt", "industry": "Apparel", "revenue_build": {
+        "segments": [dict(segs[0], revenue_m=rev * 0.2), dict(segs[1], revenue_m=rev * 0.2)]}})
+    assert not bad["revenue_build"]["used"] and "add up" in bad["revenue_build"]["why"]

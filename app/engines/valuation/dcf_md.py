@@ -783,7 +783,8 @@ SCANNED_FIX = {
     "revenue_build": ("revenue grows at one rate, which an MD sends back: find the volume the company reports (units "
                       "sold, customers, subscribers, stores, tonnes) and its price or mix trend in the filing or "
                       "investor presentation, then call dcf_from_scanned again with the same arguments and "
-                      "revenue_build={\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
+                      "revenue_build={\"segments\": [{\"name\": ..., \"revenue_m\": <last actual>, \"volume_growth\": 0.05, \"price_growth\": 0.03, "
+                      "\"source\": \"<note, page, date>\"}, ...] (the reported segments, adding up to total revenue) or {\"volume_label\": \"Subscribers (m)\", \"volume\": <last actual>, "
                       "\"volume_growth\": 0.06, \"price_label\": \"Revenue per subscriber\", \"price_growth\": "
                       "0.03, \"source\": \"<document, page, date>\", \"rationale\": \"<why these rates>\"}"),
 }

@@ -1448,8 +1448,9 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
             + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
                "for the filings, guidance, broker targets and the market growth it finds. ")
             + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
-               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (volume x price from the reported "
-            "segments or units) plus the research as answers, every figure with its source: " + ANSWER_PACK
+               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (the reported segments: {\"segments\": [{\"name\", \"revenue_m\" (last actual, adding up to total "
+            "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
+            "plus the research as answers, every figure with its source: " + ANSWER_PACK
             + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
             "operating_income, da and capex for every year, not only the last.")
 
