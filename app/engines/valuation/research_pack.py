@@ -1061,8 +1061,11 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
     best = freshness(pack, today)["newest_actual"]
     floor = best["end"] if best else ""
     found = 0
-    for q in qs:
-        for r in _try(pack, f"chase:{q[:34]}", src.search, q, 8) or []:
+    from concurrent.futures import ThreadPoolExecutor
+    with ThreadPoolExecutor(max_workers=4) as ex:
+        results = list(ex.map(lambda q: _try(pack, f"chase:{q[:34]}", src.search, q, 8) or [], qs))
+    for q, rows in zip(qs, results):
+        for r in rows:
             u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
             blob = f"{title} {desc} {urllib.parse.unquote(u)}"
             low = blob.lower()
@@ -1072,7 +1075,7 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
             if not re.search(r"(?i)results|earnings|release|financial|annual report|statements?|presentation|quarter", blob) or \
                     re.search(r"(?i)wikipedia\.org|wikimedia", u):
                 continue
-            pe = period_end(title) or period_end(urllib.parse.unquote(u)) or period_end(desc)
+            pe = period_end(title) or period_end(urllib.parse.unquote(u))      # not the snippet: its dates are publication dates
             if not pe or pe <= floor or pe > today.isoformat():
                 continue
             seen.add(u)
