@@ -26,6 +26,13 @@ Cite: form, period, page or note. Units stated (m or bn).
 Build: Inputs tab (value, as-of date, source, low, high) and a filled Spread tab. Every core line filled for every year.
 Gate: no empty or zero core line on Spread; every input has a source of 30+ characters.
 
+## Stage 1b. Normalise and measure the history (gate: every adjustment listed)
+Strip one-offs (impairments, disposals, litigation, restructuring), smooth outliers, flag inconsistent figures, and keep
+an audit trail: each adjustment with its amount, year, reason and source. Compute 40+ ratios (margins, returns,
+turnover, leverage, coverage) plus growth, CAGR and volatility per line item before forecasting. Arabic or other scanned
+statements: read the digits and terms as the scan reader maps them and tie totals to the filed subtotals.
+Sheet order: raw statements, normalised, forecast with its assumptions, valuation; every line formula-linked back.
+
 ## Stage 2. Revenue build (gate: M1)
 Research: the 2 to 4 drivers the company reports: subscriptions and net revenue retention (software), volume x price
 (industrial, consumer), capacity x utilisation x price (plants), loans x yield (banks, valued on excess return).
@@ -40,6 +47,10 @@ or customer data. Blend the reliable sources into one CAGR with the weights show
 any gap between them.
 Formula: revenue = driver A x driver B each year; growth fades to the terminal rate in the last year.
 Gate (M1, M34): revenue is a formula of labelled drivers or starts from a sourced market CAGR, never the company's own past growth alone; the reconcile check shows TRUE.
+
+Forecast method per line item (growth, % of revenue, fixed amount, custom), colour-coded with its rationale beside it.
+Where history is a signal, weight it against outside signals (macro from World Bank or IMF, industry growth) with the
+weights shown; the market view leads and history is the cross-check.
 
 ## Stage 3. Margins, D&A, capex, working capital, SBC (gate: M3-M6, M31)
 Research: margin history, mature-peer margin, D&A and capex as % of revenue, working capital days or % of revenue.
@@ -80,7 +91,7 @@ Gate: every bridge line ties to the latest balance sheet and has a source and a 
 
 ## Stage 8. Sensitivities and cross-checks (gate: M16, M17, M20)
 Build live grids, odd-sized (5 x 5), centre highlighted and equal to the model price: WACC x terminal growth, WACC x
-exit multiple, revenue growth x margin. Bull, base and bear differ in the drivers, not only in WACC. Add a reverse DCF
+exit multiple, revenue growth x margin. Bull, base and bear differ in the drivers, not only in WACC. Cross-check the DCF against peer EV/EBITDA, P/E and EV/revenue and say whether it reads over- or undervalued. Add a reverse DCF
 and a football field (DCF range, trading comps, the pack's analyst low/median/high with broker names and dates, 52-week range). Check year-1 revenue, margin and EPS against the pack's guidance and consensus; more than 10% from consensus needs a sentence on the Summary.
 Gate: centre cell equals the base value; bull > base > bear.
 
