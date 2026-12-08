@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness import open_data  # noqa: E402
 from meshpool_harness import web as W  # noqa: E402
 
-NAMES = ("_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_bing", "_yahoo", "_wikipedia")
+NAMES = ("_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
 
 
 def rows(tag, n=4, q="nvidia data center revenue"):
@@ -227,6 +227,13 @@ def test_a_possessive_company_name_still_finds_its_filings(monkeypatch):
     assert asked == ["Nvidia", "Nvidia"]
 
 
+def test_mojeek_page_is_parsed(monkeypatch):
+    page = ('<ul class="results-standard"><li><h2><a class="title" href="https://example.com/a">Autodesk &amp; revenue</a>'
+            '</h2><p class="s">Revenue grew 12%.</p></li><li><a class="title" href="https://example.org/b">Second</a></li></ul>')
+    monkeypatch.setattr(W, "_engine_get", lambda *a, **k: (200, {"content-type": "text/html"}, page.encode(), ""))
+    got = W._mojeek("autodesk revenue", 5)
+    assert [r["url"] for r in got] == ["https://example.com/a", "https://example.org/b"]
+    assert got[0]["snippet"] == "Revenue grew 12%." and "&" in got[0]["title"]
 # ---------- the browser as the last resort for pages ---------------------------------------------------------------
 SHELL = b"<html><head><title>App</title><script src=/app.js></script></head><body><div id=root></div></body></html>"
 
@@ -378,3 +385,15 @@ def test_macro_questions_get_the_data_series_from_the_official_sources(monkeypat
     assert any("api.worldbank.org/v2/country/EGY/indicator/FP.CPI.TOTL.ZG" in u for u in eg)
     assert any("open.er-api.com" in u for u in eg) and not any("bls.gov" in u for u in eg)
     assert open_data.macro("How do hummingbirds hover?") == []
+
+
+def test_bing_asks_for_the_us_english_market_by_default(monkeypatch):
+    seen = {}
+
+    def get(url, **k):
+        seen["url"] = url
+        return 200, {"content-type": "text/html"}, b'<li class="b_algo"><h2><a href="https://example.com/x">Autodesk revenue</a></h2><p>x</p></li>', ""
+    monkeypatch.setattr(W, "_engine_get", get)
+    monkeypatch.setattr("meshpool_harness.sharp_fetch.mode", lambda: "off")
+    W._bing("autodesk revenue", 5)
+    assert "mkt=en-US" in seen["url"] and "cc=US" in seen["url"]

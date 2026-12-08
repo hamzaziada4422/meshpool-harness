@@ -1,0 +1,902 @@
+{
+ "identity": {
+  "companies": [
+   {
+    "name": "Autodesk, Inc.",
+    "short": "Autodesk",
+    "ticker": "ADSK",
+    "exchange": "NASDAQ",
+    "country": "United States",
+    "market_symbol": "ADSK",
+    "ir_site": "investors.autodesk.com"
+   }
+  ],
+  "decision": "Whether to initiate or maintain a position in Autodesk (ADSK) in the portfolio",
+  "market": {
+   "name": "Design and make software (AEC, manufacturing, media)",
+   "geography": "Global"
+  },
+  "questions": [
+   "How durable is Autodesk's subscription revenue base through a construction and manufacturing capex cycle, and what share of billings is now multi-year versus annual?",
+   "What is the credible path and timeline for the cloud/Forma and Fusion platform transition to lift ARPU without triggering churn among long-tenured AutoCAD seats?",
+   "How much of the margin expansion story depends on restructuring and headcount discipline versus genuine pricing power, and is that repeatable?",
+   "What is the real competitive threat from free/low-cost alternatives (Blender, Onshape, SketchUp, Nemetschek) at the low end and from Siemens/SAP at the enterprise end?",
+   "How should we underwrite the Informatica/cloud data strategy and any M&A appetite, and what does it imply for capital allocation versus buybacks?",
+   "What macro or FX sensitivities (construction starts, non-residential spend, EMEA exposure) would cause the next guidance cut, and how is that priced in?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "What changed in Autodesk's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F27",
+    "F28",
+    "F29"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What did Autodesk report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F30",
+    "F31",
+    "F32"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What does Autodesk's latest annual report or investor presentation say about segments, capacity and strategy?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What guidance or outlook has Autodesk's management given for the current and next year?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F33",
+    "F34"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which acquisitions, disposals, partnerships or asset sales has Autodesk announced since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F35",
+    "F36",
+    "F37"
+   ],
+   "sources": [
+    "https://stocklight.com/stocks/us/nasdaq-adsk/autodesk/annual-reports/nasdaq-adsk-2026-10K-26713986.pdf",
+    "https://corpdigest.com/company/autodesk/acquisitions"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How is Autodesk financed: debt, refinancing, capital raises, leases and credit ratings since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38",
+    "F39",
+    "F40"
+   ],
+   "sources": [
+    "https://www.portrak.com/en/companies/ADSK/news/adsk-autodesk-1b-notes-refinances-term-loan",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is Autodesk's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F41",
+    "F42"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is Autodesk's dividend and share buyback policy and recent payouts?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F43"
+   ],
+   "sources": [
+    "https://adsknews.autodesk.com/app/uploads/2026/05/MaintainX-investor-presentation.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Have there been management changes, major shareholder moves or takeover offers at Autodesk since 2024?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Which regulation, pricing, currency or inflation factors in United States affect Autodesk now?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F44",
+    "F45",
+    "F46"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Who are Autodesk's main competitors and how does Autodesk compare on size, growth and margins?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F47",
+    "F48"
+   ],
+   "sources": [
+    "https://technographics.6sense.com/cad-software/autodesk-market-share",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the most important news items about Autodesk in the last six months?",
+   "why": "analyst checklist",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How durable is Autodesk's subscription revenue base through a construction and manufacturing capex cycle, and what share of billings is now multi-year versus annual?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F49",
+    "F50"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the credible path and timeline for the cloud/Forma and Fusion platform transition to lift ARPU without triggering churn among long-tenured AutoCAD seats?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F51",
+    "F52",
+    "F53"
+   ],
+   "sources": [
+    "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+   ],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "Autodesk, Inc. shares outstanding 208.0M shares at 2026-11-19 (10-Q filed 2026-11-25; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "shares outstanding",
+   "value": 208000000.0,
+   "annual": true,
+   "end": "2026-11-19"
+  },
+  {
+   "id": "F4",
+   "text": "Autodesk, Inc. long-term debt $3.48B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "long-term debt",
+   "value": 3476000000.0,
+   "annual": true,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F5",
+   "text": "Autodesk, Inc. revenue $6.14B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "revenue",
+   "value": 6140000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F6",
+   "text": "Autodesk, Inc. net income (loss) $1.55B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "net income (loss)",
+   "value": 1546000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F7",
+   "text": "Autodesk, Inc. capital expenditure $44.0M for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "capital expenditure",
+   "value": 44000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F8",
+   "text": "Autodesk, Inc. cash and cash equivalents $1.68B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "cash and cash equivalents",
+   "value": 1677000000.0,
+   "annual": true,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F9",
+   "text": "Autodesk, Inc. operating cash flow $1.99B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "operating cash flow",
+   "value": 1986000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F10",
+   "text": "Autodesk, Inc. share repurchases $1.25B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PaymentsForRepurchaseOfCommonStock; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "share repurchases",
+   "value": 1251000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F11",
+   "text": "Autodesk, Inc. diluted EPS $7.33 per share for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "diluted EPS",
+   "value": 7.33,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F12",
+   "text": "Autodesk, Inc. operating income $1.69B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "operating income",
+   "value": 1691000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F13",
+   "text": "Autodesk, Inc. shareholders' equity $3.82B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "shareholders' equity",
+   "value": 3819000000.0,
+   "annual": true,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F14",
+   "text": "Autodesk, Inc. net property and equipment $127.0M at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PropertyPlantAndEquipmentNet; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "net property and equipment",
+   "value": 127000000.0,
+   "annual": true,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F15",
+   "text": "Autodesk, Inc. income tax expense $169.0M for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/)",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "income tax expense",
+   "value": 169000000.0,
+   "annual": false,
+   "end": "2026-10-31"
+  },
+  {
+   "id": "F16",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "liquidity and credit facilities",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm",
+   "tier": 1,
+   "text": "Autodesk, Inc. liquidity and credit facilities: \"In July 2026, Autodesk established a commercial paper program under which Autodesk may issue short-term, unsecured commercial paper notes in amounts up to a maximum aggregate face amount of $ 2 billion outstanding at any time, with maturities up to 365 days from the date of issuance.\" (10-Q filed 2026-11-25, adsk-20261031.htm; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm)"
+  },
+  {
+   "id": "F17",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "liquidity and credit facilities",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm",
+   "tier": 1,
+   "text": "Autodesk, Inc. liquidity and credit facilities: \"As of October 31, 2026, Autodesk had principal amount of $ 1 billion of short-term outstanding borrowings under the commercial paper program with a weighted-average interest rate of 4.30 %.\" (10-Q filed 2026-11-25, adsk-20261031.htm; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm)"
+  },
+  {
+   "id": "F18",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "liquidity and credit facilities",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm",
+   "tier": 1,
+   "text": "Autodesk, Inc. liquidity and credit facilities: \"At October 31, 2026, our principal sources of liquidity were cash, cash equivalents, and marketable securities totaling $1.90 billion, net accounts receivable of $939 million, and our revolving loan facility. 37 As of October 31, 2026, we have $3.50 billion aggregate principal amount of notes outstanding.\" (10-Q filed 2026-11-25, adsk-20261031.htm; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm)"
+  },
+  {
+   "id": "F19",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "liquidity and credit facilities",
+   "source": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm",
+   "tier": 1,
+   "text": "Autodesk, Inc. liquidity and credit facilities: \"The Company issues short-term, unsecured commercial paper notes for which $1 billion was outstanding as of October 31, 2026.\" (10-Q filed 2026-11-25, adsk-20261031.htm; https://www.sec.gov/Archives/edgar/data/769397/000076939726000071/adsk-20261031.htm)"
+  },
+  {
+   "id": "F20",
+   "text": "Autodesk, Inc. (ADSK) share price $239.07 at close on 2026-12-07 (Yahoo Finance daily close; https://finance.yahoo.com/quote/ADSK)",
+   "source": "https://finance.yahoo.com/quote/ADSK",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "share price",
+   "value": 239.07000732421875
+  },
+  {
+   "id": "F21",
+   "text": "Autodesk, Inc. (ADSK) 52-week closing range $187.72 to $301.39 to 2026-12-07 (Yahoo Finance; https://finance.yahoo.com/quote/ADSK)",
+   "source": "https://finance.yahoo.com/quote/ADSK",
+   "research": true
+  },
+  {
+   "id": "F22",
+   "text": "Autodesk, Inc. (ADSK) beta 0.75 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/ADSK)",
+   "source": "https://finance.yahoo.com/quote/ADSK",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "beta",
+   "value": 0.754773393627189
+  },
+  {
+   "id": "F23",
+   "text": "US 13-week Treasury bill yield 4.23% at close on 2026-12-07 (Yahoo Finance, 13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)",
+   "source": "https://finance.yahoo.com/quote/%5EIRX",
+   "research": true,
+   "label": "treasury bill yield",
+   "value": 4.234999656677246
+  },
+  {
+   "id": "F24",
+   "text": "US 10-year Treasury yield 5.02% at close on 2026-12-07 (Yahoo Finance, US 10-year Treasury yield index; https://finance.yahoo.com/quote/%5ETNX)",
+   "source": "https://finance.yahoo.com/quote/%5ETNX",
+   "research": true,
+   "label": "treasury yield",
+   "value": 5.019999980926514
+  },
+  {
+   "id": "F25",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "market capitalisation",
+   "text": "Autodesk, Inc. market capitalisation $49.73B = share price $239.07 x 208.0M shares (computed: share price F20; shares outstanding F3)",
+   "derived": true
+  },
+  {
+   "id": "F26",
+   "research": true,
+   "company": "Autodesk, Inc.",
+   "label": "scaling rule for any amount returned",
+   "text": "Autodesk, Inc. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 4.18M shares (2.01% of 208.0M) at $239.07, and every $1B paid as a special dividend is $4.81 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F20; shares outstanding F3)",
+   "derived": true
+  },
+  {
+   "id": "F27",
+   "text": "We introduced a new transaction model for our token-based Flex offering in North America, and certain countries in EMEA, and APAC, and for most of our subscription offerings in Australia during fiscal 2024. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10; https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm)",
+   "passage": "S13.p289",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Autodesk's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F28",
+   "text": "We intend to transition our indirect business to the new transaction model in our major markets globally in fiscal 2025 and fiscal 2026. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10; https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm)",
+   "passage": "S13.p289",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Autodesk's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F29",
+   "text": "In addition, our acquisition of MaintainX expands our relationship with manufacturing, and architecture, engineering, and construction customers into asset operations and maintenance management. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p380",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What changed in Autodesk's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+  },
+  {
+   "id": "F30",
+   "text": "Autodesk, Inc. (NASDAQ: ADSK) today reported financial results for the third quarter of fiscal 2025. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26; https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm)",
+   "passage": "S3.p1",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What did Autodesk report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F31",
+   "text": "Raising the mid-points of billings, revenue, margins, earnings per share, and free cash flow guidance ranges. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26; https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm)",
+   "passage": "S3.p1",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What did Autodesk report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F32",
+   "text": "We generated broad-based underlying growth across products and regions. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26; https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm)",
+   "passage": "S3.p5",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What did Autodesk report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+  },
+  {
+   "id": "F33",
+   "text": "Autodesk's business outlook for the fourth quarter and full-year fiscal 2025 considers the current economic environment and foreign exchange currency rate environment. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26; https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm)",
+   "passage": "S3.p15",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-11-25 (q325pressrelease.htm), 2024-11-26",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000175/q325pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What guidance or outlook has Autodesk's management given for the current and next year?"
+  },
+  {
+   "id": "F34",
+   "text": "Autodesk's business outlook for the third quarter and full-year fiscal 2025 considers the current economic environment and foreign exchange currency rate environment. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-08-29 (q225pressrelease.htm), 2024-08-29; https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm)",
+   "passage": "S4.p15",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-08-29 (q225pressrelease.htm), 2024-08-29",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What guidance or outlook has Autodesk's management given for the current and next year?"
+  },
+  {
+   "id": "F35",
+   "text": "During the fiscal year ended January 31, 2026, Autodesk did not complete any business combinations. (Source: stocklight.com, nasdaq-adsk-2026-10k-26713986.pdf; https://stocklight.com/stocks/us/nasdaq-adsk/autodesk/annual-reports/nasdaq-adsk-2026-10K-26713986.pdf)",
+   "passage": "S5.p500",
+   "source": "stocklight.com, nasdaq-adsk-2026-10k-26713986.pdf",
+   "url": "https://stocklight.com/stocks/us/nasdaq-adsk/autodesk/annual-reports/nasdaq-adsk-2026-10K-26713986.pdf",
+   "tier": 3,
+   "research": true,
+   "question": "Which acquisitions, disposals, partnerships or asset sales has Autodesk announced since 2024?"
+  },
+  {
+   "id": "F36",
+   "text": "On May 20, 2024, Autodesk acquired 100% of Aether Media, Inc. (Source: stocklight.com, nasdaq-adsk-2026-10k-26713986.pdf; https://stocklight.com/stocks/us/nasdaq-adsk/autodesk/annual-reports/nasdaq-adsk-2026-10K-26713986.pdf)",
+   "passage": "S5.p500",
+   "source": "stocklight.com, nasdaq-adsk-2026-10k-26713986.pdf",
+   "url": "https://stocklight.com/stocks/us/nasdaq-adsk/autodesk/annual-reports/nasdaq-adsk-2026-10K-26713986.pdf",
+   "tier": 3,
+   "research": true,
+   "question": "Which acquisitions, disposals, partnerships or asset sales has Autodesk announced since 2024?"
+  },
+  {
+   "id": "F37",
+   "text": "Announced on May 28, 2026 as an all-cash transaction valued at about $3.6 billion, Autodesk's largest acquisition. (Source: corpdigest.com, Autodesk Acquisitions: 8 Major Deals, Top $3.6B; https://corpdigest.com/company/autodesk/acquisitions)",
+   "passage": "S21.p4",
+   "source": "corpdigest.com, Autodesk Acquisitions: 8 Major Deals, Top $3.6B",
+   "url": "https://corpdigest.com/company/autodesk/acquisitions",
+   "tier": 3,
+   "research": true,
+   "question": "Which acquisitions, disposals, partnerships or asset sales has Autodesk announced since 2024?"
+  },
+  {
+   "id": "F38",
+   "text": "On 2026-09-10 Autodesk, Inc. (ADSK) issued $1.0 billion in notes. (Source: portrak.com, Autodesk Issues $1B Notes, Refinances Term Loan, 2026-09-10; https://www.portrak.com/en/companies/ADSK/news/adsk-autodesk-1b-notes-refinances-term-loan)",
+   "passage": "S9.p2",
+   "source": "portrak.com, Autodesk Issues $1B Notes, Refinances Term Loan, 2026-09-10",
+   "url": "https://www.portrak.com/en/companies/ADSK/news/adsk-autodesk-1b-notes-refinances-term-loan",
+   "tier": 3,
+   "research": true,
+   "question": "How is Autodesk financed: debt, refinancing, capital raises, leases and credit ratings since 2024?"
+  },
+  {
+   "id": "F39",
+   "text": "Proceeds were used to repay an outstanding term loan, altering the company\u2019s capital structure. (Source: portrak.com, Autodesk Issues $1B Notes, Refinances Term Loan, 2026-09-10; https://www.portrak.com/en/companies/ADSK/news/adsk-autodesk-1b-notes-refinances-term-loan)",
+   "passage": "S9.p2",
+   "source": "portrak.com, Autodesk Issues $1B Notes, Refinances Term Loan, 2026-09-10",
+   "url": "https://www.portrak.com/en/companies/ADSK/news/adsk-autodesk-1b-notes-refinances-term-loan",
+   "tier": 3,
+   "research": true,
+   "question": "How is Autodesk financed: debt, refinancing, capital raises, leases and credit ratings since 2024?"
+  },
+  {
+   "id": "F40",
+   "text": "The Term Loan will bear interest, at Autodesk\u2019s option, at a rate per annum equal to either (i) the Base Rate (as defined in the Term Loan Credit Agreement) plus a margin ranging from 0.0% to 0.125%, depending on Autodesk\u2019s public debt rating or (ii) a SOFR rate plus a margin ranging from 0.625% to 1.125%, depending on Autodesk\u2019s public debt rating. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p167",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "How is Autodesk financed: debt, refinancing, capital raises, leases and credit ratings since 2024?"
+  },
+  {
+   "id": "F41",
+   "text": "Long-term cash requirements for items other than normal operating expenses are anticipated for the following: the acquisition of businesses, software products, or technologies complementary to our business; repayment of debt; common stock repurchases; and capital expenditures, including the purchase and implementation of internal-use software applications. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p330",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is Autodesk's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?"
+  },
+  {
+   "id": "F42",
+   "text": "Based on our current business plan and revenue prospects, we believe that our existing cash and cash equivalents, our anticipated cash flows from operations, and our available revolving credit facility will be sufficient to meet our working capital and operating resource expenditure requirements for at least the next 12 months. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p339",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is Autodesk's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?"
+  },
+  {
+   "id": "F43",
+   "text": "No change to share buyback program (Source: adsknews.autodesk.com, maintainx-investor-presentation.pdf; https://adsknews.autodesk.com/app/uploads/2026/05/MaintainX-investor-presentation.pdf)",
+   "passage": "S20.p13",
+   "source": "adsknews.autodesk.com, maintainx-investor-presentation.pdf",
+   "url": "https://adsknews.autodesk.com/app/uploads/2026/05/MaintainX-investor-presentation.pdf",
+   "tier": 3,
+   "research": true,
+   "question": "What is Autodesk's dividend and share buyback policy and recent payouts?"
+  },
+  {
+   "id": "F44",
+   "text": "tariffs, quotas, and other trade barriers and restrictions, geopolitical conflicts, and any political or economic responses and counter-responses thereto by various global actors; fluctuating currency exchange rates, including devaluations, currency controls, and inflation, and risks related to any hedging activities we undertake; (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p405",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in United States affect Autodesk now?"
+  },
+  {
+   "id": "F45",
+   "text": "For example, the United States and other global actors have continued to impose sanctions and export restrictions as a result of the war against Ukraine launched by Russia, the geopolitical landscape with respect to China, ongoing conflicts in the Middle East, and other risks. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p410",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in United States affect Autodesk now?"
+  },
+  {
+   "id": "F46",
+   "text": "In addition, new and emerging state laws in the United States governing privacy, data protection, and information security, such as the California Consumer Privacy Act (\u201cCCPA\u201d), the California Privacy Rights Act (\u201cCPRA\u201d), and numerous laws in other states, many of which provide for obligations similar to the CCPA and CPRA, have been enacted. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10; https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm)",
+   "passage": "S13.p540",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Which regulation, pricing, currency or inflation factors in United States affect Autodesk now?"
+  },
+  {
+   "id": "F47",
+   "text": "Who are the top Autodesk competitors? cad-software category are AutoCAD, Solidworks, AutoCAD Mechanical. (Source: technographics.6sense.com, Autodesk - Market Share, Competitor Insights in CAD Software; https://technographics.6sense.com/cad-software/autodesk-market-share)",
+   "passage": "S15.p24",
+   "source": "technographics.6sense.com, Autodesk - Market Share, Competitor Insights in CAD Software",
+   "url": "https://technographics.6sense.com/cad-software/autodesk-market-share",
+   "tier": 3,
+   "research": true,
+   "question": "Who are Autodesk's main competitors and how does Autodesk compare on size, growth and margins?"
+  },
+  {
+   "id": "F48",
+   "text": "\u201cAutodesk continues to generate strong and sustained momentum both in absolute terms and relative to peers. (Source: Autodesk, Inc. (ADSK), 8-K for period ending 2024-08-29 (q225pressrelease.htm), 2024-08-29; https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm)",
+   "passage": "S4.p4",
+   "source": "Autodesk, Inc. (ADSK), 8-K for period ending 2024-08-29 (q225pressrelease.htm), 2024-08-29",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000147/q225pressrelease.htm",
+   "tier": 1,
+   "research": true,
+   "question": "Who are Autodesk's main competitors and how does Autodesk compare on size, growth and margins?"
+  },
+  {
+   "id": "F49",
+   "text": "We also expect our transition to annual billings for multi-year contracts to impact the timing of our billings and cash collections. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10; https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm)",
+   "passage": "S13.p254",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2024-04-30 (adsk-20240430.htm), 2024-06-10",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939724000091/adsk-20240430.htm",
+   "tier": 1,
+   "research": true,
+   "question": "How durable is Autodesk's subscription revenue base through a construction and manufacturing capex cycle, and what share of billings is now multi-year versus annual?"
+  },
+  {
+   "id": "F50",
+   "text": "shift to named-user plans and annual billing of multi-year contracts, which impacted the timing of our billings and cash collections in fiscal year 2024, 2025 and 2026 and which is expected to continue into fiscal year 2027 (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p422",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "How durable is Autodesk's subscription revenue base through a construction and manufacturing capex cycle, and what share of billings is now multi-year versus annual?"
+  },
+  {
+   "id": "F51",
+   "text": "To drive the execution of our strategy, we are focused on enabling convergence through our artificial intelligence (\"AI\") -powered industry clouds, Fusion, Forma, and Flow, accelerating the delivery of AI and platform capabilities, creating a smooth path from our core products to industry clouds, and strengthening customer trust in every interaction. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p232",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is the credible path and timeline for the cloud/Forma and Fusion platform transition to lift ARPU without triggering churn among long-tenured AutoCAD seats?"
+  },
+  {
+   "id": "F52",
+   "text": "In particular, a critical component of our growth strategy is to have customers of our AutoCAD and AutoCAD LT products, as well as other individual Autodesk products, expand their portfolios to include our other offerings and cloud-based functionality, and we are taking steps to accelerate this migration. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p382",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is the credible path and timeline for the cloud/Forma and Fusion platform transition to lift ARPU without triggering churn among long-tenured AutoCAD seats?"
+  },
+  {
+   "id": "F53",
+   "text": "At times, sales of our AutoCAD and AutoCAD LT or individual Autodesk flagship products have decreased without a corresponding increase in Industry Collections or cloud-based functionality revenue, or without purchases of customer seats to our Industry Collections. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+   "passage": "S8.p382",
+   "source": "Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28",
+   "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm",
+   "tier": 1,
+   "research": true,
+   "question": "What is the credible path and timeline for the cloud/Forma and Fusion platform transition to lift ARPU without triggering churn among long-tenured AutoCAD seats?"
+  }
+ ],
+ "changes": [
+  {
+   "change": "New transaction model for token-based Flex offering and most subscription offerings in Australia, with planned global transition of indirect business",
+   "when": "fiscal 2024, continuing into fiscal 2025 and fiscal 2026",
+   "evidence": [
+    "F27",
+    "F28"
+   ],
+   "affects": [
+    "revenue mix",
+    "margins",
+    "working capital",
+    "billings",
+    "cash collections"
+   ],
+   "so_what": "Model must reflect changed revenue recognition and billing timing; historical revenue and margin patterns are not comparable."
+  },
+  {
+   "change": "Shift to named-user plans and annual billing of multi-year contracts, impacting timing of billings and cash collections",
+   "when": "fiscal 2024, 2025, 2026, expected to continue into fiscal 2027",
+   "evidence": [
+    "F49",
+    "F50"
+   ],
+   "affects": [
+    "working capital",
+    "deferred revenue",
+    "cash flow",
+    "revenue timing"
+   ],
+   "so_what": "Working capital and cash flow forecasts must be adjusted for annual billing; historical billings and collections timing is not a guide."
+  },
+  {
+   "change": "Acquisition of MaintainX, expanding into asset operations and maintenance management",
+   "when": "announced May 28, 2026",
+   "evidence": [
+    "F29",
+    "F37"
+   ],
+   "affects": [
+    "revenue mix",
+    "margins",
+    "goodwill",
+    "intangibles",
+    "debt",
+    "share count"
+   ],
+   "so_what": "Model must incorporate MaintainX revenue, costs, and acquisition financing; historical statements exclude this segment."
+  },
+  {
+   "change": "Issuance of $1.0 billion in notes to refinance term loan, altering capital structure",
+   "when": "2026-09-10",
+   "evidence": [
+    "F38",
+    "F39"
+   ],
+   "affects": [
+    "debt",
+    "interest expense",
+    "tax"
+   ],
+   "so_what": "Debt schedule and interest expense must reflect new notes and repayment of term loan; historical debt structure is obsolete."
+  },
+  {
+   "change": "Establishment of commercial paper program with $1 billion outstanding at 4.30% weighted-average interest rate",
+   "when": "July 2026",
+   "evidence": [
+    "F16",
+    "F17",
+    "F19"
+   ],
+   "affects": [
+    "debt",
+    "interest expense",
+    "liquidity"
+   ],
+   "so_what": "Model must include short-term commercial paper as a new funding source; historical debt and interest expense are not representative."
+  },
+  {
+   "change": "No business combinations completed in fiscal year ended January 31, 2026, but acquisition of Aether Media on May 20, 2024",
+   "when": "fiscal 2026 (no deals) and May 20, 2024 (Aether Media)",
+   "evidence": [
+    "F35",
+    "F36"
+   ],
+   "affects": [
+    "revenue mix",
+    "goodwill",
+    "intangibles",
+    "margins"
+   ],
+   "so_what": "Historical comparability is affected by prior acquisition and absence of new deals in fiscal 2026; model must adjust for inorganic contributions."
+  },
+  {
+   "change": "Foreign exchange and geopolitical risks including tariffs, sanctions, and currency fluctuations",
+   "when": "ongoing, referenced in 2026 filings",
+   "evidence": [
+    "F33",
+    "F34",
+    "F44",
+    "F45"
+   ],
+   "affects": [
+    "revenue",
+    "margins",
+    "cash flow",
+    "tax"
+   ],
+   "so_what": "Model must incorporate FX sensitivity and geopolitical risk; historical results may not reflect current environment."
+  },
+  {
+   "change": "New and emerging state privacy laws (CCPA, CPRA, etc.)",
+   "when": "enacted, referenced in 2024 filing",
+   "evidence": [
+    "F46"
+   ],
+   "affects": [
+    "compliance costs",
+    "margins",
+    "risk"
+   ],
+   "so_what": "Model may need to include incremental compliance costs; historical cost structure may not reflect regulatory burden."
+  }
+ ],
+ "open": [
+  "What does Autodesk's latest annual report or investor presentation say about segments, capacity and strategy?",
+  "Have there been management changes, major shareholder moves or takeover offers at Autodesk since 2024?",
+  "What are the most important news items about Autodesk in the last six months?"
+ ],
+ "seconds": 250.3,
+ "failures": [
+  {
+   "what": "search: \"Autodesk\" CEO appointed",
+   "why": "search failed: metasearch: free metasearch: error sending request for url (https://html.duckduckgo.com/html/) > operation timed out; Brave: Brave is resting after a rate limit; DuckDuckGo: could not r"
+  },
+  {
+   "what": "https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/",
+   "why": "HTTP 403 from https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/ (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://csimarket.com/stocks/competitionSEG2.php?code=ADSK",
+   "why": "could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)"
+  },
+  {
+   "what": "https://csimarket.com/stocks/ADSK-Competitors",
+   "why": "could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)"
+  },
+  {
+   "what": "https://www.marketbeat.com/stocks/NASDAQ/ADSK/news/",
+   "why": "HTTP 403 from https://www.marketbeat.com/stocks/NASDAQ/ADSK/news/ (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://autodesk.einnews.com/",
+   "why": "too little text"
+  },
+  {
+   "what": "search: \"Autodesk\" United States regulation prices inflation",
+   "why": "search failed: Brave: Brave is resting after a rate limit; DuckDuckGo: could not reach html.duckduckgo.com: timed out; Bing: unrelated results. The free search engines are limiting this computer. Add "
+  },
+  {
+   "what": "https://www.marketscreener.com/quote/stock/AUTODESK-INC-40246776/news/Autodesk-Inc-completed-the-acquisition-of-remaining-86-stake-in-Assemble-Systems-Inc-for-84-2-34655008/",
+   "why": "HTTP 403 from https://www.marketscreener.com/quote/stock/AUTODESK-INC-40246776/news/Autodesk-Inc-completed-the-acquisition-of-remaining-86-stake-in-Assemble-Systems-Inc-for-84-2-34655008/ (the site bl"
+  },
+  {
+   "what": "search: \"Autodesk\" Autodesk durable subscription revenue base through",
+   "why": "search failed: metasearch: free metasearch: error sending request for url (https://html.duckduckgo.com/html/) > operation timed out; Brave: Brave is resting after a rate limit; DuckDuckGo: could not r"
+  },
+  {
+   "what": "search: \"Autodesk\" Forma Fusion ARPU AutoCAD credible path",
+   "why": "search failed: metasearch: free metasearch: error sending request for url (https://html.duckduckgo.com/html/) > operation timed out; Brave: Brave is resting after a rate limit; DuckDuckGo: could not r"
+  }
+ ]
+}

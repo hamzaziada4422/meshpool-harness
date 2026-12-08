@@ -1,0 +1,1192 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r3b/c/work/deck.pptx",
+ "sha256": "210611ea30b1aeab8df09894aa3f377bc2fd45b4aba1a74834ebb21957e7f960",
+ "rules": {
+  "P0": "not_run",
+  "P1": "fail",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "fail",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "fail",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "fail",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "lopsided",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: the right third of the body is blank under its first 31% while the column beside it runs to the foot. Put the short part under the exhibit or let the exhibit take the width.",
+   "slide": 7,
+   "measured": 0.68,
+   "limit": 0.55
+  },
+  {
+   "rule": "P1",
+   "check": "render_text_cut",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 7: text is cut off or ends mid-sentence: 'e CFO supplies all three rows from the treasury schedule by\u2026'; ' cannot choose between a cost reset and a growth investment\u2026'. Give it room, or shorten it to a whole sentence.",
+   "slide": 7,
+   "measured": 2
+  },
+  {
+   "rule": "P15",
+   "check": "archetype_repeat",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "slide": 7
+  },
+  {
+   "rule": "P19",
+   "check": "source_position",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Source line sits at a different height from the deck's 7.06in on slides 5.",
+   "slide": 5
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 5: the footnote says 'the facts', a word for the working files, not the source: name the report or file.",
+   "slide": 5,
+   "measured": 1
+  },
+  {
+   "rule": "P30",
+   "check": "source_words",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 8: the footnote says 'the facts', a word for the working files, not the source: name the report or file.",
+   "slide": 8,
+   "measured": 1
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: the name 'CFO' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 7,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 8,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 7
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 50,
+   "Arial": 206
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 4,
+  "avg_body_words": 54.6,
+  "max_body_words": 78,
+  "avg_bullets": 1.6,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 12.5,
+  "source_line_share": 0.88,
+  "autofit": {
+   "none": 115
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.2,
+  "font_size_hist": {
+   "title": {
+    "25.0": 7,
+    "32.0": 1
+   },
+   "body": {
+    "11.0": 1,
+    "12.0": 9,
+    "15.0": 3,
+    "16.0": 25,
+    "20.0": 9,
+    "21.0": 11,
+    "22.0": 9,
+    "26.0": 6
+   },
+   "subtitle": {
+    "16.0": 1
+   },
+   "footnote": {
+    "9.0": 13,
+    "10.0": 16,
+    "19.0": 4
+   },
+   "chart_labels": {}
+  },
+  "rendered_pages": 8,
+  "empty_share_by_slide": [
+   0.12,
+   0.1,
+   0.15,
+   0.09,
+   0.12,
+   0.23,
+   0.15
+  ],
+  "bottom_blank_by_slide": [
+   0.03,
+   0.0,
+   0.03,
+   0.03,
+   0.03,
+   0.18
+  ],
+  "drawn_findings": 1,
+  "main_slides": 8
+ },
+ "evidence": {
+  "generator": "EV-210611ea-generator",
+  "generator_version": "EV-210611ea-generator_version",
+  "slides": "EV-210611ea-slides",
+  "masters": "EV-210611ea-masters",
+  "layouts_available": "EV-210611ea-layouts_available",
+  "layouts_used": "EV-210611ea-layouts_used",
+  "body_in_placeholders_share": "EV-210611ea-body_in_placeholders_share",
+  "theme_fonts": "EV-210611ea-theme_fonts",
+  "typefaces": "EV-210611ea-typefaces",
+  "embedded_fonts": "EV-210611ea-embedded_fonts",
+  "scheme_color_share": "EV-210611ea-scheme_color_share",
+  "native_charts": "EV-210611ea-native_charts",
+  "charts_with_embedded_workbook": "EV-210611ea-charts_with_embedded_workbook",
+  "chart_types": "EV-210611ea-chart_types",
+  "native_tables": "EV-210611ea-native_tables",
+  "pictures": "EV-210611ea-pictures",
+  "icons": "EV-210611ea-icons",
+  "avg_body_words": "EV-210611ea-avg_body_words",
+  "max_body_words": "EV-210611ea-max_body_words",
+  "avg_bullets": "EV-210611ea-avg_bullets",
+  "max_bullet_levels": "EV-210611ea-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-210611ea-titles_in_placeholder_share",
+  "avg_title_words": "EV-210611ea-avg_title_words",
+  "source_line_share": "EV-210611ea-source_line_share",
+  "autofit": "EV-210611ea-autofit",
+  "overflow_shapes": "EV-210611ea-overflow_shapes",
+  "notes_share": "EV-210611ea-notes_share",
+  "slide_numbers_share": "EV-210611ea-slide_numbers_share",
+  "sections": "EV-210611ea-sections",
+  "max_group_depth": "EV-210611ea-max_group_depth",
+  "avg_distinct_left_edges": "EV-210611ea-avg_distinct_left_edges",
+  "font_size_hist": "EV-210611ea-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 38,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "pass",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 20,
+   "undone": [
+    2
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 12,
+   "undone": []
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 12,
+   "undone": []
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 12,
+   "undone": []
+  },
+  {
+   "round": "dedupe=1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 11
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 2,
+   "content_failures": 11
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 5,
+   "before": 5
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "fail",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 4, ov_M3YName1: small print taken off the slide (10 words)",
+    "slide 4, ov_M3Cell1_22: small print taken off the slide (8 words)",
+    "slide 4, ov_M3XName1: small print taken off the slide (9 words)",
+    "slide 4, ov_M3Cell1_23: small print taken off the slide (7 words)",
+    "slide 4, ov_LabelCell2_1: small print taken off the slide (4 words)",
+    "slide 4, ov_M3Cell1_32: small print taken off the slide (4 words)",
+    "slide 4, ov_LabelCell2_2: small print taken off the slide (4 words)",
+    "slide 4, ov_M3Cell1_11: small print taken off the slide (4 words)",
+    "slide 4, ov_LabelCell2_3: small print taken off the slide (4 words)",
+    "slide 4, ov_LabelCell2_4: small print taken off the slide (5 words)",
+    "slide 6, ov_Step1_2: text cut from 17 to 12 words to fit",
+    "slide 6, ov_Step1_4: text cut from 16 to 4 words to fit",
+    "slide 6, Card3: text cut from 26 to 12 words to fit"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "7": [
+   "[P20] Slide 7: the right third of the body is blank under its first 31% while the column beside it runs to the foot. Put the short part under the exhibit or let the exhibit take the width.",
+   "[P15] Slide 7: archetype 'grid' used 4 times in a row; pick the archetype that best proves this title.",
+   "[P29] Slide 7: the name 'CFO' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[fill] too busy to present: at most 3 bullets per list, each a headline of <= 12 words, at most 4 rows or parts; move the full sentences and evidence to 'notes' (the speaker notes)",
+   "[restated] the table column 'Runway (months)' says the same thing in every row ('[GAP: runway = cash / net burn]'): state it once (in a note or the column heading) and use the column for what differs between the rows",
+   "[layout] Slide 7 could not be laid out cleanly after 0 automatic attempts (text is cut off or ends mid-sentence: 'e CFO supplies all three rows from the treasury schedule by\u2026'; ' cannot choose between a cost reset and a growth investment\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out."
+  ],
+  "2": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[variety] only 0 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the headline only describes the data (\"Q3 revenue fell below the FY26 plan the board approved\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  "4": [
+   "[variety] only 0 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Q3 revenue missed plan and the cause is undiagnosed, so approve no reset yet' / 'Four leading indicators are missing, so the board cannot tell if Q3 is the bottom') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout."
+  ]
+ },
+ "render_errors": [],
+ "panel": {
+  "status": "not_run",
+  "line": "Senior partner and MD could not review the deck (the model gateway rate-limited the reviewers), so there is no score from them",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.92,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.55,
+      "md": 5.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What were actual Q3 revenue, plan Q3 revenue, and the variance in dollars and percent?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the current runway in months and the current monthly net burn?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What were pipeline creation, CAC payback, NRR, and sales capacity for the last four quarters?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn, and pricing/discounting?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What were Q3 FY26 actual revenue and plan revenue, and what was the variance in dollars and percent?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the split of the Q3 shortfall across new business, expansion, churn and pricing/discounting, and was the driver pipeline coverage, conversion/win-rate, or timing/slippage?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 7.8,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.8,
+      "md": null
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 6,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is actual Q3 revenue versus plan, in dollars and percent, and what is the FY26 plan revenue figure?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn and pricing/discounting?",
+       "status": "search failed: dictionary changed size during iteration",
+       "facts": []
+      },
+      {
+       "question": "What are cash, net burn and runway in months as of the Q3 close, and under plan, current run-rate and stress?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What have pipeline creation, CAC payback, net revenue retention and sales capacity done over the last four quarters, and against what thresholds?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 6.05,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.45,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What was Q3 actual revenue versus the FY26 plan, in dollars and percent, and what was the variance by new business, expansion, churn and pricing/discounting?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are cash balance, net burn and runway in months as of the Q3 close, and what do they look like under plan, current Q3 run-rate and a stress case?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the Q3 values and the reset thresholds for pipeline creation, CAC payback, net revenue retention and sales capacity?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the latest filed revenue growth, net revenue retention and burn multiple for a named set of listed SaaS comparables?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What was actual Q3 revenue vs plan revenue in dollars and percent, and what was the FY26 plan revenue?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn, and pricing/discounting, and how much is pipeline coverage vs conversion/win-rate vs timing/slippage?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 6.2,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.75,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 16,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.75,
+     "md": 5.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The ask is right and it's on page one \u2014 but half this deck is a promise to have the answer later, and the board will read three slides of 'not yet reported' as a management team that came unprepared.",
+     "md": "The governing thought is right and one page \u2014 the decision rule \u2014 is genuinely good, but the storyboard is built almost entirely on placeholders and a deferred ask: I will not sign a board book whose central number, the size of the miss, is TBD, and whose diagnostic turns on aggregate SaaS comps instead of the plan and cohort data the company already owns."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "Slide 2, slide 5 and slide 7",
+      "issue": "Three of eight pages lead with missing data. Slide 2's figures are 'from the board-approved plan' and 'from the Q3 close' \u2014 both of which management has today; slide 5 requires four current values 'not yet in hand'; slide 7's first row is 'to be supplied by the CFO from the treasury schedule by 19 December 2026'. A board update that opens with 'not yet reported' on three pages reads as unpreparedness, not as a crisp procedural decision.",
+      "fix": "Change the rule: every number that exists anywhere in the company today goes on the page. Slide 2 uses the actual board-approved FY26 plan figure and the actual Q3 close figure, whatever they are. Slide 5 shows any current value that exists (pipeline file, CS system, marketing model, headcount plan) and reserves 'not reported' only for the threshold where none is set. Slide 7 puts cash, net burn and runway as of the Q3 close on the page. Keep 'not yet reported' for at most one page, and only where the number genuinely does not exist.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 2, 'The board approved the FY26 plan; Q3 revenue came in below it and the gap is not yet quantified'",
+      "issue": "The title contradicts the page. If FY26 plan and Q3 close are both in hand, the gap IS quantified the moment the slide is built. A title that says the gap is not quantified, on the page whose job is to quantify it, tells the board nothing.",
+      "fix": "Once the Q3 close is pulled, retitle with the number: 'Q3 revenue came in $[X]M ([Y]%) below the board-approved plan'. If the close genuinely is not final, say 'Q3 close [in review]' and name the date, but do not title a quantification page 'not yet quantified'.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 2, headline: \"Q3 revenue came in below it and the gap is not yet quantified\"",
+      "issue": "This is a headline that describes the data (the fact pattern) instead of saying what it means, and it defers the single number the deck is about. The brief states Q3 is closed (\"Q3 actual revenue (from the Q3 close)\"); by a December 2026 board meeting the close is done, yet the plan/variance is deferred to the 19 December deliverables. A board book whose thesis rests on 'we don't have the number' will not survive an IC read.",
+      "fix": "Get the three figures this week and put them on the page: FY26 plan revenue, Q3 plan revenue, Q3 actual revenue, with the variance in $ and %. If, and only if, a figure is genuinely not obtainable, name it as $ amount and % with owner CFO and date 19 Dec, and make slide 2's headline the sized miss, not its absence. Retitle to something like 'Q3 revenue came in $__M (__%) below plan; the FY26 plan assumes $__M in Q4', with the actual numbers filled from the close. No 'not yet quantified' on the board's baseline page.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 7, second panel: \"listed SaaS comparables on revenue growth, net revenue retention and burn multiple from their latest filed results\"",
+      "issue": "No tickers, no filing dates, no selection logic, and no link to the decision. Listed comps for a Series B company answer a Series C pricing question, not the question on the page: whether to cut or invest. As planned, the comps may be cherry-picked and there is no stated basis for the peer set \u2014 the brief provides none. This panel sits on the slide that decides the cut-versus-invest question and does not help decide it.",
+      "fix": "Either source it properly or cut it. If kept, name 5\u20137 tickers with rationale (ARR band, growth tier, NRR disclosure), the as-of filing dates, and one sentence tying the set to the Series C narrative. Better: replace the comps panel with the company's own data that is actually decision-relevant \u2014 GRR and NRR by cohort (from the customer success system), net new ARR by quarter (from the CRM/pipeline file), and gross margin, so the runway math on the same page uses own-record figures rather than external comparables. If comps are retained, they go in back-up, not on the decision page.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slides 3, 5, 6, 7, 8",
+      "issue": "The deck asks for the same four deliverables five times. Slide 3 lists the five asks; slide 5 says requiring the indicators; slide 6 numbers the four deliverables; slide 7 says the scenario table is missing; slide 8 resolves to require the four deliverables. This is a loop, not a storyline, and it eats the pages that should carry the bridge and the indicators.",
+      "fix": "Collapse to one ask page and one resolution. Keep slide 3 as the single asks page. Cut slide 6 and its content into slide 3's point 5, or make slide 6 the analysis page (dependencies and sequence), not a restatement. Keep slide 8 as the resolution; it is allowed to echo, not to re-argue.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4 vs slide 3",
+      "issue": "Slide 4 ('If the bridge shows new-business slippage, reset; if it shows timing, hold') does real analytical work \u2014 it gives the board a decision rule with dollar consequences. But slide 3 says the bridge is required; slide 4 then says what the bridge will decide. The order is inverted: the board should see the fork first, then the asks.",
+      "fix": "Move the decision-rule page ahead of the asks page, or retitle slide 3 to 'The miss is undiagnosed; here is the fork, and here are the four things we need to close it.' One page should state the fork; the other should state the asks \u2014 not both repeating the bridge.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 7",
+      "issue": "The comparables panel asks for 'listed SaaS comparables on revenue growth, net revenue retention and burn multiple from their latest filed results' with tickers and filing dates. None are named in the facts, and there is no research plan for who pulls them. A board slide cannot promise comparables and deliver 'not yet reported' in a second panel.",
+      "fix": "Either name the four to six comparables now (tickers and latest filed period) in the storyboard so the page can be built, or cut the comparables panel. The scenario table alone answers the question; comparables are calibration, not the decision.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 1 (cover)",
+      "issue": "The cover carries the governing thought AND the full ask AND the date AND the no-reset condition. That is an executive summary on a cover. It also duplicates slide 3's content before the board has read anything.",
+      "fix": "Cut the cover to: title, 'Q3 revenue missed plan', 'Board update \u2014 December 2026', and one subtitle line: 'Decision requested: procedural \u2014 no revised forecast or cost reset before 19 December 2026.' Move the full governing thought and the deliverables list to slide 3.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 4, columns 'If structural' / 'If timing': \"cost reset of $Z.ZM, runway extends to Q_; if timing: cutting now starves Q4/FY27 and delays Series C by two quarters\"",
+      "issue": "The two consequences that determine which branch wins are both placeholders: '$Z.ZM' and 'Q_'. The page promises to quantify the cost of choosing wrong and does not. 'Delays Series C by two quarters' is asserted with no basis. A committee will ask for the dollar and the runway consequence, and the page cannot answer.",
+      "fix": "Fill from the same model as slide 7: the cost reset dollar figure (a range is acceptable) and the resulting runway in months; the timing branch's cost as the Q4/FY27 revenue at risk and the resulting Series C timing impact. Every figure must trace to the scenario table on slide 7. If the numbers can only come from the 19 Dec deliverables, the page must say which input is missing and who owns it \u2014 not leave a blank.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 1 and Slide 3",
+      "issue": "Slide 1's subtitle already carries the full governing thought and the four-deliverable ask; slide 3 repeats the governing thought and then lists the same deliverables as five points in section order. Page 3 adds nothing to page 1 except repetition, and the deck has one page of genuine analytical content (slide 4). A board update with 8 slides cannot afford two slides that say the same thing, and the argument structure (five arguments) has no dedicated pages after slide 4.",
+      "fix": "Merge slide 3 into slide 1: put the governing thought and the resolution/ask on the cover, and use slide 3's slot for the unquantified-miss argument that is currently only in the storyline. New slide 3 title (once the figure is obtained): 'Q3 revenue came in $__M (__%) below plan \u2014 the first number the board needs; here is the plan-to-actual bridge' with the bridge structure on the slide, or if the bridge is genuinely unavailable, make the argument that no bridge exists and name the required lines.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Argument 1 in the analysis: \"the board cannot size the problem\" and the whole deck's premise",
+      "issue": "The governing thought and all five arguments rest on data being missing. That is a valid procedural recommendation, but a storyline built only on absence is weak at IC: 'we don't know' repeated on six pages is not an argument, it is a gap. Pages 5 and 6 are threshold and process pages that restate the same absence. The analysis in the brief also asserts what the cause 'could be' (drivers) with no evidence to discriminate \u2014 that is fine as a requirement list but must be framed as such, not carried as if it were finding.",
+      "fix": "On the threshold page (slide 5), replace 'not reported' with any partial figures that do exist today (current NRR from the customer success system, current pipeline creation from the weekly pipeline file, current sales headcount from the headcount plan, and last quarter's actuals for each) and mark only the threshold and the trend as to-be-confirmed. The page then shows some numbers and still makes the point. On slide 6, cut the process verbosity to the four deliverables, their owners and the dependency chain; the task-list detail is for the appendix.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 6.8/10: revise, top issue: Three of eight pages lead with missing data. Slide 2's figures are 'from the board-approved plan' and 'from the Q3 close' \u2014 both of which management has today;  (Slide 2, slide 5 and slide 7); MD 5.7/10: revise, top issue: This is a headline that describes the data (the fact pattern) instead of saying what it means, and it defers the single number the deck is about. The brief stat (Slide 2, headline: \"Q3 revenue came in below it and the gap is not yet quantified\")"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": null,
+     "signed_off": false,
+     "scores": {
+      "partner": null,
+      "md": null
+     },
+     "verdicts": {
+      "partner": null,
+      "md": null
+     },
+     "not_run": [
+      "partner",
+      "md"
+     ],
+     "issues": 0,
+     "why_not_run": "the model gateway rate-limited the reviewers",
+     "note": "reviewers did not run: the model gateway rate-limited the reviewers"
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": null,
+     "md": null
+    },
+    "verdicts": {
+     "partner": null,
+     "md": null
+    },
+    "headlines": {},
+    "not_run": [
+     "partner",
+     "md"
+    ],
+    "why_not_run": "the model gateway rate-limited the reviewers",
+    "open_issues": []
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 19.9,
+     "questions": [
+      {
+       "question": "What were actual Q3 revenue, plan Q3 revenue, and the variance in dollars and percent?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the current runway in months and the current monthly net burn?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What were pipeline creation, CAC payback, NRR, and sales capacity for the last four quarters?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn, and pricing/discounting?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What were Q3 FY26 actual revenue and plan revenue, and what was the variance in dollars and percent?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the split of the Q3 shortfall across new business, expansion, churn and pricing/discounting, and was the driver pipeline coverage, conversion/win-rate, or timing/slippage?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 10.7,
+     "questions": [
+      {
+       "question": "What is actual Q3 revenue versus plan, in dollars and percent, and what is the FY26 plan revenue figure?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn and pricing/discounting?",
+       "status": "search failed: dictionary changed size during iteration",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are cash, net burn and runway in months as of the Q3 close, and under plan, current run-rate and stress?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What have pipeline creation, CAC payback, net revenue retention and sales capacity done over the last four quarters, and against what thresholds?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 18.4,
+     "questions": [
+      {
+       "question": "What was Q3 actual revenue versus the FY26 plan, in dollars and percent, and what was the variance by new business, expansion, churn and pricing/discounting?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are cash balance, net burn and runway in months as of the Q3 close, and what do they look like under plan, current Q3 run-rate and a stress case?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the Q3 values and the reset thresholds for pipeline creation, CAC payback, net revenue retention and sales capacity?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the latest filed revenue growth, net revenue retention and burn multiple for a named set of listed SaaS comparables?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What was actual Q3 revenue vs plan revenue in dollars and percent, and what was the FY26 plan revenue?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the plan-to-actual bridge split by new business, expansion, churn, and pricing/discounting, and how much is pipeline coverage vs conversion/win-rate vs timing/slippage?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": true,
+    "title": "Q3 revenue missed plan: the board's decision today is procedural, not financial",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Q3 revenue fell below the FY26 plan the board approved",
+    "problems": [
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Q3 revenue missed plan and the cause is undiagnosed, so approve no reset yet",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": true,
+    "title": "The bridge decides the action: slippage means reset, timing means hold",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 5,
+    "ok": true,
+    "title": "Four leading indicators are missing, so the board cannot tell if Q3 is the bottom",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 6,
+    "ok": true,
+    "title": "The board's only decision today is to require four deliverables before any reset",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "Runway under three scenarios decides whether we cut or invest",
+    "problems": [
+     "the page states a target the sources do not set",
+     "a figure is stated more than twice on the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": true,
+    "title": "Approve no reset until the four deliverables show whether the miss is execution or demand.",
+    "problems": [],
+    "codes": []
+   }
+  ],
+  "summary": "2 slides not ready: slide 2 (the page restates data instead of arguing, or the deck has no thesis or recommendation); slide 7 (the page states a target the sources do not set).",
+  "rework_rounds": {
+   "3": 1,
+   "4": 1,
+   "5": 1,
+   "6": 2
+  }
+ }
+}

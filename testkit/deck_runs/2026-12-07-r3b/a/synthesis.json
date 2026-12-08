@@ -1,0 +1,306 @@
+{
+ "analysis": {
+  "question": "Should we own Autodesk (ADSK) at $238.38, and if so, how should we size and structure the position?",
+  "audience": "Investment Committee / Board \u2014 capital allocators deciding whether to initiate a position, with a 3\u20135 year horizon, who care about (a) the entry multiple vs. growth and cash conversion, (b) balance-sheet and capital-return risk, and (c) whether AI-native design tools erode the moat.",
+  "governing_thought": "Own ADSK at $238.38 \u2014 ~24x annualized EPS, 27.5% operating margin, ~$1.95B annualized FCF \u2014 sized at 2\u20133% of the portfolio, with a hard stop if operating margin falls below 22%.",
+  "arguments": [
+   {
+    "claim": "The market is pricing ADSK as a low-growth, low-beta compounder, not a growth stock \u2014 and the fundamentals support the compounder read, not the growth read.",
+    "evidence": [
+     "F5",
+     "F6",
+     "F11",
+     "F20",
+     "F22",
+     "F25"
+    ],
+    "reasoning": "Nine-month revenue of $6.14B (F5) annualizes to ~$8.19B; at a $49.58B market cap (F25) that is ~6.1x sales. Nine-month diluted EPS of $7.33 (F11) annualizes to ~$9.77, so the stock trades at ~24.4x annualized EPS \u2014 a multiple that implies the market expects mid-single-digit growth, consistent with beta 0.76 (F22). Net income of $1.55B on $6.14B revenue (F6/F5) is a 25.2% net margin, which is high for a company the market is treating as a slow grower. The multiple is not demanding if margins hold; it is demanding if they don't.",
+    "implication": "The IC should underwrite ADSK on margin durability and cash conversion, not on a revenue re-acceleration that the current multiple does not require."
+   },
+   {
+    "claim": "The business converts earnings to cash at a high rate and returns most of it to shareholders, which is the actual source of per-share value creation here.",
+    "evidence": [
+     "F7",
+     "F9",
+     "F10",
+     "F11",
+     "F12",
+     "F26"
+    ],
+    "reasoning": "Operating cash flow of $1.99B less capex of $44.0M (F9/F7) gives free cash flow of ~$1.95B, which is ~115% of operating income ($1.69B, F12) \u2014 an asset-light model with cash conversion above 100%. Of that cash, $1.25B went to buybacks in nine months (F10), retiring ~5.24M shares at $238.38 (F26: $1.25B / $238.38). That is ~2.5% of the 208.0M share count (F3) retired in three quarters, mechanically lifting EPS independent of growth. The company has no dividend (F43), so buybacks are the sole return channel \u2014 and they are large relative to earnings.",
+    "implication": "Per-share compounding is being driven by capital return as much as by operations; the IC should monitor buyback pace and price discipline, because buying back stock at 24x EPS is only accretive if the multiple is not compressing."
+   },
+   {
+    "claim": "The balance sheet is levered but liquid, and the new commercial paper program introduces a refinancing risk that did not exist a year ago.",
+    "evidence": [
+     "F4",
+     "F8",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F23",
+     "F39"
+    ],
+    "reasoning": "Long-term debt is $3.48B (F4) and total notes outstanding are $3.50B (F18), against $1.68B of cash (F8) and $1.90B of cash plus marketable securities (F18). In July 2026 the company stood up a $2B commercial paper program and drew $1B at a 4.30% weighted-average rate (F16/F17/F19) \u2014 above the 4.23% 13-week T-bill (F23), so the spread is thin but the instrument is short-dated. Credit-rating downgrades can raise the rate on the 2025 Credit Agreement and Term Loan (F39). Net debt is roughly $1.6\u20131.8B, which is modest against ~$2.6B of annualized operating cash flow, but the CP program means the company is now exposed to rollover risk in a way it was not before.",
+    "implication": "The IC should treat the CP program as a monitoring item, not a disqualifier: it is small relative to cash flow, but it is the first place a liquidity shock would show up."
+   },
+   {
+    "claim": "The billing-model transition is the single most important thing to understand about the numbers, and it makes historical billings and cash-flow patterns non-comparable.",
+    "evidence": [
+     "F29",
+     "F50",
+     "F51",
+     "F52"
+    ],
+    "reasoning": "Autodesk moved most multi-year contracts from upfront to annual billing (F29), which the company itself says aligns income from operations and free cash flow (F50) and makes income from operations the primary driver of FCF growth (F51). The PSU metric was changed from Free Cash Flow to Non-GAAP Income from Operations less SBC (F52) \u2014 a compensation signal that management expects FCF optics to be noisier. Any model built on pre-transition billings or FCF seasonality will misstate the business.",
+    "implication": "The IC should require the deal team to model off income from operations and deferred-revenue mechanics, not off historical billings; and should discount any peer comparison that uses pre-transition FCF."
+   },
+   {
+    "claim": "The moat is real but the growth durability question \u2014 price vs. seats, and AI-native design tools \u2014 is unresolved, and that is the key risk to the thesis.",
+    "evidence": [
+     "F27",
+     "F28",
+     "F32",
+     "F45",
+     "F46",
+     "F48"
+    ],
+    "reasoning": "Management's own proxy cites a multi-year transformation to a new transaction model and go-to-market modernization that improved profitability (F28), and broad-based growth across products and regions (F32). But the research could not decompose growth into price vs. seat expansion, and could not assess how durable pricing power is as AI-native design tools emerge. Competitors in CAD include AutoCAD, Solidworks and AutoCAD Mechanical (F48); revenue is concentrated in the US, Germany, UK, Japan and Canada (F46), exposing the company to tariffs, FX and geopolitical risk (F45). The bull case does not require re-acceleration, but it does require that AI does not compress pricing.",
+    "implication": "The IC should size the position to survive a pricing-power shock, and should commission a focused piece of work on price vs. seat mix and AI-native competitive dynamics before adding."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Operating margin of 27.5% (operating income $1.69B / revenue $6.14B) is the core value driver; at 24x annualized EPS the multiple is defensible only if this margin is durable.",
+     "evidence": [
+      "F5",
+      "F12",
+      "F11",
+      "F20"
+     ]
+    },
+    {
+     "point": "Capital return is a mechanical EPS driver: $1.25B of buybacks in nine months retires ~2.5% of shares, so EPS can grow even with flat net income.",
+     "evidence": [
+      "F10",
+      "F3",
+      "F26",
+      "F11"
+     ]
+    },
+    {
+     "point": "The billing transition (upfront to annual) is the reason cash flow and billings no longer track revenue the way they used to; income from operations is now the right anchor.",
+     "evidence": [
+      "F29",
+      "F50",
+      "F51",
+      "F52"
+     ]
+    },
+    {
+     "point": "The new $2B commercial paper program, with $1B drawn at 4.30%, is a new short-duration funding source that adds rollover sensitivity.",
+     "evidence": [
+      "F16",
+      "F17",
+      "F19",
+      "F23"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "ADSK at ~24.4x annualized EPS and ~6.1x annualized sales is priced as a mid-single-digit grower, not a high-growth software name \u2014 the multiple is the comparison that matters, not the growth rate.",
+     "evidence": [
+      "F11",
+      "F5",
+      "F25",
+      "F20"
+     ]
+    },
+    {
+     "point": "Cash conversion is exceptional: free cash flow of ~$1.95B (operating cash flow $1.99B less capex $44.0M) is ~115% of operating income ($1.69B), the asset-light signature of a mature software model.",
+     "evidence": [
+      "F9",
+      "F7",
+      "F12"
+     ]
+    },
+    {
+     "point": "Beta of 0.76 against the S&P 500 means ADSK has historically been a lower-volatility holding than the index \u2014 relevant for position sizing and for the IC's risk budget.",
+     "evidence": [
+      "F22"
+     ]
+    },
+    {
+     "point": "The 52-week range of $187.72\u2013$301.39 puts the current $238.38 in the lower-middle of the range, i.e. the entry point is not stretched relative to the past year.",
+     "evidence": [
+      "F21",
+      "F20"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The high net margin (25.2%) and operating margin (27.5%) are the result of the multi-year transaction-model and go-to-market transformation management itself cites, not of a one-off cost cut.",
+     "evidence": [
+      "F28",
+      "F6",
+      "F5",
+      "F12"
+     ]
+    },
+    {
+     "point": "The shift to annual billing for multi-year contracts is why income from operations and FCF are now aligned, and why the PSU metric was changed away from FCF.",
+     "evidence": [
+      "F29",
+      "F50",
+      "F51",
+      "F52"
+     ]
+    },
+    {
+     "point": "The absence of business combinations in fiscal 2026 (after the May 2024 Aether Media and Wonder Dynamics deals) means current growth is organic, not acquisition-driven \u2014 which makes the margin story cleaner but removes an inorganic growth lever.",
+     "evidence": [
+      "F36",
+      "F37",
+      "F38"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Pricing power erosion from AI-native design tools: research could not decompose growth into price vs. seat expansion, so the durability of the 27.5% operating margin under AI competition is unquantified. This is the single largest risk to the thesis.",
+     "evidence": [
+      "F27",
+      "F48"
+     ]
+    },
+    {
+     "point": "Commercial paper rollover risk: $1B drawn at 4.30% with maturities up to 365 days; a rating downgrade would raise the rate on the credit agreements and could impair rollover.",
+     "evidence": [
+      "F16",
+      "F17",
+      "F39",
+      "F40",
+      "F41"
+     ]
+    },
+    {
+     "point": "FX and geopolitical exposure: revenue is concentrated in the US, Germany, UK, Japan and Canada, and the company explicitly cites tariffs, quotas, trade barriers and currency volatility as risks.",
+     "evidence": [
+      "F45",
+      "F46",
+      "F33",
+      "F34",
+      "F35"
+     ]
+    },
+    {
+     "point": "Buyback accretion risk: at 24x EPS, continued buybacks are only value-accretive if the multiple holds; if the multiple compresses, capital return destroys value relative to alternatives.",
+     "evidence": [
+      "F10",
+      "F26",
+      "F11"
+     ]
+    },
+    {
+     "point": "Data gaps: no segment-level disclosure, no recent news scan, and no price/seat decomposition were available; the thesis is therefore built on consolidated financials only.",
+     "evidence": [
+      "F5",
+      "F6",
+      "F12"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base case (60%): revenue grows mid-single-digit, operating margin holds at ~27%, buybacks retire ~3% of shares annually, EPS compounds ~8\u201310%, multiple holds at ~24x. Implies ~10% annual total return \u2014 own it as a core position.",
+     "evidence": [
+      "F5",
+      "F12",
+      "F10",
+      "F11"
+     ]
+    },
+    {
+     "point": "Bull case (20%): AI features expand the addressable market and pricing holds; revenue grows high-single-digit, margin expands toward 30%, multiple re-rates to 28x. Implies ~20%+ annual return \u2014 own it as a top-5 position.",
+     "evidence": [
+      "F27",
+      "F28",
+      "F32"
+     ]
+    },
+    {
+     "point": "Bear case (20%): AI-native tools compress pricing, revenue growth stalls at low-single-digit, margin compresses to ~22%, multiple de-rates to 18x. Implies ~20\u201325% downside \u2014 the position must be sized to survive this without forcing a sale.",
+     "evidence": [
+      "F48",
+      "F45",
+      "F46"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The market is paying only ~6.1x sales for a 25% net-margin, 32% ROE software business \u2014 the multiple looks more like a mature industrial than a software compounder, which is either the opportunity or a signal the market knows something about AI risk that the financials do not yet show.",
+     "evidence": [
+      "F25",
+      "F5",
+      "F6",
+      "F13"
+     ]
+    },
+    {
+     "point": "The company has no dividend at all (F43) despite generating $1.99B of operating cash flow \u2014 all return is via buybacks, which is unusual for a company of this maturity and makes the shareholder-return story entirely multiple-dependent.",
+     "evidence": [
+      "F43",
+      "F9",
+      "F10"
+     ]
+    },
+    {
+     "point": "The PSU metric was changed away from Free Cash Flow (F52) precisely as the billing transition made FCF less comparable \u2014 a compensation-design signal that management expects FCF optics to be noisy, which most models would miss.",
+     "evidence": [
+      "F52",
+      "F50",
+      "F51"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The strongest argument against owning ADSK is that the entire thesis rests on operating-margin durability, and the research could not decompose growth into price vs. seat expansion or assess AI-native competitive pressure \u2014 so we may be underwriting a 27.5% margin that is about to be competed away, at a multiple that offers no margin of safety if it is.",
+   "answer": "This does not change the answer, but it changes the sizing. The bear case (margin to 22%, multiple to 18x) implies ~20\u201325% downside, which is survivable at a 2\u20133% position but not at a 5%+ position. The thesis breaks if operating margin falls below 22% \u2014 that is the hard stop. We should own it, but only at a size that lets us hold through the bear case, and we should commission the price/seat and AI-competitive work before adding."
+  },
+  "recommendation": {
+   "action": "Initiate a 2\u20133% position in ADSK at $238.38, with a hard stop if operating margin falls below 22%.",
+   "conditions": "The position depends on (1) operating margin holding at or above 22%, (2) the commercial paper program remaining small relative to cash flow and rollable, and (3) no evidence of accelerating AI-native pricing pressure. If any of these break, reduce or exit.",
+   "next_steps": [
+    "Commission a focused piece of work on price vs. seat expansion and AI-native competitive dynamics, with a 4-week deadline.",
+    "Build a detailed model off income from operations and deferred-revenue mechanics, not historical billings, and stress-test the 22% margin floor.",
+    "Set up monitoring for the commercial paper program: outstanding balance, weighted-average rate, and any rating actions.",
+    "Review the buyback pace and price discipline quarterly; at 24x EPS, buybacks are only accretive if the multiple holds.",
+    "Prepare a one-page IC memo with the 2\u20133% sizing, the 22% margin stop, and the bear-case downside of ~20\u201325%."
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 2 (\"The business converts earnings to cash at a high rate and returns most of it to shareholde\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": false,
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought asserts a number that the facts do not give: '~26x annualized EPS' contradicts the analysis's own arithmetic in Argument 1, which computes $7.33 nine-month diluted EPS annualizing to ~$9.77 and $238.38 / $9.77 = ~24.4x. The headline multiple and the body multiple disagree, and neither is a fact \u2014 both are derived. The IC will see the inconsistency immediately.",
+    "The recommendation does not follow from the analysis; it is asserted. The governing thought says 'size it as a core-quality position,' but no sizing framework, position size, or portfolio context is given anywhere. 'Core-quality' is a label, not a recommendation. The analysis itself says the buy case rests on margin durability and that the AI/pricing question is 'unresolved' \u2014 that is a reason to underwrite a specific downside case, not to assert a sizing.",
+    "Argument 5 concedes the central risk is unresolved ('could not decompose growth into price vs. seat expansion, and could not assess how durable pricing power is') and then recommends owning it anyway. If the key risk to the thesis is unquantified, the governing thought cannot be 'Own it' without a stated downside scenario and the price at which the thesis breaks.",
+    "Argument 2's cash-conversion claim is overstated: '~98% cash conversion of operating income ($1.69B, F12)' uses operating cash flow $1.99B against operating income $1.69B, which is >100%, not 98%, and conflates operating cash flow with free cash flow. The correct FCF is $1.99B - $0.044B = ~$1.95B, which is ~115% of operating income \u2014 a different and more favorable number, but the analysis states it wrong."
+   ],
+   "change": "Rewrite the governing thought to state one number that the facts support and that the body actually derives \u2014 e.g., 'Own ADSK at $238.38, ~24x annualized EPS with a 27.5% operating margin and ~$1.95B annualized FCF, sized as a [specific %] position with a stated downside case if operating margin falls below [X]%' \u2014 and make the recommendation follow from a quantified downside scenario rather than the word 'core-quality.'"
+  },
+  "revised_after_md": true
+ }
+}

@@ -1,0 +1,2340 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r5a/a/work/deck.pptx",
+ "sha256": "a04f0ef2be49dd29ed022150225226646cbeb6de3c130d740e3bc89bcdf6ee3d",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "pass",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "fail",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "fail",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "fail",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: 25% of the body is one empty block (12.3 x 1.3 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 7,
+   "measured": 0.25,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "lopsided",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 8: the right third of the body is blank under its first 44% while the column beside it runs to the foot. Put the short part under the exhibit or let the exhibit take the width.",
+   "slide": 8,
+   "measured": 0.56,
+   "limit": 0.55
+  },
+  {
+   "rule": "P13",
+   "check": "unsourced_number",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 3: numbers without a source: $1.99B, $1.25B, 2.5%, 63%, $237.82. Cite a provenance ID or replace with a gap marker.",
+   "slide": 3,
+   "measured": 5,
+   "limit": 0
+  },
+  {
+   "rule": "P13",
+   "check": "unsourced_number",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 4: numbers without a source: 32.4%, $6.14B, $2.58B, $2.65B. Cite a provenance ID or replace with a gap marker.",
+   "slide": 4,
+   "measured": 4,
+   "limit": 0
+  },
+  {
+   "rule": "P16",
+   "check": "slide_count",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "The main section has 9 slides; the brief asks for 10. Move backup material to the appendix section.",
+   "measured": 9,
+   "limit": 10
+  },
+  {
+   "rule": "P26",
+   "check": "orphan_word",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 2: the title wraps and leaves 'position' alone on its last line. Rebalance the lines or shorten the title.",
+   "slide": 2
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 2: the number '19.2x', the number '4.12%' are in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 2,
+   "measured": 2,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 9,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 8
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 93,
+   "Arial": 363
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 0,
+  "charts_with_embedded_workbook": 0,
+  "chart_types": {},
+  "native_tables": 1,
+  "pictures": 0,
+  "icons": 11,
+  "avg_body_words": 78.3,
+  "max_body_words": 141,
+  "avg_bullets": 2.4,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.1,
+  "source_line_share": 0.78,
+  "autofit": {
+   "none": 155
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.7,
+  "font_size_hist": {
+   "title": {
+    "25.0": 8,
+    "44.0": 1
+   },
+   "body": {
+    "13.0": 23,
+    "14.0": 29,
+    "16.0": 10,
+    "17.0": 13,
+    "18.0": 27
+   },
+   "subtitle": {
+    "16.0": 1,
+    "18.0": 1
+   },
+   "footnote": {
+    "8.0": 1,
+    "9.0": 23,
+    "10.0": 18
+   },
+   "chart_labels": {}
+  },
+  "rendered_pages": 9,
+  "empty_share_by_slide": [
+   0.07,
+   0.1,
+   0.06,
+   0.1,
+   0.25,
+   0.18,
+   0.1
+  ],
+  "bottom_blank_by_slide": [
+   0.0,
+   0.0,
+   0.03,
+   0.03,
+   0.13,
+   0.0
+  ],
+  "drawn_findings": 0,
+  "main_slides": 9
+ },
+ "evidence": {
+  "generator": "EV-a04f0ef2-generator",
+  "generator_version": "EV-a04f0ef2-generator_version",
+  "slides": "EV-a04f0ef2-slides",
+  "masters": "EV-a04f0ef2-masters",
+  "layouts_available": "EV-a04f0ef2-layouts_available",
+  "layouts_used": "EV-a04f0ef2-layouts_used",
+  "body_in_placeholders_share": "EV-a04f0ef2-body_in_placeholders_share",
+  "theme_fonts": "EV-a04f0ef2-theme_fonts",
+  "typefaces": "EV-a04f0ef2-typefaces",
+  "embedded_fonts": "EV-a04f0ef2-embedded_fonts",
+  "scheme_color_share": "EV-a04f0ef2-scheme_color_share",
+  "native_charts": "EV-a04f0ef2-native_charts",
+  "charts_with_embedded_workbook": "EV-a04f0ef2-charts_with_embedded_workbook",
+  "chart_types": "EV-a04f0ef2-chart_types",
+  "native_tables": "EV-a04f0ef2-native_tables",
+  "pictures": "EV-a04f0ef2-pictures",
+  "icons": "EV-a04f0ef2-icons",
+  "avg_body_words": "EV-a04f0ef2-avg_body_words",
+  "max_body_words": "EV-a04f0ef2-max_body_words",
+  "avg_bullets": "EV-a04f0ef2-avg_bullets",
+  "max_bullet_levels": "EV-a04f0ef2-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-a04f0ef2-titles_in_placeholder_share",
+  "avg_title_words": "EV-a04f0ef2-avg_title_words",
+  "source_line_share": "EV-a04f0ef2-source_line_share",
+  "autofit": "EV-a04f0ef2-autofit",
+  "overflow_shapes": "EV-a04f0ef2-overflow_shapes",
+  "notes_share": "EV-a04f0ef2-notes_share",
+  "slide_numbers_share": "EV-a04f0ef2-slide_numbers_share",
+  "sections": "EV-a04f0ef2-sections",
+  "max_group_depth": "EV-a04f0ef2-max_group_depth",
+  "avg_distinct_left_edges": "EV-a04f0ef2-avg_distinct_left_edges",
+  "font_size_hist": "EV-a04f0ef2-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 105,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 75,
+   "undone": [
+    4
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 68,
+   "undone": [
+    6
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 62,
+   "undone": []
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 58,
+   "undone": []
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "layout_findings": 6,
+   "content_failures": 58
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "fail",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "fail",
+    "P21": "fail"
+   },
+   "content_failures": 72
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 65
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "pass",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 58
+  },
+  {
+   "round": "gate0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 69
+  },
+  {
+   "round": "gate1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 69
+  },
+  {
+   "round": "gate-kept=2,4,6,8",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 63
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 6,
+   "before": 9
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 6,
+   "before": 6
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 2: title cut from 16 to 12 words",
+    "slide 5: Callout3 made to end before the box next to it",
+    "slide 9, ColumnDetail4: text cut from 29 to 16 words to fit"
+   ],
+   "left": 1
+  },
+  {
+   "round": "fit1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "pass",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "fail",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "fail",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 5, Callout3: small print taken off the slide (3 words)"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "7": [
+   "[P20] Slide 7: 25% of the body is one empty block (12.3 x 1.3 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P13] title: 5.25M not found in cited facts F10, F9, F26, F3; use the fact's value or a [GAP] marker",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[fill] the title states $1.25B, 5.25M, which the slide never shows: put that figure on the exhibit (a bar, a label, a figure tile) or make the title say what the slide proves",
+   "[restated] $1.25B is stated 3 times on this slide (the title, the blocks, the callout): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] $2.0B is stated 4 times on this slide (title_right, the blocks, the callout): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: 'The $1.25B pace retires 5.25M shares and stays within cash' \u2014 the 5.25M figure is not shown in the body, and the body does not state the $1.25B pace or its coverage.; 'A downgrade can raise the rate payable under the credit agreements' \u2014 no link is made to the buyback pace or to the decision, so I cannot tell why it matters.; 'Long-term debt is $3.48B and notes outstanding $3.50B' \u2014 two figures for what appears to be the same debt with no explanation of the difference.. What it tells them now: \"A $1.25B annual buyback pace retires 5.25M shares and is covered by operating cash flow, while a larger $2B pace would need commercial paper and is not the base case.\". It was planned to say: \"The $1.25B nine-month buyback retires 2.5% of the count, and $2B would lift net debt to 1.7x cash flow\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"The $1.25B pace retires 5.25M shares and stays within cash.\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('The buyback, not the multiple, makes the case: $1B retires 2.02% of the shares' / 'The bear case is a 21.1% drawdown to $187.72, not a flat price.') and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures.",
+   "[schema] 'chart' is missing or empty (required for exhibit_argument)",
+   "[P13] Not finished: slide 7 needs a source for 5.25M",
+   "[layout] Slide 7 could not be laid out cleanly after 2 automatic attempts (text hardly stands out from what is behind it: 'A' (2.6 to 1); 'A' (2.6 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "8": [
+   "[P20] Slide 8: the right third of the body is blank under its first 44% while the column beside it runs to the foot. Put the short part under the exhibit or let the exhibit take the width.",
+   "[P13] title: 21.1% not found in cited facts F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[1].items[1]: $50M not found in cited facts F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[2]: 0%, $1.0B, 21.1% not found in cited facts F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[3].items[1]: 2.56% not found in cited facts F21, F26; use the fact's value or a [GAP] marker",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[fill] a footnote cites $9.77, 9M, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[restated] 21.1% is stated 3 times on this slide (the title, the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] $187.72 is stated 4 times on this slide (the title, the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[variety] the big number $1.99B is already a big number on slide 4; show a different measure here, or drop it",
+   "[variety] the big number $1.25B is already a big number on slide 4; show a different measure here, or drop it",
+   "[repeat] \"Per share if the same $1B is paid as a special dividend\" repeats slide 6: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Cash, equivalents and marketable securities at 31 October 2026\" repeats slide 7: make a new point with evidence the deck has not used, or drop it",
+   "[sizing] 'Shares retired = $1B / price; at $237.82 = 4.20M shares (2.02% of 208.0M); at $187.72 = 5.33M shares (2.56% of 208.0M).': $237.82 is 126.7% of $187.72, not 2.02%; 2.02% of $187.72 would be $3.79. Fix the share or the figures so they agree"
+  ],
+  "4": [
+   "[P13] Slide 4: numbers without a source: 32.4%, $6.14B, $2.58B, $2.65B. Cite a provenance ID or replace with a gap marker. ($6.14B is in F5: add F5 to that element's prov; keep the figure)",
+   "[calc] calc S4C2 '1.99 - 0.044': 0.044 not in the cited facts F9, F7",
+   "[calc] calc S4C5 '1.99 * 12 / 9': 9 not in the cited facts F9",
+   "[P13] slide.parts[0].items[3]: $2.65B not found in cited facts F4, F17, F18, F9, S4C3, S4C4, S4C5; use the fact's value or a [GAP] marker",
+   "[restated] $1.25B is stated 3 times on this slide (the title, the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[variety] only 1 of 5 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title"
+  ],
+  "2": [
+   "[P29] Slide 2: the number '19.2x', the number '4.12%' are in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[P13] slide.points[3].bullets[0]: 4.12% not found in cited facts F11, F20, F24; use the fact's value or a [GAP] marker",
+   "[P13] slide.points[3].bullets[1]: 2.5% not found in cited facts F10, F26; use the fact's value or a [GAP] marker",
+   "[P13] slide.points[4]: 21.1%, 19.2x not found in cited facts F11, F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.points[4].bullets[0]: 21.1%, 19.2x not found in cited facts F11, F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.points[4].bullets[1]: 32.4x not found in cited facts F11, F20; use the fact's value or a [GAP] marker",
+   "[restated] $237.82 is stated 4 times on this slide (the title, the summary points, the decision box): say a figure at most 3 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] $1.25B is stated 4 times on this slide (the summary points, the decision box): say a figure at most 3 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: 'The commercial paper program is a new' \u2014 the sentence is cut off and does not parse, so I cannot tell what is new or why it matters.; 'The earnings yield sits below the 5.00% risk-free rate, so the case depends on growth and buybacks' \u2014 the 'so' does not follow: a yield below the risk-free rate argues against the position, not for a case that depends o; 'The $1.25B buyback retires about 2.5% of the share count' \u2014 no period is given for the $1.25B, and it conflicts with the 2.02% per $1B figure used elsewhere.. What it tells them now: \"Autodesk is a buy at or below $237.82 because cash flow funds the buyback and the balance sheet can absorb it, with the case resting on growth and buybacks rather than the multiple.\". It was planned to say: \"Initiate a starter position at or below $237.82: a buyback compounder with a 165bp spread, gated on Q4 FY26 organic growth at or above 0%\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Operating cash flow to revenue\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[tracker] the summary has 5 points for 4 sections: give one point per section, in the sections' order, so the section numbers on later slides refer back to them",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 4: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[layout] Slide 2 could not be laid out cleanly after 0 automatic attempts (rendered text overlaps other text: '(derived, not guidan' x '(derived, not \r\n32.4'; text has other drawing running through it: '\u0014\u0005\u0007\b\t\n\u0005\t\u0004\r\u000f\r\u0005\f\u0004\r\u0005\u0018\u0012\u0007\f\u0010!\u0007' (100% of it crossed by other drawing). Move the label or the line ). Check it by eye before it goes out.",
+   "[look] clipped: top-left title 'Buy Autodesk at or below $237.82' -> Move the title right so the first word is not cut off at the slide edge"
+  ],
+  "1": [
+   "[P13] title: $50M not found in cited facts F20; use the fact's value or a [GAP] marker",
+   "[fill] a footnote cites 0.2%, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note"
+  ],
+  "9": [
+   "[P13] title: $50M, $100M not found in cited facts F20, F10, F11; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[0].milestones: 2.0% not found in cited facts F20; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[1].milestones: $1.67B not found in cited facts F10, F3, F20, F26; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: 'Confirm Q4 FY26 organic growth is at the underwriting rate' \u2014 the underwriting rate is never stated, so I cannot tell what level must be met.; 'The nine-month repurchase annualises to $1.67B a year, before any seasonality adjustment' \u2014 the $1.67B does not match the $1.25B nine-month figure used on earlier slides, and the discrepancy is not explained.; 'The driver decomposition is a post-approval workstream, not a precondition for the starter' \u2014 the driver decomposition is not defined, so I cannot judge what is being deferred.. What it tells them now: \"The recommendation is to approve a $50M starter at or below $237.82, capped at $100M, with gates on buyback pace, organic growth and an exit below $187.72.\". It was planned to say: \"Approve a starter position at or below $237.82, with the buyback pace and Q4 billings as gates\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The analyst escalates to the committee within five trading days of the close.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[date] \"May 2024\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[date] \"October 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[date] \"November 2026\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[look] crowded: the four numbered columns '1' '2' '3' '4' with body text beneath, e.g. 'The starter is 1.0% of the $5B fund.' and 'The nine-month repurchase annualises to $1.67B a year' -> Increase the vertical gap between the numbered headers and the bullet text and widen the column gutters so the four blocks are not touching."
+  ],
+  "5": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: 'The FY24 reset makes growth organic and index-linked, so pre-FY24 trends are not the base' \u2014 the body shows the changes but does not show that growth is now organic and index-linked, nor that pre-FY24 trends are unusabl; '0.76 Beta against the S&P 500, two years to 7 Dec 2026' \u2014 beta is not explained as evidence for the reset and its relevance to the underwriting is not stated.; '$169.0M Income tax expense, same period' \u2014 the figure is given with no link to the reset or to the decision.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"Since FY24 Autodesk has moved to a token-based transaction model, an index-linked pricing approach, a modernised sales motion and no acquisitions, so pre-FY24 trends should not be used as the base.\". It was planned to say: \"Organic-only growth, no acquisitions since May 2024, is the higher-quality but lower-ceiling case\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[layout] Slide 5 could not be laid out cleanly after 0 automatic attempts (text hardly stands out from what is behind it: 'A' (2.6 to 1). Move the label or the line so they do not touch, or change the label position). Check it by eye before it goes out."
+  ],
+  "6": [
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[restated] $1B is stated 5 times on this slide (the title, the chart callout, stats, the bullets): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] 2.02% is stated 4 times on this slide (the title, the chart callout, stats, the bullets): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: 'The 10-year Treasury yields 5.00% and the 13-week T-bill 4.23%, so idle cash earns more than the multiple does' \u2014 the 'so' does not follow: the slide gives no multiple figure to compare against the risk-free rates.; 'The same $1B paid as a special dividend is $4.81 per share' \u2014 no share count or period is given for the $4.81, so I cannot check it against the 208.0M count used elsewhere.; 'The multiple alone does not clear the risk-free rate; the buyback return does' \u2014 no multiple is shown on the slide, so the claim is unsupported.. What it tells them now: \"The buyback retires 2.02% of shares per $1B spent, which beats the 5.00% 10-year Treasury and 4.23% 13-week T-bill, so the buyback rather than the multiple makes the case.\". It was planned to say: \"The 4.12% earnings yield plus a 2.53% buyback yield gives a 165bp spread over the 5.00% risk-free rate\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[schema] part 1 (chart): the chart mixes different measures or units in one series; show one measure in one unit"
+  ]
+ },
+ "render_errors": [
+  "slide 6 (grid): part 1 (chart): the chart mixes different measures or units in one series; show one measure in one unit",
+  "slide 7 (exhibit_argument): 'chart' is missing or empty (required for exhibit_argument)"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 6.6/10: revise, top issue: The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp (slide 2); MD 5.7/10: revise, top issue: Two pages carry two different versions of the same carry: slide 2's footnote says 'The 165bp spread is the 4.12% earnings yield plus the 2.53% buyback yield les (slide 2 vs slide 6)",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.08,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.45,
+      "md": 4.7
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [
+      "F46",
+      "F47"
+     ],
+     "research": [
+      {
+       "question": "What is Autodesk's diluted versus basic share count for 9M FY26 and the prior-year period, and is the diluted count actually falling year over year?",
+       "status": "found",
+       "facts": [
+        "F46",
+        "F47"
+       ]
+      },
+      {
+       "question": "What is Autodesk's FY26 and FY27 subscription revenue growth by product and region, and the operating margin path to the mid-30s?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the comparable software peer set and their forward P/E multiples as of December 2026?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's FY27 EPS guidance and the seasonality of quarterly EPS across FY25 and FY26?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the consensus FY27 and FY28 revenue and EPS estimates for ADSK, and what is the implied growth rate?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the NTM P/E, EV/FCF and buyback yield for a defined set of 4-6 subscription software peers, and what is ADSK's own 3-5 year historical P/E range?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 6.55,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.75,
+      "md": 5.35
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is the defined subscription-software peer set, and for each peer what is the forward P/E, EV/FCF and buyback yield as of December 2026?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's FY27 revenue growth, margin and billings guidance, and what is the path from current margins to the mid-30s margin target?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "How much of recent revenue growth is price (the CPI + 2% mechanism, F43) versus seat expansion?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Is the buyback pace for Q4 FY26 and FY27 expected to stay at or above the $1.25B nine-month run-rate?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is FY27 consensus EPS (or the company's FY27 guidance range) for ADSK as of December 2026?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Who is the correct subscription-software peer set, and what are their forward P/E, EV/FCF and buyback yields?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 6.4,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.45,
+      "md": 5.35
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is Autodesk's post-FY24 (FY25 and FY26) reported revenue growth, year over year, from the 10-K or 10-Q MD&A?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "Has Autodesk issued FY27 revenue and billings guidance as of 08 December 2026, and what are the mid-points?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the split between price and seat expansion in FY26 revenue growth, and what is the current gross and operating margin path?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the fund's position-sizing framework (max starter position as a percentage of NAV, single-name concentration limit)?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are Autodesk's FY26 revenue growth, billings growth, current ARR and net revenue retention as reported in the FY26 Q3/Q4 press releases and 10-K?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the forward P/E and free cash flow yields of 3-5 comparable subscription software companies, and where does ADSK's 24x sit against that set and against its own 10-year median?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 6.05,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.45,
+      "md": 4.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 24,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 7.45,
+     "md": 4.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The recommendation and the arithmetic are strong; the gap is that slides 3 and 4 claim an operating case with no growth number and no evidence in hand. Pin the post-FY24 organic growth rate and the buyback accretion, or soften the claims. That is the whole distance to an 8.",
+     "md": "The recommendation is only as good as the one number nobody has: the 24x on annualized 9M EPS of $9.77 is a derived figure, and the entire deck's growth assumption sits unverified on top of it \u2014 fix the sourcing and the downside before this goes to IC."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "Slide 2, executive summary: 'The 24x multiple requires post-FY24 organic growth to hold at the trailing rate; this is the single largest unverified assumption.'",
+      "issue": "You name the assumption but never quantify 'the trailing rate'. The committee cannot size the risk, and no slide carries the number. Slide 4 explicitly says 'do not put a growth number on the page'. So the deck asks the IC to approve a 24x multiple with no growth figure anywhere.",
+      "fix": "Pull FY26 revenue and the prior-year comparative (FY25) from the 10-Q, compute the growth rate, and put the number in the slide-2 caveat: 'requires post-FY24 organic growth to hold at the trailing X%'. If the comparative is not in the 10-Q, raise it as a research request and do not assert the caveat without it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 4, 'Organic-only growth, no acquisitions since May 2024, is the higher-quality but lower-ceiling case'",
+      "issue": "This page leads with a description of the transition, not a decision variable. It merges Argument 4 (post-transition model, comparability) and Argument 5 (organic-only, M&A optionality) and hoists a 'peak organic growth' conclusion the page cannot evidence. It also repeats the post-FY24 growth research gap already flagged on slide 2. Two slides make the same point ('growth is unverifiable') without advancing the answer.",
+      "fix": "Convert slide 4 to a growth-quality page with real numbers: rows for organic growth (last M&A was Aether Media, May 2024; none in FY26), the CPI+2% pricing mechanism (F43), and the post-transition subscription model. Title it as the claim the numbers support. If no growth rate can be sourced, drop the claim from the title and make the missing number a research request, not a page assertion.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "storyline, arguments 1-5 and slides 3-7",
+      "issue": "The deck has five arguments but no single governing thesis that answers 'should we own it' with a valuation conclusion. Argument 1 is 'own it because of cash conversion,' argument 3 is 'own it because of the buyback,' but nowhere does the deck say what ADSK is worth, what return the IC should expect, or why 24x is the right multiple rather than 19x or 30x. The brief asks a valuation question; the storyboard answers with a cash-flow tour.",
+      "fix": "Rewrite the governing thought to state a target return and a valuation anchor: e.g. 'At $237.82 ADSK offers a 163bp spread over the 5.00% 10-year, with the buyback adding ~2.5% mechanically; own it as a starter position with a 12-18 month target of $290-300 (bull case from the 52-week high of $301.39), gated on the buyback holding at $1.25B and Q4 billings.' Make slide 2's title carry the return claim, not just the spread.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "research",
+      "where": "slide 2 and slide 4",
+      "issue": "The deck admits the single largest assumption is unverified \u2014 'The 24x multiple requires post-FY24 organic growth to hold at the trailing rate; this is the single largest unverified assumption' \u2014 and then builds five arguments on it. Slide 4 explicitly says 'the post-transition growth rate is a research item pending FY27 guidance; do not put a growth number on the page.' A committee cannot approve a starter position on an explicitly unverified growth rate with no research plan attached. The FY27 guidance figure is not sourced anywhere in the storyboard.",
+      "fix": "Add a research request and, if answerable from public filings, source the actual post-FY24 organic growth rate from the FY25 and FY26 10-Ks (revenue by segment/product) so the 24x is anchored to a real number. If it cannot be sourced, slide 4 must carry a sensitivity: what does the multiple need to fall to if growth is 3% instead of trailing? Build that into the bear case on slide 7 instead of leaving it as a written caveat.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "slide_plan",
+      "where": "slide 5, headline",
+      "issue": "Slide 5's headline says 'The 4.1% earnings yield plus a 2.5% buyback yield gives a 163bp spread over the 5.00% risk-free rate' \u2014 but 4.1% + 2.5% = 6.6%, and 6.6% - 5.00% = 160bp, not 163bp. The deck says 163bp in the governing thought, the slide 2 title, and slide 5's title. Either the components are wrong or the spread is wrong; they do not tie. (Check: 4.13% + 2.53% = 6.66%; 6.66% - 5.00% = 166bp. Or 4.10% + 2.53% = 6.63%; 6.63% - 5.00% = 163bp.)",
+      "fix": "State the component yields to two decimals on the slide (4.13% earnings yield, 2.53% buyback yield) and recompute the spread exactly: 4.13 + 2.53 = 6.66; 6.66 - 5.00 = 166bp. Or if using 4.10% and 2.53%, the spread is 163bp and the slide must show '6.63% less 5.00% = 163bp.' Pick one convention and use it in all three places.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 7, bear case",
+      "issue": "The bear case is defined purely by price: 'bear at the 52-week low of $187.72, a 21% loss from $237.82, implying 19.2x on annualized EPS of $9.77.' That is not a fundamental bear case \u2014 it is a price observation. The deck even admits 'the bear case is defined by price and multiple, not by a fundamental driver, and that the driver decomposition is a research item.' A committee will not accept a bear case whose driver column is a placeholder. If organic growth decelerates, what happens to EPS, and therefore to the multiple and price? That decomposition is the whole point of the downside analysis.",
+      "fix": "Replace the price-defined bear case with a fundamental one. Model what the $9.77 annualized EPS becomes if growth decelerates (e.g. if revenue growth drops from trailing to 3%, what is EPS?), then apply a defensible multiple (the deck must say why 19.2x or another level). If the fundamental decomposition is genuinely not available, the deck must state the bear case as a multiple-compression scenario with a stated probability and size it against the fund's loss tolerance, and the research request must be explicit that FY27 guidance is needed.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 5, 'The 4.1% earnings yield plus a 2.5% buyback yield gives a 163bp spread over the 5.00% risk-free rate'",
+      "issue": "Adding a 2.5% buyback yield to a 4.1% earnings yield double-counts. The buyback is the mechanism that lifts EPS, not a second yield. The slide says so in the body, which confirms the title is wrong. Slide 6 then makes the same buyback point in table form.",
+      "fix": "Change the title to 'The earnings yield is 4.1% against a 5.00% risk-free rate; the buyback is the only mechanism that lifts EPS'. Put the 163bp spread in a subhead or the argument panel, not the headline. Let slide 6 own the buyback arithmetic.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 6, 'The $1.25B nine-month buyback retires 2.5% of the count, and $2B would lift net debt to 1.7x cash flow'",
+      "issue": "The title advertises a leverage scenario the slide later disclaims ('incremental CP-funded rows are leverage scenarios, not the recommended path'). A title that sells a scenario the page withdraws is a credibility leak.",
+      "fix": "Title it on the base case: 'The 9M $1.25B buyback retires 2.5% of the count, funded from $1.99B operating cash flow'. Demote the CP-funded rows to a clearly labelled sensitivity half of the table.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 7, 'The bear case is a 21% loss to the 52-week low, where the multiple falls to 19.2x on annualized EPS'",
+      "issue": "The slide admits the bear case is defined by price, not fundamentals. A risk page built on a price level rather than a driver does not defend the position. The driver column says 'organic growth decelerates to low single digit or below' but no evidence on the page supports that trigger.",
+      "fix": "Restate the bear case as a driver: 'A deceleration to low-single-digit organic growth compresses the multiple to 19.2x on annualized EPS, a 21% loss to $187.72'. Keep the price as the outcome, not the cause. If the growth trigger cannot be evidenced, mark it 'illustrative' on the table.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "Slide 8, closing, claim 'with the buyback pace and Q4 billings as gates'",
+      "issue": "The gate is stated but its threshold is not: at what buyback pace and what Q4 billings level does the gate trip? A gate without a number cannot be monitored.",
+      "fix": "Set explicit thresholds on the checklist: buyback at or above the $1.25B 9M run-rate (state the quarterly equivalent), Q4 FY26 billings at or above a stated level (source it from FY27 guidance or flag as research), and the traded multiple at or below the 24x base.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 4",
+      "issue": "Slide 4 sources the Aether Media acquisition (F37) and the absence of business combinations in FY26 (F36) from stocklight.com \u2014 a third-party aggregator \u2014 not from the SEC filing. For a claim this central to the organic-growth argument ('last acquisition Aether Media in May 2024, none in FY26'), a committee will expect the source to be the 10-K itself.",
+      "fix": "Replace the stocklight.com citations with the primary 10-K on SEC EDGAR (the FY26 10-K filed with the SEC). If the 10-K has not been filed yet, cite the 10-Q business combinations note (which is already in F4, F5, etc.) and state the period it covers.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 4, F43",
+      "issue": "The pricing claim \u2014 'Pricing increases are tied to an external index (e.g., U.S. CPI) plus a negotiated offset (e.g., CPI + 2%)' \u2014 is sourced from autodesksaudits.com, which is not an Autodesk or SEC source and may not be authoritative on contract terms. This is a material revenue driver (F43 is listed as a driver in the analysis) and a committee will ask how the price escalator works and how much of revenue is covered.",
+      "fix": "Source the pricing mechanism from the 10-K/10-Q (contract terms, revenue recognition notes) or from a company earnings call transcript. If no public source exists, replace the specific 'CPI + 2%' claim with a general statement that pricing escalators exist, and add a research request to confirm the mechanism and coverage from the next company disclosure.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 3",
+      "issue": "Slide 3 says the covenant compliance was 'confirmed at Q2 FY26, to be refreshed at Q4 FY26' (F40, dated 2026-08-28). Today is 2026-12-08, and the Q3 FY26 10-Q was filed 2026-11-25 (per F5, F9, etc.). The compliance statement is one quarter stale when a fresher filing exists.",
+      "fix": "Replace F40 with the Q3 FY26 covenant compliance statement from the 10-Q filed 2026-11-25. If the 10-Q does not contain a covenant compliance statement, state that explicitly and use the Q2 FY26 figure with the date labeled on the slide.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 2, governing thought",
+      "issue": "The sizing rule is stated once but never resolved: 'starter position, size set by the fund's framework, which is not in evidence.' The IC is being asked to approve a starter position without a size. Every other number in the deck is precise to two decimals; the position size is a blank. A committee will not approve a blank.",
+      "fix": "State a concrete starter size range as a percentage of the fund (e.g. 25-50bp of NAV) and note the framework reference. If the framework is genuinely not available, the deck must state the maximum the IC is authorizing in dollars or percent, so the approval has a boundary.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 5",
+      "issue": "Slide 5's headline and panel label the buyback yield as '9M run-rate, not guidance' and the earnings yield as '4.1% earnings yield on annualized EPS of $9.77.' The $9.77 is derived (7.33 x 12/9) and not company guidance, but the earnings yield is presented alongside a 5.00% Treasury as if it were a forward number. Annualizing nine months of EPS is aggressive when the subscription model has Q4 seasonality (billings and collections are typically back-loaded in enterprise software).",
+      "fix": "Either use trailing twelve-month EPS if available, or state on the slide the seasonality risk: '9M annualized; Q4 is the seasonally strongest quarter for billings, so the annualized EPS may understate or overstate full-year EPS.' Footnote the seasonal pattern from the FY25 10-K if available, or flag it as a research item.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 6",
+      "issue": "The sources-and-uses footnote says 'Uses: $0.044B capex plus $1.25B buybacks = $1.29B; discretionary balance about $0.70B.' But 1.99 - 1.29 = 0.70, which ignores taxes paid and other working-capital movements. The 10-Q shows income tax expense of $169M (F15) and net income of $1.55B (F6). The 'discretionary balance' of $0.70B is not reconcilable to the cash flow statement as presented.",
+      "fix": "Either label the $0.70B as 'operating cash flow less capex and buybacks, before taxes and working-capital movements' or reconcile it properly using the cash flow statement lines (taxes paid, changes in working capital). The number must tie to F9 or be removed.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "Slide 7's base case says 'base at 24x on annualized EPS, driver trailing growth holds' and the bull case says 'growth accelerates plus $2B buyback.' But the deck's own slide 6 says the $1.25B buyback is the base case and '$2B would lift net debt to 1.7x cash flow' is a leverage scenario. The bull case imports the $2B buyback as if it were free upside, contradicting slide 6's framing.",
+      "fix": "Make the bull case internally consistent with slide 6: state the bull case as higher organic growth plus the $1.25B buyback continuing, and show the $2B buyback as a separate, explicitly levered scenario with the 1.7x leverage label. Do not let the same $2B appear as base-case-adjacent on one slide and as a leverage scenario on another.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 7.5/10: revise, top issue: You name the assumption but never quantify 'the trailing rate'. The committee cannot size the risk, and no slide carries the number. Slide 4 explicitly says 'do (Slide 2, executive summary: 'The 24x multiple requires post-FY24 organic growth to hold at the trailing rate; this is the single largest unverified assumption.'); MD 4.7/10: revise, top issue: The deck has five arguments but no single governing thesis that answers 'should we own it' with a valuation conclusion. Argument 1 is 'own it because of cash co (storyline, arguments 1-5 and slides 3-7)"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.13,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.23,
+      "md": 6.03
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 36,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       2,
+       5,
+       7,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a $X starter tranche in Autodesk at or below $237.82, capped at $Y"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Buy Autodesk at or below $237.82: cash flow, not growth, funds the return"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "The business funds the buyback: $1.99B of operating cash flow covers $1.25B returned"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "The business funds the buyback: $1.99B of operating cash flow covers $1.25B returned"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The FY24 transaction model reset the base: growth is now organic, index-linked and not yet comparable to pre-FY24"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The multiple alone does not clear the risk-free rate, so the buyback carries the investment case"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A $1.25B/year buyback is self-funded at 63% of operating cash flow, leaving $0.74B of annual capacity; a $2.0B pace would breach internal cash generation and require commercial paper"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Organic growth at X% and buyback at $YB/year implies EPS of $Z, at 24.3x a $W price, a V% loss on $237.82"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Approve a $X starter tranche at or below $237.82, capped at $Y, with gates on buyback pace and organic growth"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the actual buyback yield the fund will underwrite, and is the 2.53% on slide 2 computed on the same basis as the 2.02% on slide 6?",
+        "What is the starter position size or range, and what is the fund's sizing framework?",
+        "What are the prior-year revenue, the transaction-model contribution and the pricing contribution to FY26 revenue?",
+        "What is the fund's position-sizing framework and max single-name exposure?",
+        "What organic growth rate, margin, and buyback pace produce the $187.72 bear-case price?",
+        "What is ADSK's pre-FY24 nine-month revenue and operating margin for the comparable period, and the FY25/FY26 organic growth rate?"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 5.65,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.9,
+      "md": 5.4
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 40,
+     "reverted_to": 1,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       2,
+       5,
+       7,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a $50M starter position in Autodesk at or below $237.82"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Buy Autodesk at or below $237.82: cash flow funds a $50M starter, capped at $100M"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "The business funds the buyback, growth is organic, and the buyback closes the 88bp gap"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "Nine-month operating cash flow of $1.99B covers the $1.25B returned to shareholders"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The FY24 transaction model reset the base: growth is organic and index-linked, not yet comparable to pre-FY24"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The 24.3x multiple sits 88bp above the risk-free rate, so the buyback carries the investment case"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "A $1.25B a year buyback is self-funded at 63% of operating cash flow, leaving $0.74B of annual capacity"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "Bear case: organic growth at 0% and buyback at $1.0B a year implies EPS of $9.77, a $237 price at 24.3x and a 0% loss"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Approve a $50M starter at or below $237.82, capped at $100M, gated on Q4 organic growth"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the actual buyback yield the fund will underwrite, and is the 2.53% on slide 2 computed on the same basis as the 2.02% on slide 6?",
+        "What is the starter position size or range, and what is the fund's sizing framework?",
+        "What are the prior-year revenue, the transaction-model contribution and the pricing contribution to FY26 revenue?",
+        "What is the fund's position-sizing framework and max single-name exposure?",
+        "What organic growth rate, margin, and buyback pace produce the $187.72 bear-case price?",
+        "What is ADSK's pre-FY24 nine-month revenue and operating margin for the comparable period, and the FY25/FY26 organic growth rate?"
+       ]
+      },
+      "layout_fixed": {
+       "5": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 6.13,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.62,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 46,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "layout": [
+       1,
+       6,
+       7,
+       8
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate a $50M starter position in Autodesk at or below $237.82"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Buy Autodesk at or below $237.82: $1.99B of operating cash flow funds the $1.25B buyback"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "The storyline: cash funds the buyback, the FY24 reset resets the base, the 88bp gap needs the buyback"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "The business funds the buyback: $1.99B of operating cash flow covers $1.25B returned"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "The FY24 reset makes growth organic and index-linked, so pre-FY24 trends are not the base"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "Earnings yield 4.12% sits 88bp below the 5.00% 10-year, so only a sustained 2.02% buyback plus mid-single-digit growth closes the gap"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "At $1.25B a year the buyback retires 2.02% of shares and consumes 63% of operating cash flow, so the pace is the gating variable"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The bear case is a modelled 21.1% drawdown to $187.72, costing $10.6M on a $50M starter"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Approve a $50M starter at or below $237.82, capped at $100M, gated on the buyback pace"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the exact buyback yield at $237.82: 2.02% (the $1B scaling rule) or 2.53% (the 9M $1.25B buyback annualized)? The deck gives both and they cannot both be right.",
+        "What is the seasonally adjusted full-year EPS estimate for FY26, rather than the 9M annualized $9.77? The deck notes Q4 is seasonally larger, so the 24.3x P/E may be overstated.",
+        "What is the single confirmed annual buyback pace Autodesk has committed to or run at, sourced to the 10-Q or the Q3 FY26 release, rather than 9M multiplied by 12/9?",
+        "What is the 10-year Treasury yield on 7 December 2026, and the earnings yield to the same decimal, from a primary source?",
+        "What does Autodesk's covenant package require (net leverage or interest coverage test and its threshold), and where does the $2.58B net debt sit against it?",
+        "What is Autodesk's FY26 or 9M FY26 organic revenue growth and subscription revenue growth, and what FY27 growth range has management guided to?"
+       ]
+      },
+      "layout_fixed": {
+       "8": "grid layout main_side -> thirds to match its 3 parts",
+       "6": "grid layout main_side -> full to match its 1 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 5.94,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.58,
+      "md": 5.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 43,
+     "reverted_to": 3,
+     "kept": 3
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.62,
+     "md": 5.65
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is correct, but the deck contradicts itself on the buyback yield and leaves the reader to do the work on slides 5 and 7\u2014fix the arithmetic and rewrite the topic titles.",
+     "md": "The buyback carry is asserted four different ways on three slides (165bp on slide 2, 88bp on slide 6, a '+0.88 pp' arrow drawn backwards on slide 6), the bear case is a 52-week-low price drop rather than a fundamental scenario, and slide 6 plots four bars on one axis with no zero baseline, so I cannot sign this in its current form."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 2",
+      "issue": "The executive summary claims a '165bp' spread from '4.12% earnings yield plus 2.53% buyback yield' over the 5.00% 10-year. 4.12% + 2.53% = 6.65%, which is 165bp over 5.00%. But slide 6 displays the buyback yield as 2.02%, and 4.12% + 2.02% = 6.14%, which is only 114bp over 5.00%. The deck gives two different values for the same figure and two different spreads.",
+      "fix": "Pick one buyback-yield figure. If it is 2.53% (the 9M buyback of $1.25B divided by the $49.5B market cap at $237.82 and 208.0M shares), then slide 6 must show 2.53% and the spread is 165bp. If it is 2.02% (the $1B scaling rule), then slide 2 must show 114bp. Recompute once and carry that number to slides 2 and 6.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 5",
+      "issue": "The title says 'The FY24 reset makes growth organic and index-linked,' but the page never explains what the reset is or why it happened. 'The post-transition model is the change' is a statement, not evidence. The reader has to guess whether 'reset' means a restatement, a new pricing model, or a go-to-market overhaul. The page also commits the 'no synthesis' error: it states 'Pricing is now indexed' without saying what the index is or why that matters for underwriting.",
+      "fix": "Add one sentence at the top of the left column: 'In FY24, Autodesk replaced legacy subscription billing with a token-based Flex model and moved pricing to CPI + 2%, removing acquisition-driven growth from the base.' Then in the right column, replace 'Pricing is now indexed' with the implication: 'Index-linked pricing adds ~200bp of revenue growth at 2% inflation; the 27.5% margin already reflects this, so the multiple is not the risk.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7",
+      "issue": "Slide 7 title says the $1.25B pace retires 2.02% of shares a year, but the chart on the same page shows $1.0B = 2.02%, $1.25B = 2.53% and $2.0B = 4.04%. The title's 2.02% is the $1.0B row, not $1.25B. Slide 9 then annualises the nine-month repurchase to $1.67B and confirms the gate at 'at or above $1.67B', which is a third number for the same pace. Three pages, three versions of one quantity: both are invalid.",
+      "fix": "Recompute once. Set the annual pace the deck underwrites (9M $1.25B x 12/9 = $1.67B, or the reported 12-month figure), carry it to slide 7's title, slide 7's chart label, slide 8's 'Base buyback pace' cell and slide 9's gate. Make slide 7's title 'The $1.67B annual pace retires 2.7% of shares a year and stays inside cash' or whatever the single recomputed figure is, and label the $1.0B / $2.0B rows as alternative paces.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 2 vs slide 6",
+      "issue": "Consistency check confirmed: slide 2 states an earnings-plus-buyback yield spread over the 5.00% 10-year that implies a 5.00% buyback yield, while slide 6 shows the buyback yield at ~2%. The same quantity takes two values in the deck.",
+      "fix": "Recompute the spread on slide 2 from slide 6's own figures. If earnings yield is 4.1% and buyback yield is 2.5%, the spread over 5.00% is 1.6%, and 4.1% + 2.5% = 6.6% is 160bp over 5.00%, not the 163bp the brief itself flagged. Put one arithmetic line on slide 2 and carry the identical number to slide 6: '4.1% + 2.5% = 6.6%, 160bp over the 5.00% 10-year'. Do not leave two versions.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The exec summary promises a gate 'gated on organic growth' with no pass/fail threshold, no owner and no date, and the deck's actual gate elsewhere is the buyback pace, not organic growth. One ask, one wording.",
+      "fix": "Pick one gate and one number. State on slide 2: 'Gate: trailing 12-month buyback at or above $X; below that, do not add.' Carry that exact sentence and figure to slide 9. Name the person who confirms it (the analyst) and the date (Q4 FY26 print, [date]). Delete 'gated on organic growth' from slide 2's title unless organic growth is the gate you are actually underwriting.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 2 vs slide 6",
+      "issue": "Two pages carry two different versions of the same carry: slide 2's footnote says 'The 165bp spread is the 4.12% earnings yield plus the 2.53% buyback yield less the 5.00% 10-year Treasury yield', while slide 6's headline says 'The earnings yield sits 88bp below the 10-year' and its right panel labels the 88bp a 'Shortfall against the 10-year'. 4.12% + 2.53% - 5.00% = 165bp; 5.00% - 4.12% = 88bp. Both cannot be the headline carry.",
+      "fix": "Pick one definition and carry it everywhere: use the 88bp earnings-yield shortfall to the 10-year (5.00% - 4.12%) and move the 165bp +2.53% buyback-inclusive figure to a labelled secondary line, or vice versa. Rewrite slide 2's footnote and slide 6's headline so both state the same number on the same basis.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 6, chart 'Earnings yield vs risk-free rates, 7 December 2026'",
+      "issue": "The annotation arrow on the Earnings yield bar points right and reads '+0.88 pp', but the label on the same chart says '88bp shortfall' and the right panel says 'Shortfall against the 10-year' \u2014 4.12% is below 5.00%, so the sign is reversed. The chart contradicts its own label.",
+      "fix": "Redraw the comparison bar as a differential (10-year 5.00% less earnings yield 4.12% = 0.88pp) with the arrow direction and sign matching, and label it 'earnings yield 88bp below the 10-year' consistently with the right panel.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 2 vs slide 7",
+      "issue": "The share-retirement rate differs across pages for the same $1B of spend: slide 2's tile says 'The $1.25B buyback retires about 2.5% of the share count' and slide 6 says 'every $1B retires 4.20M shares, 2.53% of the share count', while slide 7's headline says 'The $1.25B pace retires 2.02% of shares a year'. 4.20M/208.0M = 2.02%; 2.53% is the figure for a different spend or an unreconciled base.",
+      "fix": "Recompute on one base and carry it: state $1B retires 2.02% of the 208.0M share count (4.20M shares), the $1.25B nine-month pace retires ~2.53% annualised or 2.02% for the period \u2014 pick one convention and make slides 2, 6 and 7 agree, in one wording.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 6",
+      "issue": "The page's thesis is circular and the sign is wrong in the direction stated: the headline says 'the buyback carries the case' but the right panel concedes 'The multiple alone does not clear the hurdle' \u2014 the buyback yield is 2.53%, less than the 4.12% earnings yield, so 'the buyback carries the case' overstates what the page proves. The reader is told the buyback closes an 88bp gap that arithmetic shows it does not close (2.53% of $1B is 2.53%, and a 2.53% buyback yield against 88bp is not a cash return).",
+      "fix": "Retitle to what the page actually shows, e.g. 'Earnings yield 4.12% sits 88bp below the 10-year; only a sustained ~2% buyback plus mid-single-digit growth closes the gap to a required return', and cut the 88bp-to-buyback-yield claim, or restate it as a required-return calculation with the 2.53% buyback yield shown as a component.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 8 [grid]",
+      "issue": "The bear case is a price event, not a fundamental scenario: it adopts the 52-week low of $187.72 as the down case with 'organic growth stalls at 0% and buyback slows to $1.0B', with no EPS, no multiple, and no stated loss beyond '-21.1% return'. The 52-week low is a market price, not a modelled outcome; the committee asked what happens to the fundamentals.",
+      "fix": "Show the bear as a sourced scenario with its drivers and outputs: state the growth rate (0%), the buyback ($1.0B), the resulting EPS and the multiple applied (e.g. 19.2x on the bear EPS), and reconcile the resulting price to $187.72. Label $187.72 as the 52-week low used as a cross-check, not as the scenario's derivation.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 3 [agenda]",
+      "issue": "The agenda is four bare section labels \u2014 'Where we stand', 'Why it matters now', 'The options', 'What to do next' \u2014 with one-line descriptions that are not the thesis and do not match the page titles that follow (slide 4's title is 'The business funds the buyback', slide 6's is 'The earnings yield sits 88bp below...'). A contents page with no synthesis is a blocking finding under the house lessons.",
+      "fix": "Either cut the page, or convert it to a storyline of one-line claims whose text mirrors the following page titles: '1. Cash funds the buyback ($1.99B OCF covers $1.25B returned) \u2014 slide 4; 2. The FY24 reset means pre-FY24 trends are not the base \u2014 slide 5; 3. Earnings yield 4.12% vs 5.00% 10-year, so the buyback carries the case \u2014 slide 6; 4. The bear case costs $10.6M on a $50M starter \u2014 slide 8; 5. Approve a $50M starter at \u2264$237.82, capped at $100M, gated on buyback pace \u2014 slide 9.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 7",
+      "issue": "The title says 'The $1.25B pace retires 2.02% of shares a year' but the exhibit shows $1.0B = 2.02%, $1.25B = 2.53%, and $2.0B = 4.04%. The title claims the $1.25B pace retires 2.02% when the chart shows it retires 2.53%. The slide's own headline contradicts its own chart.",
+      "fix": "Either retitle to 'The $1.25B pace retires 2.53% of shares a year' and adjust any downstream math, or restate the bars so $1.25B = 2.02% \u2014 but first reconcile which number is correct against the model and carry it to slides 6 and 9.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The headline only restates the page's data ('retires 2.02% of shares a year and stays inside cash'). It does not say what that means for the buy case or the decision \u2014 no insight, no so-what.",
+      "fix": "Rewrite the title as the insight the data proves: e.g. 'At $1.25B a year the buyback adds ~2.5% to EPS mechanically and consumes 63% of operating cash flow \u2014 the base case, not the stretch case.'",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 8",
+      "issue": "The Base case row shows organic growth 5%, buyback pace $1.25B, price $237.82, return 0.0%. A base case cannot have a 0% return against the entry price \u2014 if the stock stays at $237.82 and the company retires shares, the position returns the EPS accretion and any multiple change. 0.0% is not a base-case return; it's the entry-price convention being smuggled in as a result.",
+      "fix": "Show the base-case return as the modelled outcome (price appreciation from EPS growth plus buyback accretion at a stated exit multiple), not 0.0%. At minimum, label the row 'Base return from entry at unchanged multiple' and add the metric the committee actually decides against \u2014 the expected return at the 24.3x entry multiple after 2.5% annual share retirement.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "The title 'The $1.25B pace retires 2.02% of shares a year and stays inside cash' is a description of the data, not an insight. It tells the reader what happened, not what it means for the decision. The page's own body says 'Leverage is the trade-off,' which is the real insight the title should carry.",
+      "fix": "Rewrite the title to: 'At $1.25B a year the buyback retires 2.02% of shares and consumes 63% of cash flow, so the pace\u2014not the price\u2014is the gating variable.' Then move the leverage trade-off (the $3.48B long-term debt and $1B commercial paper) into a clear callout: 'A larger pace would require CP funding at 4.30%, adding $43M of annual interest on $1B.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "The subtitle says 'The cash engine funds the buyback, the balance sheet absorbs it,' but 'absorb' is vague and the reader does not know what it means. The page also uses 'cash engine' without defining it, while slide 4 shows the actual figures.",
+      "fix": "Replace the subtitle with: 'The business generates $1.99B of operating cash flow, which covers the $1.25B buyback with $740M left over.' Drop 'cash engine' and use 'operating cash flow' throughout.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 3",
+      "issue": "The agenda page is a contents list with no synthesis. It repeats the section titles from the outline and adds no new information. The user's house lessons explicitly say to either cut this page or make it a one-line storyline.",
+      "fix": "Either delete slide 3 and let the deck flow from slide 2 to slide 4, or replace it with a one-line storyline: 'The business funds the buyback, the reset makes growth organic, and the buyback pace is the gate\u2014approve a $50M starter at $237.82.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 7",
+      "issue": "Headline still describes the data: 'The $1.25B pace retires 2.02% of shares a year and stays inside cash.' It tells the reader what the bar chart says, not what it means for the decision.",
+      "fix": "Rewrite as the insight: 'At $1.67B a year the buyback retires 2.7% of shares without new debt: the annual pace is the only variable the committee needs to gate.' Push the mechanical per-size arithmetic into the chart label and use the body text for the implication.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The right-hand panel's three boxes and the four bullets repeat what the chart already plots and what slides 4 and 6 already state: 'operating cash flow $1.99B against capex $44.0M', 'funded with commercial paper', '$3.48B long-term debt and $3.50B notes outstanding'. Same numbers, third appearance.",
+      "fix": "Delete the panel's restatement of $1.99B / $44.0M and the two debt figures. Keep one framed panel, one message: what the pace means. Use the space to state the gate mechanism: 'Below $1.67B the buyback falls short of the 2.0% share-retirement underwriting case; above $2.0B the pace is funded by CP and leverage starts to matter.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The bear case is a price-based drawdown to the 52-week low, not a fundamental sensitivity. Three of the table's cells ($187.72, -21.1%, $10.6M) are the same fact said three times, while the two fundamental variables a committee would actually stress, organic growth and the buyback pace, sit in the table with no sized value attached to them.",
+      "fix": "Keep the two columns: 'Bear case: organic growth 0%, buyback slows to $1.0B, multiple compresses to the 52-week low of $187.72, a 21.1% loss on the $50M tranche, $10.6M.' Turn that into the only subtitle on the page. Delete the '-21.1%' and '$10.6M' callout tiles, they restate the table. Use the freed space for the missing sensitivity: what the loss is if organic growth holds at 2% but the buyback stops, or if the exit multiple is Xx.",
+      "persona": "partner"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 43.4,
+     "questions": [
+      {
+       "question": "What is Autodesk's diluted versus basic share count for 9M FY26 and the prior-year period, and is the diluted count actually falling year over year?",
+       "status": "found",
+       "facts": [
+        "F46",
+        "F47"
+       ],
+       "sources": [
+        "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+       ]
+      },
+      {
+       "question": "What is Autodesk's FY26 and FY27 subscription revenue growth by product and region, and the operating margin path to the mid-30s?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the comparable software peer set and their forward P/E multiples as of December 2026?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's FY27 EPS guidance and the seasonality of quarterly EPS across FY25 and FY26?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the consensus FY27 and FY28 revenue and EPS estimates for ADSK, and what is the implied growth rate?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the NTM P/E, EV/FCF and buyback yield for a defined set of 4-6 subscription software peers, and what is ADSK's own 3-5 year historical P/E range?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F46",
+       "text": "Weighted average shares used in computing basic net income per share | 210 | | | 213 | | | 211 | | | 214 | | Weighted average shares used in computing diluted net income per share | 211 | | | 215 | | | 212 | | | 216 (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+       "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+      },
+      {
+       "id": "F47",
+       "text": "Effect of dilutive securities | 1 | | | 2 | | | 1 | | | 2 | | Denominator for dilutive net income per share | 211 | | | 215 | | | 212 | | | 216 (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+       "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+      }
+     ]
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 49.3,
+     "questions": [
+      {
+       "question": "What is the defined subscription-software peer set, and for each peer what is the forward P/E, EV/FCF and buyback yield as of December 2026?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's FY27 revenue growth, margin and billings guidance, and what is the path from current margins to the mid-30s margin target?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "How much of recent revenue growth is price (the CPI + 2% mechanism, F43) versus seat expansion?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Is the buyback pace for Q4 FY26 and FY27 expected to stay at or above the $1.25B nine-month run-rate?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is FY27 consensus EPS (or the company's FY27 guidance range) for ADSK as of December 2026?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Who is the correct subscription-software peer set, and what are their forward P/E, EV/FCF and buyback yields?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 43.6,
+     "questions": [
+      {
+       "question": "What is Autodesk's post-FY24 (FY25 and FY26) reported revenue growth, year over year, from the 10-K or 10-Q MD&A?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "Has Autodesk issued FY27 revenue and billings guidance as of 08 December 2026, and what are the mid-points?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the split between price and seat expansion in FY26 revenue growth, and what is the current gross and operating margin path?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the fund's position-sizing framework (max starter position as a percentage of NAV, single-name concentration limit)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are Autodesk's FY26 revenue growth, billings growth, current ARR and net revenue retention as reported in the FY26 Q3/Q4 press releases and 10-K?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the forward P/E and free cash flow yields of 3-5 comparable subscription software companies, and where does ADSK's 24x sit against that set and against its own 10-year median?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 32.2,
+     "questions": [
+      {
+       "question": "What is the source figure for \"24.3x\" (24.3x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Price to annualized diluted EPS of $9.77 (derived, not guidance)\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"4.12% Earnings yield on the $237.82 price\" (4.12%)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"+0.88 pp\" (+0.88 pp)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"2.53% Of the share count retired per $1B spent\" (2.53%)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"The earnings yield is 1 / 24.3x on annualized 9M EPS of $9.77 Every $1B spent retires 4.20M\" (24.3x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 29.7,
+     "questions": [
+      {
+       "question": "What is the source figure for \"4.12% Earnings yield on the $237.82 price\" (4.12%)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"+0.88 pp\" (+0.88 pp)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"The earnings yield is 1 / 24.3x on annualized 9M EPS of $9.77 Every $1B spent retires 4.20M\" (24.3x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"The earnings yield is 1 / 24.3x on annualized 9M EPS of $9.77 Every $1B spent retires 4.20M shares, 2.02% of t\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Earnings yield Yield (%)\" (4.12)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"The $1.25B pace retires 5.26M shares and stays inside cash\" (5.26M)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 16.6,
+     "questions": [
+      {
+       "question": "What is the source figure for \"The $1.25B pace retires 5.25M shares and stays within cash\" (5.25M)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": false,
+    "title": "Initiate a $50M starter position in Autodesk at or below $237.82",
+    "problems": [
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Buy Autodesk at or below $237.82: cash flow funds a starter position, gated on organic growth",
+    "problems": [
+     "the page is only text: no chart, table, figures in boxes or diagram",
+     "the page states a target the sources do not set",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "words_only",
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "The business funds the buyback: $1.99B of operating cash flow covers $1.25B returned",
+    "problems": [
+     "a figure on the page has no source",
+     "a calculation on the page does not hold",
+     "a figure is stated more than twice on the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "The FY24 reset makes growth organic and index-linked, so pre-FY24 trends are not the base",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "The earnings yield sits 88bp below the 10-year, so the buyback carries the case.",
+    "problems": [
+     "a figure is stated more than twice on the slide",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "The $1.25B pace retires 2.53% of shares a year and stays inside cash.",
+    "problems": [
+     "the slide is empty under its title",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "The bear case is a 21.1% drawdown to $187.72, not a flat price.",
+    "problems": [
+     "large parts of the page are blank",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide"
+    ],
+    "codes": [
+     "dead_space",
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Approve a $50M starter at or below $237.82, capped at $100M, gated on the buyback pace.",
+    "problems": [
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "8 slides not ready: slide 1 (a figure on the page has no source); slide 2 (the page is only text: no chart, table, figures in boxes or diagram); slide 4 (a figure on the page has no source); slide 5 (a client reading it cold would not follow the slide); slide 6 (a figure is stated more than twice on the slide); slide 7 (the slide is empty under its title) ....",
+  "rework_rounds": {
+   "2": 3,
+   "4": 3,
+   "5": 1,
+   "6": 1,
+   "8": 7,
+   "9": 1
+  }
+ }
+}

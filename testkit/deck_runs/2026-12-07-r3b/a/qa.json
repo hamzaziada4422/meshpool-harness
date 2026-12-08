@@ -1,0 +1,2420 @@
+{
+ "file": "~/mh-deckbench-round/out/2026-12-07-r3b/a/work/deck.pptx",
+ "sha256": "194c458cb8707fdcb10a0b6b324525b5ec91feee0a259befa5072caa1e907f2e",
+ "rules": {
+  "P0": "not_run",
+  "P1": "pass",
+  "P2": "pass",
+  "P3": "pass",
+  "P4": "pass",
+  "P5": "pass",
+  "P6": "pass",
+  "P7": "fail",
+  "P8": "pass",
+  "P9": "pass",
+  "P10": "pass",
+  "P11": "pass",
+  "P12": "pass",
+  "P13": "pass",
+  "P14": "pass",
+  "P15": "pass",
+  "P16": "pass",
+  "P17": "pass",
+  "P18": "pass",
+  "P19": "pass",
+  "P20": "fail",
+  "P23": "pass",
+  "P24": "pass",
+  "P25": "pass",
+  "P26": "pass",
+  "P27": "pass",
+  "P28": "not_run",
+  "P29": "fail",
+  "P30": "pass",
+  "P31": "pass",
+  "P32": "pass",
+  "P33": "pass",
+  "P34": "pass",
+  "P35": "pass",
+  "P36": "pass",
+  "P37": "pass"
+ },
+ "failures": [
+  {
+   "rule": "P0",
+   "check": "schema",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The file's format rules were not checked; the check that it opens and reads correctly did run."
+  },
+  {
+   "rule": "P20",
+   "check": "dead_space",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: 96% of the body is one empty block (12.3 x 5.1 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "slide": 7,
+   "measured": 0.96,
+   "limit": 0.2
+  },
+  {
+   "rule": "P20",
+   "check": "stretched_rows",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 9, Table1: 1 table rows are stretched more than 0.25in past their text. A short table needs a different composition (beside its argument), not taller rows.",
+   "slide": 9,
+   "shape": "Table1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric1: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel1: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel1"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric2: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric2"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel2: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel2"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, role_numeral_CoverMetric3: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "role_numeral_CoverMetric3"
+  },
+  {
+   "rule": "P7",
+   "check": "off_grid",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "renderer",
+   "message": "Slide 1, CoverMetricLabel3: edge off the grid (left 8.97in).",
+   "slide": 1,
+   "shape": "CoverMetricLabel3"
+  },
+  {
+   "rule": "P28",
+   "check": "brand",
+   "status": "not_run",
+   "severity": "info",
+   "fix_scope": "renderer",
+   "message": "The request named no brand items; none were checked."
+  },
+  {
+   "rule": "P29",
+   "check": "invented",
+   "status": "fail",
+   "severity": "error",
+   "fix_scope": "content",
+   "message": "Slide 7: the number '9.6%' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "slide": 7,
+   "measured": 1,
+   "limit": 0
+  }
+ ],
+ "stats": {
+  "generator": "Microsoft Macintosh PowerPoint",
+  "generator_version": "14.0000",
+  "slides": 10,
+  "masters": 1,
+  "layouts_available": 11,
+  "layouts_used": {
+   "Title Slide": 1,
+   "Title Only": 9
+  },
+  "body_in_placeholders_share": 0.0,
+  "theme_fonts": [
+   "Georgia",
+   "Arial"
+  ],
+  "typefaces": {
+   "Georgia": 89,
+   "Arial": 348
+  },
+  "embedded_fonts": [],
+  "scheme_color_share": 1.0,
+  "native_charts": 1,
+  "charts_with_embedded_workbook": 1,
+  "chart_types": {
+   "barChart:col:stacked": 1
+  },
+  "native_tables": 2,
+  "pictures": 0,
+  "icons": 0,
+  "avg_body_words": 59.4,
+  "max_body_words": 152,
+  "avg_bullets": 1.3,
+  "max_bullet_levels": 1,
+  "titles_in_placeholder_share": 1.0,
+  "avg_title_words": 11.6,
+  "source_line_share": 0.8,
+  "autofit": {
+   "none": 156
+  },
+  "overflow_shapes": 0,
+  "notes_share": 1.0,
+  "slide_numbers_share": 0.0,
+  "sections": 0,
+  "max_group_depth": 0,
+  "avg_distinct_left_edges": 2.2,
+  "font_size_hist": {
+   "title": {
+    "25.0": 9,
+    "36.0": 1
+   },
+   "body": {
+    "12.0": 15,
+    "13.0": 15,
+    "14.0": 13,
+    "16.0": 26,
+    "18.0": 21,
+    "26.0": 8
+   },
+   "subtitle": {
+    "16.0": 1,
+    "18.0": 2
+   },
+   "footnote": {
+    "8.0": 3,
+    "9.0": 19,
+    "10.0": 20
+   },
+   "chart_labels": {
+    "13.0": 2
+   }
+  },
+  "rendered_pages": 10,
+  "empty_share_by_slide": [
+   0.03,
+   0.11,
+   0.09,
+   0.06,
+   0.96,
+   0.14,
+   0.19,
+   0.08
+  ],
+  "bottom_blank_by_slide": [
+   0.03,
+   0.0,
+   0.0,
+   0.0,
+   0.0,
+   0.06,
+   0.07
+  ],
+  "drawn_findings": 0,
+  "main_slides": 10
+ },
+ "evidence": {
+  "generator": "EV-194c458c-generator",
+  "generator_version": "EV-194c458c-generator_version",
+  "slides": "EV-194c458c-slides",
+  "masters": "EV-194c458c-masters",
+  "layouts_available": "EV-194c458c-layouts_available",
+  "layouts_used": "EV-194c458c-layouts_used",
+  "body_in_placeholders_share": "EV-194c458c-body_in_placeholders_share",
+  "theme_fonts": "EV-194c458c-theme_fonts",
+  "typefaces": "EV-194c458c-typefaces",
+  "embedded_fonts": "EV-194c458c-embedded_fonts",
+  "scheme_color_share": "EV-194c458c-scheme_color_share",
+  "native_charts": "EV-194c458c-native_charts",
+  "charts_with_embedded_workbook": "EV-194c458c-charts_with_embedded_workbook",
+  "chart_types": "EV-194c458c-chart_types",
+  "native_tables": "EV-194c458c-native_tables",
+  "pictures": "EV-194c458c-pictures",
+  "icons": "EV-194c458c-icons",
+  "avg_body_words": "EV-194c458c-avg_body_words",
+  "max_body_words": "EV-194c458c-max_body_words",
+  "avg_bullets": "EV-194c458c-avg_bullets",
+  "max_bullet_levels": "EV-194c458c-max_bullet_levels",
+  "titles_in_placeholder_share": "EV-194c458c-titles_in_placeholder_share",
+  "avg_title_words": "EV-194c458c-avg_title_words",
+  "source_line_share": "EV-194c458c-source_line_share",
+  "autofit": "EV-194c458c-autofit",
+  "overflow_shapes": "EV-194c458c-overflow_shapes",
+  "notes_share": "EV-194c458c-notes_share",
+  "slide_numbers_share": "EV-194c458c-slide_numbers_share",
+  "sections": "EV-194c458c-sections",
+  "max_group_depth": "EV-194c458c-max_group_depth",
+  "avg_distinct_left_edges": "EV-194c458c-avg_distinct_left_edges",
+  "font_size_hist": "EV-194c458c-font_size_hist"
+ },
+ "rounds": [
+  {
+   "round": 0,
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "fail",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 114,
+   "undone": []
+  },
+  {
+   "round": 1,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "fail",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "fail",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 93,
+   "undone": [
+    2,
+    7,
+    8
+   ]
+  },
+  {
+   "round": 2,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 79,
+   "undone": [
+    1,
+    2,
+    4,
+    7
+   ]
+  },
+  {
+   "round": 3,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 74,
+   "undone": [
+    6,
+    7,
+    8,
+    9,
+    10
+   ]
+  },
+  {
+   "round": 4,
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 76,
+   "undone": [
+    1,
+    6,
+    7,
+    8
+   ]
+  },
+  {
+   "round": "layout",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "layout_findings": 0,
+   "content_failures": 76
+  },
+  {
+   "round": "panel1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 105
+  },
+  {
+   "round": "panel2",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "fail",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 99
+  },
+  {
+   "round": "panel3",
+   "rules": {
+    "P0": "not_run",
+    "P1": "fail",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 94
+  },
+  {
+   "round": "panel4",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "fail",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "fail",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "fail",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "fail",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "content_failures": 92
+  },
+  {
+   "round": "closeout0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "fail",
+    "P14": "fail",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 5,
+   "before": 10
+  },
+  {
+   "round": "closeout1",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "fail",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "gate_errors": 3,
+   "before": 5
+  },
+  {
+   "round": "fit0",
+   "rules": {
+    "P0": "not_run",
+    "P1": "pass",
+    "P2": "pass",
+    "P3": "pass",
+    "P4": "pass",
+    "P5": "pass",
+    "P6": "pass",
+    "P7": "fail",
+    "P8": "pass",
+    "P9": "pass",
+    "P10": "pass",
+    "P11": "pass",
+    "P12": "pass",
+    "P13": "pass",
+    "P14": "pass",
+    "P15": "pass",
+    "P16": "pass",
+    "P17": "pass",
+    "P18": "pass",
+    "P19": "pass",
+    "P20": "fail",
+    "P23": "pass",
+    "P24": "pass",
+    "P25": "pass",
+    "P26": "pass",
+    "P27": "pass",
+    "P28": "not_run",
+    "P29": "fail",
+    "P30": "pass",
+    "P31": "pass",
+    "P32": "pass",
+    "P33": "pass",
+    "P34": "pass",
+    "P35": "pass",
+    "P36": "pass",
+    "P37": "pass"
+   },
+   "fixed": [
+    "slide 7: title cut from 16 to 12 words"
+   ],
+   "left": 0
+  }
+ ],
+ "unresolved": {
+  "7": [
+   "[P20] Slide 7: 96% of the body is one empty block (12.3 x 5.1 in, centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[P29] Slide 7: the number '9.6%' is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[calc] calc S7C3 '4.1 + 2.5': 4.1, 2.5 not in the cited facts F20, F11, F26",
+   "[calc] calc S7C4 '9.77 * 30': 9.77, 30 not in the cited facts F11",
+   "[calc] calc S7C5 '(293 - 238.38) / 238.38 * 100': 293 not in the cited facts F20, F11",
+   "[P13] title: 4.1%, 9.6% not found in cited facts F20, F11, F24, F26; use the fact's value or a [GAP] marker",
+   "[P13] slide.grid.parts[2].bullets[1]: 30x, $9.77, $293, 23%, 0.6, 0.7%, 2, 3% not found in cited facts F11, F20; use the fact's value or a [GAP] marker",
+   "[fill] a footnote cites 18%, $4.5M, $9.0M, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[read] a client reading this slide cold would not follow it: \"A 4.1% earnings yield plus buybacks and growth builds a 9.6% return\" \u2014 the body has no figures or arithmetic showing how the components sum to 9.6%.; \"Growth of about 3% is our estimate, not company guidance\" \u2014 an unsupported estimate is added to the return without basis.; \"Buyback accretion of about 2.5% a year annualizes the nine-month pace\" \u2014 a nine-month pace annualized is not the same as a committed annual rate.; the title claims more than the body shows: give the evidence on the slide or narrow the title. What it tells them now: \"A 4.1% earnings yield plus about 2.5% buyback accretion plus about 3% growth is presented as building a 9.6% return.\". It was planned to say: \"Own 2-3%: a 4.1% earnings yield plus growth and buybacks builds a 9-10% return, 0.9pt above the 5.00% 10-year\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Operating cash flow over the same period\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[synthesis] the headline only describes the data (\"A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-ye\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[schema] 'parts' is missing or empty (required for grid)",
+   "[P13] Not finished: slide 7 needs a source for 4.1%",
+   "[P13] Not finished: slide 7 needs a source for 9.6%",
+   "[look] crowded: large empty area below the title 'A 4.1% earnings yield plus buybacks and growth builds a 9.6% return' -> Add the missing body content or reduce the empty space"
+  ],
+  "1": [
+   "[calc] calc S1C1 '7.33 * 4 / 3': 3 not in the cited facts F11",
+   "[calc] calc S1C2 '238.38 / 9.77': 9.77 not in the cited facts F20",
+   "[P13] title: 24.4x not found in cited facts F20, F11, F12, F5, S1C1, S1C2, S1C3; use the fact's value or a [GAP] marker",
+   "[fill] a footnote cites $9.77, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[P13] Not finished: slide 1 needs a source for 24.4x"
+  ],
+  "2": [
+   "[calc] calc S2C4: '1.25 / 238.38 / 208.0 * 100' = 0.002521, not 2.5%; fix the value or the formula",
+   "[P13] slide.parts[2]: numbers 2, 3%, $238.38, 22% have no fact id in prov",
+   "[restated] $238.38 is stated 3 times on this slide (the title, the panels): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[variety] only 2 of 7 content slides show a chart; make this one plot its numeric facts (bar_takeaway, column_trend, waterfall_bridge, benchmark, or a grid with a chart part) and keep the point in the title",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: the table rows 'The multiple', 'The margin behind it', 'The cash engine', 'The balance sheet', 'The open question' -> Increase row height or reduce text so rows are not tightly packed",
+   "[look] crowded: the right-hand panel 'The numbers that size the decision' with '$238.38', '32.5x', '27.5%', '118%' -> Add more spacing between the four metric blocks"
+  ],
+  "4": [
+   "[calc] calc S4C2 '1.55 * 12 / 9': 9 not in the cited facts F6",
+   "[calc] calc S4C3 '7.33 * 12 / 9': 9 not in the cited facts F11",
+   "[calc] calc S4C4 '238.38 / 9.77': 9.77 not in the cited facts F20",
+   "[P13] title: 24.4x not found in cited facts F20, S4C4; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[2]: numbers 27.5%, 24.4x, 25.2%, $2.03B have no fact id in prov",
+   "[fill] a footnote cites $9.77, which the slide does not show: a footnote explains a figure on the page (how it was worked out, what it covers); show that figure on the slide or drop the note",
+   "[chart] chart with a single bar shows nothing; use kpi_tiles or add comparators",
+   "[restated] 27.5% is stated 4 times on this slide (the panels, the takeaway, the bullets): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[P13] chart plots 24.4, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[variety] the big number 27.5% is already a big number on slide 2; show a different measure here, or drop it",
+   "[tie] 'operating margin' is 25.2% here but 27.5% on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[schema] part 1 (chart): a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack",
+   "[P13] Not finished: slide 4 needs a source for 24.40",
+   "[look] crowded: the right-hand figures '$49.58B', '$2.03B', '27.5%' -> Increase vertical spacing between the three large figures"
+  ],
+  "5": [
+   "[calc] calc S5C1 '1.99 - 0.044': 0.044 not in the cited facts F9, F7",
+   "[calc] calc S5C2 '1.95 - 1.25': 1.95 not in the cited facts F9, F7, F10",
+   "[calc] calc S5C3 '1.95 / 1.69': 1.95 not in the cited facts F9, F7, F12",
+   "[calc] calc S5C6 '1.25 / 1.95 * 100': 1.95 not in the cited facts F10, F9, F7",
+   "[P13] title: 64%, $0.70B not found in cited facts F9, F7, F10, S5C1, S5C2, S5C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.takeaway: 64% not found in cited facts F9, F7, F10, S5C1, S5C2, S5C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[0]: $1.95B not found in cited facts F9, F7, S5C1; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[1]: 1.2 not found in cited facts F9, F7, F12, S5C3; use the fact's value or a [GAP] marker",
+   "[restated] 64% is stated 3 times on this slide (the title, the chart callout, the takeaway): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[read] a client reading this slide cold would not follow it: \"Buybacks consumed 64% of free cash flow, so the buyback is funded by cash conversion, not by growth\" \u2014 the 64% shows the share of FCF used, not that cash conversion rather than growth funds it.; \"Free cash flow is 1.2 times operating income\" \u2014 the slide gives $1.95B FCF and $1.69B operating income, which is 1.15x, not 1.2x.; \"$1.25B of repurchases equals 2.5% of market capitalisation\" \u2014 a nine-month repurchase figure against a point-in-time market cap, and the footnote admits it is not annualised.. What it tells them now: \"Nine-month operating cash flow of $1.99B less $44.0M capex gives $1.95B free cash flow, of which $1.25B went to buybacks (64%) leaving $0.70B retained, with no dividend.\". It was planned to say: \"Nine-month free cash flow of $1.95B is 115% of operating income and funded $1.25B of buybacks\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[P13] chart plots 1.95, 0.7, which are not figures in the facts; plot only values the facts state (no estimates, no illustrative ranges), or drop the chart and make the point with the figures that exist",
+   "[repeat] \"Operating cash flow of $1.99B less $44.0M of capital expenditure leaves $1.95B o\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Free cash flow is 1.2 times operating income, so earnings understate the cash th\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[look] clipped: title 'Buybacks consumed 64% of nine-month free cash flow' -> Move the title right so the first word is not cut off at the slide edge"
+  ],
+  "6": [
+   "[calc] calc S6C1: value '7bp' has no number",
+   "[repeat] \"Levered but liquid: $3.48B of long-term debt against $1.90B of cash and marketab\" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[synthesis] the headline only describes the data (\"The $1B commercial paper draw costs 7bp over the T-bill and rolls within a year\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] clipped: title 'The company's $1B commercial paper draw costs 7bp over the' -> Shift the title right so the first word is fully visible"
+  ],
+  "8": [
+   "[calc] calc S8C1 '6.14 / 9 * 12': 9 not in the cited facts F5",
+   "[calc] calc S8C3 '7.33 / 9 * 12': 9 not in the cited facts F11",
+   "[calc] calc S8C5 '9.77 * 0.22 / 0.275': cites no facts (from: [fact ids])",
+   "[calc] calc S8C6 '(9.77 - 7.80) / 9.77 * 100': cites no facts (from: [fact ids])",
+   "[calc] calc S8C8 '187.72 / 9.77': 9.77 not in the cited facts F21",
+   "[calc] calc S8C9 '1 / 27.5 * 100': 27.5 not in the cited facts F12, F5",
+   "[P13] title: 22%, 20% not found in cited facts F5, F11, F12, F20, F21; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[0]: numbers 22.0% have no fact id in prov",
+   "[P13] slide.parts[0].rows[1]: 3.6%, 27.5%, 22.0%, 20% not found in cited facts S8C9, S8C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.parts[0].rows[2]: 2, 3%, 20%, $4.0, 6.0M not found in cited facts F6; use the fact's value or a [GAP] marker",
+   "[P13] slide.takeaway: 22%, 20% not found in cited facts S8C6; use the fact's value or a [GAP] marker",
+   "[P13] slide.bullets[0]: 3.6%, 19.2x not found in cited facts S8C9; use the fact's value or a [GAP] marker",
+   "[read] a client reading this slide cold would not follow it: \"Each point of operating margin is worth about 3.6% of the position at 19.2x\" \u2014 19.2x appears with no source or explanation, and the 3.6% is not derived.; \"27.5% to 22.0% is 5 points, so about 20%\" \u2014 5 points times 3.6% is 18%, not 20%.; \"below it the multiple no longer holds\" \u2014 nothing on the slide shows why the multiple fails below 22%.. What it tells them now: \"A stop at a 22.0% quarterly operating margin would cost about 20% of the position, or $4.0-6.0M on a 2-3% position on a $1B book.\". It was planned to say: \"At the 22% stop the 24.4x case costs 18% of the position; a re-rating to 20x costs 26%\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[tie] 'operating margin' is 3.6% here but 27.5% on slide 1: one metric, one value across the deck (use the same fact or calc; if it really changed, name what changed)",
+   "[synthesis] the headline only describes the data (\"A 22% margin stop costs about 20% of the position at a constant multiple\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-year' / 'Pricing power, not growth, decides the position: three answers are still missing') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures."
+  ],
+  "10": [
+   "[P13] title: 2, 3% not found in cited facts F20, F12; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[0].milestones: 2, 3% not found in cited facts F20, F11, F5, F25; use the fact's value or a [GAP] marker",
+   "[P13] slide.steps[4].milestones: 27.5% not found in cited facts F12, F5, F48; use the fact's value or a [GAP] marker",
+   "[restated] 3% is stated 4 times on this slide (the title, the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] 27.5% is stated 3 times on this slide (the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[restated] $1B is stated 3 times on this slide (the steps): say a figure at most 2 times, once in the title or the exhibit and once in the commentary. Cut the other mentions, or use that space for a different point",
+   "[repeat] \"CFO confirms quarterly operating margin against the stop at each earnings date.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Treasury reviews the $1B commercial paper rollover at each maturity.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[look] crowded: the five numbered columns '1 Initiate the position now' through '5 Treasury adds only when both gates clear' -> Widen the columns or shorten the bullet text so the five panels are not packed edge to edge"
+  ],
+  "9": [
+   "[read] a client reading this slide cold would not follow it: \"Broad-based growth across products and regions, per the Q3 FY25 release\" \u2014 a 2024 release is used as current evidence for a 2026 question.; \"Multi-year move to a new transaction model and go-to-market modernization, which management says improved profitability\" \u2014 profitability improvement does not answer the renewal-rate question.; \"Percentage of revenue at risk from AI-assisted design in the next 24 months | \u2013\" \u2014 the owner is blank, so no one is accountable for the AI question.. What it tells them now: \"Three questions remain open \u2014 price versus seats, renewal rate, and AI exposure \u2014 with owners named for two of them, and further buying waits on the answers.\". It was planned to say: \"The moat holds on switching costs, but price versus seats is unresolved\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Operating cash flow, same period\" repeats slide 7: make a new point with evidence the deck has not used, or drop it",
+   "[look] crowded: the table under 'Three open questions, what would settle each, and who owns the answer', rows 'Price or seats?' and 'Renewal rate?' -> Increase row height or reduce text so cells in the table do not touch",
+   "[look] misaligned: the 'Owner' column values 'Deal team', 'Research desk', '\u2013' -> Align the Owner column entries to the same left edge"
+  ]
+ },
+ "render_errors": [
+  "slide 4 (grid): part 1 (chart): a chart with one bar shows nothing; give >= 3 comparable categories or use a stat stack",
+  "slide 7 (grid): 'parts' is missing or empty (required for grid)"
+ ],
+ "panel": {
+  "status": "revise",
+  "line": "Senior partner 6.5/10: revise, top issue: Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck  (slide 2, 'What the price already assumes' table, first row); MD 6.3/10: revise, top issue: Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24 (slide 2 vs slide 4 (and slide 1))",
+  "storyboard": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 6.7,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.75,
+      "md": 5.65
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 17,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What share of Autodesk's subscription revenue growth over the next four quarters is price versus seat expansion, and what is the net revenue retention rate?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's renewal rate in the AEC and manufacturing segments, and how has it moved since AI-native design tools gained share?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What percentage of Autodesk revenue is exposed to AI-assisted design substitution over a 3-5 year horizon, and which product lines are most exposed?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's trailing-twelve-month revenue, diluted EPS, operating income, operating cash flow and capex as of the quarter ended 2026-10-31?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is ADSK's current credit rating and the specific downgrade threshold in the 2025 Credit Agreement and Term Loan (F39)?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the forward P/E and EV/EBITDA multiples for a defined peer set of design/engineering and vertical-software companies?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 2,
+     "score": 7.2,
+     "signed_off": false,
+     "scores": {
+      "partner": 7.45,
+      "md": 6.95
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 20,
+     "replanned": true,
+     "new_facts": [
+      "F53",
+      "F54"
+     ],
+     "research": [
+      {
+       "question": "What is the forward P/E and EV/EBIT of a peer set for ADSK \u2014 e.g., Adobe, Salesforce, Cadence, Synopsys, PTC, Dassault Syst\u00e8mes, Bentley \u2014 and where does ADSK's 24.4x sit relative to the median?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's current credit rating and outlook from Moody's, S&P, and Fitch?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What are the historical multiple ranges (3-year trailing P/E range) for ADSK?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What share of Autodesk's subscription revenue growth over the last four quarters came from price versus net seat expansion, and has the net renewal rate been disclosed?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the current Moody's and S&P issuer and commercial-paper rating on Autodesk, and is the $2B CP program itself rated?",
+       "status": "found",
+       "facts": [
+        "F53",
+        "F54"
+       ]
+      },
+      {
+       "question": "What is Autodesk's NTM and LTM P/E and EV/Sales, and what are the same multiples for a named set of 6-8 design-software and application-software comparables (e.g., Adobe, PTC, Ansys, Bentley, Cadence, Synopsys, Dassault Systemes, Nemetschek)?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 3,
+     "score": 6.75,
+     "signed_off": false,
+     "scores": {
+      "partner": 8.55,
+      "md": 4.95
+     },
+     "verdicts": {
+      "partner": "sign_off",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 15,
+     "replanned": true,
+     "new_facts": [],
+     "research": [
+      {
+       "question": "What is the software peer median forward or trailing P/E at December 2026 for a set that includes PTC, Siemens and Dassault Systemes?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's issuer credit rating and outlook from Moody's and S&P as of December 2026?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the decomposition of subscription revenue growth over the last four quarters between price and seat expansion?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is Autodesk's installed-base renewal rate and how has it trended over the last eight quarters?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What is the stock-based compensation expense line for the nine months ended 2026-10-31?",
+       "status": "nothing found",
+       "facts": []
+      },
+      {
+       "question": "What has been Autodesk's trading multiple range over the last five years?",
+       "status": "nothing found",
+       "facts": []
+      }
+     ]
+    },
+    {
+     "round": 4,
+     "score": 6.0,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.0,
+      "md": 6.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 23,
+     "new_facts": [],
+     "research": null
+    }
+   ],
+   "signed_off": false,
+   "final": {
+    "target": "storyboard",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.0,
+     "md": 6.0
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is right but the internal mathematics are self-contradictory \u2014 the 24.4x is built on 208.0M shares while buybacks are credited with retiring shares, F43 (no dividend) is never used, and the moat page ends with unresolved research rather than a verdict; fix the share-count inconsistency, the FCF figures on slides 1 and 2, and the closing-cash arithmetic before this goes to the committee.",
+     "md": "The spine is clean\u2014no terminal value, no DCF hiding the answer, peer calibration honestly flagged as missing\u2014but until you produce a sourced peer multiple set, a decomposed price-vs-seat growth answer, actual GAAP FCF, and a benign reading of the $1.99B OCF less $1.25B buybacks less ~$220M mandatory debt amortisation, the IC is being asked to buy a story rather than a value."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2 vs slide 4",
+      "issue": "Slide 2's title claims 'the multiple pays for margin durability, not growth' but the metrics panel and the argument on slide 4 do not mention growth once. The IC will ask: why is growth not in the answer when the question is explicitly about margin vs. growth? The supporting argument in the analysis (Argument 1: beta 0.76, low-growth compounder read) is compressed into a single footnote (beta 0.76 on slide 7) and never carries its own slide.",
+      "fix": "Retitle slide 4 'The multiple is a compounder multiple: 24.4x on annualized EPS of $9.77, 6.1x sales, beta 0.76' and add one line under the valuation ladder: 'Beta 0.76 and 25.2% net margin are consistent with a low-growth compounder, not a growth stock \u2014 the multiple does not require re-acceleration.' That single sentence restores Argument 1 to the storyline before the committee gets to the cash engine.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 4 and slide 7",
+      "issue": "The share count is used three ways that do not agree. Slide 4 multiplies 208.0M shares by $238.38 to get a $49.58B market cap and then divides by 208.0M to get $9.77 EPS. Slide 7 credits buybacks with 'about 2.5% a year' accretion. But the $1.25B nine-month buyback (F10) at $238.38 already retires ~5.24M shares \u2014 2.5% of the 208.0M count \u2014 so the market cap should be on the current diluted share count (which is lower, not higher). Using the same 208.0M both for the market cap and for the buyback accretion double-counts the buyback benefit.",
+      "fix": "Pick one share count for the market cap. Either use 208.0M as the basic count and footnote the diluted count, or compute diluted shares from the 10-Q. Then on slide 7, state the buyback accretion as 'buybacks retire ~2.5% of shares a year at current prices (F26), 2.5% of the $1B book is a $25M position' \u2014 do not let slide 4's 208.0M stand as the share count once slide 7 claims that count is shrinking.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 4, right block 'The multiple is the argument'",
+      "issue": "The page states 'the software peer median is not in hand, so the multiple is stated as a method and the peer benchmark is a logged research request'. The headline number 24.4x is therefore un-anchored: a multiple is a relative statement, and without a peer set there is no way to test whether 24.4x is cheap, fair or rich. The deck admits it cannot answer its own question on page 4 while still recommending on page 7.",
+      "fix": "Pull a sourced peer set before the slide is built: five to seven CAD/design/AEC software comps (Autodesk itself, PTC, Bentley, Ansys, Synopsys, Cadence, Dassault Systemes, Trimble) with forward P/E, EV/EBIT and EV/Sales at 2026-12-07, and a peer-median line drawn on the ladder in slide 4. If 24.4x is inside one standard deviation of the median, say so; if it is not, explain why ADSK deserves the premium or the discount. Do not ship slide 4 as a one-number page.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 1 cover, governing thought, and slide 4 footer",
+      "issue": "'24.4x annualized EPS of $9.77' is a 9-month-to-12-month multiplication of a period that includes a discrete tax rate the company itself flags as unusual (F15: nine-month tax expense of $169.0M). It is not a reported FY, it is not a trailing twelve months, and the deck itself says on slide 4 'no trailing-twelve-month figures in hand'. The IC will immediately ask for the reported FY multiple. With a reported FY26 diluted EPS the multiple above is materially different and the whole recommendation's entry price moves.",
+      "fix": "Either add slide 4a titled '24.4x on an annualized nine-month basis; XX.Xx on reported FY26 EPS of $X.XX' using a sourced FY26 figure, or restate slide 4's headline as '24.4x annualized nine-month EPS of $9.77; reported FY26 EPS not yet in hand, priority research request'. The number 24.4x must not appear without the word 'annualized' adjacent on every page. On slide 7 the total-return build (yield 4.1% + growth about 3% + buyback about 2.5% = about 9.6%) is the entire argument for the recommended size\u2014if the yield input is wrong, the position size is wrong.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "Slide 5, waterfall",
+      "issue": "The waterfall runs 'operating cash flow $1.99B less capital expenditure $44.0M = free cash flow $1.95B', then adds 'less $1.25B of repurchases leaves $0.70B'. That overstates residual cash by omitting the mandatory amortisation on the term loan and the $169.0M of tax paid (F15) that is already inside OCF but is a real cash claim, and it does not show deferred revenue movement, which is the largest swing factor in the new billing model the deck itself describes on slide 3. The line 'the cash flow statement lines that make up the difference between operating income and operating cash flow are not in the facts' is an admission, not a fix.",
+      "fix": "Rebuild the waterfall with five named steps and sourced figures: OCF $1.99B; less capex $44.0M; less mandatory term-loan amortisation ($X); less buybacks $1.25B; less any other financing flows shown on the 10-Q cash flow statement. Change the headline to 'Nine-month free cash flow $1.95B (115% of operating income); after $1.25B of buybacks and $X of debt amortisation, residual cash is $Y'. If deferred-revenue movement is not in the facts, add it as a research request and show the line as 'not disclosed'. Do not present $0.70B as free residual cash before the IC does the subtraction itself.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 2 (executive_summary)",
+      "issue": "The slide says 'one point per section in order (the accounting basis, the valuation and the peer calibration, the cash engine, the balance sheet and CP rollover, the return test and the downside, the moat and the research plan)' \u2014 six bullets plus a decision line plus a metrics panel plus a monitoring line. That is a wall of text pretending to be an executive summary. An IC reads the title, the decision line and the metrics; everything else is on the individual pages.",
+      "fix": "Cap slide 2 at four bullets \u2014 accounting basis, valuation, cash engine, return test/downside \u2014 with the CP balance sheet folded into cash engine and the moat/research plan cut to one line. Move the six-point recap off the slide.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 5 (waterfall_bridge)",
+      "issue": "The headline says '$1.95B is 115% of operating income' but the body says the bridge starts at operating cash flow, not operating income, because income-to-OCF lines are not in the facts. So the 115% is an unearned claim: you compare a number you have (FCF $1.95B) to a number you have (operating income $1.69B) and call it 'conversion', but you cannot bridge between them. The waterfall's own steps expose the gap \u2014 the first bar is operating cash flow, and the only comparison to operating income is a labelled ratio floating above the chart.",
+      "fix": "Split the headline: 'Nine-month free cash flow of $1.95B on $1.69B of operating income \u2014 a 115% ratio, not a bridged conversion.' Add one line: 'The income-to-cash bridge is not in the facts; the ratio is a comparison, not a walk.' Then put the buyback step ($1.25B) as a separate bar with the takeaway 'FCF funded 64% of buybacks; the rest came from cash on hand.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 6 (exhibit_argument)",
+      "issue": "The headline reads 'The $1B commercial paper draw is rated Prime-2 and costs 7bp over the 13-week T-bill' \u2014 a description of the instrument, not a claim about the investment. The IC does not care that CP is rated Prime-2; it cares whether the CP rollover is a reason not to own the stock. The slide's own so-what says 'monitor the CP rollover, do not treat it as a disqualifier' \u2014 that is the title, not the CP's spread.",
+      "fix": "Retitle slide 6: 'The $1B CP draw is a monitoring item, not a disqualifier: 7bp spread, Prime-2 rated, and $2.65B of annualized operating cash flow covers it 2.6x.' Put the 7bp and Prime-2 in the subheads of the right column, not the headline.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 9 (challenge_matrix)",
+      "issue": "The moat slide ends with three research questions, not a verdict. 'The moat holds on switching costs, but price versus seats is unresolved' is a topic title dressed as a claim. The committee will leave not knowing whether the moat holds or not. The slide also mixes two different things \u2014 the moat argument and the research plan \u2014 into one page, and the research plan already lives on the closing slide.",
+      "fix": "Retitle slide 9: 'The switching-cost moat holds: 27.5% operating margin and 115% cash conversion sit on a subscription base that competitors cannot easily displace \u2014 but price versus seats is the open risk.' Move the three research questions to the closing slide (slide 10) where the roadmap already commissions them. Slide 9 gets two rows, not four: Moat (holds) and Competition (unresolved).",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "slide_plan",
+      "where": "slide 7 (table_focus)",
+      "issue": "The slide buries the return test in a six-column table and then adds a four-line build plus a dollar-denominated position size plus a beta footnote. That is three pages on one. The IC's decision question \u2014 should we own it, and how big \u2014 is answered by one number: the gap between the ~9.6% expected return and the 5.00% 10-year. Everything else is support.",
+      "fix": "Cut the options table to two rows (own 2-3%, pass) \u2014 the own-5% row is a straw man and eats 20% of the slide. Put the four-line return build ($4.1% yield + ~3% growth + ~2.5% buyback = ~9.6% vs 5.00% 10-year, 0.9pt gap) as the headline exhibit. Move the position-dollar arithmetic ($25M position, $4.5M/$6.5M loss) to slide 8, where the sensitivity lives.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 5, waterfall, and slide 7, buyback accretion line",
+      "issue": "The FCF of $1.95B is described as 'nine-month free cash flow' but the deck's own slide 3 states the billing transition makes historical FCF non-comparable. The deck therefore uses a metric it has told the IC not to trust. Slide 7 then compounds the point by using 'about 2.5% a year at the recent nine-month pace' as the buyback accretion input to the 9-10% return. Twelve-month FCF and twelve-month buyback pace are not in hand.",
+      "fix": "On slide 5, add a footnote: 'FCF shown is nine months to 2026-10-31; FY26 FCF and the buyback full-year pace are research requests.' On slide 7, replace 'about 2.5% a year at the recent nine-month pace' with '2.5% annualised from the nine-month $1.25B pace (F10); the full-year pace is a logged research request'. Mark the 9-10% total return as provisional until the FY26 FCF and buyback full-year figures are sourced.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 6, 'Levered but liquid' block",
+      "issue": "The block states 'net debt about $1.6-1.8B against about $2.65B annualized operating cash flow, which is $1.99B for nine months x 12/9'. The range itself signals the page does not know the gross debt figure: long-term debt F4 is $3.48B, notes outstanding F18 is $3.50B, but the $1B commercial paper drawn at 2026-10-31 (F17/F19) is short-term and not inside F4. If total debt is $3.48B + $1.0B CP = $4.48B, then net debt against $1.68B cash is $2.80B, not $1.6-1.8B. The page as drafted is wrong or the range is doing unstated work.",
+      "fix": "Show the debt stack as a sourced bridge: long-term debt $3.48B (F4) + commercial paper drawn $1.0B (F17) + any current portion of long-term debt from the 10-Q balance sheet ($X) = total debt $Y; less cash $1.68B (F8) = net debt $Y-1.68B. Then net debt / annualised OCF = the leverage ratio. If the notes-outstanding $3.50B figure (F18) is a face-amount disclosure distinct from the $3.48B carrying value, say so explicitly. The 7bp CP spread is only half the point; the gross-up of the debt stack is the other half.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 8, 'The 20x is anchored to the 52-week low'",
+      "issue": "The block says 'at the 52-week low of $187.72 the implied multiple on annualized EPS of $9.77 is 19.2x, close to the 20x scenario'. $187.72 / $9.77 = 19.21x. That is one multiple, at one date, computed on an annualised nine-month EPS that itself is an estimate. Calling it 'close to 20x' is mild but the anchoring is a coincidence of the same nine-month base: if reported FY26 EPS comes in above $9.77, the 20x scenario becomes a 19.2x scenario and the 26% loss is overstated.",
+      "fix": "Replace the 20x anchor with an observable one: the current forward P/E of the peer set (once pulled for slide 4), or the EV/EBIT multiple implied at the 52-week low, or a 10-year 10th-percentile multiple for ADSK. State the source of the 20x scenario in one line: '20x is the peer-set 25th-percentile forward P/E' or '20x is a stress assumption, not a market-anchored level'. Do not anchor a downside case to a single trading-day price.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 2 executive summary and closing slide",
+      "issue": "The stop is 22% operating margin. Slide 8 shows that the loss at the 22% stop with a 24x multiple is 18%. The stop is therefore not a stop in the portfolio sense: a 22% margin print does not force an exit, it only triggers a review, because the deck's own recommendation is to 'monitor' and 'add only if margin holds above 25%'. The review triggers on the executive summary (CP spread above 50bp; rating downgrade; renewal rate below 90%) do not include a margin stop, so the 22% level is a soft floor the deck cannot enforce.",
+      "fix": "Reconcile the two: either make the 22% margin an action trigger ('on a quarter of operating margin below 22%, cut the position by half within five trading days') and put it in the executive summary monitoring line, or relabel it a 'review level' everywhere and drop the word 'stop'. Use the same word on slides 1, 2, 7, 8 and 10; the deck currently mixes 'stop' and 'review'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 3, from-to rows",
+      "issue": "The row 'PSU metric, FY26 proxy' is presented as a from-to fact ('free cash flow to non-GAAP income from operations less stock-based compensation') but slide 3 does not quantify the compensation change to the executives. A committee reading slide 3 will not know whether the PSU change is neutral, dilutive or meaningfully changes management incentives. The row is accurate but incomplete as an argument.",
+      "fix": "Either quantify the change (e.g., 'FY25 PSU target was FCF $X; FY26 target is non-GAAP operating income less SBC $Y; both disclosed in the DEF 14A, page Z') or downgrade the row from an argument to a note: 'Change in PSU metric is directionally relevant but not quantified here; management incentive analysis is a research request.' Do not let a governance observation sit in the same visual weight as the billing-transition argument without the numbers.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 9, 'Geography' row",
+      "issue": "The row names US, Germany, UK, Japan and Canada and states 'the country-level revenue split is not disclosed and is a logged research request'. But the filings do disclose the split (10-K geographic revenue footnote). If it is not in the facts in hand, pull it before the slide is built; if it truly is not disclosed, say whether the five named countries are greater or less than 50% of revenue. Naming five countries without any proportional weight gives the IC no ability to size the FX and tariff exposure the row is meant to flag.",
+      "fix": "Source the geographic revenue table from the FY26 10-K and show the five named countries with their percentage of revenue and the residual 'other'. If the 10-K discloses only a US / international split, show that and state the five names as the largest disclosed countries. Rewrite the row title to 'Revenue is concentrated: US X%, Germany Y%, UK Z%, Japan W%, Canada V%, other R%'.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "Slide 7, options table",
+      "issue": "The 'Own 5%' row requires the same margin assumption as the 'Own 2-3%' row and the page concludes 'the 2-3% size survives a margin shock; 5% does not'. But the 5% row does not show what the return is at 5% under the base case, only what the loss is under the stop case. A sizing decision needs the base-case return at each size. The current table lets the reader conclude 5% is bad without showing that the base-case return at 5% is identical to 2-3% on a per-dollar basis.",
+      "fix": "Add a base-case expected-return column: at 2-3% with a ~9.6% total return, contribution to the portfolio is ~0.24-0.29%; at 5%, ~0.48%. Then show the downside contribution at the 22% stop: at 2-3%, ~0.45-0.54% of the portfolio; at 5%, ~0.90-1.30%. State the portfolio-level loss, not just the position-level loss. 'The 5% size loses 1.3% of the portfolio at the stop' is the argument for 2-3%.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "research",
+      "where": "Slide 4, 'Growth is not required'",
+      "issue": "The block cites 'mid-single digits the company has guided to for fiscal 2027' but the source is F35, which is a general economic-and-FX caveat, not a guidance number. The specific FY27 growth figure is not in the facts in hand. Slide 7's total-return build uses 'growth about 3%' as a component, which cannot be sourced to F35 alone.",
+      "fix": "Pull the FY27 guidance press release (8-K, adsknews) and source the specific revenue growth, operating margin and EPS guidance. Show them on slide 4 as a three-line table with the source and date. If FY27 guidance is not yet issued at 2026-12-07, say so and use the last guided figure, tagged with its fiscal year. The 3% growth input on slide 7 must trace to a sourced number.",
+      "persona": "md"
+     }
+    ]
+   },
+   "line": "Senior partner 6.0/10: revise, top issue: Slide 2's title claims 'the multiple pays for margin durability, not growth' but the metrics panel and the argument on slide 4 do not mention growth once. The I (slide 2 vs slide 4); MD 6.0/10: revise, top issue: The page states 'the software peer median is not in hand, so the multiple is stated as a method and the peer benchmark is a logged research request'. The headli (Slide 4, right block 'The multiple is the argument')"
+  },
+  "deck": {
+   "rounds": [
+    {
+     "round": 1,
+     "score": 5.71,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.12,
+      "md": 5.3
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 50,
+     "actions": {
+      "content": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       1,
+       4,
+       5,
+       6,
+       8,
+       10
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Own ADSK at $238.38: 24.4x annualized EPS, 27.5% operating margin"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "The 24.4x multiple pays for margin durability, not growth"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Valuation: 24.4x for 27.5% margin; cash: 118% conversion funds a 2.5% buyback"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At $238.38 the market pays 24.4x annualized EPS, so the bet is margin durability"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Cash conversion of 118% funds a 2.5% buyback, so per-share growth does not need revenue re-acceleration"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The $1B commercial paper draw costs 7bp over the T-bill and must be rolled within 365 days"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The 5.00% 10-year beats the 4.1% earnings yield; only growth and buybacks close the 0.9pt gap, and both are assumptions, so size, don't chase"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The 22% stop is the line that caps the loss at 18% of the position, below it the multiple no longer holds"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Pricing power, not growth, decides the position: three answers are still missing"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Initiate at 2-3% now; the add is gated on margin and pricing evidence"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is the named software peer set and its median P/E and P/S, sourced as of 2026-12-07?",
+        "What is the seasonal pattern of the December quarter relative to the first three quarters of the fiscal year?",
+        "What is the price versus seat decomposition of Autodesk's revenue growth over the last eight quarters?",
+        "What is the split of Autodesk's subscription growth between price increases and seat expansion over the last eight quarters?",
+        "What percentage of Autodesk's CAD revenue is exposed to AI-native design tools within 24 months, and how does it compare with the peer set?",
+        "What is the sourced peer- or precedent-derived multiple band for Autodesk, and does it support the 24.4x base and 20.0x bear multiple used on slide 8?"
+       ]
+      },
+      "layout_fixed": {},
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 2,
+     "score": 6.39,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.5,
+      "md": 6.28
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 37,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       5,
+       7,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate 2-3% of the portfolio at $238.38; hard stop at 22.0% operating margin"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Own ADSK at $238.38: the multiple pays for margin durability, not growth"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At $238.38 the market pays 24.4x annualized EPS, so the bet is margin durability"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Buybacks consumed 64% of nine-month free cash flow, leaving $0.70B retained"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The company's $1B commercial paper draw costs 7bp over the Treasury bill and must be rolled within a year"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "Earnings yield 4.1% plus buyback 2.5% plus growth 3% builds a 9.6% return, 4.6pt above the 5.00% 10-year"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The 22% stop caps the drawdown at 18% of the position, 26% if the multiple also compresses to 20.0x"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Pricing power, not growth, decides the position: three answers are still missing"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Initiate 2-3% subject to the Research desk confirming price-versus-seat mix by Q2 FY27; defer the add until then"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is Autodesk's issuer credit rating and outlook (Moody's and S&P) as of December 2026, and when was it last affirmed or changed?",
+        "What was the seasonal pattern of Autodesk's Q4 revenue and diluted EPS versus Q1-Q3 over each of the last three fiscal years?",
+        "What is the split of Autodesk's subscription revenue growth between price per seat and seat count over the last eight quarters?",
+        "What percentage of Autodesk's revenue is at risk from AI-native design tools over the next 24 months, and at what price points?",
+        "What comparable set supports the 20.0x multiple used as the re-rating case on slide 8?",
+        "What is Autodesk's reported share count at 2026-01-31 and at 2026-10-31, and the weighted-average price paid on the $1.25B of nine-month repurchases?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout main_side -> thirds to match its 3 parts",
+       "4": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 3,
+     "score": 5.96,
+     "signed_off": false,
+     "scores": {
+      "partner": 6.93,
+      "md": 5.0
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 41,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       5,
+       7,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "applied",
+       "plan": [
+        {
+         "from": [
+          1
+         ],
+         "title": "Initiate 2-3% of the portfolio at $238.38; hard stop at 22.0% operating margin"
+        },
+        {
+         "from": [
+          2
+         ],
+         "title": "Own ADSK at $238.38: the multiple pays for margin durability, not growth"
+        },
+        {
+         "from": [
+          3
+         ],
+         "title": "Agenda"
+        },
+        {
+         "from": [
+          4
+         ],
+         "title": "At $238.38 the market pays 24.4x annualized EPS, so the bet is margin durability"
+        },
+        {
+         "from": [
+          5
+         ],
+         "title": "Buybacks consumed 64% of nine-month free cash flow, leaving $0.70B retained"
+        },
+        {
+         "from": [
+          6
+         ],
+         "title": "The company's $1B commercial paper draw costs 7bp over the Treasury bill and must be rolled within a year"
+        },
+        {
+         "from": [
+          7
+         ],
+         "title": "The 4.6pt spread over the 10-year is too thin to underwrite on price alone, so the 2-3% size is the risk control"
+        },
+        {
+         "from": [
+          8
+         ],
+         "title": "The 22% stop caps the drawdown at 18% of the position, 26% if the multiple also compresses to 20.0x"
+        },
+        {
+         "from": [
+          9
+         ],
+         "title": "Pricing power, not growth, decides the position: three answers are still missing"
+        },
+        {
+         "from": [
+          10
+         ],
+         "title": "Initiate 2-3% subject to the deal team confirming price-versus-seat mix by the Q2 FY27 meeting"
+        }
+       ]
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is Autodesk's issuer credit rating and outlook (Moody's and S&P) as of December 2026, and when was it last affirmed or changed?",
+        "What was the seasonal pattern of Autodesk's Q4 revenue and diluted EPS versus Q1-Q3 over each of the last three fiscal years?",
+        "What is the split of Autodesk's subscription revenue growth between price per seat and seat count over the last eight quarters?",
+        "What percentage of Autodesk's revenue is at risk from AI-native design tools over the next 24 months, and at what price points?",
+        "What comparable set supports the 20.0x multiple used as the re-rating case on slide 8?",
+        "What is Autodesk's reported share count at 2026-01-31 and at 2026-10-31, and the weighted-average price paid on the $1.25B of nine-month repurchases?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout main_side -> thirds to match its 3 parts",
+       "4": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       1,
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 4,
+     "score": 6.09,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.85,
+      "md": 6.33
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 44,
+     "reverted_to": 2,
+     "actions": {
+      "content": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "layout": [
+       4,
+       5,
+       7,
+       9
+      ],
+      "unplaced": 2,
+      "storyline": {
+       "status": "rejected",
+       "why": "re-plan uses a slide twice"
+      },
+      "research": {
+       "skipped": "research step cap reached",
+       "questions": [
+        "What is Autodesk's issuer credit rating and outlook (Moody's and S&P) as of December 2026, and when was it last affirmed or changed?",
+        "What was the seasonal pattern of Autodesk's Q4 revenue and diluted EPS versus Q1-Q3 over each of the last three fiscal years?",
+        "What is the split of Autodesk's subscription revenue growth between price per seat and seat count over the last eight quarters?",
+        "What percentage of Autodesk's revenue is at risk from AI-native design tools over the next 24 months, and at what price points?",
+        "What comparable set supports the 20.0x multiple used as the re-rating case on slide 8?",
+        "What is Autodesk's reported share count at 2026-01-31 and at 2026-10-31, and the weighted-average price paid on the $1.25B of nine-month repurchases?"
+       ]
+      },
+      "layout_fixed": {
+       "9": "grid layout main_side -> thirds to match its 3 parts",
+       "4": "grid layout main_side -> thirds to match its 3 parts"
+      },
+      "to_writer": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "rewritten": [
+       2,
+       4,
+       5,
+       6,
+       7,
+       8,
+       9,
+       10
+      ],
+      "revision": "per slide"
+     }
+    },
+    {
+     "round": 5,
+     "score": 4.95,
+     "signed_off": false,
+     "scores": {
+      "partner": 5.28,
+      "md": 4.62
+     },
+     "verdicts": {
+      "partner": "revise",
+      "md": "revise"
+     },
+     "not_run": [],
+     "issues": 51,
+     "reverted_to": 2
+    }
+   ],
+   "final": {
+    "target": "deck",
+    "signed_off": false,
+    "scores": {
+     "partner": 6.5,
+     "md": 6.28
+    },
+    "verdicts": {
+     "partner": "revise",
+     "md": "revise"
+    },
+    "headlines": {
+     "partner": "The thesis is right but the deck does not yet look like a recommendation: three pages are missing their exhibits, the cover does not carry the sized ask, and the two open questions on slide 9 are presented as unanswered while you ask the board to commit today.",
+     "md": "The thesis and the sizing are right, but slide 2 shows the same earnings at two multiples \u2014 32.5x and 24.4x \u2014 and that is the one number the client will catch first; reconcile it or the book does not leave the building."
+    },
+    "not_run": [],
+    "why_not_run": null,
+    "open_issues": [
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 2, 'What the price already assumes' table, first row",
+      "issue": "Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck is underwriting on. Every other page uses 24.4x ($238.38 / $9.77). The slide therefore shows two multiples for the same stock on the same deck, and the 32.5x contradicts the page's own headline.",
+      "fix": "Rewrite the row to '238.38 / 9.77 annualized diluted EPS = 24.4x; 9.77 is nine-month diluted EPS of $7.33 at 12/9'. Delete the 32.5x figure. Add 'annualized from nine months, before the seasonally larger Q4' to the footnote to match the label already on slide 4.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 6, footnote, final two sentences",
+      "issue": "'The issuer credit rating and outlook are not in hand; obtaining them is a logged research request.' This page is the pegging slide for the CP rollover risk argument, and it is missing the one input that determines the roll risk \u2014 the rating. The body then asserts 'it keeps the paper easy to roll' off a Prime-2 with no issuer rating behind it.",
+      "fix": "Source the issuer rating and outlook (Moody's/S&P action date) before this page ships. If it cannot be sourced inside the review window, retitle the page to 'The $1B CP draw is cheap today; the roll risk turns on the issuer rating' and replace the two bullets with (a) '4.30% minus 4.23% T-bill = 7bp'; (b) 'Maturity under 365 days; $1.00B must be rolled or refinanced'; (c) 'Issuer rating not yet sourced \u2014 logged research item, gates the size increase.'",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 7",
+      "issue": "The page promises a return build (4.1% yield + 2.5% buyback + ~3% growth = 9.6% vs 5.00% 10-year) and shows nothing: no bars, no waterfall, no chart. The whole balance of the body is the title, then white space. A title over an empty page is not a slide.",
+      "fix": "Draw the build as a stacked bar or waterfall: earnings yield 4.1%, buyback accretion 2.5%, growth ~3%, total 9.6%, with a labelled 5.00% 10-year reference line and the 4.6pt spread bracketed. Plot each labelled component as the source footnote states it (24.4x multiple, $9.77 annualized EPS, $1.25B repurchases on 208.0M shares, ~3% growth flagged as estimate). Then correct the title: 4.1 + 2.5 + 3.0 = 9.6 is the sum, so the title must say the components add to 9.6%, not that the build 'includes' a rounded total.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "content",
+      "where": "slide 2",
+      "issue": "No governing thought page. The machine check is right: the deck opens on the cover, then goes to a grid of assumptions (\"Own ADSK at $238.38: the multiple pays for margin durability, not growth\") without an executive summary that states the answer, the size, the stop and the return in one place.",
+      "fix": "Insert an executive summary as page 2: \"Own ADSK at $238.38, sized 2-3% of the portfolio, hard stop at 22.0% operating margin, expected return 9.6% versus the 5.00% 10-year.\" Four supporting points, one per argument: multiple needs only margin durability, not re-acceleration; cash conversion above 100% funds the buyback; balance sheet levered but liquid with a $1B CP roll to watch; pricing power is the open risk, gated by the add-gate on slide 9.",
+      "persona": "partner"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 2 vs slide 4 (and slide 1)",
+      "issue": "Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24.4x. 238.38 / 7.33 = 32.5x; 238.38 / 9.77 = 24.4x. Both are arithmetically correct but they are the same quantity on the same page run, and slide 2's own right-hand tile prints '24.4x Annualized EPS of $9.77' directly beside the 32.5x claim.",
+      "fix": "On slide 2, relabel the first row: 'The multiple | Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x on the reported nine months, 24.4x on annualized EPS of $9.77 \u2014 the basis used throughout this deck.' Or delete the 32.5x cell entirely and keep only 24.4x; do not leave two multiples for the same stock in one page.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "data",
+      "where": "slide 5, figure 04 and the retained-cash bar",
+      "issue": "The bridge does not hold against its own labels. The chart shows 1.99 \u2192 (0.04) \u2192 1.95 \u2192 (1.25) \u2192 0.70, but slide 5's own bullet 04 says 'the $1.68B of cash on hand covers only 1.3 times the $1.25B spent on buybacks in nine months' \u2014 that is a different story from the bridge and belongs on slide 6. More importantly, 1.99 \u2212 1.25 \u2212 0.04 = 0.70, so the bridge foots, but the deck nowhere shows what happened to the other 0.70 and the title claims 'leaving $0.70B retained', which is a residual of two line items, not capital allocation.",
+      "fix": "Keep the bridge as the arithmetic (it internally foots). Cut bullet 04 from slide 5 (it restates slide 6's liquidity point) and replace it with the so-what: '$0.70B retained on $1.95B FCF is retained because buybacks consumed 64% \u2014 at this pace the $1.68B cash pile funds the program for about four more quarters at unchanged price.' Label the retained bar as a residual, not an allocation decision.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 1 and slide 4 vs the model",
+      "issue": "Slide 1's headline '24.4x annualized EPS, 27.5% operating margin' and slide 4's 'At $238.38 the market pays 24.4x annualized EPS' both rest on nine-month EPS of $7.33 multiplied by 12/9. The deck's own footnote on slide 4 says '24.4x = $238.38 / $9.77 annualized diluted EPS (nine-month diluted EPS of $7.33 annualized at 12/9)'. Autodesk's fiscal Q4 is seasonally its largest; annualizing nine months at 12/9 without flagging the seasonality overstates the base. The house lesson is explicit: do not annualise a partial-period figure without addressing seasonality.",
+      "fix": "On slides 1, 2, 4 and 8, label the multiple '24.4x annualized (nine months annualized at 12/9; not a full-year estimate)' and add the sourced full-year consensus EPS as the reference basis in the source footnote. Do not headline 24.4x as the underwriting multiple without the seasonality caveat.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "layout",
+      "where": "slide 7",
+      "issue": "Title promises a return build ('4.1% earnings yield plus buybacks and growth builds a 9.6% return') over an empty body: no waterfall, no table, no bars. Only the source footnote carries the arithmetic (4.1% + 2.5% + ~3% = 9.6% vs 5.00% 10-year). A title over a blank page is not a slide.",
+      "fix": "Put the build on the page as four labelled bars or a stacked column: earnings yield 4.1% (drawn as 1 / 24.4x), buyback accretion +2.5%, growth +3.0%, total 9.6%, with the 5.00% 10-year drawn as a reference line and the 4.6pt gap labelled. Cite the footnote values as the sources for each bar.",
+      "persona": "md"
+     },
+     {
+      "severity": "blocking",
+      "scope": "storyline",
+      "where": "slide 9 vs slide 10",
+      "issue": "Slide 9 says the decisive input is missing: 'Pricing power, not growth, decides the position: three answers are still missing', and the table's Owner column is blank for 'AI exposure?' ('\u2014', 'not in the source'). Slide 10 then asks the committee to 'Buy ADSK at $238.38, sized at 2-3% of the portfolio' now. You cannot ask for a position on the page after the one that says the deciding evidence does not exist.",
+      "fix": "Make slide 10's step 1 conditional and dated, matching the analysis's own gate: 'Initiate 2-3% subject to the deal team confirming price-versus-seat mix by the Q2 FY27 meeting; defer the add until then.' Or move the three open questions ahead of the recommendation so the ask rests on the answers already given.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 3 (agenda)",
+      "issue": "The agenda is seven numbered sections over the bottom half of the page with the top two-thirds empty. It also names section titles ('The valuation', 'The cash engine') rather than the claim each section proves. This is a reader aid, not evidence, and it is the only page in the deck with no visual.",
+      "fix": "Either delete the agenda and let slide 2 carry the executive summary, or replace it with a one-page 'answer and evidence map' that lists each argument's claim and cites the slide that proves it. If kept as an agenda, add a returned column to the right: 'Argument 1 \u2014 the market prices a compounder, not a growth stock; slide 4'. Do not ship an empty third of a page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 6, body panel",
+      "issue": "The body restates the title and the table. 'The company's $1B draw is cheap today, but it matures within 365 days and must be rolled' is the title verbatim, and 'Prime-2 is the second-highest short-term grade: it keeps the paper easy to roll' is the 'What it means' column of the table quoted back. The so-what for the IC is missing: what does the $1.00B draw do to net debt and coverage today, and what happens at the roll if the rating slips a notch?",
+      "fix": "Replace the two bullets with a single so-what line: '$1.00B drawn against $1.90B cash and marketable securities and $3.48B long-term debt \u2014 the CP position is a monitoring item, not a disqualifier, and it is the first place a liquidity shock shows up. Gate any size increase above 3% on the issuer rating staying Prime-2 or better.' Use only the figures already on the page.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "layout",
+      "where": "slide 5, left half",
+      "issue": "The waterfall chart is drawn correctly but the four callout panels on the right duplicate the chart's own labels. Panel 01 restates the 1.99 minus 0.04 to 1.95 arithmetic the bars already compute; Panel 03 restates the $1.25B repurchase bar. That is a half page of text doing a chart's job, and the chart is drawn at a scale where the $0.04 capex bar is a sliver.",
+      "fix": "Keep the waterfall at full left width and use the right half for the two so-what bullets only: (a) 'Free cash flow is 1.2x the $1.69B of operating income \u2014 earnings understate the cash the business generates'; (b) '$1.25B of repurchases retire ~2.5% of shares in nine months with no dividend paid \u2014 capital return, not growth, is the EPS driver.' Put the arithmetic in the source footnote, not in three panels beside the bars that already show it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 9",
+      "issue": "The page asks the board to initiate today while its own right-hand box says \"Further buying waits on the three answers above, each tied to the add-gate on slide 10,\" and the AI-exposure row carries a dash for \"What would settle it\" and no owner. This is the page that most needs a named owner and a real date, and it has neither.",
+      "fix": "Make the ask conditional and dated: \"Initiate 2-3% at $238.38; add only after the Research desk delivers the price-versus-seat split and the AI-native revenue-at-risk estimate by Q2 FY27.\" Fill the two dashes: name the Research desk as owner of the AI-exposure work and put a date on the row. The blank dash is a hole in the argument.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 8",
+      "issue": "The title reads as a description of the table's output (\"A 22% margin stop costs 18% of the position at a constant multiple\") rather than the decision it proves. The page's real content -- the stop is what caps the loss, and each margin point is worth 3.6% -- is buried in the body bullets.",
+      "fix": "Retitle to state the decision: \"The 22% stop caps the loss at 18% of the position; without it the 20.0x re-rating case costs 26%.\" Keep the table and the three right-hand panels; they already carry the argument. Delete the duplicated bullet \"Each point of operating margin is worth about 3.6%\" from the lower-left box since the same figure is in the right-hand Arithmetic panel.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 10",
+      "issue": "Actions carry no real dates. Column 3 says \"At each earnings date\" -- a cadence, not a date. Column 2 says \"Present to the IC by Q2 FY27\" -- a quarter, not a date. Column 1 has no owner at all. The standard for a closing page is action, owner, dated gate.",
+      "fix": "Give every action a name and a date: 1) Deal team executes the buy at or below $238.38 by 19 December 2026. 2) Research desk presents the price-versus-seat and AI-native findings to the IC by 30 April 2027 (or the first earnings date after). 3) CFO executes the 22.0% stop -- first review at the Q3 FY27 earnings date. 4) Treasurer reviews each CP maturity; next roll date on the $1B draw. 5) IC confirms at the Q2 FY27 meeting.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 8",
+      "issue": "The page says the 20.0x re-rating case \"is anchored to the 52-week low of $187.72\" -- a price-to-price anchor, not a peer- or precedent-derived multiple. The house lesson is explicit: do not draw a directional conclusion from a multiple with no peer or precedent support.",
+      "fix": "Source the 20.0x against named CAD/design-software comparables or precedent transactions, or label it plainly as a judgment scenario and remove the word 're-rating' from the panel heading. If it stays, the title must not lean on it.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slides 1 and 10",
+      "issue": "The storyline is inverted: the cover states the price and multiple but not the sized thesis, and the close states the ask for the first time. The house lesson says put the governing thought and the ask on the cover.",
+      "fix": "Move the ask to the cover: \"Initiate 2-3% of the portfolio at $238.38; hard stop at 22.0% operating margin; expected return 9.6% versus the 5.00% 10-year; add only on pricing-power evidence.\" Then slide 10 becomes next steps, not the first place the reader meets the recommendation.",
+      "persona": "partner"
+     },
+     {
+      "severity": "major",
+      "scope": "storyline",
+      "where": "slide 2",
+      "issue": "Slide 2 is where the answer and its so-what must sit, and the headline 'Own ADSK at $238.38: the multiple pays for margin durability, not growth' is the right thesis, but the page leads with 'What the price already assumes' as a five-row table and puts the decision in a box at the bottom right, with no return, no stop level in the body, and no downside size. 'The open question' row says 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified' \u2014 and the page still asks for 'approve a 2-3% position at $238.38'.",
+      "fix": "Restructure slide 2 as the executive summary: headline unchanged, then four tiles \u2014 the answer (own, 2-3%), the entry ($238.38), the stop (22.0% operating margin \u2192 18% loss of position per slide 8), the return (9.6% base per slide 7), and one line: 'the open question is priced, not ignored.' Move the 'what the price already assumes' rows to slide 4.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 2, 'The open question' row and slide 9",
+      "issue": "The deck concedes on slide 2 that 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified', then slide 9 is titled 'Pricing power, not growth, decides the position: three answers are still missing' and slide 10 says 'add only when margin holds and pricing power is proven'. That is internally coherent for the add-gate, but the 2-3% initiation is sized off the same unquantified risk with no downside scenario that prices the pricing-power shock.",
+      "fix": "On slide 2, state the sizing logic explicitly in one line: '2-3% so that the 22.0% margin stop caps the loss at 0.5% of the portfolio (18% of a 2-3% position).' Add a priced bear row to slide 8: 'pricing shock \u2192 margin to 22.0% \u2192 EPS ~$7.80 \u2192 position \u221218% \u2192 \u22120.5% of portfolio.' Then the initiation is sized, not asserted.",
+      "persona": "md"
+     },
+     {
+      "severity": "major",
+      "scope": "content",
+      "where": "slide 4",
+      "issue": "The title is an insight ('the bet is margin durability') but the body bullets are three restated numbers ('Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B'; 'Nine-month diluted EPS of $7.33 annualizes to $9.77, so the $238.38 price pays 24.4x earnings'; 'Operating income of $1.69B on revenue of $6.14B is a 27.5% operating margin and a 25.2% net margin'). Nothing compares the multiple to anything \u2014 no comp, no history, no growth-implied read.",
+      "fix": "Replace bullets 2 and 3 with the comparison the title needs: '24.4x annualized EPS against mid-single-digit implied growth (beta 0.76) is a compounder multiple, not a growth multiple; at 27.5% operating margin and 25.2% net margin the multiple is defensible only if margin holds.' Keep the $6.14B / $8.19B / $1.69B / $2.03B figures in the labelled side tiles, not in the prose.",
+      "persona": "md"
+     }
+    ]
+   }
+  },
+  "research": {
+   "allowed": true,
+   "why_not": null,
+   "steps": [
+    {
+     "step": "storyboard round 1",
+     "seconds": 28.7,
+     "questions": [
+      {
+       "question": "What share of Autodesk's subscription revenue growth over the next four quarters is price versus seat expansion, and what is the net revenue retention rate?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's renewal rate in the AEC and manufacturing segments, and how has it moved since AI-native design tools gained share?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What percentage of Autodesk revenue is exposed to AI-assisted design substitution over a 3-5 year horizon, and which product lines are most exposed?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's trailing-twelve-month revenue, diluted EPS, operating income, operating cash flow and capex as of the quarter ended 2026-10-31?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is ADSK's current credit rating and the specific downgrade threshold in the 2025 Credit Agreement and Term Loan (F39)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the forward P/E and EV/EBITDA multiples for a defined peer set of design/engineering and vertical-software companies?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "storyboard round 2",
+     "seconds": 30.0,
+     "questions": [
+      {
+       "question": "What is the forward P/E and EV/EBIT of a peer set for ADSK \u2014 e.g., Adobe, Salesforce, Cadence, Synopsys, PTC, Dassault Syst\u00e8mes, Bentley \u2014 and where does ADSK's 24.4x sit relative to the median?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's current credit rating and outlook from Moody's, S&P, and Fitch?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What are the historical multiple ranges (3-year trailing P/E range) for ADSK?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What share of Autodesk's subscription revenue growth over the last four quarters came from price versus net seat expansion, and has the net renewal rate been disclosed?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the current Moody's and S&P issuer and commercial-paper rating on Autodesk, and is the $2B CP program itself rated?",
+       "status": "found",
+       "facts": [
+        "F53",
+        "F54"
+       ],
+       "sources": [
+        "https://www.ainvest.com/news/moody-ratings-assigns-prime-2-rating-autodesk-commercial-paper-program-2607/",
+        "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+       ]
+      },
+      {
+       "question": "What is Autodesk's NTM and LTM P/E and EV/Sales, and what are the same multiples for a named set of 6-8 design-software and application-software comparables (e.g., Adobe, PTC, Ansys, Bentley, Cadence, Synopsys, Dassault Systemes, Nemetschek)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": [
+      {
+       "id": "F53",
+       "text": "Moody's Investors Service has assigned Prime-2 rating to Autodesk's commercial paper program. (Source: ainvest.com, Moody's Ratings assigns Prime-2 rating to Autodesk's commercial paper program, 2026-07-13; https://www.ainvest.com/news/moody-ratings-assigns-prime-2-rating-autodesk-commercial-paper-program-2607/)",
+       "url": "https://www.ainvest.com/news/moody-ratings-assigns-prime-2-rating-autodesk-commercial-paper-program-2607/"
+      },
+      {
+       "id": "F54",
+       "text": "In July 2026, Autodesk established a commercial paper program under which Autodesk may issue short-term, unsecured commercial paper notes in amounts up to a maximum aggregate face amount of $2 billion outstanding at any time, with maturities up to 365 days from the date of issuance. (Source: Autodesk, Inc. (ADSK), 10-Q for period ending 2026-07-31 (adsk-20260731.htm), 2026-08-28; https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm)",
+       "url": "https://www.sec.gov/Archives/edgar/data/769397/000076939726000061/adsk-20260731.htm"
+      }
+     ]
+    },
+    {
+     "step": "storyboard round 3",
+     "seconds": 32.1,
+     "questions": [
+      {
+       "question": "What is the software peer median forward or trailing P/E at December 2026 for a set that includes PTC, Siemens and Dassault Systemes?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's issuer credit rating and outlook from Moody's and S&P as of December 2026?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the decomposition of subscription revenue growth over the last four quarters between price and seat expansion?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is Autodesk's installed-base renewal rate and how has it trended over the last eight quarters?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the stock-based compensation expense line for the nine months ended 2026-10-31?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What has been Autodesk's trading multiple range over the last five years?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 35.5,
+     "questions": [
+      {
+       "question": "What is the source figure for \"Own Autodesk at $238.38: 24.4x annualized EPS, 27.5% operating margin\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.4x Annualized EPS of $9.77\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.4x Annualized EPS of $9.77\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.40/shx\" (24.40)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"$9.77 Annualized diluted EPS\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B. Nine-mont\" ($8.19B)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 27.6,
+     "questions": [
+      {
+       "question": "What is the source figure for \"Own Autodesk at $238.38: 24.4x annualized EPS, 27.5% operating margin\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.4x Price to nine-month diluted EPS\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.40/shx\" (24.40)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"$9.77 Annualized diluted EPS\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B. Nine-mont\" ($8.19B)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"$1.25B of repurchases retired about 5.24M shares, roughly 2.5% of the 208.0M outstanding, with no div\" (5.24M)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    },
+    {
+     "step": "figure tracing",
+     "seconds": 23.5,
+     "questions": [
+      {
+       "question": "What is the source figure for \"Own Autodesk at $238.38: 24.4x annualized EPS, 27.5% operating margin\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.4x Price to nine-month diluted EPS\" (24.4x)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"24.40/shx\" (24.40)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"$9.77 Annualized diluted EPS\" ($9.77)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B. Nine-mont\" ($8.19B)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      },
+      {
+       "question": "What is the source figure for \"$1.25B of repurchases retired about 5.24M shares, roughly 2.5% of the 208.0M outstanding, with no div\" (5.24M)?",
+       "status": "nothing found",
+       "facts": [],
+       "sources": []
+      }
+     ],
+     "new_facts": []
+    }
+   ]
+  }
+ },
+ "quality": {
+  "ready": false,
+  "slides": [
+   {
+    "n": 1,
+    "ok": false,
+    "title": "Own Autodesk at $238.38: 24.4x annualized EPS, 27.5% operating margin",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a figure on the page has no source"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 2,
+    "ok": false,
+    "title": "Own ADSK at $238.38: the multiple pays for margin durability, not growth",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 3,
+    "ok": true,
+    "title": "Agenda",
+    "problems": [],
+    "codes": []
+   },
+   {
+    "n": 4,
+    "ok": false,
+    "title": "At $238.38 the market pays 24.4x annualized EPS, so the bet is margin durability",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "a figure is given differently on another slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 5,
+    "ok": false,
+    "title": "Buybacks consumed 64% of nine-month free cash flow, leaving $0.70B retained",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide",
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 6,
+    "ok": false,
+    "title": "The company's $1B commercial paper draw costs 7bp over the Treasury bill and must be rolled within a year",
+    "problems": [
+     "a calculation on the page does not hold",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 7,
+    "ok": false,
+    "title": "A 4.1% earnings yield plus buybacks and growth builds a 9.6% return, 4.6pt above the 10-year",
+    "problems": [
+     "the slide is empty under its title",
+     "the page states a target the sources do not set",
+     "a calculation on the page does not hold",
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 8,
+    "ok": false,
+    "title": "A 22% margin stop costs 18% of the position at a constant multiple",
+    "problems": [
+     "a calculation on the page does not hold",
+     "a figure on the page has no source",
+     "a client reading it cold would not follow the slide",
+     "a figure is given differently on another slide",
+     "the page restates data instead of arguing, or the deck has no thesis or recommendation"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 9,
+    "ok": false,
+    "title": "Pricing power, not growth, decides the position: three answers are still missing",
+    "problems": [
+     "a client reading it cold would not follow the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   },
+   {
+    "n": 10,
+    "ok": false,
+    "title": "Initiate at 2-3% now; add only when margin holds and pricing power is proven",
+    "problems": [
+     "a figure on the page has no source",
+     "a figure is stated more than twice on the slide"
+    ],
+    "codes": [
+     "content"
+    ]
+   }
+  ],
+  "summary": "9 slides not ready: slide 1 (a calculation on the page does not hold); slide 2 (a calculation on the page does not hold); slide 4 (a calculation on the page does not hold); slide 5 (a calculation on the page does not hold); slide 6 (a calculation on the page does not hold); slide 7 (the slide is empty under its title) ....",
+  "rework_rounds": {
+   "2": 9,
+   "9": 2
+  }
+ }
+}

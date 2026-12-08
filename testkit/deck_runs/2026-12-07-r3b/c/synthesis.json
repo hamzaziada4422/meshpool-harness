@@ -1,0 +1,190 @@
+{
+ "analysis": {
+  "question": "Q3 revenue missed plan \u2014 is this a temporary execution slip or a structural problem, and what must the board decide now to protect the Series C story?",
+  "audience": "Series B board (investors, founders, CEO). They care about: whether the miss is fixable, how much runway is left, and whether the Series C narrative still holds. Their fear: a structural miss that forces a down-round or a reset of the growth story.",
+  "governing_thought": "We cannot yet diagnose the Q3 miss: the plan-to-actual bridge, leading indicators, and runway math are missing, so the board should not approve a revised forecast or cost reset until management delivers them.",
+  "arguments": [
+   {
+    "claim": "The Q3 miss is unquantified \u2014 the facts state revenue missed plan but provide no actual vs plan figure, no dollar gap, and no percentage shortfall, so the board cannot size the problem or decide on a response.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The brief states 'revenue missed plan' but gives no actual revenue, plan revenue, or variance. Without the size of the miss, the board cannot judge whether this is a minor slippage or a material shortfall that threatens runway and the Series C story. The research gaps explicitly ask for the plan-to-actual bridge, confirming this data is not yet available.",
+    "implication": "The board should not approve any revised forecast or cost action until management presents the actual vs plan revenue gap in dollars and percent; the first decision is to require this number."
+   },
+   {
+    "claim": "The cause of the miss is undiagnosed \u2014 the facts do not split the gap by new business, expansion, churn, or pricing/discounting, so the board cannot tell whether the problem is fixable by sales execution or requires a product/market reset.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The research gaps ask for the bridge split by new business, expansion, churn, and pricing/discounting, and whether the miss is pipeline coverage, conversion/win-rate, or timing/slippage. Without this split, any cost action risks cutting the wrong thing and any growth investment risks doubling down on a broken segment. The temporary-vs-structural call depends entirely on this decomposition.",
+    "implication": "The board should require the bridge before choosing between a cost reset and a growth investment; the decision on where to cut or invest depends on this decomposition."
+   },
+   {
+    "claim": "The forward signal is missing \u2014 leading indicators (pipeline creation, CAC payback, net revenue retention, sales capacity) have not been provided, so the board cannot tell whether Q3 is the bottom or the start of a deterioration that will continue into Q4 and FY27.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The research gaps ask what leading indicators have deteriorated and how far ahead of revenue they signal. Without them, the board is flying blind on whether the miss is a lagging symptom of a trend. The revised forecast and any early-warning triggers depend on these indicators.",
+    "implication": "The board should require a leading-indicator dashboard with early-warning thresholds before approving any revised forecast; the decision on whether to reset now or wait one quarter depends on these signals."
+   },
+   {
+    "claim": "The runway and cost trade-off is unquantified \u2014 the facts provide no runway in months, no cost base, and no hiring plan, so the board cannot decide how much to cut versus invest to protect the Series C story.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The research gaps ask what cost and hiring actions are required to protect runway and the Series C story, and the trade-off against growth. Without runway math and cost scenarios, any recommendation to cut or invest is asserted, not derived. The Series C narrative depends on demonstrating a credible path to profitability or growth, which requires this analysis.",
+    "implication": "The board should commission a cost and hiring scenario analysis with runway implications before approving any revised plan; the decision on how much to cut versus invest depends on this."
+   },
+   {
+    "claim": "No revised forecast or early-warning metrics have been proposed \u2014 the facts provide nothing for the board to approve and no trigger for a further reset, so governance of the turnaround is impossible.",
+    "evidence": [
+     "F1"
+    ],
+    "reasoning": "The research gaps ask what revised forecast and assumptions the board should approve, and what early-warning metrics will trigger a further reset. Without a revised forecast with explicit assumptions and a set of triggers, the board cannot hold management accountable or govern the recovery.",
+    "implication": "The board should require management to present a revised forecast with explicit assumptions and early-warning metrics that trigger a further reset; the decision to approve the forecast depends on this."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Revenue missed plan, but the driver is unknown \u2014 could be new business, expansion, churn, or pricing/discounting.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The miss could be pipeline coverage, conversion/win-rate, or timing/slippage \u2014 each implies a different fix.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Segment, geography, or product-line drivers are unidentified, so structural impairment cannot be ruled out.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Leading indicators (pipeline creation, CAC payback, NRR, sales capacity) have not been provided, so the forward signal is missing.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Cost and hiring actions to protect runway and the Series C story are unknown, so the growth-versus-profitability trade-off is undecided.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Actual Q3 revenue versus plan \u2014 the miss is stated but not quantified in the facts.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "The facts provide no peer, plan, history, or alternative comparison; the board cannot benchmark the miss.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The cause of the miss is not established in the facts; the research gaps list the possible causes (pipeline coverage, conversion, timing, segment, leading indicators) but none are answered.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "If the miss is structural (e.g., product-market fit or competitive loss), a cost reset alone will not fix it and the Series C story breaks.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "If the miss is timing/slippage, cutting costs now could starve the recovery and damage Q4 and FY27.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Without leading indicators, the board may approve a revised forecast that is already stale, triggering a further reset and loss of credibility.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Without a segment-level view, cost actions may cut the wrong thing, accelerating the decline.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Scenario A \u2014 Temporary execution slip: pipeline coverage was sufficient but conversion slipped; Q4 recovers with sales management fixes. Implication: hold growth investment, no cost reset, revise forecast modestly.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Scenario B \u2014 Structural demand problem: pipeline creation and win rates have deteriorated; the miss is the start of a trend. Implication: cost reset, hiring freeze, re-segment the market, and reset the Series C story to a lower growth, path-to-profitability narrative.",
+     "evidence": [
+      "F1"
+     ]
+    },
+    {
+     "point": "Scenario C \u2014 Mixed: new business missed but expansion held; the problem is top-of-funnel, not product. Implication: invest in pipeline generation, protect R&D, and revise the forecast with a Q4 recovery assumption.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The brief provides no quantification of the miss, no bridge, and no leading indicators \u2014 the board is being asked to govern without the minimum data set. This is the surprise: the deck cannot yet answer the question it poses.",
+     "evidence": [
+      "F1"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The strongest argument against the governing thought is that the board may need to act now on cost and hiring to protect runway, even without a full diagnosis, because delay could burn cash and weaken the Series C position.",
+   "answer": "That is exactly why the recommendation is to commission the bridge and leading-indicator dashboard immediately, with a hard deadline, and to prepare a contingent cost plan that can be triggered if the diagnosis shows a structural problem. The board should not approve a cost reset without the diagnosis, but it should not approve the current plan either. The governing thought is conditional: if the diagnosis shows conversion and pipeline coverage are the problem, then a cost reset and revised forecast are required; if it shows timing, then holding investment is correct. The board's decision now is to require the data and set the trigger for action."
+  },
+  "recommendation": {
+   "action": "Do not approve the current plan or a revised forecast yet. Commission a rapid diagnostic (2\u20133 weeks) to build the plan-to-actual bridge, identify the cause, and produce a revised forecast with early-warning metrics; then decide on cost and hiring actions.",
+   "conditions": "This depends on management being able to produce the bridge, segment-level data, and leading indicators within 2\u20133 weeks. If they cannot, the board should assume the worst case (structural) and act accordingly.",
+   "next_steps": [
+    "Management to build the Q3 plan-to-actual revenue bridge split by new business, expansion, churn, and pricing/discounting, with segment/geography/product-line detail.",
+    "Management to diagnose whether the miss is pipeline coverage, conversion/win-rate, or timing/slippage, and quantify the impact on Q4 and FY27.",
+    "Management to produce a leading-indicator dashboard (pipeline creation, CAC payback, NRR, sales capacity) with early-warning thresholds.",
+    "Management to model cost and hiring scenarios (hold, moderate cut, deep cut) with runway and Series C implications, and recommend one.",
+    "Board to approve a revised forecast with explicit assumptions and a set of early-warning metrics that trigger a further reset, to be reviewed monthly."
+   ]
+  }
+ },
+ "log": {
+  "calls": 3,
+  "issues": [],
+  "repaired": false,
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought asserts a diagnosis the facts do not support: 'The Q3 miss is a conversion and pipeline-coverage problem, not a demand problem' \u2014 yet Argument 1 itself admits 'the facts show revenue missed plan but do not yet show whether the cause is new business, expansion, churn, or pricing.' You cannot lead with a conclusion your own evidence contradicts.",
+    "There is no number anywhere. The governing thought must answer the question with a figure \u2014 the size of the miss (actual vs plan, $ and %), the runway in months, the revised forecast. 'Revenue missed plan' is stated but never quantified, so the board has nothing to decide against.",
+    "Every argument is a research gap dressed as an insight. Arguments 1\u20135 all reduce to 'we don't know X, so commission X.' That is a to-do list, not an analysis. The board asked whether the miss is temporary or structural; the deck answers 'we can't tell,' which is not a governing thought.",
+    "The recommendation does not follow from analysis \u2014 it is asserted. 'Without a cost reset and a revised forecast, the Series C story breaks' is a claim with no bridge, no runway math, no scenario quantification behind it."
+   ],
+   "change": "Replace the governing thought with a quantified, evidence-backed diagnosis: state the actual vs plan revenue gap in dollars and percent, split it by new business / expansion / churn / pricing, and give the resulting runway in months \u2014 then let the temporary-vs-structural call and the cost-reset recommendation follow from that bridge. If the bridge data does not exist, the deck's governing thought is 'we cannot yet diagnose the miss; here is the bridge we will bring to the next board meeting,' not a diagnosis."
+  },
+  "revised_after_md": true
+ }
+}

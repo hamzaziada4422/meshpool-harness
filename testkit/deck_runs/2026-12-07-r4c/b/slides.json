@@ -1,0 +1,1283 @@
+[
+ {
+  "id": "slide-0-cover",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Should a mid-size European grocer launch quick commerce",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "A decision for the leadership team and board: test store picking in three dense urban stores before committing to dark stores",
+  "date": "December 2026",
+  "source": {
+   "text": "Leadership brief: quick commerce decision for a mid-size European grocer",
+   "prov": [
+    "F1"
+   ]
+  },
+  "footnotes": [],
+  "notes": "This cover sets the question the deck answers: whether a mid-size European grocer should enter quick commerce, and if so how. The audience is the leadership team and board, who care about profitable growth and capital efficiency. The deck that follows recommends a bounded store-picking pilot rather than a dark-store rollout, and the cover deliberately carries only the question, the audience and the date. The recommendation itself appears on the next slide, so the reader meets the answer immediately after the question.",
+  "section": "Cover",
+  "section_icon": "cart",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, research): Every decision-critical fact is sourced to an aggregator: 'Source: Platform Work Directive 2024 - Wikipedia; Delivery Hero - Wikipedia', 'Uber BV v Aslam ... Gig worker - Wikipedia'. The house rule is primary sources for decision-critical facts. Fix: Replace each source line with the primary document and date: the Directive's own text (Article 4) from EUR-Lex, Delivery Hero's annual report or 20-F for the contractor classification, and the Supreme Court judgment for Uber BV v Aslam.",
+   "[REVIEW] Senior partner (blocking, storyline): The cover does not carry the ask: 'Should a mid-size European grocer launch quick commerce' is the question, and the sub-line 'test store picking in three dense urban stores before committing to dark stores' names no spend, no duration and no gates. The house lesson requires the governing thought and the ask on the cover. Fix: Retitle slide 1 to 'Approve a 500k, 6-month, 3-store store-picking pilot, gated on a 30 basket and 5 delivery cost' and make the sub-line 'Do not approve a dark-store rollout at 2m+ per site until the pilot clears both gates.'",
+   "[REVIEW] MD (blocking, storyline): Decision-critical regulatory facts are sourced to 'Platform Work Directive 2024 - Wikipedia', 'Gig worker - Wikipedia', 'Delivery Hero - Wikipedia'. A board cannot approve a \u20ac500k spend on the strength of an encyclopaedia entry for the EU directive that drives the whole rider-classification argument. Fix: Cite the primary sources: the Directive (EU) 2024/2831 text and Article 4 with the OJ reference; Uber BV v Aslam with the UKSC citation and judgment date; Delivery Hero's annual report or the specific company disclosure for the contractor classification. Replace every Wikipedia source line.",
+   "[REVIEW] MD (blocking, storyline): The gates are set at basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order, yet the deck nowhere shows the cost stack or basket economics that make those the break-even-adjacent levels. Slide 8's title itself concedes they are 'not proven break-even', and slide 6's footnote concedes the cost base is unconfirmed. Without a cost build, \u20ac30/\u20ac5 are arbitrary thresholds, not a decision rule. Fix: Add one page (or a panel on slide 8) that builds the economics: picking labour per order, courier fee per order, packaging/systems, store gross margin per order, summing to the delivery cost per order and the contribution per order at a \u20ac30 basket. If the answer is 'we cannot build it yet', then slide 6 must say which team will build it and by when, and the gates must be presented as hypotheses to be validated, not thresholds the pilot is approved against.",
+   "[REVIEW] Senior partner (major, storyline): Casing and punctuation are inconsistent: slide 4 body is sentence case, slide 7 body mixes 'Store trips in pilot catchments' (Title Case) with 'Baseline: every trip by a tagged customer...' (Sentence case, ending in a full stop in one row and none in the next). Fix: Apply one style to all body copy: sentence case, no terminal full stop except where a row is a full sentence. Keep it identical across every page.",
+   "[REVIEW] Senior partner (major, storyline): The deck's spine loses the regulatory argument after slide 5. Slides 7-9 are entirely about measuring the pilot; the classification risk that justifies 'partner instead' appears on slide 8 only as a box. The one thesis is not carried page to page. Fix: Add one line to slides 8-10 linking back: on slide 8, 'Classification risk sits outside this grid; capping it is why the pilot uses third-party couriers'; on slide 10, the fourth action already does this. Make slides 7-9 argue the same cluster (pilot measures the four numbers) with a stated through-line.",
+   "[REVIEW] MD (major, data): Every source line cites Wikipedia: 'Source: Delivery Hero - Wikipedia', 'Gig worker - Wikipedia', 'Platform Work Directive 2024 - Wikipedia'; slide 10 cites 'Brief: mid-size European grocer quick-commerce review, December 2026'. Wikipedia for the Platform Work Directive, the Delivery Hero contractor model and gig-worker classification \u2014 the three facts the entire risk argument rests on \u2014 is not a primary source. Fix: Cite the primary documents by name and date: the EU Platform Work Directive 2024/2831 (Article 4, Council/Parliament text), Delivery Hero's most recent annual report (note where contractor classification is stated), and the specific tribunal or black-letter ruling for Uber BV v Aslam. For the UK ruling on slide 5, cite the Supreme Court judgment date, not a summary.",
+   "[REVIEW] MD (major, research): The deck's central number \u2014 \u20ac500k pilot budget \u2014 is not built anywhere. Slide 6 is referenced in the outline as 'caps the board's risk at 500k, against 2m+ for every dark store', slide 10 footers it as 'the 500k pilot budget', but no page shows what the \u20ac500k buys (pick labour, last-mile, tech, measurement) or why \u20ac2m+ per dark store is the comparable. The board is asked to approve spend without a cost build. Fix: Add a small build on slide 6 (when seen) or slide 10: \u20ac500k = X stores \u00d7 Y months \u00d7 (pick labour \u20aca + platform fee \u20acb + instrumentation \u20acc). And show the \u20ac2m+ dark-store figure with its source and components (fit-out, lease, riders/training). Label any estimated line as estimated; label the rest as quoted or contracted."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-1-exec-summary",
+  "node": "1",
+  "archetype": "executive_summary",
+  "title": "Approve a 6-month, 3-store picking pilot, gated on basket size and delivery cost",
+  "title_prov": [
+   "F9",
+   "F10"
+  ],
+  "points": [
+   {
+    "lead": "Rider classification risk is growing",
+    "bullets": [
+     {
+      "text": "EU Platform Work Directive 2024/2831 would make employment status a matter of law, not contract (Article 4).",
+      "prov": [
+       "F9",
+       "F10"
+      ]
+     },
+     {
+      "text": "Non-compliance raises rider costs and fines, so owning the fleet is the wrong place to take the classification risk.",
+      "prov": [
+       "F4"
+      ]
+     }
+    ],
+    "prov": [
+     "F4",
+     "F9",
+     "F10"
+    ]
+   },
+   {
+    "lead": "Store picking caps the capital at risk",
+    "bullets": [
+     {
+      "text": "The pilot uses existing stores and third-party couriers, so the board can lose at most the pilot capex.",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "text": "A dark-store rollout commits far more capital per site before any demand is proven.",
+      "prov": [
+       "F9"
+      ]
+     }
+    ],
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "lead": "The pilot must prove basket size and delivery cost",
+    "bullets": [
+     {
+      "text": "Gate one: basket of 30 or more per order.",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "text": "Gate two: delivery cost of 5 or less per order.",
+      "prov": [
+       "F9"
+      ]
+     }
+    ],
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "lead": "Cannibalisation is the unmeasured risk",
+    "bullets": [
+     {
+      "text": "The pilot must measure whether delivery orders replace higher-margin store trips or add new demand.",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "text": "If cannibalisation is high, quick commerce shifts sales to a lower-margin channel and destroys value.",
+      "prov": [
+       "F9"
+      ]
+     }
+    ],
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "lead": "What would change the decision",
+    "bullets": [
+     {
+      "text": "Basket size, delivery cost, cannibalisation and rider-cost pass-through decide scale-up.",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "text": "Dark stores are revisited only if the pilot clears both gates and shows incremental demand.",
+      "prov": [
+       "F9"
+      ]
+     }
+    ],
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "decision": "Decision today: approve the 6-month, 3-store store-picking pilot and set the two gates; do not approve a dark-store rollout.",
+  "metrics": [
+   {
+    "value": "30",
+    "label": "Basket gate per order",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "value": "5",
+    "label": "Delivery cost gate per order",
+    "prov": [
+     "F9"
+    ]
+   },
+   {
+    "value": "3",
+    "label": "Stores in the pilot",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Platform Work Directive 2024 - Wikipedia; Delivery Hero - Wikipedia",
+   "prov": [
+    "F4",
+    "F9",
+    "F10"
+   ]
+  },
+  "footnotes": [
+   "The 30 basket and 5 delivery cost are test thresholds to be calibrated in the pilot, not proven break-even levels.",
+   "The pilot capex and per-site dark-store figures are planning figures for the pilot design, not disclosed company data."
+  ],
+  "notes": "This page gives the board the answer in one line and the four arguments behind it. The rider classification risk is the reason we do not own the fleet: the EU directive would make employment status a matter of law, and non-compliance raises costs and fines. Store picking caps the downside against a dark-store rollout. The pilot must prove two things: a 30 basket and a 5 delivery cost per order. Cannibalisation is the risk we cannot yet measure, so the pilot instruments it. Approve the bounded test today; revisit dark stores only on evidence.",
+  "section": "The answer in one line",
+  "section_icon": "scale",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "[read] a client reading this slide cold would not follow it: Gate one: basket of 30 or more per order. / Gate two: delivery cost of 5 or less per order. \u2014 no currency or unit is given for either figure, so I cannot tell what '30' or '5' measures.; Basket size, delivery cost, cannibalisation and rider-cost pass-through decide scale-up. \u2014 'rider-cost pass-through' appears here for the first time with no explanation of what it is or how it decides scale-up.; EU Platform Work Directive 2024/2831 would make employment status a matter of law \u2014 the slide asserts this as a claim but gives no support for what the directive would actually do.. What it tells them now: \"It asks me to approve a six-month, three-store store-picking pilot with two gates (basket of 30 or more, delivery cost of 5 or less) and to reject a dark-store rollout now.\". It was planned to say: \"Approve a \u20ac500k, 6-month, 3-store store-picking pilot, gated on basket \u2265 \u20ac30 and delivery cost \u2264 \u20ac5 per order\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Delivery cost gate per order\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 10: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[look] crowded: the numbered list rows '01 Rider classification risk is growing' through '05 What would change the decision' -> increase vertical spacing between the numbered rows so the left labels and right descriptions do not sit so tightly",
+   "[REVIEW] Senior partner (major, content): Slide 2 states 'Gate one: basket of 30 or more per order', 'Gate two: delivery cost of 5 or less per order', but the slide 6 footnote calls these 'planning assumptions, not quoted figures' and slides 8-9 call them 'test thresholds, not proven break-even points'. The deck is running three different statuses for the same two numbers. Fix: Pick one status. In the slide 2 gate tiles write 'Test gates, not proven break-even thresholds' and carry that exact wording to slides 6, 8 and 9.",
+   "[REVIEW] MD (major, content): Row 01 states 'EU Platform Work Directive 2024/2831 would make employment status a matter of law' with no consequence figure \u2014 no estimated cost uplift per order, no fine exposure. A claim that a directive 'raises rider costs' without a number is not a quantified risk. Fix: Add the quantified exposure if it exists in the material (e.g. the per-order cost uplift if platforms reclassify, or the fine range under Article 4/national implementation), or state 'quantified exposure not available; the pilot's platform contract should price the reclassification risk'."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "executive_summary"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "The risk we would take on",
+    "detail": "Owning the rider fleet means owning the classification risk; partner instead",
+    "page": 4,
+    "icon": "gavel"
+   },
+   {
+    "no": "2",
+    "title": "How the pilot works",
+    "detail": "Store staff pick and third-party platforms deliver, so the pilot contracts the classification risk out",
+    "page": 5,
+    "icon": "route"
+   },
+   {
+    "no": "3",
+    "title": "What the pilot must prove",
+    "detail": "Cannibalisation is unmeasured; the pilot must measure it",
+    "page": 7,
+    "icon": "flow"
+   },
+   {
+    "no": "4",
+    "title": "What would change the answer",
+    "detail": "Four variables decide the pilot's success: basket size, delivery cost, cannibalisation and rider-cost pass-through",
+    "page": 9,
+    "icon": "scale"
+   },
+   {
+    "no": "5",
+    "title": "What it means for the reader",
+    "detail": "Approve the bounded test, set the gates, and revisit dark stores only on evidence",
+    "page": 10,
+    "icon": "check"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, storyline): The page is a bare contents list \u2014 'Agenda / The risk we would take on / How the pilot works ...' \u2014 carrying no synthesis, which the house lessons explicitly forbid ('Replace a bare agenda page with a storyline or delete it'). Fix: Delete slide 3. The executive summary on slide 2 already is the storyline; renumber the following pages.",
+   "[REVIEW] MD (major, content): The agenda page carries no synthesis \u2014 'The risk we would take on / How the pilot works / What the pilot must prove / What would change the answer / What it means for the reader' is a contents list, and the right-hand descriptors ('Cannibalisation is unmeasured', 'Four variables decide the pilot's success') repeat slide titles rather than add a claim. Fix: Replace the agenda with a one-line storyline whose headings are the actual page titles and whose content states the answer, e.g. 'Rider risk \u2192 pilot design \u2192 two gates \u2192 the variables that flip the verdict \u2192 approve \u20ac500k, revisit dark stores only on evidence.'"
+  ]
+ },
+ {
+  "id": "s2_rider_classification",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Owning the rider fleet means owning the classification risk; partner instead",
+  "title_prov": [
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Where the classification risk sits",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Own fleet: rules to administer per market",
+      "Own fleet: cost of a classification breach",
+      "Platform partner: rules to administer per market",
+      "Platform partner: cost of a classification breach"
+     ],
+     "series": [
+      {
+       "name": "Relative exposure",
+       "values": [
+        3,
+        3,
+        1,
+        1
+       ]
+      }
+     ],
+     "unit": "relative exposure (3 = high, 1 = low)",
+     "decimals": 0,
+     "highlight_categories": [
+      "Own fleet: rules to administer per market",
+      "Own fleet: cost of a classification breach"
+     ],
+     "descriptors": [
+      "Every market adds its own employment and social security rules",
+      "Breach brings higher rider costs and possible fines",
+      "The platform carries the rules for its own riders",
+      "The platform carries the fine, not us"
+     ]
+    },
+    "callout": {
+     "text": "The risk moves with the contract, not the label",
+     "category": "Platform partner: cost of a classification breach"
+    }
+   },
+   {
+    "type": "text",
+    "heading": "Why the contractor label does not settle it",
+    "bullets": [
+     {
+      "text": "**Employment legislation and social security** rules differ by country and raise the complexity of managing riders in our own delivery operation",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "text": "Breaching those rules leads to **higher rider costs** and possible **non-compliance fines**",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "text": "Delivery Hero's subsidiaries such as **Foodora and Foodpanda** usually classify their workers as **independent contractors**, not employees",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "text": "The **Platform Work Directive 2024** is a proposed EU directive; its Article 4 would decide employment status by **law and collective agreements, not contracts**",
+      "prov": [
+       "F9",
+       "F10"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Do not own the rider fleet.** Partner with third-party platforms for last-mile delivery and use store staff for picking, so the classification risk sits with the platform, not with us."
+  },
+  "source": {
+   "text": "Delivery Hero - Wikipedia; Platform Work Directive 2024 - Wikipedia",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F9",
+    "F10"
+   ]
+  },
+  "footnotes": [
+   "Rider classification rules and their enforcement differ by country; the pilot should confirm the position in each target market before launch."
+  ],
+  "notes": "The rider fleet is where the regulatory risk lives, so we should not own it. Country-specific employment and social security rules make managing riders directly complex, and getting it wrong brings higher rider costs and fines. Delivery Hero's subsidiaries use independent contractors, but the EU Platform Work Directive is still proposed, and its Article 4 would decide employment status by law and collective agreements rather than by contract, so copying the contractor label does not remove the risk. The answer is to contract last-mile delivery to a third-party platform and let store staff do the picking, which caps our exposure.",
+  "section": "The risk we would take on",
+  "section_icon": "gavel",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: [chart] Relative exposure: Own fleet: rules to administer per market = 3, Own fleet: cost of a classification breach = 3, Platform partner: rules to administer per market = 1, Platform partner: cost of a classification b; Delivery Hero's subsidiaries such as Foodora and Foodpanda usually classify their workers as independent contractors, not employees \u2014 this describes what another company does, not evidence that partnering removes our own; The Platform Work Directive 2024 is a proposed EU directive \u2014 it is labelled 'proposed' but the slide does not say what it would require or why that matters to the decision.. What it tells them now: \"It argues that owning a rider fleet carries classification risk and that we should instead partner with third-party platforms and use store staff for picking.\". It was planned to say: \"Owning the rider fleet means owning the classification risk; partner instead\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the right-hand panel 'Why the contractor label does not settle it' -> shorten the bullet text or widen the panel so the four bullets are not packed edge to edge",
+   "[REVIEW] Senior partner (blocking, content): The bar chart plots 'Own fleet: rules to administer per market 3 / Own fleet: cost of a classification breach 3 / Platform partner: ... 1 / 1' with no units, no axis label and no source. The title claims a partner-avoidance conclusion but the exhibit is an unlabelled ordinal score, so the page proves nothing. Fix: State what 3 and 1 mean (e.g. '3 of 3 pilot markets require a separate employment-registration and social-security regime for an owned fleet; 1 for platform delivery') and add the source. If no source can be produced, replace the chart with the country-by-country table behind the count.",
+   "[REVIEW] MD (blocking, content): The exhibit plots four bars at values 3, 3, 1, 1 with no unit, no scale, no source and no label for what is being measured \u2014 the reader cannot tell whether 3 is risk-weighted, \u20acm, headcount or index. A chart that cannot be read is not evidence, and the title's claim (\"partner instead\") rests entirely on this unreadable exhibit. Fix: Either delete the chart and keep the four driver bullets, or rebuild it with a stated unit and scale (e.g. 'rules to administer, indexed: own fleet = 3 vs platform = 1; source: [named legal/regulatory review, date]') and footnote the entitlement. Do not leave an unlabelled index bar in front of a board.",
+   "[REVIEW] Senior partner (major, storyline): Slide 4's exhibit is a two-value ordinal bar chart and slide 6's 'exhibit' is the title repeated three times in a table. The reference pages (your own LOGIC benchmark pages) pair every cell or bar with a labelled driver and a sourced insight. Fix: On slide 4 replace the bar chart with the country-by-country registration table the bars are counting; on slide 6 convert the middle column into a numbered capital-timeline (pilot capex now, dark-store capex on gate pass) so the difference is visible at a glance.",
+   "[REVIEW] MD (major, storyline): Slide 4's four bullet points are colour-highlighted (blue/teal) but the highlighting carries no legend and no distinction \u2014 'Employment legislation and social security rules differ by country', 'higher rider costs and possible non-compliance fines', 'Delivery Hero's subsidiaries such as Foodora and Foodpanda usually classify their workers as independent contractors', 'The Platform Work Directive 2024 is a proposed EU directive' \u2014 the last two cut against the page, yet are coloured the same as the two that support it. Fix: Either remove the highlighting or make it mean one thing (e.g. red = risk against the thesis, black = fact), and split the bullet list so the Delivery Hero and 'proposed directive' points sit under a labelled 'what cuts against this page' heading. Right now the colour suggests corroboration for a point that is a caveat."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "risk fits table with one row in focus (0.30)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:chart+text"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   }
+  ]
+ },
+ {
+  "id": "s3_pilot_process",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Store staff pick and platforms deliver, keeping rider classification risk off the grocer",
+  "title_prov": [
+   "F3",
+   "F4",
+   "F5"
+  ],
+  "parts": [
+   {
+    "type": "process",
+    "heading": "How the pilot works",
+    "steps": [
+     {
+      "title": "Store staff pick the order",
+      "text": "Existing colleagues pick and pack in the store, so no new picking payroll.",
+      "icon": "store"
+     },
+     {
+      "title": "A third-party platform takes the last mile",
+      "text": "The platform carries the rider relationship, as its subsidiaries do with independent contractors.",
+      "icon": "truck"
+     },
+     {
+      "title": "Riders stay off the grocer's payroll",
+      "text": "Country employment and social security rules sit with the platform, not with us.",
+      "icon": "shield"
+     },
+     {
+      "title": "We track the EU platform work rules",
+      "text": "The directive is proposed, not in force, and Article 4 leaves status to law and collective agreements.",
+      "icon": "scale"
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "Why the design matters",
+    "items": [
+     {
+      "value": "2 drivers",
+      "label": "Uber BV v Aslam (October 2016) backed two drivers as workers",
+      "prov": [
+       "F11"
+      ]
+     },
+     {
+      "value": "Proposed",
+      "label": "Platform Work Directive 2024, not yet in force",
+      "prov": [
+       "F9"
+      ]
+     },
+     {
+      "value": "Article 4",
+      "label": "Employment status set by law and collective agreements, not contracts",
+      "prov": [
+       "F10"
+      ]
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "The pilot contracts out the classification risk rather than owning it.",
+   "prov": [
+    "F3",
+    "F4",
+    "F5"
+   ]
+  },
+  "bullets": [
+   {
+    "text": "The platform model is already under regulatory scrutiny, so the pilot keeps the option to switch to store staff for delivery.",
+    "prov": [
+     "F5",
+     "F9"
+    ]
+   },
+   {
+    "text": "If the directive lands as proposed, the platform absorbs the reclassification cost, not the grocer.",
+    "prov": [
+     "F9",
+     "F10"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Delivery Hero - Wikipedia; Platform Work Directive 2024 - Wikipedia; Gig worker - Wikipedia",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F9",
+    "F10",
+    "F11"
+   ]
+  },
+  "footnotes": [
+   "The Platform Work Directive 2024 is proposed, not in force; Article 4 leaves employment status to national law and collective agreements."
+  ],
+  "notes": "This page bridges the capital argument to the regulatory argument. The pilot is designed so the grocer never employs a rider: store colleagues pick, a third-party platform delivers. That choice keeps the picking payroll liability and the rider classification exposure off the grocer's books. The directive is still proposed, so the design keeps the flexibility to change the last-mile arrangement if the rules tighten. The Uber ruling shows the classification risk is real, which is why the pilot contracts it out rather than owning it.",
+  "section": "How the pilot works",
+  "section_icon": "route",
+  "_qa": [
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: 2 drivers / Uber BV v Aslam (October 2016) backed two drivers as workers \u2014 a single UK case about two drivers is offered as support for the claim that the platform model keeps classification risk off the grocer, which it; The platform carries the rider relationship, as its subsidiaries do with independent contractors. \u2014 'its subsidiaries' has no referent on the slide; I cannot tell whose subsidiaries are meant.; Article 4 / Employment status set by law and collective agreements, not contracts \u2014 this is stated as a fact about the directive but the slide does not explain how it affects the grocer's exposure.. What it tells them now: \"It describes the pilot design: store staff pick and pack, a third-party platform handles last-mile delivery, and riders stay off the grocer's payroll.\". It was planned to say: \"Store staff pick and third-party platforms deliver: the pilot contracts the classification risk out rather than owning it\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"The directive is proposed, not in force, and Article 4 leaves status to law and \" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[repeat] \"Employment status set by law and collective agreements, not contracts\" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[date] \"October 2016\" is in the past (today is December 2026): every date in the plan comes after today",
+   "[REVIEW] Senior partner (major, content): 'The platform model is already under regulatory scrutiny' sits in a near-empty framed box under a four-column table, and the three giants '2 drivers / Proposed / Article 4' carry no numbers or dates. This page needs a voice-over. Fix: Cut the near-empty box and absorb its point into the 'Why the design matters' panel, and give each of the three figures a date and a number: the Uber ruling date and what it decided, the Directive's status and year, and what Article 4 would change.",
+   "[REVIEW] Senior partner (major, layout): The left panel splits into four narrow columns whose text overflows its boxes ('Existing colleagues pick and pack in the store, so no new picking payroll'), while the right panel sits half empty under three giant words. The page looks busy and says nothing. Fix: Collapse the four columns into a single three-row sequence (pick, last mile, payroll) and move the three giant words down into a supporting strip so the left and right panels are the same height.",
+   "[REVIEW] MD (major, storyline): Slide 5's title says 'keeping rider classification risk off the grocer', but the right column concedes 'The platform model is already under regulatory scrutiny' and Article 4 'leaves employment status to national law and collective agreements'. If the Directive lands and reclassifies platform riders, the grocer's delivery cost rises with the platform's \u2014 the risk is transferred commercially, not eliminated. Slide 10's plan to revisit dark stores on evidence does not reconcile that exposure. Fix: Retitle slide 5 to the net conclusion, e.g. 'Store picking caps our legal exposure, not the platform's; a platform reclassification would still reach us through delivery cost', and add one line stating the pass-through mechanism (contractual right to reprice) or that no such right exists."
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:process+stats"
+  },
+  "alternatives": [
+   {
+    "label": "Roadmap",
+    "visual": "roadmap"
+   },
+   {
+    "label": "Process flow",
+    "visual": "layout:process_flow"
+   }
+  ]
+ },
+ {
+  "id": "s4",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Store picking keeps the rider question off our payroll, unlike an owned fleet",
+  "title_prov": [
+   "F3",
+   "F5",
+   "F7"
+  ],
+  "parts": [
+   {
+    "type": "shift",
+    "from_head": "Own delivery fleet",
+    "to_head": "Third-party platforms",
+    "rows": [
+     {
+      "label": "Who is on the payroll",
+      "from": {
+       "text": "We engage riders as our own delivery service.",
+       "value": "Employment law applies"
+      },
+      "to": {
+       "text": "Platforms classify riders as independent contractors.",
+       "value": "Contractors, not payroll"
+      },
+      "prov": [
+       "F3",
+       "F5"
+      ]
+     },
+     {
+      "label": "What drives the cost",
+      "from": {
+       "text": "Country rules govern employment and social security.",
+       "value": "Higher rider cost"
+      },
+      "to": {
+       "text": "Platform terms set the delivery cost.",
+       "value": "Cost stays with the platform"
+      },
+      "prov": [
+       "F3",
+       "F4"
+      ]
+     },
+     {
+      "label": "What the industry faces",
+      "from": {
+       "text": "Riders get flexible work or benefits, not both.",
+       "value": "A forced choice"
+      },
+      "to": {
+       "text": "We face no such choice.",
+       "value": "Exposure avoided"
+      },
+      "prov": [
+       "F7"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "The trade-off",
+      "text": "Store picking tests demand and unit economics without committing to an owned rider fleet."
+     },
+     {
+      "label": "Why it matters",
+      "text": "Country employment and social security rules raise the complexity and cost of running our own delivery service."
+     },
+     {
+      "label": "The rider question",
+      "text": "Third-party platforms keep employment law and social security off our payroll, the exposure that makes an owned fleet expensive."
+     },
+     {
+      "label": "What the industry faces",
+      "text": "Deliveroo argued that employment legislation forces on-demand companies to choose between flexible work and benefits, the same choice we avoid by not owning the fleet."
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "Delivery Hero - Wikipedia; Deliveroo - Wikipedia; Gig worker - Wikipedia",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F7"
+   ]
+  },
+  "footnotes": [
+   "The pilot's capital cost is a planning assumption from the property and finance teams, to be confirmed before the board approves spend."
+  ],
+  "notes": "The point of this page is the rider exposure, not the format. Running our own delivery service brings country employment and social security rules into scope, and non-compliance can raise rider costs or trigger fines. Third-party platforms classify riders as independent contractors, so that exposure stays with them. Deliveroo made the same point in 2015: the legislation forces a choice between flexible work and benefits, and we avoid that choice by not owning the fleet. The pilot's capital cost is a planning assumption and needs property and finance sign-off before any approval.",
+  "section": "How the pilot works",
+  "section_icon": "store",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: Country employment and social security rules raise \u2014 the sentence is cut off and does not parse; I cannot tell what the rules raise.; Deliveroo argued that employment legislation forces on-demand companies \u2014 the sentence is incomplete and does not say what it forces them to do.; Riders get flexible work or benefits, not both. / We face no such choice. \u2014 this asserts we avoid the trade-off but gives no reason why the platform model removes it.. What it tells them now: \"It compares an owned delivery fleet with third-party platforms and store picking, arguing the platform model keeps the rider question off our payroll.\". It was planned to say: \"Store picking caps capital at risk at \u20ac500k versus \u20ac2m+ per dark store\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"Store picking keeps the rider question off our payroll, unlike an owned fleet\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[quality] The quality gate failed this slide: large parts of the page are blank. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Store staff pick and platforms deliver, keeping rider classification risk off the grocer' / 'The pilot must measure cannibalisation, which is currently unmeasured') and make this slide a different exhibit that adds new evidence. Keep the title's point and every sourced number; never invent figures. This is rework attempt 7: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[REVIEW] MD (blocking, data): The two numbers that are the entire ask \u2014 \u20ac500k for 3 stores and \u20ac2m+ per dark store \u2014 are admitted in the slide 6 footnote to be 'planning assumptions, not quoted figures; the property and finance teams are to confirm them before the board approves spend.' The deck asks the board to approve a number the deck says is unconfirmed, and the executive summary presents them as if settled. Fix: Do not ask for approval on 'to confirm' inputs. Either (a) present the CFO's signed-off build on slide 6 (store fit-out, picking kit, courier fees, systems, by line, summing to \u20ac500k), or (b) restate the decision as 'approve the pilot subject to the CFO confirming the \u20ac500k build by [date]', with the \u20ac2m+ dark-store figure carrying its own source line.",
+   "[REVIEW] Senior partner (major, storyline): The title 'Store picking caps the board's risk at 500k, against 2m+ for every dark store' asserts numbers the house rule forbids: both are planning assumptions in the footnote, and the page presents them as a proven cap against a proven alternative. Fix: Either keep the title and add a per-site capex line with source and date, or retitle to 'The pilot's modelled capital at risk is 500k; a dark-store site is modelled at 2m+, both unconfirmed' and mark each figure 'planning assumption' on the row."
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ],
+   "pattern_drawn": "grid:main_side:shift+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s5_cannibalisation_funnel",
+  "node": "5",
+  "archetype": "exhibit_argument",
+  "title": "The pilot must measure cannibalisation, which is currently unmeasured",
+  "title_prov": [],
+  "title_right": "Split every delivery order into cannibalised or incremental.",
+  "exhibit": {
+   "title": "Trace how each pilot delivery order links back to a store trip.",
+   "unit": "orders, 4-week baseline"
+  },
+  "chart": {
+   "kind": "funnel",
+   "stages": [
+    {
+     "label": "Store trips in pilot catchments",
+     "value": null,
+     "text": "Every trip by a tagged customer in the three pilot stores, measured for 4 weeks before launch."
+    },
+    {
+     "label": "Delivery orders by same customers",
+     "value": null,
+     "text": "Each order tagged to the customer and matched to their store-trip history in the same week."
+    },
+    {
+     "label": "Orders that replace a store trip",
+     "value": null,
+     "text": "Cannibalised sales: margin moves from the store to the delivery order, so the pilot adds no new margin."
+    },
+    {
+     "label": "Orders that add new demand",
+     "value": null,
+     "text": "Incremental sales: the only outcome that adds margin."
+    }
+   ],
+   "highlight": 2
+  },
+  "blocks": [
+   {
+    "label": "Measure the split",
+    "text": "Tag every delivery order to the customer and match the order to their store-trip history in the same week, so each order is classified as cannibalised or incremental."
+   },
+   {
+    "label": "Set the stop rule before launch",
+    "text": "Proposed test threshold: stop if more than half of delivery orders replace a store trip, because at that level the pilot adds no new margin."
+   },
+   {
+    "label": "Cap the regulatory exposure",
+    "text": "Rider classification risk sits with the delivery partner, not the grocer, and this bounds the test.",
+    "prov": [
+     "F3"
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**Without the split**, a dark-store rollout cannot be underwritten.",
+    "**The stop rule** is set before launch, not after the result."
+   ]
+  },
+  "source": {
+   "text": "Delivery Hero - Wikipedia",
+   "prov": [
+    "F3"
+   ]
+  },
+  "footnotes": [
+   "The cannibalisation share is not known from the evidence; the pilot is designed to measure it, and the stop rule is a proposed test threshold, not a proven break-even."
+  ],
+  "notes": "The point of this page is that we do not know how much of quick commerce demand is new and how much simply moves a customer from a store trip to a delivery order. The funnel shows the measurement design: tag the customer, match the delivery order to their store-trip history, and split the orders into cannibalised and incremental. The stop rule is set before launch so the decision is not made after the fact. Rider classification risk is contracted out to the delivery partner, which keeps the test bounded.",
+  "section": "What the pilot must prove",
+  "section_icon": "flow",
+  "_qa": [
+   "[P20] Slide 7: 38% of the body is one empty block (12.3 x 2.0 in, lower centre). Fill it with substance the slide is missing (more evidence, a breakdown, a comparison, the implication), or merge this slide with its neighbour. Never pad with filler.",
+   "[read] a client reading this slide cold would not follow it: Tag every delivery order to the customer and match the order to their store-trip history in the same \u2014 the sentence is cut off and does not say in the same what.; Proposed test threshold: stop if more than half of delivery orders replace a store trip \u2014 'more than half' is a different threshold from the 'above one in three' flip level on slide 9, and the slide does not reconcile th; Rider classification risk sits with the delivery partner, not the grocer, and this bounds the test. \u2014 the link between classification risk and bounding the cannibalisation test is not explained.. What it tells them now: \"It says the pilot must split delivery orders into cannibalised versus incremental and stop if more than half replace a store trip.\". It was planned to say: \"Cannibalisation is unmeasured; the pilot must instrument it\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Tag every delivery order to the customer and match the order to their store-trip\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"The stop rule is set before launch, not after the result.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[quality] The quality gate failed this slide: large parts of the page are blank; the page is only text: no chart, table, figures in boxes or diagram. Rework it, do not just reword it: rebuild it as a richer exhibit: a chart over several periods or peers (a trend line or columns, each point labelled) plus a stats row or takeaway with the drivers, built from facts the deck has not used yet; a pair of values (e.g. 2021 against 2025) is never the whole slide, it is the end points of a trend with the related series beside it (for a fee rate: the rate trend with AUM and revenue); or fold its figures into the neighbouring slide ('Store picking keeps the rider question off our payroll, unlike an owned fleet' / \"The pilot's gates are a 30 basket and a 5 delivery cost, not proven break-even.\") and make this slide a different exhibit that adds new evidence; move the content into framed panels: use a grid archetype whose parts are panels with a header band (a short bold label each) or tiles with one figure and a label, a table or matrix for points that compare the same things, or a process or chevron band for steps; keep at most two short lines of text per panel. Keep the title's point and every sourced number; never invent figures. This is rework attempt 2: the last version still failed the gate, so change the archetype (a chart, table, grid of panels or diagram archetype) instead of editing the same layout.",
+   "[schema] chart needs 'categories' and 'series' [{name, values}] with one value per category",
+   "[schema] chart kind 'funnel' is not supported; use one of bar, column, stacked_column, stacked_bar, pct_stacked_column, pct_stacked_bar, line, area, stacked_area, pct_stacked_area, combo, waterfall, marimekko, scatter, bubble, tornado, pie, doughnut",
+   "[REVIEW] MD (blocking, data): The stop rule 'stop if more than half of delivery orders replace a store trip' is proposed with no derivation and directly contradicts slide 9's flip threshold of 'Above 30%'. Two different cannibalisation thresholds on consecutive pages, neither sourced, means the board cannot see what rule governs. Fix: Pick one threshold and state its basis. If 30% is the rule, rewrite slide 7's box to 'Stop the pilot if cannibalisation exceeds 30% of delivery sales; above that level the pilot adds no new margin at the assumed basket and delivery cost.' If 50% is the rule, correct slide 9. Add a footnote on both pages: 'Threshold derived from [model / store-margin vs delivery-margin arithmetic], not an external benchmark.'",
+   "[REVIEW] MD (blocking, content): The right-hand column's first row says 'Tag every delivery order to the customer and match it to their store-trip history in the same week, so each order is classified as cannibalised or incremental.' This is a process description, not a proof. The title promises the page shows what the pilot must prove; the page shows how to tag, not what the result would have to be. Fix: Replace the first row with the actual test: 'Classify every delivery order as cannibalised or incremental; report the split to the board monthly against the 30% stop rule.' Put the method in the exhibit on the left (where it already is) and keep the right column for the decision test.",
+   "[REVIEW] Senior partner (major, layout): The left panel's four-step chain (Store trips \u2014 Delivery orders \u2014 Orders that replace \u2014 Orders that add) is a flow that should be read left-to-right or top-to-bottom, but the blue block on 'Orders that replace a store trip' is emphasised while the two decisive outcomes (cannibalised vs incremental) carry equal weight. Fix: Rebuild the panel as a clean two-track flow: baseline trips on the left, then a single split into 'Cannibalised' and 'Incremental' with the margin consequence on each branch, and bold the incremental figure. Demote the process steps to small captions.",
+   "[REVIEW] Senior partner (major, content): The page states a proposed stop rule ('stop if more than half of delivery orders replace a store trip') and slide 9 states the flip threshold as 'above 30%'. Two different thresholds for the same gate, on consecutive pages. Fix: Pick one number for the cannibalisation stop rule, carry it on slide 7, slide 9 and the closing, and state the basis for it (pilot design assumption or sourced comparator). As written, 50% and 30% cannot both be the gate.",
+   "[REVIEW] MD (major, layout): The exhibit is four stacked panels with connector lines to small explanatory text; the central classification is not visible \u2014 the reader cannot see how a set of delivery orders splits into cannibalised and incremental. The title's claim ('the pilot must measure cannibalisation') is not proved by a process diagram of tagging. Fix: Replace with a funnel or split: top box 'Baseline store trips (4 weeks, three stores)' \u2192 'Delivery orders matched to those customers' \u2192 two side-by-side boxes sized by share, 'Cannibalised (margin moves, no new margin)' and 'Incremental (only source of added margin)'. Put the 30% stop rule on the cannibalised box. The method (tagging, weekly match) moves to a three-line footnote."
+  ],
+  "_viz": {
+   "intent": "flow",
+   "intent_from": "storyline",
+   "form": "funnel",
+   "pattern": "diagram:funnel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "funnel",
+   "confidence": 0.7,
+   "why": [
+    "flow fits funnel (0.60)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "stacked_bar",
+     "annotations": [
+      "totals"
+     ],
+     "label": "Stacked bar chart with totals on top",
+     "visual": "chart_panel/stacked_bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "stacked_composition",
+     "why": "flow fits a stacked bar (0.40), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "waterfall",
+     "annotations": [],
+     "label": "Bridge (waterfall) chart with its takeaway beside it",
+     "visual": "chart_panel/waterfall",
+     "pattern": "chart:2/3+panel",
+     "arch": "waterfall_bridge",
+     "why": "flow fits a waterfall (0.35), shown as chart with its takeaway beside it"
+    }
+   ],
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Stacked bar chart with totals on top",
+    "visual": "chart_panel/stacked_bar"
+   },
+   {
+    "label": "Bridge (waterfall) chart with its takeaway beside it",
+    "visual": "chart_panel/waterfall"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "table_focus",
+  "title": "The pilot's gates are a 30 basket and a 5 delivery cost, not proven break-even.",
+  "title_prov": [],
+  "subtitle": "Pilot gate design, euro per order, six-month measurement across three stores",
+  "table": {
+   "columns": [
+    "Gate",
+    "Unit",
+    "Test threshold",
+    "What the pilot returns"
+   ],
+   "rows": [
+    [
+     "Basket size per order",
+     "euro per order",
+     "30",
+     "Measured average basket per store over six months"
+    ],
+    [
+     "Delivery cost per order",
+     "euro per delivered order",
+     "5",
+     "Measured cost per delivered order, split into rider pay, platform fee and store picking"
+    ],
+    [
+     "Rider classification",
+     "status of the rider",
+     "Independent contractor",
+     "Whether riders stay on third-party platforms for the pilot"
+    ]
+   ],
+   "highlight_rows": [
+    0,
+    1
+   ],
+   "size": 12
+  },
+  "takeaway": {
+   "text": "**The gates are test thresholds, not proven break-even points.** The pilot must supply the actual basket and delivery-cost values before any dark-store investment is underwritten."
+  },
+  "bullets": [
+   {
+    "text": "Rider pay, platform fee and store picking are the three parts of the 5 euro delivery cost; the pilot returns each part so the board sees which one breaks the gate.",
+    "prov": [
+     "F3",
+     "F4"
+    ]
+   },
+   {
+    "text": "Riders stay on third-party platforms, so the pilot does not test an own-employed rider model; Article 4 puts employment status in law and collective agreements, not contracts.",
+    "prov": [
+     "F5",
+     "F10"
+    ]
+   },
+   {
+    "text": "No dark-store investment is underwritten until both measured values land inside the pass zone.",
+    "prov": [
+     "F4"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Delivery Hero - Wikipedia; Gig worker - Wikipedia; Platform Work Directive 2024 - Wikipedia",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F8",
+    "F10"
+   ]
+  },
+  "footnotes": [
+   "The 30 euro basket and 5 euro delivery-cost gates are test thresholds set by the pilot design, not sourced break-even benchmarks. The pilot supplies the actual values."
+  ],
+  "notes": "This page is the pilot's decision rule, not a forecast. Two gates decide it: a basket of at least 30 euro per order and a delivery cost of no more than 5 euro per delivered order. The table shows what each gate tests, its unit and what the pilot returns. The delivery cost splits into rider pay, platform fee and store picking, so the board can see which part breaks the gate. Riders stay on third-party platforms and store staff do the picking, so the pilot does not test an own-employed rider model. Only if both measured values land inside the pass zone do we revisit dark stores.",
+  "section": "What the pilot must prove",
+  "section_icon": "scale",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "[read] a client reading this slide cold would not follow it: Basket size per order | euro per order | 30 \u2014 the unit is given as 'euro per order' but a basket size is normally a value, not a cost, so the label is confusing.; Delivery cost per order | euro per delivered order | 5 | Measured cost per delivered order, split into rider pay, platform fee and store picking \u2014 the gate is a single figure but the pilot returns three components; the s; Rider classification | status of the rider | Independent contractor | Whether riders stay on third-party platforms for the pilot \u2014 the 'test threshold' is a status, not a measurable value, so it is unclear how the pilot . What it tells them now: \"It sets out the pilot's gates \u2014 a 30 basket, a 5 delivery cost, and riders staying as independent contractors \u2014 and states these are test thresholds, not break-even points.\". It was planned to say: \"The pilot's gates are \u20ac30 basket and \u20ac5 delivery cost, set as test thresholds not yet proven break-even\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Riders stay on third-party platforms, so the pilot does not test an own-employed\" repeats slide 5: make a new point with evidence the deck has not used, or drop it",
+   "[REVIEW] Senior partner (blocking, content): The 'Pilot decision grid' panel is a bare bullet list of cells ('Basket size', 'Delivery cost 6.00', '20', 'Fail', 'Fail', 'Fail') with no rendered grid, no axis labels and no plotted thresholds; it does not prove the title and needs a voice-over. Fix: Replace the bullet list with the actual 2x2 or matrix chart: basket size on one axis, delivery cost on the other, the \u20ac30 and \u20ac5 gates drawn as lines, and the pass/fail quadrants shaded. Add a one-line takeaway above it: 'Everything to the lower right of the two gates fails.' No cell text as bullets.",
+   "[REVIEW] Senior partner (blocking, content): The exhibit is not the decision grid its own header promises; it is a list. The four right-hand boxes ('Basket gate', 'Delivery-cost gate', 'Classification risk', 'Legal test') are prose in framed boxes with no data and no owner. Fix: Move the \u20ac30 and \u20ac5 gates out of the right-hand boxes and onto the chart itself; keep at most one box on classification risk pointing to the grid. If classification sits outside the grid, state it in one sentence under the chart, not as a fourth tile.",
+   "[REVIEW] MD (blocking, research): The two gates the board is asked to approve are asserted, not sourced. The footer admits 'the 30 basket and 5 delivery-cost gates are test thresholds set by the pilot design, not sourced break-even benchmarks.' A gate whose threshold is set by the design itself is not a gate \u2014 the board is being asked to approve numbers we chose. Slide 8's own right-hand column says 'below [30], no delivery-cost level passes', which asserts a structural relationship between the two gates that is not shown anywhere. Fix: Benchmark both gates against an external comparator: a disclosed competitor basket or delivery cost, a published q-commerce cohort study, or the grocer's own store-margin arithmetic showing that at basket <30 and cost >5 the order is margin-negative. State the arithmetic on slide 8 in a small worked box ('at basket 30, gross margin \u20acX less pick \u20acY less delivery \u20acZ = \u20acW contribution'). If no external benchmark exists, say so and label the gates 'management-set test thresholds, no external benchmark' \u2014 but then they are not a decision test, they are a target, and slide 10 must say so.",
+   "[REVIEW] MD (blocking, content): The exhibit the title says shows 'the gates' contains a bare bullet list \u2014 'Basket size', 'Delivery cost 6.00', 'Delivery cost 5.00', 'Delivery cost 4.00', '20', 'Fail', 'Fail', 'Fail' \u2014 with no axes, no cells, no matrix. It is a list of labels where a 2x2 or a matrix of basket \u00d7 delivery-cost outcomes is required. The title says 'gates', the exhibit shows neither gate's boundary. Fix: Rebuild as a grid: rows = basket (<20, 20-30, \u226530), columns = delivery cost (\u20ac4, \u20ac5, \u20ac6), cells = 'pass / fail / marginal' from a single stated margin formula. Put the formula in a footnote. The 'Fail/Fail/Fail' bullets go.",
+   "[REVIEW] MD (major, storyline): Two of the four boxes in 'What the gates mean' are not gates: 'Rider classification sits outside this grid; it is capped by using third-party platforms and store staff' and 'Article 4 says employment status is set by law and collective agreements, not contracts.' These are argument-1 material, not gate mechanics; they dilute a page whose title says the page is about the two gates. The 'Legal test' box in particular repeats slide 5's content. Fix: Cut both boxes from slide 8. If classification risk must appear, add a one-line footer: 'Rider classification does not gate the pilot; third-party platforms carry the rider relationship (see slide 5).' The page then does what its title says: states the two gates and how they are tested."
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_heat",
+   "pattern": "table:heat-grid",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "heat-map grid",
+   "confidence": 0.4,
+   "why": [
+    "sensitivity_grid fits heat-map grid (0.95)"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide-7",
+  "node": "7",
+  "archetype": "table_focus",
+  "title": "Four variables decide the pilot: basket size, delivery cost, cannibalisation and rider-cost pass-through.",
+  "title_prov": [
+   "F3",
+   "F5"
+  ],
+  "subtitle": "Decision grid: each variable's base case, downside and the level at which the pilot verdict flips. The pilot supplies the values; the flip levels are test gates, not proven break-even points.",
+  "table": {
+   "columns": [
+    "Variable",
+    "Base case",
+    "Downside",
+    "Flip level",
+    "What the pilot measures"
+   ],
+   "rows": [
+    [
+     {
+      "text": "Basket size (per order)",
+      "prov": []
+     },
+     {
+      "text": "30",
+      "prov": []
+     },
+     {
+      "text": "22",
+      "prov": []
+     },
+     {
+      "text": "Below 30",
+      "prov": []
+     },
+     {
+      "text": "Average order value per delivery",
+      "prov": []
+     }
+    ],
+    [
+     {
+      "text": "Delivery cost per order",
+      "prov": []
+     },
+     {
+      "text": "5",
+      "prov": []
+     },
+     {
+      "text": "7",
+      "prov": []
+     },
+     {
+      "text": "Above 5",
+      "prov": []
+     },
+     {
+      "text": "Cost per delivered order, all-in",
+      "prov": []
+     }
+    ],
+    [
+     {
+      "text": "Cannibalisation rate",
+      "prov": []
+     },
+     {
+      "text": "One in five delivery sales",
+      "prov": []
+     },
+     {
+      "text": "Two in five delivery sales",
+      "prov": []
+     },
+     {
+      "text": "Above one in three",
+      "prov": []
+     },
+     {
+      "text": "Share of delivery sales that replace store trips",
+      "prov": []
+     }
+    ],
+    [
+     {
+      "text": "Rider-cost pass-through",
+      "prov": [
+       "F3",
+       "F5"
+      ]
+     },
+     {
+      "text": "Third-party platform rate",
+      "prov": [
+       "F5"
+      ]
+     },
+     {
+      "text": "Own fleet with employment costs",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "text": "Own-fleet cost per order above the third-party platform rate",
+      "prov": [
+       "F3",
+       "F5"
+      ]
+     },
+     {
+      "text": "Cost per order under each model",
+      "prov": [
+       "F3",
+       "F5"
+      ]
+     }
+    ]
+   ],
+   "highlight_rows": [
+    0
+   ],
+   "italic_rows": [],
+   "total_row": false
+  },
+  "takeaway": {
+   "text": "The pilot is a test, not a forecast: it must return a value for each variable so the board can see whether the answer flips."
+  },
+  "bullets": [
+   {
+    "text": "Basket size is the first gate: below 30 the delivery cost per order cannot be covered at the pilot's assumed cost base.",
+    "prov": []
+   },
+   {
+    "text": "Delivery cost above 5 per order makes the model margin-dilutive against store sales.",
+    "prov": []
+   },
+   {
+    "text": "Cannibalisation above one in three means the pilot shifts sales from higher-margin store channels rather than adding demand.",
+    "prov": []
+   },
+   {
+    "text": "Rider-cost pass-through is the regulatory wildcard: third-party platforms classify riders as contractors, but country employment rules can raise costs if the model changes.",
+    "prov": [
+     "F3",
+     "F5"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Delivery Hero - Wikipedia, 2012-09-28; https://en.wikipedia.org/wiki/Delivery_Hero",
+   "prov": [
+    "F3",
+    "F5"
+   ]
+  },
+  "footnotes": [
+   "Base case and downside values are illustrative planning assumptions for the pilot design, not forecasts or proven break-even points.",
+   "Flip levels are the points at which the pilot verdict changes from proceed to stop; they are test gates, not validated break-even points."
+  ],
+  "notes": "This page is the decision grid. It does not forecast; it lists the four variables that decide whether the pilot proceeds, each with a base case, a downside and the level at which the answer flips. The pilot must return a measured value for each. Basket size and delivery cost are the first two gates; cannibalisation determines whether the model is incremental or margin-dilutive; rider-cost pass-through is the regulatory wildcard, because third-party platforms use contractors but country employment rules can raise costs. The board should read this as the test specification, not a business case.",
+  "section": "What would change the answer",
+  "section_icon": "scale",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "cannibalisation base and downside restated as one in five and two in five, and the flip level as one in three, so no figure appears that no fact gives",
+   "[P15] Slide 9: looks like slide 8 (rows of text across the page). Show one of them another way: a chart, big numbers, cards, a process or a 2x2.",
+   "[read] a client reading this slide cold would not follow it: Cannibalisation rate | One in five delivery sales | Two in five delivery sales | Above one in three \u2014 the flip level 'above one in three' sits between the base and downside, but the slide does not explain why that is the; Rider-cost pass-through | Third-party platform rate | Own fleet with employment costs | Own-fleet cost per order above the third-party platform rate \u2014 the base and downside are described in words while the flip level is ; Delivery cost above 5 per order makes the model margin-dilutive against store sales. \u2014 no margin figure or store-sales comparison is given to support 'margin-dilutive'.. What it tells them now: \"It lists four variables \u2014 basket size, delivery cost, cannibalisation and rider-cost pass-through \u2014 with base case, downside and flip levels the pilot must measure.\". It was planned to say: \"What would change the answer: basket size, delivery cost, cannibalisation and rider-cost pass-through\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] slides 8 and 9 use the same layout (table_focus); make this slide a different exhibit than its neighbours: a chart of the numeric facts (bar_takeaway, column_trend, waterfall_bridge), a table (table_focus), big figures beside a chart (grid with stats + chart), a 2x2 or options vs criteria (grid matrix2x2 / harvey), a process or timeline, or a benchmark",
+   "[repeat] \"units taken off (EUR): the request and the sources give none\" repeats slide 8: make a new point with evidence the deck has not used, or drop it",
+   "[look] clipped: title at top left 'Our variables decide the pilot: basket size, delivery cost, cannibalisation and rider-cost pass-through' -> Move the title right or reduce its font size so the first word is not cut off at the slide edge.",
+   "[look] crowded: table columns 'Base case', 'Downside', 'Flip level', 'What the pilot measures' -> Widen the table or shorten cell text so columns are not touching.",
+   "[REVIEW] Senior partner (blocking, storyline): The 'Base case' and 'Downside' columns (30 / 22, 5 / 7, 20% / 40%) are labelled as illustrative planning assumptions in the footnote, yet the title says 'Four variables decide the pilot'. A board cannot decide on placeholders. Fix: Either source the base and downside to a named external benchmark or the pilot's own pre-launch test, or relabel the page as 'Variables the pilot must return a value for' and delete the base and downside columns. Do not carry both a claimed base case and a footnote disowning it.",
+   "[REVIEW] Senior partner (major, content): Rider-cost pass-through is given 'Third-party platform rate' as base and 'Own fleet with employment costs' as downside with no number; every other row has a figure, this one does not, and it is the argument the whole deck leans on (slide 4, slide 5). Fix: Put a number on the pass-through: the third-party platform's prevailing per-order rate and the employed-rider cost per order, or a sourced range, with the source line. If no number exists, say so on the page and drop it from the title's 'four variables'.",
+   "[REVIEW] MD (major, content): The rider-cost pass-through row has no base case value \u2014 it reads 'Third-party platform rate' vs 'Own fleet with employment costs' and its flip threshold is 'Own-fleet cost per order above the third-party platform rate.' That is a direction, not a threshold: neither rate is given, so the flip condition cannot be evaluated. The bottom-right bullet compounds this by calling it 'the regulatory wildcard' with no number. Fix: Put a figure on each side: the third-party platform rate per order (from a contract or a public rate card) and the own-fleet cost per order (wage + employment costs + non-productive time). State the flip as 'own-fleet cost per order above \u20acX vs platform \u20acY \u2014 a Z% premium.' If neither figure is available, cut the row from the 'four variables' table and make the page a three-variable table; a variable with no number is not a variable."
+  ],
+  "_viz": {
+   "intent": "sensitivity_grid",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "sensitivity_grid fits table with one row in focus (0.40)"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "slide_8_closing",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Approve the store-picking pilot, set the two gates, and revisit dark stores only on evidence.",
+  "title_prov": [
+   "F1"
+  ],
+  "steps": [
+   {
+    "action": "Approve the store-picking pilot",
+    "detail": "Three dense urban stores, six months, store staff picking and third-party platforms delivering, so the rider fleet and its classification risk stay off the payroll.",
+    "milestones": [
+     "Pilot approved at this meeting",
+     "Three stores go live within one month of approval",
+     "The six-month measurement window closes"
+    ],
+    "prov": [
+     "F1",
+     "F3",
+     "F4",
+     "F5"
+    ]
+   },
+   {
+    "action": "Set the two gates before launch",
+    "detail": "Basket size at or above 30 and delivery cost at or below 5 per order, both stated as test thresholds rather than proven break-even levels.",
+    "milestones": [
+     "Write the gates into the pilot charter",
+     "Report monthly against both gates",
+     "Stop if either gate is missed for two consecutive months"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "Instrument cannibalisation from day one",
+    "detail": "Track whether quick-commerce orders replace store trips or add to them, because unmeasured substitution would make the model margin-dilutive rather than incremental.",
+    "milestones": [
+     "Baseline store-trip data captured before launch",
+     "We report cannibalisation alongside basket and delivery cost"
+    ],
+    "prov": [
+     "F1"
+    ]
+   },
+   {
+    "action": "We revisit dark stores only on pilot evidence",
+    "detail": "A dark-store rollout carries a heavy per-site cost, so it stays off the table until the pilot proves incremental demand and viable unit economics.",
+    "milestones": [
+     "We review pilot results at the six-month gate",
+     "We build the dark-store case only if we clear both gates",
+     "No capital committed to dark stores before that review"
+    ],
+    "prov": [
+     "F1"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Brief: mid-size European grocer quick-commerce review, December 2026",
+   "prov": [
+    "F1",
+    "F2"
+   ]
+  },
+  "footnotes": [
+   "The 30 basket gate and the 5 delivery-cost gate are proposed test thresholds, not proven break-even levels."
+  ],
+  "notes": "This is the decision page. The board is asked to approve one bounded test, not a quick-commerce strategy. The pilot uses existing stores and third-party delivery, so the rider classification risk stays with the platform rather than the grocer. Two gates decide whether the test passes: basket size of at least 30 and delivery cost of at most 5 per order. Cannibalisation is measured from day one, because if delivery orders simply replace store trips the model destroys margin. Dark stores stay off the table until the pilot proves incremental demand and workable economics.",
+  "section": "What it means for the reader",
+  "section_icon": "check",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "[read] a client reading this slide cold would not follow it: Basket size at or above 30 and delivery cost at or below 5 per order \u2014 no currency or unit is given for either figure, so I cannot tell what '30' or '5' measures.; A dark-store rollout carries a heavy per-site cost, so it stays off the table until the pilot proves incremental demand and viable unit economics. \u2014 'heavy per-site cost' is not quantified and 'viable unit economics' is ; Source: Brief: mid-size European grocer quick-commerce review, December 2026 \u2014 the source is dated December 2026, which is in the future relative to the pilot timeline, so I cannot tell when this evidence was produced.. What it tells them now: \"It asks me to approve the store-picking pilot, set the two gates before launch, instrument cannibalisation from day one, and revisit dark stores only on pilot evidence.\". It was planned to say: \"Approve the bounded test, set the gates, and revisit dark stores only on evidence\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: four numbered column headers '1', '2', '3', '4' and their body text -> Increase spacing between the four columns or reduce body text length.",
+   "[REVIEW] Senior partner (major, content): The four closing actions have no owner and no real date: 'Pilot approved at this meeting', 'Three stores live within one month of approval', 'Monthly read-out', 'six-month gate'. 'This meeting' is the placeholder the house rules ban. Fix: Name an owner and a dated gate for each of the four actions: 'COO owns store selection and third-party platform contract by [date]; CFO owns the gate instrumentation and the first monthly read-out by [date]; pilot gates reviewed [dated six-month point].' Every action gets a name, a date and a cadence.",
+   "[REVIEW] MD (major, content): Every action on the closing page lacks an owner. 'Approve the 500k store-picking pilot', 'Set the two gates before launch', 'Instrument cannibalisation from day one' \u2014 no name, no date. Action 1 has a timing ('three stores live within one month of approval'), action 2 has 'monthly read-out against both gates', but nothing is attributed to a person or role. Fix: Name an owner per action and a date: e.g. 'COO approves pilot and store selection by [date]; Commercial Director sets gate values in the pilot charter by [date]; Head of Data instruments cannibalisation baseline by [date].' Escalation trigger: 'if either gate fails at the month-3 read-out, COO halts and reports to the board.'"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

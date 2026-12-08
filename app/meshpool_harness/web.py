@@ -391,10 +391,10 @@ def _bing_url(href: str) -> str:
 
 
 def _bing(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
-    params = {"q": q, "setlang": "en", "count": str(min(n + 5, 30))}
+    params = {"q": q, "setlang": "en", "count": str(min(n + 5, 30)), "mkt": "en-US", "cc": "US"}
     if recency in RECENCY and RECENCY[recency][1]:
         params["filters"] = RECENCY[recency][1]
-    if region:
+    if region:                                     # without a market Bing localises to the caller's country (Egypt: junk)
         params["cc"] = region.split("-")[0]
     url = "https://www.bing.com/search?" + urllib.parse.urlencode(params)
     from meshpool_harness import sharp_fetch
@@ -445,6 +445,27 @@ def _brave_html(q: str, n: int, recency: str = "", region: str = "") -> list[dic
             break
     if not out:
         raise WebError("Brave returned no readable results")
+    return out
+
+
+def _mojeek(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Mojeek: an independent index with plain HTML and no bot wall, reachable where the big engines are not."""
+    st, hdr, body, _ = _engine_get("https://www.mojeek.com/search?" + urllib.parse.urlencode({"q": q}), timeout=12)
+    page = _decode(body, hdr.get("content-type", ""))
+    if st != 200:
+        raise WebError(f"Mojeek answered {st}")
+    out = []
+    for blk in page.split('<li')[1:]:
+        a = re.search(r'<a[^>]+class="[^"]*\btitle\b[^"]*"[^>]*href="(https?://[^"]+)"[^>]*>(.*?)</a>', blk, re.S) \
+            or re.search(r'<a[^>]+href="(https?://[^"]+)"[^>]+class="[^"]*\btitle\b[^"]*"[^>]*>(.*?)</a>', blk, re.S)
+        if not a:
+            continue
+        sn = re.search(r'<p class="s"[^>]*>(.*?)</p>', blk, re.S)
+        out.append({"title": _strip(a.group(2)), "url": html.unescape(a.group(1)), "snippet": _strip(sn.group(1)) if sn else ""})
+        if len(out) >= n:
+            break
+    if not out:
+        raise WebError("Mojeek returned no readable results")
     return out
 
 
@@ -671,9 +692,9 @@ def _norm(u: str) -> str:
 
 ENGINES = {"You.com": "_you", "Tavily": "_tavily_keyless", "Context.dev": "_context",
            "metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
-           "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
+           "Mojeek": "_mojeek", "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
 HOSTED = ("You.com", "Tavily", "Context.dev")
-KEYLESS_TIERS = (HOSTED, ("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo"), ("Wikipedia",))
+KEYLESS_TIERS = (HOSTED, ("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo", "Mojeek"), ("Wikipedia",))
 
 
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:

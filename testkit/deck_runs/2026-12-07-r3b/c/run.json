@@ -1,0 +1,77 @@
+{
+ "key": "c",
+ "prompt": "board update deck for a series B saas company, q3, revenue missed plan",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; slides vary in form; slides are consistent with each other; blocks line up and fill the page; no number the sources do not support; source lines are complete (7 items; the details are in qa.json next to the deck). Storyboard: 4 review rounds before any slide was written, not signed off; research answered 0 of 16 reviewer questions with 0 sourced facts. The senior partner and MD reviews could not run (the model gateway rate-limited the reviewers), so the deck has no review score; it passed the automatic checks only. Not ready to send: 2 slides not ready: slide 2 (the page restates data instead of arguing, or the deck has no thesis or recommendation); slide 7 (the page states a target the sources do not set).",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r3b/c/work/deck.pptx"
+ ],
+ "seconds": 231,
+ "spend_usd": 0.0512,
+ "calls": 41,
+ "tokens": {
+  "in": 160521,
+  "cached": 47872,
+  "cache_write": 0,
+  "out": 18004,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.0512,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 41,
+   "cost": 0.0512,
+   "in": 160521,
+   "out": 18004
+  }
+ },
+ "totals_raw": {
+  "in": 160521,
+  "cached": 47872,
+  "cache_write": 0,
+  "out": 18004,
+  "reasoning": 0,
+  "calls": 41,
+  "cost": 0.051152093999999995,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.022159799999999997,
+  "list_calls": 41,
+  "budget_cost": 0.051152093999999995
+ },
+ "review_rounds": 1,
+ "status": "not_run",
+ "verdict": "Senior partner and MD could not review the deck (the model gateway rate-limited the reviewers), so there is no score from them",
+ "scores": [
+  null
+ ],
+ "open_issues": [],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r3b/c/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  4
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 0,
+  "facts": 0,
+  "failures": [
+   "{'what': 'search: pipeline creation CAC payback net revenue retention', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectErr",
+   "{'what': 'search: sales conversion slippage Q3 earnings call', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error",
+   "{'what': 'search: Q4 FY27 guidance revision pipeline', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending",
+   "{'what': 'search: net revenue retention CAC payback Q3', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sendi",
+   "{'what': 'search: opex headcount actions protect runway', 'why': \"search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error send"
+  ]
+ }
+}

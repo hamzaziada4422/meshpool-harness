@@ -1,0 +1,222 @@
+{
+ "type": "json_object",
+ "governing_thought": "Own ADSK at $238.38: 24.4x annualized EPS of $9.77 pays for a 27.5% operating margin and 115% cash conversion, so take a 2-3% position and cut it if operating margin falls below 22%.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Own Autodesk at $238.38: 24.4x annualized EPS of $9.77, 27.5% margin, 2-3% position",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F20",
+    "F11",
+    "F12",
+    "F5",
+    "F2"
+   ],
+   "needs": "Action title with the sized recommendation; subtitle naming the decision (initiate a 2-3% position at $238.38 with a 22% operating-margin stop); date December 2026; three headline figures only: $238.38 share price, 24.4x annualized EPS of $9.77, 27.5% operating margin. No market cap on the cover. One multiple only, 24.4x, used on every page. Never the word 'earnings' standalone: always 'annualized EPS of $9.77'."
+  },
+  {
+   "node": "1",
+   "section": "The answer",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Own ADSK at $238.38: the multiple pays for margin durability, not growth",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F20",
+    "F11",
+    "F12",
+    "F5",
+    "F9",
+    "F7",
+    "F10",
+    "F4",
+    "F8",
+    "F16",
+    "F17",
+    "F53",
+    "F50",
+    "F52",
+    "F24",
+    "F26"
+   ],
+   "needs": "Governing thought as the title; one point per section in order (the accounting basis, the valuation and the peer calibration, the cash engine, the balance sheet and CP rollover, the return test and the downside, the moat and the research plan); decision line 'Decision today: approve a 2-3% position at $238.38 with a 22% operating-margin stop'; metrics panel with $238.38 price, 24.4x annualized EPS of $9.77, 27.5% operating margin. State that the nine-month figures are annualized as a method, not a reported full year, and that the cash flow figures are nine months to 2026-10-31. One monitoring line only: a CP spread above 50bp versus the 13-week T-bill, a rating downgrade, or a renewal rate below 90% reviews the position."
+  },
+  {
+   "node": "2",
+   "section": "The accounting basis",
+   "section_no": "2",
+   "section_icon": "calendar",
+   "title": "Model the business off operating income, not billings: the billing transition makes historical FCF non-comparable",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F29",
+    "F50",
+    "F51",
+    "F52"
+   ],
+   "needs": "From-to rows with the fiscal year in each row header: 'Billing, FY25 to FY26' upfront multi-year to annual billing; 'Cash flow link, FY26' billings-driven to income from operations-driven; 'PSU metric, FY26 proxy' free cash flow to non-GAAP income from operations less stock-based compensation. Each row carries the size of the shift (timing of cash, alignment of income and FCF, change in the compensation metric). No timeline bar. So-what: model off income from operations and deferred revenue, and discount any peer comparison built on pre-transition FCF; margin monitoring starts with the first aligned quarter. The deferred-revenue balance at FY25 and FY26 year-end is not in the facts, so the shift is described in words, not dollars."
+  },
+  {
+   "node": "3",
+   "section": "The valuation",
+   "section_no": "3",
+   "section_icon": "chart",
+   "title": "24.4x annualized EPS is the argument: 208.0M shares at $238.38 is a $49.58B cap on $2.03B of annualized net income",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "multiples",
+   "evidence": [
+    "F3",
+    "F5",
+    "F6",
+    "F11",
+    "F12",
+    "F20",
+    "F25",
+    "F35"
+   ],
+   "needs": "Left: the valuation build as a labelled ladder, each step a figure: annualized revenue $8.19B (nine months $6.14B x 12/9); annualized net income $2.03B (nine months $1.55B x 12/9); annualized diluted EPS $9.77 ($7.33 x 12/9); 208.0M shares x $238.38 = $49.58B market cap; $49.58B / $2.03B = 24.4x; 6.1x sales. Highlight the 24.4x step. Right: three blocks - 'The multiple is the argument' (24.4x annualized EPS of $9.77; the software peer median is not in hand, so the multiple is stated as a method and the peer benchmark is a logged research request, not a claim), 'Margins carry the value' (27.5% operating margin, 25.2% net margin), 'Growth is not required' (the multiple does not need growth above the mid-single digits the company has guided to for fiscal 2027). So-what callout: underwrite margin durability, not re-acceleration. Footnote: nine months ended 2026-10-31 annualized; no trailing-twelve-month figures in hand."
+  },
+  {
+   "node": "4",
+   "section": "The cash engine",
+   "section_no": "4",
+   "section_icon": "coins",
+   "title": "Nine-month free cash flow of $1.95B is 115% of operating income and funded $1.25B of buybacks",
+   "archetype": "waterfall_bridge",
+   "visual": "waterfall",
+   "intent": "bridge",
+   "evidence": [
+    "F7",
+    "F9",
+    "F10",
+    "F12",
+    "F14",
+    "F52"
+   ],
+   "needs": "Waterfall from operating cash flow $1.99B to free cash flow $1.95B, with every step named: operating cash flow $1.99B; less capital expenditure $44.0M; free cash flow $1.95B; 115% of operating income $1.69B labelled. Then the buyback as the next step: free cash flow $1.95B less $1.25B of repurchases leaves $0.70B. Takeaway: cash conversion above 100% funds the buyback. Bullets: $1.99B operating cash flow less $44.0M capex; $1.25B repurchased in nine months, no dividend; the cash flow statement lines that make up the difference between operating income and operating cash flow are not in the facts, so the bridge starts at operating cash flow, not operating income. No share-count figure on this slide."
+  },
+  {
+   "node": "5",
+   "section": "The balance sheet",
+   "section_no": "5",
+   "section_icon": "shield",
+   "title": "The $1B commercial paper draw is rated Prime-2 and costs 7bp over the 13-week T-bill",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "risk",
+   "evidence": [
+    "F4",
+    "F8",
+    "F16",
+    "F17",
+    "F18",
+    "F19",
+    "F23",
+    "F39",
+    "F53",
+    "F54"
+   ],
+   "needs": "Left: bar chart of the debt and liquidity stack ($3.48B long-term debt, $3.50B notes outstanding, $1.68B cash, $1.90B cash plus marketable securities, $1B CP drawn against the $2B program at 4.30% versus the 4.23% 13-week T-bill) with the CP bar highlighted and the $2B program ceiling drawn as a target line. Right: three blocks - 'Levered but liquid' (net debt about $1.6-1.8B against about $2.65B annualized operating cash flow, which is $1.99B for nine months x 12/9), 'Thin spread, short maturity' (4.30% CP less 4.23% T-bill is a 7bp spread, up to 365 days), 'Rated Prime-2' (Moody's assigned Prime-2 to the commercial paper program; the issuer rating and outlook are not in hand and are a logged research request). So-what: monitor the CP rollover, do not treat it as a disqualifier. Trigger line: a CP spread above 50bp versus the 13-week T-bill, or any rating downgrade, reviews the position."
+  },
+  {
+   "node": "6",
+   "section": "The return test",
+   "section_no": "6",
+   "section_icon": "scale",
+   "title": "Own 2-3%: a 4.1% earnings yield plus growth and buybacks builds a 9-10% return, 0.9pt above the 5.00% 10-year",
+   "archetype": "table_focus",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F20",
+    "F11",
+    "F12",
+    "F9",
+    "F7",
+    "F4",
+    "F8",
+    "F16",
+    "F17",
+    "F22",
+    "F24",
+    "F26",
+    "F35"
+   ],
+   "needs": "Options table with three rows (own 2-3%, own 5%, pass) on the same measures: earnings yield (4.1% = 1 / 24.4x), guided growth (mid-single digits, fiscal 2027 guidance), buyback accretion (about 2.5% a year at the recent nine-month pace, labelled an annualization of a discretionary programme, not a commitment), expected total return (about 9-10%), position loss if operating margin falls 5 points (about 18% at 24x, about 26% at 20x), and a 'What has to be true' column (margin holds above 25% / margin falls below the 22% stop / a re-rating is required). Recommended row boxed with its deciding number on the face of the table. Show the four-line total-return build on the face of the table: yield 4.1% + growth about 3% + buyback about 2.5% = about 9.6%, with the 5.00% 10-year as the comparison line and the 0.9pt gap stated. State the position size in dollars: 2.5% of a $1B book is a $25M position, an 18% loss is $4.5M and a 26% loss is $6.5M. Beta 0.76 sits in a footnote as a two-year weekly regression against the S&P 500, with no portfolio factor exposure named. So-what: the 2-3% size survives a margin shock; 5% does not. Initial size per the closing slide."
+  },
+  {
+   "node": "7",
+   "section": "The downside",
+   "section_no": "7",
+   "section_icon": "chart",
+   "title": "At the 22% stop the 24.4x case costs 18% of the position; a re-rating to 20x costs 26%",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F5",
+    "F12",
+    "F11",
+    "F20",
+    "F25",
+    "F21"
+   ],
+   "needs": "Left: sensitivity bars of position value against operating margin (27.5% base, 25%, 22% stop, 20%) holding revenue at the annualized $8.19B, with the 22% stop drawn as a target line. The headline case is the joint move, 22% margin at 20x, a 26% loss; the 18% at 24x is labelled the best case. Under the bars, a small table with the arithmetic: each margin point is about $82M of annualized operating income; at 27.5% operating income is about $2.25B and annualized EPS about $9.77; at 22% operating income is about $1.80B and annualized EPS about $7.80, so the position falls about 18% at 24x and about 26% if the multiple compresses to 20x. Base and 22% rows bolded. Right: three blocks - 'Margin is the driver' (each point of operating margin is worth about 3.6% of the position at 24x), 'The stop is derived' (22% is the level at which annualized EPS falls to about $7.80 and the multiple on the lower earnings no longer holds), 'The 20x is anchored to the 52-week low' (at the 52-week low of $187.72 the implied multiple on annualized EPS of $9.77 is 19.2x, close to the 20x scenario; the 20x is a named scenario, not a forecast). So-what: size at 2-3% so a 5-point margin fall costs about 18% of the position, not the portfolio."
+  },
+  {
+   "node": "8",
+   "section": "The moat",
+   "section_no": "8",
+   "section_icon": "shield",
+   "title": "The moat holds on switching costs, but price versus seats is unresolved",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F27",
+    "F28",
+    "F32",
+    "F45",
+    "F46",
+    "F48"
+   ],
+   "needs": "Numbered rows with two lenses (today / outlook): 'Moat' (management cites a multi-year transaction-model and go-to-market transformation that improved profitability; broad-based growth across products and regions), 'Competition' (external rivals are Siemens NX, SolidWorks and PTC Creo, with AI-native design tools as the emerging threat; the competitor list is a market-share page, not a peer multiple set), 'Geography' (revenue concentrated in the US, Germany, UK, Japan and Canada; tariffs, FX and geopolitical risk; the country-level revenue split is not disclosed and is a logged research request), 'Research plan' (three named questions with an owner and a date before the next IC: what share of subscription growth over the next four quarters is price versus seats; what is the installed-base renewal rate against a competitive AI-native CAD tool; what percentage of revenue is at risk from AI-assisted design in the next 24 months). So-what: the bull case does not need re-acceleration, but it does need pricing power to hold. Trigger line: a renewal rate below 90% or an AI-native competitor winning two marquee accounts reviews the position."
+  },
+  {
+   "node": "9",
+   "section": "The plan",
+   "section_no": "9",
+   "section_icon": "rocket",
+   "title": "Initiate at 2-3%, gate further buying on margin and pricing evidence",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F20",
+    "F12",
+    "F10",
+    "F9",
+    "F7",
+    "F16",
+    "F17",
+    "F48"
+   ],
+   "needs": "Roadmap with dated steps after December 2026: initiate the 2-3% position at $238.38; commission the price-versus-seat and AI-native competitive work; monitor the quarterly operating margin against the 22% stop and the $1B CP rollover; add only if operating margin holds above 25% and pricing evidence confirms. Each step with its owner, date and decision gate. One reconciliation line only: the position size and the 22% stop are the same on every page. The three review triggers sit on the executive summary, not here."
+  }
+ ],
+ "cut_to_fit_count": [
+  "Model the business off operating income, not billings: the billing transition makes historical FCF non-comparable"
+ ]
+}

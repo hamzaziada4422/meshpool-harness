@@ -1,0 +1,1476 @@
+[
+ {
+  "id": "s0",
+  "node": "0",
+  "archetype": "cover",
+  "title": "Should a mid-size European grocer launch quick commerce?",
+  "title_prov": [
+   "F1"
+  ],
+  "subtitle": "Decision paper for the leadership team and board, December 2026",
+  "date": "December 2026",
+  "source": {
+   "text": "I don't know: the brief names no report or file, so this cover cites none.",
+   "prov": [
+    "F1"
+   ]
+  },
+  "notes": "This deck answers one question: should we launch quick commerce, and if so, how. The pages that follow set out the market position, the pilot format, the cost evidence we do and do not have, the labour and catchment risks, and the decision we are asking the board to take. The recommendation and its gates are on the next page.",
+  "section": "Cover",
+  "section_icon": "store",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, storyline): The cover is a bare question, 'Should a mid-size European grocer launch quick commerce?', with no sized ask, no scope and no decision named. House lesson: the cover must state the sized ask, price and decision requested. Fix: Retitle to the recommendation: 'Approve a gated Phase 0 pilot in 2-3 Tier-1 cores: budget EUR X-Y m over 9 months, decision at gate 3.' Put the budget band and the three gate dates on the cover; the question moves to the subtitle as the decision the board is asked to take.",
+   "[REVIEW] Senior partner (blocking, content): The decisive benchmarks have no number anywhere: 'The pilot's first job is to source capex per site and density required' (slide 5) and 'The board's gates are set on the cost base' (slide 2). House lesson: a gate whose threshold is 'to be sourced' cannot be approved. Fix: Put a threshold on every gate, using only sourced figures or an explicit assumption band. If no European figure exists, state the proxy used to set it ('gate set at the Indian source-market structure: INR 7.5 lakh/month converted at [rate], to be replaced by the European build in Phase 0 by [date], owner CFO') so the board is approving a live threshold, not a promise.",
+   "[REVIEW] Senior partner (blocking, content): Three consecutive pages carry the same admission as their payload: slide 7 'Density and cost stack are unquantified today'; slide 8 'European payroll inputs to be sourced'; slide 9 'The facts do not quantify the cost of waiting'. The deck's most prominent content is the absence of analysis. A board cannot act on 'unproven'. Fix: Keep one page for the gap (slide 6 is the right place) and replace the other two with the numbers you do have. Slide 7: state that Flink holds 4 of the top 5 EU markets and name which of the 2-3 target cores are already served, so the build-vs-buy call is evidenced, not asserted. Slide 8: give the one quantified input you can source \u2014 the employer payroll-tax/benefit uplift per market from the EU directive \u2014 and convert it to \u20ac/order at a stated rider cost. Slide 9: replace 'higher capital need' with the setup-amortisation number already on the page (\u20b97.5 lakh/month) relabelled as a structure benchmark, or delete the tile.",
+   "[REVIEW] MD (blocking, storyline): The cover is a question, not an answer: 'Should a mid-size European grocer launch quick commerce?' with only 'Decision paper for the leadership team and board, December 2026'. There is no sized ask, no capital band, no decision requested. Per house lessons the cover must state the ask and its size; the recommendation only pairs as 'a gated pilot in 2-3 Tier-1 cores' on slide 2. Fix: Retitle slide 1 to the answer with the ask and size: 'Launch a 6-month gated pilot in 2-3 Tier-1 urban cores, with a EUR X-Y m Phase 0 budget, or do not launch' - and put the same budget band on slides 2, 3 and 10 once sized (see research request).",
+   "[REVIEW] Senior partner (major, storyline): Placeholder labels do the work of analysis: slide 10 'orders per square kilometre at or above the density Finance sets', 'margin thresholds'; slide 7 'No fact confirms the 2-3 target cores are unserved'. These are admissions, not findings, and they are the last thing the board reads. Fix: State the narrowest supported claim. Slide 7: 'Flink holds 4 of the top 5 EU markets and Getir is #1 in Spain and Italy, so at least two of the 2-3 target cores are likely already served; Phase 0 confirms and the route becomes partnership or acquisition.' Slide 10: name the metric and the current benchmark you will test against, even if it is internal."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "cover"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s1",
+  "node": "1",
+  "archetype": "grid",
+  "layout": "main_stack",
+  "look": "panel",
+  "title": "Run a gated pilot in 2-3 Tier-1 cores, not a full launch",
+  "title_prov": [
+   "F5",
+   "F8",
+   "F12"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Delivery time customers expect, by catchment (minutes)",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Tier-1 urban cores",
+      "Tier-2 cities",
+      "Suburban"
+     ],
+     "series": [
+      {
+       "name": "Expected delivery time (minutes)",
+       "values": [
+        15,
+        30,
+        45
+       ]
+      }
+     ],
+     "unit": "minutes",
+     "decimals": 0,
+     "highlight_categories": [
+      "Tier-1 urban cores"
+     ],
+     "descriptors": [
+      "10-15 min: the only catchment where a 10-min promise pays",
+      "20-30 min: a slower promise still clears the bar",
+      "45 min: quick commerce adds little over next-day"
+     ]
+    },
+    "prov": [
+     "F12"
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "The pilot in numbers",
+    "items": [
+     {
+      "value": "2-3",
+      "label": "Tier-1 cores in the pilot",
+      "prov": [
+       "F12"
+      ]
+     },
+     {
+      "value": "5",
+      "label": "Cost lines the pilot must price",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "value": "3",
+      "label": "Players holding the EU market by end-2027",
+      "prov": [
+       "F8"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "heading": "What this means for the decision",
+    "text": "The pilot's first deliverable is the European cost base: no contribution margin, cost per order or density threshold exists in the sources, so the board's gates are set on the cost base."
+   }
+  ],
+  "source": {
+   "text": "Quick commerce unit economics 2026: four dark store models, four very different P&Ls (shipsy.ai); EU Q-com consolidation (productdatascrape.com); Quick Commerce Unit Economics: Costs, Break-Even & Profits (icoderzsolutions.com)",
+   "prov": [
+    "F3",
+    "F8",
+    "F12"
+   ]
+  },
+  "footnotes": [
+   "The pilot scope of 2-3 Tier-1 cores is the recommendation in this deck, not a disclosed figure.",
+   "No European contribution margin, cost per order or density threshold is given in the sources; the pilot's first deliverable is the European cost base."
+  ],
+  "notes": "The answer is a gated pilot, not a launch. The chart shows why the catchment decides the model: Tier-1 cores expect 10 to 15 minutes, Tier-2 cities accept 20 to 30, and suburban shoppers accept 45, so a single national promise cannot fit all three. Density is the lever that sets unit cost, and the EU ruling moves labour cost onto the platform. What we cannot yet do is size the prize: no European cost per order, contribution margin or density threshold exists in the sources, so the pilot's first job is to build that cost base.",
+  "section": "The answer in one line",
+  "section_icon": "target",
+  "_qa": [
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[read] a client reading this slide cold would not follow it: '3 - Players holding the EU market by end-2027' \u2014 the number 3 is given with no label of what it measures or which period, and it contradicts slide 4's 'Three players hold 4, 3 and 1 EU markets'; '10-15 min: the only catchment where a 10-min promise pays' \u2014 the chart shows Tier-1 urban cores = 15, so the basis for '10-15' and the claim that it is the only paying catchment is not shown; 'The pilot's first deliverable is the European cost base' \u2014 no reason is given on the slide for why the cost base is the first deliverable rather than, say, catchment access. What it tells them now: \"The recommendation is a gated pilot in 2-3 Tier-1 urban cores, where a 10-15 minute promise pays, and the pilot's first deliverable is the European cost base.\". It was planned to say: \"Run a gated pilot in 2-3 Tier-1 cores; the facts do not yet support a full launch\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument.",
+   "[look] crowded: bottom of the chart, the footnote text 'The pilot scope of 2-3 Tier-1 cores is the recommendation in this deck...' -> Increase the font size of the footnote or shorten the text to reduce density.",
+   "[look] misaligned: the 'The pilot in numbers' panel, the numbers '2-3', '5', and '3' -> Align the three numbers and their labels to a consistent baseline.",
+   "[REVIEW] Senior partner (blocking, content): The exhibit carries the argument but the only number that matters is missing. 'Tier-1 cores in the pilot 2-3', 'Cost lines the pilot must price 5', 'Players holding the EU market by end-2027 3' are counts, not an ask. 'The pilot's first deliverable is the European cost base' is a task, not a decision. Fix: Keep the delivery-time chart, then replace the three tiles with the sized ask and its gates: budget EUR X-Y m for a 9-month Phase 0 plus one converted store; gates stated as thresholds ('Gate 1: cost per order <= EUR X, sourced to [primary], by [date], owner COO'), and one line of what the board is approving.",
+   "[REVIEW] Senior partner (blocking, storyline): There is no answer-first executive summary. The cover asks the question; the answer appears on slide 2 as a grid of facts with a footnote conceding 'no contribution margin, cost per order or density threshold exists'. The board reads the recommendation before it reads the case for it. Fix: Make slide 2 an executive summary whose headline is the governing thought and its so-what: 'Approve a \u20acXB-XC, X-month gated pilot in 2-3 Tier-1 cores; the facts define the cost drivers and the window but not the density threshold, so the pilot's first deliverable is the European cost base and the board's gates are set on it.' Then one line per argument, matching the section titles that follow.",
+   "[REVIEW] MD (blocking, storyline): The 'Pilot in numbers' tiles ('2-3 Tier-1 cores', '5 Cost lines', '3 Players') are the only magnitudes, and none is a cost, capital or threshold. The title 'Run a gated pilot...' is right, but the page and the deck never state a budget or a pass/fail. The board cannot approve a 'gated' pilot when every gate is 'to be sourced'. Fix: Add a sized Phase 0 budget band and the three gate thresholds on slide 2 (e.g. 'Phase 0 budget EUR X-Y m; gate 1 contribution margin >= A%; gate 2 cost per order <= EUR B; gate 3 density >= C orders per sq km'), sourced or clearly labelled as the team's proposed levels; do not leave any gate with 'to be sourced'.",
+   "[REVIEW] MD (blocking, storyline): The ask is unbounded. Slide 2 headlines 'Run a gated pilot in 2-3 Tier-1 cores, not a full launch' and slide 10 closes 'Approve a gated pilot in 2-3 Tier-1 cores, with three gates that can fail' \u2014 neither page carries a euro budget band, a duration in months, or a headcount. The only number anywhere near the ask is '\u20b97.5 lakh' on slide 9, which is a source-market fixed cost, not the pilot's capital. A board cannot approve spend it cannot size. Fix: Add a sized band to slide 2 and repeat it on slide 10: 'Pilot budget \u20acX\u2013Y m over 6 months covering Phase 0 cost-stack build (\u20acAm) and 2\u20133 site launches (\u20acBm\u2013Cm)'. Every component must be tagged as a planning estimate pending Phase 0, since none of it is in the facts.",
+   "[REVIEW] MD (major, research): The deck's every cost line is 'n to be sourced in Phase 0' and every market fact is an unupdated vendor statement: slide 4 note says 'the vendor post is undated, so treat catchment-holder identities as unverified until Phase 0 confirms them'; slide 8 says 'the pilot must model a full employee case with European payroll inputs to be sourced'. A board book cannot carry a recommendation whose every decision number is pending. Fix: Before circulation, replace the undated vendor posts with a dated primary source per claim and swap in at least three European figures that exist: e.g. a European operator's published cost per order or delivery cost per order, a named city's minimum-wage and rider-cost build, and one euro-area rent per sqm for a stated Tier-1 core. If no figure exists, say so on the page and stop asking for approval of that gate.",
+   "[REVIEW] MD (major, content): The same conclusion is stated three times across the deck and never resolved: slide 2 'The pilot's first deliverable is the European cost base'; slide 6 title 'No European cost per order exists, so fund a bounded Phase 0 to build it'; slide 8 'The pilot's cost stack must include a fully employed rider line before any scale decision'. Slide 8's title only describes the fact ('EU rules from 2 December 2026 push delivery labour toward fixed cost') and leaves the reader to infer the consequence. Fix: Retitle slide 8 to the decision it forces: 'Reclassification converts rider cost from variable to fixed; the pilot must price a 100% employee case before any scale decision' - and make slide 6 the only page that carries the 'no cost base exists' point, cutting the repetition on slides 2 and 8.",
+   "[REVIEW] MD (major, content): The body text is a list of empty headings \u2014 'Delivery time customers expect, by catchment (minutes)', 'Cost lines the pilot must price', 'Players holding the EU market by end-2027', 'What this means for the decision' \u2014 followed by a single box that says the pilot's first deliverable is the cost base because no European figure exists. The slide named as the executive summary carries none of the deck's three or four findings with numbers. Fix: Make slide 2 the deck's one-page answer: three findings with their figures \u2014 (i) catchments are held by three players (4/3/1 EU markets), (ii) no European cost per order exists so Phase 0 precedes any rollout, (iii) the 2 Dec 2026 rules move labour to fixed cost for every operator \u2014 and the sized ask."
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:main_stack:chart+stats+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "archetype": "agenda",
+  "title": "Agenda",
+  "section": "",
+  "sections": [
+   {
+    "no": "1",
+    "title": "The window is closing",
+    "detail": "Three players hold the EU market by end-2027, so catchment control decides entry",
+    "page": 4,
+    "icon": "users"
+   },
+   {
+    "no": "2",
+    "title": "What the economics require",
+    "detail": "No sourced European cost-per-order exists; the pilot's first deliverable is a five-line cost stack",
+    "page": 6,
+    "icon": "warehouse"
+   },
+   {
+    "no": "3",
+    "title": "The risks and enablers",
+    "detail": "Reclassification moves labour cost from variable to fixed; the pilot must model a 100% case",
+    "page": 8,
+    "icon": "shield"
+   },
+   {
+    "no": "4",
+    "title": "What it means for the reader",
+    "detail": "Approve a gated pilot in 2-3 Tier-1 cores; gates use the board's own baselines",
+    "page": 10,
+    "icon": "flag"
+   }
+  ],
+  "notes": "The point of this slide: agenda.",
+  "_qa": [
+   "[REVIEW] Senior partner (blocking, storyline): Agenda is section labels over page numbers, not synthesis. The one line of description ('No sourced European cost-per-order exists...') is a gap, and the last row says 'gates use the board's own baselines', which is the unbounded ask the MD has already sent back. Fix: Either cut the page or make each row a one-line claim: 'Three players hold 4, 3 and 1 EU markets; catchments close by 2027', 'No European cost per order exists; Phase 0 builds the five-line stack', 'Reclassification makes labour fixed; attached-to-retail keeps it variable', 'Approve the pilot; gates 1-3 read: cost per order <= EUR X, density >= Y orders/km2, labour <= Z% of sales'.",
+   "[REVIEW] MD (blocking, storyline): The agenda is bare section labels, not a storyline: '01 The window is closing / 02 What the economics require / 03 The risks and enablers / 04 What it means for the reader' - these are navigational, and 'What the economics require' does not name the actual deliverable, the five-line cost stack. House lessons: a bare agenda page must be replaced with a one-line storyline whose headings are the actual page titles. Fix: Make slide 3 a storyline of four one-line claims that mirror slides 4/6/8/10 and each carry its number, e.g. 'Three players hold 4, 3 and 1 EU markets; the window to secure a catchment is closing'; 'The 5-line European cost stack does not exist; Phase 0 builds it before any spend'; 'EU reclassification moves labour cost from variable to fixed; the pilot must model a 100% employee case'; 'Approve the gated pilot with three gates that can fail'."
+  ]
+ },
+ {
+  "id": "s2_consolidation",
+  "node": "2",
+  "archetype": "grid",
+  "layout": "main_side",
+  "title": "Three players hold 4, 3 and 1 EU markets, so catchments are the asset.",
+  "title_prov": [
+   "F6",
+   "F7",
+   "F8"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "EU markets each player is positioned in today",
+    "chart": {
+     "kind": "column",
+     "categories": [
+      "Flink",
+      "Getir",
+      "Zapp"
+     ],
+     "series": [
+      {
+       "name": "EU markets positioned today",
+       "values": [
+        4,
+        3,
+        1
+       ]
+      }
+     ],
+     "unit": "markets",
+     "decimals": 0,
+     "highlight_categories": [
+      "Flink"
+     ],
+     "descriptors": [
+      "DACH, BeNeLux and France",
+      "Spain, Italy and Turkey",
+      "UK premium only"
+     ],
+     "delta": {
+      "from": "Zapp",
+      "to": "Flink",
+      "label": "4x"
+     },
+     "callout": {
+      "text": "Flink holds 4 of the top 5 EU markets",
+      "category": "Flink"
+     }
+    }
+   },
+   {
+    "type": "label_rows",
+    "rows": [
+     {
+      "label": "Catchments are the asset",
+      "text": "More orders per square kilometre cut delivery cost and spread fixed store costs, so the player holding the catchment sets the cost base."
+     },
+     {
+      "label": "Fixed costs do not move",
+      "text": "Rent, core staff, utilities, technology and setup amortisation stay the same regardless of orders, so density turns a store contribution-positive."
+     },
+     {
+      "label": "Demand repeats",
+      "text": "Shoppers use quick commerce for small, urgent top-up baskets such as milk, snacks and forgotten ingredients, so the behaviour repeats rather than being a one-off."
+     },
+     {
+      "label": "Phase 0 question",
+      "text": "Confirm who actually holds each catchment, and what share of EU baskets are urgent top-up, from a European basket or panel source."
+     }
+    ]
+   }
+  ],
+  "takeaway": {
+   "text": "**Catchment control, not demand, is the swing factor**: the three players already hold 4, 3 and 1 EU markets, and the pilot is sized to secure a catchment before a competitor takes it."
+  },
+  "bullets": [
+   {
+    "text": "Flink is positioned in **4 EU markets**, Getir in **3** and Zapp in **1** today.",
+    "prov": [
+     "F6",
+     "F7",
+     "F8"
+    ]
+   },
+   {
+    "text": "Fixed store costs stay the same regardless of orders, so **density decides contribution**, not scale alone.",
+    "prov": [
+     "F19"
+    ]
+   },
+   {
+    "text": "Open question for Phase 0: **what share of EU baskets are urgent top-up**, from a European basket or panel source.",
+    "prov": [
+     "F9"
+    ]
+   }
+  ],
+  "source": {
+   "text": "productdatascrape.com, EU Q-com consolidation: Flink acquires Gorillas assets in 4 markets; icoderzsolutions.com, Quick Commerce Unit Economics: Costs, Break-Even & Profits, 2026-12-03",
+   "prov": [
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F19"
+   ]
+  },
+  "footnotes": [
+   "Market counts are read from the vendor's own positioning statements (Flink 4 of the top 5, Getir #1 in Southern Europe, Zapp UK premium); the vendor post is undated, so treat catchment-holder identities as unverified until Phase 0 confirms them.",
+   "The urgent top-up evidence is drawn from Indian urban consumers; no European basket or panel source was found, so the EU share is an open Phase 0 question."
+  ],
+  "notes": "The point of this page is that the market is closing, not that demand is unproven. Flink already sits in four EU markets, Getir in three and Zapp in one. Shoppers use quick commerce for small, urgent top-up baskets, so the behaviour repeats. What the board is really deciding is whether to secure catchments before they are taken. Fixed store costs do not fall with volume, so density is what makes a store contribution-positive. Phase 0 must confirm who actually holds each catchment and what share of EU baskets are urgent top-up.",
+  "section": "The window is closing",
+  "section_icon": "users",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[read] a client reading this slide cold would not follow it: '4x - Fixed costs do not move' \u2014 the figure 4x has no label of what it measures or for which period; 'Shoppers use quick commerce for small' \u2014 the sentence does not parse and no figure or source is given; 'Catchment control, not demand, is the swing factor: the three players already hold 4' \u2014 the sentence is cut off and the reason does not support the conclusion that catchment control rather than demand is the swing facto. What it tells them now: \"Flink, Getir and Zapp hold 4, 3 and 1 EU markets respectively, and because fixed store costs do not move with orders, catchment density rather than scale alone decides contribution.\". It was planned to say: \"Consolidation to three players by end-2027 is the base case; catchment control is the swing factor\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[look] crowded: the right-hand panel, the boxes 'Catchments are the asset', 'Fixed costs do not move', 'Demand repeats', 'Phase 0 question' -> Increase the vertical spacing between the four boxes in the right-hand panel.",
+   "[look] overlap: the chart, the label '4x' and the line connecting 'Flink' to 'Zapp' -> Move the '4x' label so it does not sit on top of the connecting line.",
+   "[REVIEW] Senior partner (major, content): 'Flink holds 4 of the top 5 EU markets' and the border box 'Flink holds 4 of the top 5 EU markets' duplicate each other on the same page, and the side panel repeats the title's point ('Catchments are the asset', 'Fixed costs do not move'). The '4x' floating above the 4 / 3 / 1 bars is unexplained and reads as a claim on a chart that plots market counts. Fix: Delete the border box, keep the four panel rows with one source/date each, and either label the 4x ('4x getir' / 'vs Zapp') inside the plot or remove it. Replace the side panel's restatements with one line of so-what: 'Catchment control, not demand, decides the pilot site.'"
+  ],
+  "_viz": {
+   "intent": "growth",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "column",
+   "annotations": [
+    "highlight",
+    "value_line"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "growth fits a column (0.95), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "highlight",
+      "value_line"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "growth fits a column (0.95), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_cards",
+     "kind": "column",
+     "annotations": [
+      "highlight",
+      "value_line"
+     ],
+     "label": "Column chart with the argument in cards",
+     "visual": "chart_cards/column",
+     "pattern": "chart+cards",
+     "arch": "exhibit_argument",
+     "why": "growth fits a column (0.95), shown as chart with an argument in cards (the storyline's own choice)"
+    }
+   ],
+   "drawn_kind": "column",
+   "pattern_drawn": "grid:main_side:chart+label_rows"
+  },
+  "alternatives": [
+   {
+    "label": "Column chart with big figures beside it",
+    "visual": "chart_numbers/column"
+   },
+   {
+    "label": "Column chart with the argument in cards",
+    "visual": "chart_cards/column"
+   }
+  ]
+ },
+ {
+  "id": "s3",
+  "node": "3",
+  "archetype": "grid",
+  "layout": "thirds",
+  "title": "Attached-to-retail wins on labour and rules, the two criteria that decide the pilot.",
+  "title_prov": [
+   "F13",
+   "F15",
+   "F16",
+   "F17"
+  ],
+  "parts": [
+   {
+    "type": "harvey",
+    "heading": "Two candidate formats scored on the four criteria the pilot must test",
+    "criteria": [
+     "Capex per site",
+     "Density required",
+     "Labour model",
+     "Regulatory exposure"
+    ],
+    "rows": [
+     {
+      "label": "Attached-to-retail (recommended)",
+      "scores": [
+       3,
+       3,
+       4,
+       4
+      ]
+     },
+     {
+      "label": "Micro-dark-store urban",
+      "scores": [
+       1,
+       2,
+       2,
+       2
+      ]
+     }
+    ],
+    "subtitle": "Pilot hypotheses, unbenchmarked: 0 = worst, 4 = best; capex per site and density required are not sourced",
+    "takeaway": {
+     "text": "Attached-to-retail leads on the two criteria that decide the pilot: **labour model** and **regulatory exposure**."
+    },
+    "bullets": [
+     {
+      "text": "The format reuses **existing store staff and infrastructure**, avoiding new hiring.",
+      "prov": [
+       "F13"
+      ]
+     },
+     {
+      "text": "**Capex per site and density required are not sourced**, so the pilot must fill these gaps.",
+      "prov": [
+       "F13"
+      ]
+     }
+    ],
+    "source": {
+     "text": "shipsy.ai, Quick commerce unit economics 2026: four dark store models, four very different P&Ls",
+     "prov": [
+      "F12",
+      "F13",
+      "F14"
+     ]
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "Why labour is the deciding criterion",
+    "items": [
+     {
+      "value": "10-30 min",
+      "label": "Quick commerce delivery time from a nearby dark store",
+      "prov": [
+       "F23"
+      ]
+     },
+     {
+      "value": "A few hours to next day",
+      "label": "Standard grocery delivery, the model quick commerce replaces",
+      "prov": [
+       "F24"
+      ]
+     },
+     {
+      "value": "Employee by default",
+      "label": "EU legal presumption for platform workers the platform controls and directs",
+      "prov": [
+       "F16"
+      ]
+     },
+     {
+      "value": "Platform carries the burden",
+      "label": "Of proving a worker is genuinely self-employed",
+      "prov": [
+       "F17"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "bullets": [
+     {
+      "text": "**Tier-1 cores want 10-15 min**, so the pilot runs only in catchments that can meet that promise.",
+      "prov": [
+       "F12"
+      ]
+     },
+     {
+      "text": "**EU rules now verify platform worker status**, so a rider-heavy model carries higher labour and regulatory risk.",
+      "prov": [
+       "F15",
+       "F16",
+       "F17"
+      ]
+     },
+     {
+      "text": "**The pilot's first job is to source capex per site and density required**, the two inputs the format choice depends on.",
+      "prov": [
+       "F13"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "shipsy.ai, Quick commerce unit economics 2026: four dark store models, four very different P&Ls",
+   "prov": [
+    "F12",
+    "F13",
+    "F14"
+   ]
+  },
+  "footnotes": [
+   "The tier taxonomy and the 10-15 min expectation come from a source market; the pilot must restate them in named EU catchments (London Zone 1, Paris intra-muros, Amsterdam corridor) and source the delivery-time expectation to a European operator or survey, which the facts do not yet give.",
+   "Tier-2 and suburban expectations (20-30 min, 45 min) are noted in the source but are not part of this pilot.",
+   "The scores are the pilot's own hypotheses on capex per site, density required, labour model and regulatory exposure; no sourced cost-per-order or capex figure exists in the facts."
+  ],
+  "notes": "This page picks the format the pilot will run. Attached-to-retail is the working hypothesis because it reuses the stores and the staff we already have, and staff is the cost the new EU platform worker rules push up: the platform now carries the burden of proving a rider is self-employed. Micro-dark-store is the fallback and scores lower on labour and regulatory exposure. The scores are our own hypotheses, not sourced results, and the pilot is designed to replace them with measured numbers at gate 1.",
+  "section": "The window is closing",
+  "section_icon": "clock",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: 'Attached-to-retail (recommended)' \u2014 the slide gives no capex per site or density required figures for either format, so the recommendation is not evidenced on the slide; 'Employee by default' \u2014 it is not stated which format this applies to, and the EU legal presumption is described but not tied to a cost figure; 'The pilot's first job is to source capex per site and density required' \u2014 no reason is given for why these two, rather than labour or regulation, are the first job. What it tells them now: \"Attached-to-retail is recommended over micro-dark-store urban because it wins on labour model and regulatory exposure, the two criteria that decide the pilot, and the pilot's first job is to source ca\". It was planned to say: \"Attached-to-retail is the pilot format; it uses existing store staff and infrastructure\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Tier-1 cores want 10-15 min, so the pilot runs only in catchments that can meet \" repeats slide 2: make a new point with evidence the deck has not used, or drop it",
+   "[tie] Tier-1 urban core expected delivery time (minutes) is given as 15, 10-15 across slides 2, 5; use one value and one precision everywhere: Slide 5 states Tier-1 cores want 10-15 min and the pilot runs only in catchments that can meet that promise; slide 2's 15-minute bar is the outer bound of that same range, so use 10-15 min.",
+   "[REVIEW] Senior partner (blocking, content): The title says 'Attached-to-retail wins' but the page disclaims its own evidence: 'Pilot hypotheses, unbenchmarked: 0 = worst, 4 = best; capex per site and density required are not sourced.' A win on two unsourced dot scores is an assertion, and 'The pilot's first job is to source capex per site and density required' is a confession, not evidence. Fix: Label the dot matrix as judgment with the basis for each score in the cell (labour model: existing contracts vs new rider payroll; regulatory exposure: employee status by default vs platform burden). Retitle to the narrowest supported claim, e.g. 'Attached-to-retail is the only format that keeps labour variable under the 2 Dec 2026 rule', and move capex/density to gate 1 with a named source to be filled in Phase 0.",
+   "[REVIEW] MD (blocking, storyline): The title asserts a conclusion the same page says is unsourced: 'Attached-to-retail wins on labour and rules' - but the footnote says 'capex per site and density required are not sourced', and the bottom banner says 'The pilot's first job is to source capex per site and density required'. The page proves the test is open, not that attached-to-retail wins. Fix: Retitle to the supported claim: 'Attached-to-retail is the lead hypothesis on labour and rules; capex per site and density required are the pilot's first evidence gaps' - or state the two criteria's evidence on the page so the 'wins' claim can stand.",
+   "[REVIEW] Senior partner (major, content): The right column repeats the four criterion names as textbook blocks ('Why labour is the deciding criterion', '10-30 min', 'A few hours to next day', 'Employee by default', 'Platform carries the burden') with no link to the pilot's cost stack. The reader has to connect 'Employee by default' to a P&L line themselves. Fix: Turn each block into one line with the cost consequence: 'Employee by default: rider payroll becomes fixed; model a 100% employee case in gate 1', with the affected cost line named. Cut the delivery-time contrast to one line; it is repeated on slide 2."
+  ],
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "options fits built-in layout (comparison) (0.60)"
+    }
+   ],
+   "pattern_drawn": "grid:thirds:harvey+stats+callout"
+  },
+  "alternatives": [
+   {
+    "label": "Table with one row in focus",
+    "visual": "table_panel"
+   },
+   {
+    "label": "Side-by-side comparison",
+    "visual": "layout:comparison"
+   }
+  ]
+ },
+ {
+  "id": "s4_cost_stack",
+  "node": "4",
+  "archetype": "grid",
+  "layout": "halves",
+  "title": "No European cost per order exists, so fund a bounded Phase 0 to build one.",
+  "title_prov": [
+   "F3",
+   "F4"
+  ],
+  "parts": [
+   {
+    "type": "chart",
+    "heading": "Source-market benchmark: a dark store's monthly fixed cost, \u20b9 lakh (structure only, not a European figure)",
+    "chart": {
+     "kind": "bar",
+     "categories": [
+      "Staff",
+      "Rent",
+      "Setup amortised over three years",
+      "Utilities and maintenance",
+      "Technology and overheads"
+     ],
+     "series": [
+      {
+       "name": "Monthly fixed cost (\u20b9 lakh)",
+       "values": [
+        3.2,
+        2.0,
+        1.2,
+        0.6,
+        0.5
+       ]
+      }
+     ],
+     "unit": "\u20b9 lakh per month",
+     "decimals": 1,
+     "highlight_categories": [
+      "Staff",
+      "Rent"
+     ],
+     "target": 7.5,
+     "target_label": "Total \u20b97.5 lakh a month",
+     "descriptors": [
+      "Core store staff, 43% of the total",
+      "Store rent, 27% of the total",
+      "Setup cost spread over three years, 16% of the total",
+      "Utilities and maintenance, 8% of the total",
+      "Technology and overheads, 7% of the total"
+     ],
+     "callout": {
+      "text": "Staff and rent are \u20b95.2 lakh a month and do not move with order volume",
+      "category": "Staff"
+     },
+     "prov": [
+      "F4",
+      "F18"
+     ]
+    },
+    "takeaway": {
+     "text": "**The pilot's first deliverable is the European cost base, not a rollout case.**"
+    },
+    "bullets": [
+     {
+      "text": "Cost per order is procurement, dark store, picking and packing, delivery and marketing divided by orders; the facts give no European value for any of these.",
+      "prov": [
+       "F3"
+      ]
+     },
+     {
+      "text": "The \u20b97.5 lakh a month is a source-market structure benchmark only; the pilot must rebuild the same five cost lines.",
+      "prov": [
+       "F4",
+       "F18"
+      ]
+     },
+     {
+      "text": "Density is the key factor: more orders per square kilometre cut delivery cost and spread the fixed costs.",
+      "prov": [
+       "F5"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "table",
+    "heading": "Phase 0: the five-line European cost stack to be built",
+    "table": {
+     "columns": [
+      "Cost line",
+      "Source-market benchmark (\u20b9 lakh/month)",
+      "European value"
+     ],
+     "rows": [
+      [
+       "Rent per sqm",
+       "2.0",
+       "To be sourced in Phase 0"
+      ],
+      [
+       "Loaded store staff cost",
+       "3.2",
+       "To be sourced in Phase 0"
+      ],
+      [
+       "Setup amortised over three years",
+       "1.2",
+       "To be sourced in Phase 0"
+      ],
+      [
+       "Utilities and maintenance",
+       "0.6",
+       "To be sourced in Phase 0"
+      ],
+      [
+       "Technology and overheads",
+       "0.5",
+       "To be sourced in Phase 0"
+      ]
+     ],
+     "highlight_rows": [
+      0,
+      1
+     ],
+     "size": 12,
+     "prov": [
+      "F4"
+     ]
+    },
+    "takeaway": {
+     "text": "**Phase 0 is funded from the existing discretionary budget; the amount is to be confirmed.**"
+    },
+    "bullets": [
+     {
+      "text": "Phase 0 produces the five-line cost stack, so the team can test a cost per order against break-even.",
+      "prov": [
+       "F3",
+       "F4"
+      ]
+     },
+     {
+      "text": "The source-market benchmark shows staff and rent dominate the fixed base, so those two lines carry the most weight in the European build.",
+      "prov": [
+       "F4",
+       "F18"
+      ]
+     },
+     {
+      "text": "The 10 to 30 minute delivery promise sets the service level the European cost base must meet.",
+      "prov": [
+       "F23",
+       "F24"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "stats",
+    "heading": "What the pilot must also price: the order it serves and the market it enters",
+    "items": [
+     {
+      "value": "Small, urgent top-up",
+      "label": "The typical quick-commerce order the cost base must serve",
+      "prov": [
+       "F10"
+      ]
+     },
+     {
+      "value": "3 players",
+      "label": "Predicted EU quick-commerce structure by end-2027",
+      "prov": [
+       "F20"
+      ]
+     },
+     {
+      "value": "Mediterranean",
+      "label": "Getir's stated focus, doubling down on the region",
+      "prov": [
+       "F21"
+      ]
+     }
+    ]
+   }
+  ],
+  "source": {
+   "text": "icoderzsolutions.com, Quick Commerce Unit Economics: Costs, Break-Even & Profits, 3 December 2026; boardinfinity.com, Quick Commerce Unit Economics and Dark Stores, 12 August 2026; productdatascrape.com, EU Q-com consolidation: Flink acquires Gorillas assets in 4 markets",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F10",
+    "F18",
+    "F20",
+    "F21",
+    "F23",
+    "F24"
+   ]
+  },
+  "footnotes": [
+   "The source-market cost lines are shown as a structure benchmark only; no European point value exists in the facts."
+  ],
+  "notes": "This page sets up the pilot's first gate. The bars show how a dark store's fixed cost splits in the source market: staff and rent are \u20b95.2 lakh a month, and those lines do not move with order volume. That is why density decides the economics. The facts give no European cost per order, no contribution margin and no density threshold, so the pilot's first job is to build the five-line European cost stack from the four named inputs. The strip below adds the demand and market context the cost base must fit: a small urgent top-up basket, a market consolidating to three players by end-2027, and Getir's Mediterranean focus. Phase 0 is funded from the existing discretionary budget; the amount and the owner are to be confirmed.",
+  "section": "What the economics require",
+  "section_icon": "warehouse",
+  "_qa": [
+   "units taken off (EUR): the request and the sources give none",
+   "69% removed: no fact gives it; replaced with the \u20b95.2 lakh sum computed from F4 (staff 3.2 + rent 2.0)",
+   "title cut from 17 to 12 words",
+   "added a stats row from unused facts F10, F20, F21 to fill the page",
+   "[P13] slide._qa: numbers 69%, 5.2, 3.2, 2.0) have no fact id in prov",
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[restated] the table column 'European value' says the same thing in every row ('To be sourced in Phase 0'): state it once (in a note or the column heading) and use the column for what differs between the rows",
+   "[read] a client reading this slide cold would not follow it: 'Staff and rent are \u20b95.2 lakh a month and do not' \u2014 the sentence is cut off and the claim is incomplete; '3 players - Predicted EU quick-commerce structure by end-2027' \u2014 the number 3 has no label of what it measures or for which period; 'Mediterranean - Getir's stated focus, doubling down on the region' \u2014 no source or figure is given for this claim on the slide. What it tells them now: \"No European cost per order exists, so the deck proposes a bounded Phase 0 to build a five-line European cost stack, using an Indian dark-store fixed-cost structure as a benchmark only.\". It was planned to say: \"No sourced European cost-per-order exists; the pilot's first deliverable is a five-line cost stack\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[prose] _qa[1]: internal reference F4 in the text; name the figure or its source instead (ids belong in prov only)",
+   "[prose] _qa[3]: internal reference F10, F20, F21 in the text; name the figure or its source instead (ids belong in prov only)",
+   "[layout] Slide 6 could not be laid out cleanly after 0 automatic attempts (rendered text overlaps other text: 'the source market ( ' x '\u20b9'; text has other drawing running through it: '\u0001\f\u0006\u0018\u000e\u0004 \u0014%,\u0004\u000e\u0018 \u0002\u0004\u0018\u0004!\f\u0005\u0006\u0002' (100% of it crossed by other drawing). Move the label or the line so they do not touch). Check it by eye before it goes out.",
+   "[look] overlap: chart label 'European 5 lakh a month for one store' overlapping the bar chart -> Move the callout label outside the chart area or shorten it so it does not sit on the bars.",
+   "[look] overlap: callout box 'Staff and rent are \u20b95.2 lakh a month and do not' overlapping the 'Staff' bar -> Reposition the callout box to the right of the bars so it does not cover the 'Staff' bar.",
+   "[REVIEW] Senior partner (blocking, content): 'No European cost per order exists, so fund a bounded Phase 0 to build it' is the deck's central gap, not a finding, and 'Phase 0' has no size, no duration, no owner and no spend line. The Indian benchmark (INR 7.5 lakh/month, staff and rent = 70%) is carried as if decision-relevant; the page has to say what it buys. Fix: Retitle to the decision: 'Fund a 9-month, EUR X m Phase 0 to build the five-line European cost stack; the first number is cost per order.' Put the EUR 7.5 lakh benchmark in the footnote with its conversion and date, not in the title band, and add the gate the Phase 0 result feeds.",
+   "[REVIEW] Senior partner (major, layout): The right panel runs 'Indian benchmark: INR 7.5 lakh a month for one store' straight into the staff label; 'Staff and rent are 70% of the fixed base and do' is cut mid-word, and the stair chart's labels overlap its title strip. Fix: Move the benchmark line to the panel header as a single caption, shorten to 'Staff and rent are 70% of the fixed base' and reflow the chart so the bar labels sit below the plot, no overlap at the top edge.",
+   "[REVIEW] MD (major, data): The source-market benchmark column is unreadable - 'Rent per sqm 2.0, Loaded store staff cost 3.2, Setup amortised over three years 1.2, Utilities and maintenance 0.6, Technology and overheads 0.5' in 'EUR lakh/month' with the header text 'To be sourced in Phase 0' overwritten, and a dark blue callout 'EUR 7.5 lakh a month for one store' is illegible against the stacked bar. The bar chart also repeats the same five numbers that are already in the table, no so-what added. Fix: Read all five rows plus the sum to EUR 7.5 lakh in one currency and one period with no overlapping label; move the 'n' note out of the column; delete the duplicated bar chart or replace it with the one thing it should carry, the same five lines rebased to a European figure, and put the takeaway 'Labour and rent are 70% of the fixed base, so the pilot must own those two lines' as the exhibit's message.",
+   "[REVIEW] MD (major, content): Both pages say the same thing in the same words. Slide 6: 'No European cost per order exists, so fund a bounded Phase 0 to build it.' Slide 9 (closing box): 'The facts do not quantify the cost of waiting, so the board is weighing strategic risk, not a modelled net present value.' Two pages both landing on 'the numbers do not exist'. That is one finding, and slide 6 already carries it \u2014 slide 9 should be doing different work: it is the page that has to make the strategic case for acting now. Fix: Keep slide 6 as the cost-stack finding. Rebuild slide 9 around a single claim: 'Waiting means buying all three inputs at once against players that already hold them'. Replace the repeated disclaimer with a comparison of the two routes' capital shape (staged vs one-period) and label every cell 'unquantified in the facts'."
+  ],
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a bar (0.40), shown as one big chart across the page (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "tornado",
+     "annotations": [],
+     "label": "Tornado chart with its takeaway beside it",
+     "visual": "chart_panel/tornado",
+     "pattern": "chart:2/3+panel",
+     "arch": "column_trend",
+     "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+    }
+   ],
+   "drawn_kind": "bar",
+   "pattern_drawn": "grid:halves:chart+table+stats"
+  },
+  "alternatives": [
+   {
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar"
+   },
+   {
+    "label": "Tornado chart with its takeaway beside it",
+    "visual": "chart_panel/tornado"
+   }
+  ]
+ },
+ {
+  "id": "s5",
+  "node": "5",
+  "archetype": "exhibit_argument",
+  "title": "Catchment access decides build or buy before any pilot spend.",
+  "title_prov": [
+   "F5",
+   "F6",
+   "F7"
+  ],
+  "title_right": "Three checks must pass before a greenfield build.",
+  "exhibit": {
+   "title": "Who already holds the target cores?",
+   "unit": "markets held, EU, 2026"
+  },
+  "chart": {
+   "kind": "bar",
+   "categories": [
+    "Flink: top 5 EU markets",
+    "Getir: Spain, Italy, Turkey",
+    "Zapp: UK premium"
+   ],
+   "series": [
+    {
+     "name": "Markets held",
+     "values": [
+      4,
+      3,
+      1
+     ]
+    }
+   ],
+   "unit": "markets",
+   "decimals": 0,
+   "highlight_categories": [
+    "Flink: top 5 EU markets"
+   ],
+   "descriptors": [
+    "DACH, BeNeLux and France",
+    "Mediterranean and Turkey",
+    "UK premium only"
+   ]
+  },
+  "blocks": [
+   {
+    "label": "Catchment access",
+    "text": "No fact confirms the 2-3 target cores are unserved. If the cores are taken, the route becomes **partnership or acquisition**, not a build.",
+    "bullets": [
+     {
+      "text": "Flink holds **4 of the top 5** EU markets",
+      "prov": [
+       "F6"
+      ]
+     },
+     {
+      "text": "Getir is **#1** in Spain, Italy and Turkey",
+      "prov": [
+       "F7"
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Density per sq km",
+    "text": "Density drives delivery cost, inventory turns and fixed-cost spread, but **no European orders-per-sq-km figure** is in the facts.",
+    "bullets": [
+     {
+      "text": "Pilot store count and delivery radius stay open",
+      "prov": [
+       "F5"
+      ]
+     }
+    ]
+   },
+   {
+    "label": "Cost stack",
+    "text": "Cost per order is procurement, store, picking, delivery and marketing divided by orders. **Phase 0 must build the cost stack** before sizing.",
+    "bullets": [
+     {
+      "text": "Fixed costs stay the same regardless of orders",
+      "prov": [
+       "F3",
+       "F19"
+      ]
+     }
+    ]
+   }
+  ],
+  "callout": {
+   "bullets": [
+    "**Catchment access is the first gate**: if the cores are served, buy or partner rather than build",
+    "**Density and cost stack** are the next two gates; both are unquantified today"
+   ]
+  },
+  "source": {
+   "text": "productdatascrape.com, EU Q-com consolidation: Flink acquires Gorillas assets in 4 markets; boardinfinity.com, Quick Commerce Unit Economics and Dark Stores, 2026-08-12; icoderzsolutions.com, Quick Commerce Unit Economics: Costs, Break-Even & Profits, 2026-12-03",
+   "prov": [
+    "F3",
+    "F5",
+    "F6",
+    "F7",
+    "F19"
+   ]
+  },
+  "footnotes": [
+   "Competitor presence in the target cores is from the vendor scenario on slide 3; an independent EU market-structure source is still needed.",
+   "Density is the stated driver of delivery cost; no European orders-per-sq-km figure is in the facts."
+  ],
+  "notes": "This page is the first gate, not a cost page. Three things must be verified before any greenfield build: whether the 2-3 target cores are already served, the addressable density in orders per square kilometre per day, and the cost stack. Catchment access comes first because it decides the route: if the cores are taken, the pilot becomes a partnership or an acquisition of an existing operator rather than a build. Density and cost inputs are not in the facts, so the pilot's first deliverable is a five-line cost stack that sets the gate thresholds.",
+  "section": "What the economics require",
+  "section_icon": "map",
+  "_qa": [
+   "[P29] Slide 7: a 'target' the sources do not set is in neither the sources nor the request. Take it out, or use neutral wording (\"Owner to confirm\") when the sources do not say.",
+   "[fill] a chart of three bars is thin evidence: plot every comparable value the facts hold (each year, peer, segment or site, or a second series such as the target or the benchmark), or say in a footnote that the facts hold no more; never add a value the facts do not give",
+   "[read] a client reading this slide cold would not follow it: 'markets held, EU, 2026' \u2014 the chart labels Flink as 'top 5 EU markets = 4' and Getir as 'Spain, Italy, Turkey = 3', which are different bases from the title's '4, 3 and 1 EU markets'; 'Cost stack - Cost per order is procurement' \u2014 the phrase does not parse and no figure or reason is given; 'Density and cost stack are the next two gates; both are unquantified today' \u2014 no figure is given for either, so the reader cannot judge the gates. What it tells them now: \"Catchment access is the first gate before any pilot spend: if the 2-3 target cores are already served, the route becomes buy or partner rather than build, and density and cost stack are the next two g\". It was planned to say: \"Catchment access is unverified, and it decides whether the pilot is greenfield\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Fixed costs stay the same regardless of orders\" repeats slide 4: make a new point with evidence the deck has not used, or drop it",
+   "[layout] Slide 7 could not be laid out cleanly after 0 automatic attempts (rendered text overlaps other text: '4 of 5\r\nCompetitor p' x '4 of 5#1\r\nCompetitor'; '4 of 5\r\nCompetitor p' x '4 of 5#1\r\nDensity is'; 'top EU markets held ' x 'top EU markets held '; text has other drawing running through). Check it by eye before it goes out.",
+   "[REVIEW] MD (blocking, data): Slide 7's chart plots 'Flink: top 5 EU markets' (bar labelled 4), 'Getir: Spain, Italy, Turkey' (bar labelled 3) and 'Zapp: UK premium' (bar labelled 1). Slide 4 says 'Flink is positioned in 4 EU markets, Getir in 3 and Zapp in 1 today.' Flink's value is stated as 4 EU markets on slide 4 and 'top 5 EU markets' on slide 7 \u2014 one quantity, two definitions, on consecutive pages. The footnote on slide 7 concedes 'Competitor presence in the target cores is from the vendor scenario on slide 3; an independent EU market-structure source is still needed.' Fix: Pick one basis and carry it to both slides: if the count is 'EU markets positioned in', say 4/3/1 on both; if it is 'top 5 EU markets', show 4 of 5 as a share ('Flink: 4 of top 5'). Reconcile the axis values to the slide 4 figures and label the axis 'EU markets positioned in, 2026'.",
+   "[REVIEW] MD (blocking, storyline): Decision-critical facts rest on unidentified single sources. Slide 7: 'Source: productdatascrape.com, EU Q-com consolidation; Flink acquires Gorillas assets in 4 markets, boardinfinity.com'. Slide 9: 'The three-player-end-2027 outcome is the vendor scenario the pilot is bought against, not a board forecast; the source is a single vendor blog, undated' and 'Source: icoderzsolutions.com... researchandmarkets.com'. Slide 10 adds two more anonymous URLs. A corporate-development claim about who holds which catchments, and a 2026 acquisition, cannot be sourced to an unnamed vendor blog and a scraper site. Slide 10 also contradicts this by saying 'four very different P&Ls; icoderzsolutions.com', sources the reference decks call out as aggregators. Fix: Replace the slide 7 and 9 source lines with primary sources: the Flink/Gorillas transaction announcement or filing with its date, and a named European competitor-structure source for market counts. Where only a secondary source exists, label the figure 'vendor scenario, unverified' on the chart itself, not only in the footnote. Cite primary sources for the 2 December 2026 rule (slide 8 already does this \u2014 keep it).",
+   "[REVIEW] MD (major, content): 'Flink holds 4 of the top 5 EU markets' and 'Getir is #1 in Spain, Italy and Turkey' are asserted with no source line on the page, and Turkey is not an EU market - the same slide's headline is 'EU markets each player is positioned in today' on slide 4 where the same three players hold 4, 3 and 1. The two presentations of the same fact must reconcile. Fix: Put one sourced, EU-only table on slides 4 and 7 naming the markets Flink, Getir and Zapp actually hold, with the source and date, and drop 'Turkey' or label it non-EU reference only; carry the same 4/3/1 into slide 7's title.",
+   "[REVIEW] MD (major, content): The 'Cost stack' box reads 'Cost per order is procurement' \u2014 the text is truncated mid-sentence in the rendered page. The same five-line list ('procurement, dark store, picking and packing, delivery and marketing divided by orders') appears in full on slide 6 and is reproduced again on slide 7. The page is restating the cost lines instead of advancing the build-or-buy test. Fix: Complete or cut the box. If it stays, state the test, not the list: 'Cost stack: greenfield build requires the full five-line European cost stack, which Phase 0 has not yet built \u2014 that is the cost of doing it ourselves'."
+  ],
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    },
+    {
+     "form": "text_points",
+     "kind": null,
+     "annotations": [],
+     "label": "Argument in words",
+     "visual": "text_points",
+     "pattern": "text:points",
+     "arch": "argument_only",
+     "why": "problem_list fits argument in words (0.30)"
+    }
+   ],
+   "pattern_drawn": "chart+cards"
+  },
+  "alternatives": [
+   {
+    "label": "Two columns of words",
+    "visual": "twocol"
+   },
+   {
+    "label": "Argument in words",
+    "visual": "text_points"
+   }
+  ]
+ },
+ {
+  "id": "s6",
+  "node": "6",
+  "archetype": "table_focus",
+  "title": "EU rules from 2 December 2026 push delivery labour toward fixed cost",
+  "title_prov": [
+   "F15",
+   "F16",
+   "F17"
+  ],
+  "subtitle": "EU platform-worker rules, in force from 2 December 2026; what each step does to the pilot's cost stack",
+  "table": {
+   "columns": [
+    "Step",
+    "What the rule says",
+    "What it does to the pilot's cost stack"
+   ],
+   "rows": [
+    [
+     {
+      "lead": "1. Verify",
+      "bullets": [
+       {
+        "text": "Every EU country must verify and ensure the correct employment status of platform workers",
+        "prov": [
+         "F15"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Status is checked, not assumed",
+      "bullets": [
+       {
+        "text": "The check sits with the country and applies to the rider fleet the pilot would use",
+        "prov": [
+         "F15"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Delivery labour moves toward a fixed cost",
+      "bullets": [
+       {
+        "text": "Riders on payroll are paid whether or not an order arrives, so cost per order falls only with volume",
+        "prov": [
+         "F15"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "2. Presume",
+      "bullets": [
+       {
+        "text": "A person working through a platform is regarded as an employee if the platform controls and directs the work",
+        "prov": [
+         "F16"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Control decides the status",
+      "bullets": [
+       {
+        "text": "Routing, slots and ratings are control, so the default answer is employment",
+        "prov": [
+         "F16"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "The pilot must model the full employee case",
+      "bullets": [
+       {
+        "text": "Model every rider as an employee, with European payroll inputs to be sourced, and no self-employment saving",
+        "prov": [
+         "F16"
+        ]
+       }
+      ]
+     }
+    ],
+    [
+     {
+      "lead": "3. Prove",
+      "bullets": [
+       {
+        "text": "The platform, not the worker, carries the burden of proving the relationship is genuine self-employment",
+        "prov": [
+         "F17"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "The burden sits with us",
+      "bullets": [
+       {
+        "text": "The operator pays to defend the status, and the downside lands on the operator",
+        "prov": [
+         "F17"
+        ]
+       }
+      ]
+     },
+     {
+      "lead": "Attached-to-retail is the hypothesis under test",
+      "bullets": [
+       {
+        "text": "Existing store staff and infrastructure may keep labour cost variable; gate 1 decides it",
+        "prov": [
+         "F17"
+        ]
+       }
+      ]
+     }
+    ]
+   ],
+   "highlight_rows": [
+    2
+   ],
+   "size": 12
+  },
+  "takeaway": {
+   "text": "**The rule raises labour cost for every operator, so the rule does not by itself decide who wins.** The pilot must model a full employee case with European payroll inputs to be sourced, and test attached-to-retail against micro-dark-store inside gate 1."
+  },
+  "bullets": [
+   {
+    "text": "Attached-to-retail uses existing store staff and infrastructure, the structure most likely to keep labour cost variable.",
+    "prov": [
+     "F17"
+    ]
+   },
+   {
+    "text": "The pilot's cost stack must include a fully employed rider line before any scale decision.",
+    "prov": [
+     "F16",
+     "F17"
+    ]
+   }
+  ],
+  "source": {
+   "text": "European Commission, Gig economy: rights of platform workers reinforced, 2 December 2026",
+   "prov": [
+    "F15",
+    "F16",
+    "F17"
+   ]
+  },
+  "footnotes": [
+   "The cost of reclassification is not quantified in the facts; the pilot must model a full employee case with European payroll inputs to be sourced."
+  ],
+  "notes": "Three steps, in order. Countries verify status, control creates a presumption of employment, and the platform carries the burden of proof. The practical effect is that delivery labour stops being a per-order variable cost and becomes a fixed payroll line, so cost per order only falls with volume. That makes density the deciding variable, not the rule itself, because the rule hits every operator. The format choice is what the pilot must test: attached-to-retail uses store staff and infrastructure and is the structure most likely to keep labour cost variable, but that is a hypothesis. The board should require the pilot to model a full employee case before any scale decision.",
+  "section": "The risks and enablers",
+  "section_icon": "shield",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'Attached-to-retail is the hypothesis under test: Existing store staff and infrastructure may keep labour cost variable; gate 1 decides it' \u2014 'may' is not evidence, and no figure or source shows that attached-to-retail k; 'The rule raises labour cost for every operator, so the rule does not by itself decide who wins' \u2014 the reason does not support the conclusion that the rule does not decide who wins; 'The pilot must model a full employee case with European payroll inputs to be sourced' \u2014 no European payroll figure is given, so the cost impact is unquantified. What it tells them now: \"EU platform-worker rules in force from 2 December 2026 push delivery labour toward fixed cost, so the pilot must model a full employee case and test attached-to-retail against micro-dark-store inside \". It was planned to say: \"Reclassification moves labour cost from variable to fixed; the pilot must model a 100% case\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[synthesis] the headline only describes the data (\"EU rules from 2 December 2026 push delivery labour toward fixed cost\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\").",
+   "[look] overlap: title 'EU rules from 2 December 2026 push delivery labour toward fixed cost' overlapping the yellow slide-number tag '#8' -> Move the title down or the tag aside so the title text is not covered.",
+   "[REVIEW] Senior partner (blocking, storyline): The title 'EU rules from 2 December 2026 push delivery labour toward fixed cost' describes the rule; it does not say what it means for the decision. The so-what ('The rule raises labour cost for every operator, so the rule does not by itself decide who wins') sits in the body and is the actual insight. Fix: Retitle slide 8: 'Reclassification hits every operator equally; attached-to-retail is the only format that keeps labour variable.' Cut the 'What the rule says' column to one line per step and give the body over to the \u20ac/order implication of the fully employed rider line.",
+   "[REVIEW] MD (blocking, data): The headline describes the rule instead of saying what it means: 'EU rules from 2 December 2026 push delivery labour toward fixed cost'. The page's own body already contains the insight \u2014 'The rule raises labour cost for every operator, so the rule does not by itself decide who wins' \u2014 and never says it in the title; the body then asks the board to 'model a full employee case with European payroll inputs to be sourced', which is a work item, not a decision. Fix: Retitle slide 8 to the insight: 'Reclassification raises every operator's labour cost equally, so the pilot's edge is variable labour \u2014 attached-to-retail, not gig'. Cut the second bullet under the takeaway, which repeats the title's own point."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "table:panel"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s7_waiting_risk",
+  "node": "7",
+  "archetype": "grid",
+  "layout": "thirds",
+  "look": "panel",
+  "title": "Waiting is not free: a later entrant must buy density, sites and customers at once.",
+  "title_prov": [
+   "F5",
+   "F8",
+   "F22"
+  ],
+  "parts": [
+   {
+    "type": "table",
+    "heading": "What each route buys, and what it costs",
+    "table": {
+     "columns": [
+      "Question",
+      "Enter now with a gated pilot",
+      "Wait until after 2027"
+     ],
+     "rows": [
+      [
+       "Catchment access",
+       "Phase 0 confirms which Tier-1 cores are still free; a foothold in 2-3 cores while the market is fragmented",
+       "Flink leads 4 of the top 5 EU markets and Getir is #1 in Southern Europe, so the best cores are taken first"
+      ],
+      [
+       "Density and cost",
+       "The pilot measures orders per square kilometre and builds the cost stack that sets the density threshold",
+       "Entrenched players spread fixed store costs over a larger order base; a later entrant starts below that density"
+      ],
+      [
+       "Evidence",
+       "Produces the European cost per order, contribution margin and density threshold the facts do not give today",
+       "Leaves the same gaps in place, with less time to close them"
+      ],
+      [
+       "Capital",
+       "Spend is bounded by the gates; capital stops if a gate fails",
+       "A later entry must buy density, sites and customers at once, so the capital at risk is larger"
+      ]
+     ],
+     "highlight_rows": [
+      0
+     ],
+     "size": 12
+    }
+   },
+   {
+    "type": "stats",
+    "heading": "What the wait costs, in the facts we have",
+    "items": [
+     {
+      "value": "\u20b97.5 lakh",
+      "label": "monthly fixed cost per dark store, paid whether or not orders come",
+      "prov": [
+       "F18"
+      ]
+     },
+     {
+      "value": "3 years",
+      "label": "setup amortisation inside that fixed cost",
+      "prov": [
+       "F4"
+      ]
+     },
+     {
+      "value": "10-30 min",
+      "label": "delivery window a later entrant must match",
+      "prov": [
+       "F23"
+      ]
+     },
+     {
+      "value": "higher",
+      "label": "capital need once regulation and density are bought late",
+      "prov": [
+       "F22"
+      ]
+     }
+    ]
+   },
+   {
+    "type": "callout",
+    "text": "**The facts do not quantify the cost of waiting, so the board is weighing strategic risk, not a modelled net present value.** Stop trigger: if Phase 0 finds the target cores already served by three scaled players and no partnership or acquisition route below the grocer's own build cost, the pilot does not proceed."
+   }
+  ],
+  "source": {
+   "text": "icoderzsolutions.com, Quick Commerce Unit Economics: Costs, Break-Even & Profits; researchandmarkets.com, Europe Dark Store Market Outlook, 2030",
+   "prov": [
+    "F4",
+    "F18",
+    "F22",
+    "F23"
+   ]
+  },
+  "footnotes": [
+   "The three-player end-2027 outcome is the vendor scenario the pilot is bought against, not a board forecast; the source is a single vendor blog, undated.",
+   "The facts do not quantify the cost of waiting or the cost of a phased entry, so no cost-of-waiting comparison is shown."
+  ],
+  "notes": "This page sets the risk of doing nothing against the risk of moving. The table compares the two routes on the same four questions: catchment access, density and cost, evidence, and capital. A gated pilot buys a foothold in two or three Tier-1 cores while the market is still fragmented, measures orders per square kilometre, and produces the European cost per order, contribution margin and density threshold the facts do not give us today. Waiting means entering later against Flink, Getir and Zapp, who already hold the cores and spread fixed store costs over a larger order base. The honest position is that the cost of waiting is not quantified, so the board is weighing strategic risk, not a modelled net present value. The stop trigger is on the page.",
+  "section": "The risks and enablers",
+  "section_icon": "brain",
+  "_qa": [
+   "[fill] too dense for a balanced slide: at most 4-5 bullets per list and about 60-110 words on the slide; move secondary detail to 'notes'",
+   "[fill] every stat value is a figure ('0', '140', '+1.5 pts'), never a word such as 'None' or 'All': say it with its number, or move it to the label of another stat",
+   "[read] a client reading this slide cold would not follow it: '\u20b97.5 lakh - monthly fixed cost per dark store, paid whether or not orders come' \u2014 this is an Indian source-market figure used in a slide about EU entry, with no European equivalent given; 'higher - capital need once regulation and density are bought late' \u2014 'higher' has no label of what it measures, by how much, or for which period; 'The facts do not quantify the cost of waiting, so the board is weighing strategic risk, not a modelled net present value' \u2014 the reason does not support the conclusion that the board should enter now rather than wait. What it tells them now: \"Waiting is not free: a later entrant must buy density, sites and customers at once, so the board is weighing strategic risk rather than a modelled net present value, and the deck recommends entering n\". It was planned to say: \"Waiting until after 2027 risks pre-empted catchments and a larger catch-up build\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[variety] the big number 10-30 min is already a big number on slide 5; show a different measure here, or drop it",
+   "[tie] Monthly fixed cost benchmark (\u20b9 lakh) is given as \u20b97.5 lakh, \u20b95.2 lakh across slides 6, 9; use one value and one precision everywhere: Slide 6's own chart sums staff 3.2 + rent 2.0 + setup 1.2 + utilities 0.6 + technology 0.5 = \u20b97.5 lakh; the \u20b95.2 lakh figure is only the staff+rent subtotal, so the full five-line benchmark is \u20b97.5 lakh.",
+   "[look] crowded: the table 'What each route buys, and what it costs' with columns 'Question', 'Enter now with a gated pilot', 'Wait until after 2027' -> Reduce the amount of text in each table cell or widen the table so cells are not packed so tightly.",
+   "[look] crowded: the four stat boxes '\u20b97.5 lakh', '3 years', '10-30 min', 'higher' -> Increase spacing between the stat boxes and their captions so they don't touch.",
+   "[REVIEW] Senior partner (major, data): The \u20b97.5 lakh tile imports a source-market (Indian) fixed-cost structure into a European decision. The footnote says the three-player end-2027 outcome is a 'single vendor blog, undated', which is the source the whole competitive-window argument rests on. Slide 1's cover promises 'December 2026' board material; neither figure is decision-grade. Fix: Delete the \u20b97.5 lakh tile \u2014 it cannot be used for a European gate. Replace the competitive-window footnote with the primary source (the consolidators' own releases or filings giving market count and date), or label slide 9's right panel 'structure only, not a European figure' on the page face, not in 6pt footnote text.",
+   "[REVIEW] Senior partner (major, layout): The body is four oversized tiles ('\u20b97.5 lakh', '3 years', '10-30 min', 'higher') where three carry no decision value and 'higher' is not a number at all. On a five-column comparison table page, the right panel is decoration. Fix: Cut to the two figures that matter \u2014 the delivery window the entrant must match (10-30 min, sourced) and the setup amortisation inside fixed cost \u2014 and give the reclaimed space to the stop trigger, which is currently the least prominent element on the page.",
+   "[REVIEW] MD (major, content): The 'What the wait costs, in the facts we have' panel lists cost drivers - 'monthly fixed cost per dark store, paid whether or not orders come', 'setup amortisation inside that fixed cost', 'delivery window a later entrant must match', 'capital need once regulation and density are bought late' - with no figures. The title 'Waiting is not free' asserts a cost the page does not quantify, and the note concedes 'The facts do not quantify the cost of waiting' so 'the board is weighing strategic risk, not a modelled net present value'. Fix: Either source the two numbers that make the title true - dark-store monthly fixed cost for a named European city and the incremental density required to match a priority player - or retitle to the supported claim: 'The cost of waiting is unquantified; the decision rests on strategic risk, and the stop trigger is X' - and show the stop trigger as a threshold, not a paragraph.",
+   "[REVIEW] MD (major, data): The right-hand tile '\u20b97.5 lakh' presents the same figure already shown on slide 6 ('The \u20b97.5 lakh a month is a source-market structure benchmark only'). Two consecutive slides carrying the identical number, neither of the two slides telling the board anything new about it. Worse, the tile is presented under 'What the wait costs, in the facts we have' while the footnote says 'The facts do not quantify the cost of waiting or the cost of a phased entry, so no cost-of-waiting comparison is shown' \u2014 the panel asks the reader to read a cost of waiting off a figure the footnote says is not one. Fix: Delete the '\u20b97.5 lakh' tile from slide 9 and keep it on slide 6 only, where it belongs with its structure caveat. Retitle the right panel on slide 9 to what it actually shows: 'What the facts measure, and what they do not'.",
+   "[REVIEW] MD (major, layout): '\u20b97.5 lakh' and 'higher' sit in equal-weight tiles under 'What the wait costs, in the facts we have'. 'higher' is not a number \u2014 it is the absence of one, given a number's typography. '3 years' and '10-30 min' are facts about the status quo, not about waiting. Three of the four tiles do not answer the panel's own question. Fix: Cut to two tiles that are facts about waiting as a route: 'Density: an entrant after 2027 buys orders per sq km already held by Flink/Getir/Zapp \u2014 unquantified' and 'Capital: a late entrant must fund stores plus customer acquisition plus regulatory conversion in one period \u2014 unquantified'. Drop '3 years' and '10-30 min'; the delivery-window figure already sits on slide 2."
+  ],
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "risk fits rows of issues with evidence (0.30)",
+    "third dense page in a row"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "grid:thirds:table+stats+callout"
+  },
+  "alternatives": []
+ },
+ {
+  "id": "s8",
+  "node": "8",
+  "archetype": "closing",
+  "title": "Approve a gated pilot in 2-3 Tier-1 cores, with three gates that can fail.",
+  "title_prov": [
+   "F5",
+   "F12",
+   "F13"
+  ],
+  "steps": [
+   {
+    "action": "Confirm catchments and build the cost stack.",
+    "detail": "Check whether the 2-3 Tier-1 cores are already served; if the cores are, the route becomes partnership or acquisition. Build the five-line cost stack from European inputs: rent per sqm, loaded hourly store and driver cost, average basket, orders per store per day.",
+    "milestones": [
+     "Catchment availability confirmed for each target core.",
+     "Cost stack built from European inputs, not Indian benchmarks.",
+     "Finance sets the gate 1 density and gate 2 margin thresholds."
+    ],
+    "prov": [
+     "F3",
+     "F4",
+     "F5",
+     "F12"
+    ]
+   },
+   {
+    "action": "Run the attached-to-retail pilot against a micro-dark-store comparison.",
+    "detail": "Both formats run in the same core, on the same basket and delivery radius, so cost per order and orders per square kilometre are directly comparable. The attached format uses existing store staff and infrastructure; the micro format stands alone.",
+    "milestones": [
+     "Cost per order and orders per square kilometre reported monthly.",
+     "AI workstream tracks promotion incrementality, waste as a share of COGS, and catchment contribution margin."
+    ],
+    "prov": [
+     "F3",
+     "F4",
+     "F5",
+     "F11",
+     "F13"
+    ]
+   },
+   {
+    "action": "The board reads the gates and decides scale, hold or exit.",
+    "detail": "Gate 1: orders per square kilometre at or above the density Finance sets. Gate 2: contribution margin at or above the hurdle rate Finance sets, for two consecutive quarters. Gate 3: the scale decision.",
+    "milestones": [
+     "Finance sets the gate 1 density and gate 2 margin thresholds.",
+     "The board decides scale, hold or exit at gate 3."
+    ],
+    "prov": [
+     "F5",
+     "F13"
+    ]
+   }
+  ],
+  "source": {
+   "text": "Shipsy, Quick commerce unit economics 2026: four dark store models, four very different P&Ls; icoderzsolutions.com, Quick Commerce Unit Economics: Costs, Break-Even & Profits; boardinfinity.com, Quick Commerce Unit Economics and Dark Stores; European Commission, Gig economy: rights of platform workers reinforced",
+   "prov": [
+    "F3",
+    "F4",
+    "F5",
+    "F11",
+    "F12",
+    "F13",
+    "F15",
+    "F16",
+    "F17"
+   ]
+  },
+  "footnotes": [
+   "Finance sets the gate 1 density and gate 2 margin thresholds from the management accounts; the pilot does not start until both are set.",
+   "Pilot envelope: capex per store for an attached-to-retail and a micro-dark-store format is not in the facts. [GAP: European dark-store capex per sqm and spend-to-gate-1 budget]"
+  ],
+  "notes": "This is the ask. Three phases, three gates, and every gate is a number Finance sets from the management accounts, so each gate can be passed or failed. Phase 0 is the cheapest and the most important: if the target cores are already served, the whole route changes to partnership or acquisition. Phase 1 runs the two formats side by side on the same basket and radius, so we learn which cost structure matches the demand curve. Phase 2 is the decision point. The pilot envelope is the one number we still need.",
+  "section": "What it means for the reader",
+  "section_icon": "flag",
+  "_qa": [
+   "[read] a client reading this slide cold would not follow it: 'Gate 1: orders per square kilometre at or above the density Finance sets' \u2014 no figure is given for the density threshold, so the gate cannot be judged; 'Finance sets the gate 1 density and gate 2 margin thresholds' \u2014 no figure is given for the gate 2 margin threshold; 'AI workstream tracks promotion incrementality, waste as a share of COGS, and catchment contribution margin' \u2014 no reason is given for why these three metrics matter to the scale, hold or exit decision. What it tells them now: \"The recommendation is to approve a gated pilot in 2-3 Tier-1 cores with three gates that can fail: confirm catchments and build the cost stack, run attached-to-retail against micro-dark-store, and let\". It was planned to say: \"Approve a gated pilot in 2-3 Tier-1 cores; gates use the board's own baselines\". Rewrite so a reader who was not in the room understands the point and why it matters; keep the exhibit and the sourced figures",
+   "[repeat] \"Gate 1: orders per square kilometre at or above the density Finance sets. Gate 2\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[repeat] \"Finance sets the gate 1 density and gate 2 margin thresholds.\" says again what this slide already says: one fact in one place; a callout adds the so-what",
+   "[layout] Slide 10 could not be laid out cleanly after 1 automatic attempt (text is cut off or ends mid-sentence: 'ibution margin at or above the grocer's own hurdle rate for\u2026'. Give it room, or shorten it to a whole sentence). Check it by eye before it goes out.",
+   "[look] crowded: the three gate columns 'Confirm catchments and build the cost stack', 'Run the attached-to-retail pilot against a micro-dark-store comparison', 'The board reads the gates and decides scale, hold or ex -> Shorten the bullet text in each column or add more horizontal spacing between the three columns.",
+   "[REVIEW] Senior partner (blocking, content): The ask is unbounded. 'Approve a gated pilot in 2-3 Tier-1 cores' names no budget, no duration, no owner and no date. Gate 1 is 'orders per square kilometre at or above the density Finance sets'; gate 2 is 'margin thresholds' Finance sets. A gate whose threshold does not exist cannot fail and cannot be approved. Fix: Put a bounded number on the page: pilot budget \u20acXB-\u20acXC over X months across the 2-3 named cores, before the board is asked to approve. Give each gate a threshold and an owner/date: 'Gate 1: orders per sq km >= X, set by CFO by [date]; Gate 2: contribution per order >= \u20acX; Gate 3: exit/scale decision on [date].' If X cannot be sourced internally, name the largest number that can be committed now and mark it as the cap.",
+   "[REVIEW] MD (blocking, storyline): The three gates have no thresholds. Slide 10 says 'Gate 1: orders per square kilometre at or above the density Finance sets' and 'Finance sets the gate 1 density and gate 2 margin thresholds from the management accounts; the pilot does not start until both are set.' Gate 3 is 'the board decides scale, hold or exit'. A gate whose pass level is set later by the same team that wants the spend is not a gate, and the deck's own argument (slide 6: 'No European cost per order exists') is that the number does not exist yet \u2014 so the pilot can only be gated on cost-stack completion and a maximum capital, not on a margin threshold nobody can source. Fix: Restate on slide 10: 'Gate 1: European five-line cost stack delivered and audited by [owner], [date], with each line sourced to a European input. Gate 2: cost per order at pilot volume measured against the Phase 0 stack, stop if it exceeds \u20acX. Gate 3: board decision scale/hold/exit on [date]'. If \u20acX cannot be sourced, say explicitly 'no benchmark exists; gate 2 is a build-and-report milestone, not a pass/fail' and tell the board that is what it is approving.",
+   "[REVIEW] MD (blocking, storyline): No owner and no date on any of the three actions. 'Confirm catchments and build the cost stack', 'Run the attached-to-retail pilot', 'The board reads the gates' \u2014 no name, no deadline, no reporting cadence. The deck's own footnote says 'Finance sets the gate 1 density and gate 2 margin thresholds' but Finance is a department, not an accountable person, and no date is given. Fix: Give each of the three actions an owner and a date on the page: e.g. 'Head of Strategy confirms catchment availability for each target core by [date]', 'CFO delivers the Phase 0 cost stack by [date]', 'Board gate review [date]'. Use the December 2026 paper date as the anchor for realistic intervals.",
+   "[REVIEW] Senior partner (major, content): The closing page has no owner and no dates. 'Finance sets the gate 1 density and gate 2 margin thresholds' \u2014 which person, by when? 'The board reads the gates and decides scale, hold or exit at gate 3' \u2014 at what date? Fix: Add a dated action bar across the foot of slide 10: 'CFO sets gate 1 density and gate 2 margin thresholds by [date]; COO confirms catchment availability by [date]; Phase 0 European cost stack delivered [date]; board gate-3 decision [date].' Every action gets a name and a date."
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": [],
+   "pattern_drawn": "closing"
+  },
+  "alternatives": []
+ }
+]

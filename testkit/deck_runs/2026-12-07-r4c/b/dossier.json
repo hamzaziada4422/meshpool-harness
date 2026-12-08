@@ -1,0 +1,155 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Whether a mid-size European grocer should launch quick commerce, and if so how",
+  "market": {
+   "name": "Quick commerce (grocery delivery)",
+   "geography": "Europe"
+  },
+  "questions": [
+   "Which European markets have proven quick-commerce unit economics at scale, and which are still subsidy-dependent?",
+   "What basket size, order frequency, and delivery cost per order are needed to break even in a mid-size grocer's catchment areas?",
+   "How do Getir, Gorillas, Flink, and Zapp post-consolidation economics compare with supermarket-operated models like Tesco Whoosh or Carrefour Sprint?",
+   "What share of a mid-size grocer's existing customers would cannibalise in-store trips versus represent incremental demand?",
+   "What capex and dark-store or store-picking model fits a mid-size grocer's balance sheet, and what is the payback period?",
+   "How are European labour rules, rider classification, and urban delivery regulations changing the cost base for quick commerce?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which European markets have proven quick-commerce unit economics at scale, and which are still subsidy-dependent?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What basket size, order frequency, and delivery cost per order are needed to break even in a mid-size grocer's catchment areas?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How do Getir, Gorillas, Flink, and Zapp post-consolidation economics compare with supermarket-operated models like Tesco Whoosh or Carrefour Sprint?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of a mid-size grocer's existing customers would cannibalise in-store trips versus represent incremental demand?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What capex and dark-store or store-picking model fits a mid-size grocer's balance sheet, and what is the payback period?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How are European labour rules, rider classification, and urban delivery regulations changing the cost base for quick commerce?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Delivery_Hero"
+   ],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "Country specific and economic requirements, including employment legislation and social security, increase the complexity of the rider management as part of the own delivery services. (Source: en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28; https://en.wikipedia.org/wiki/Delivery_Hero)",
+   "passage": "S7.p43",
+   "source": "en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28",
+   "url": "https://en.wikipedia.org/wiki/Delivery_Hero",
+   "tier": 3,
+   "research": true,
+   "question": "How are European labour rules, rider classification, and urban delivery regulations changing the cost base for quick commerce?"
+  },
+  {
+   "id": "F4",
+   "text": "Non-compliance with regulatory requirements may lead to higher rider costs and possible non-compliance fines. (Source: en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28; https://en.wikipedia.org/wiki/Delivery_Hero)",
+   "passage": "S7.p43",
+   "source": "en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28",
+   "url": "https://en.wikipedia.org/wiki/Delivery_Hero",
+   "tier": 3,
+   "research": true,
+   "question": "How are European labour rules, rider classification, and urban delivery regulations changing the cost base for quick commerce?"
+  },
+  {
+   "id": "F5",
+   "text": "Delivery Hero's national subsidiaries (Foodora, Foodpanda, etc.) usually classify their workers as independent contractors and not employees. (Source: en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28; https://en.wikipedia.org/wiki/Delivery_Hero)",
+   "passage": "S7.p41",
+   "source": "en.wikipedia.org, Delivery Hero - Wikipedia, 2012-09-28",
+   "url": "https://en.wikipedia.org/wiki/Delivery_Hero",
+   "tier": 3,
+   "research": true,
+   "question": "How are European labour rules, rider classification, and urban delivery regulations changing the cost base for quick commerce?"
+  }
+ ],
+ "changes": [],
+ "open": [
+  "Which European markets have proven quick-commerce unit economics at scale, and which are still subsidy-dependent?",
+  "What basket size, order frequency, and delivery cost per order are needed to break even in a mid-size grocer's catchment areas?",
+  "How do Getir, Gorillas, Flink, and Zapp post-consolidation economics compare with supermarket-operated models like Tesco Whoosh or Carrefour Sprint?",
+  "What share of a mid-size grocer's existing customers would cannibalise in-store trips versus represent incremental demand?",
+  "What capex and dark-store or store-picking model fits a mid-size grocer's balance sheet, and what is the payback period?"
+ ],
+ "seconds": 53.5,
+ "failures": [
+  {
+   "what": "search: Getir Gorillas Flink Zapp economics post-consolidation",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Mojeek: Mojeek answered 403; Brave: Brave answered 429; DuckDuckGo: could not reach it, timed out; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: online grocery incremental demand cannibalization",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Brave: Brave is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: Tesco Whoosh economics vs quick commerce",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: dark store capex model mid-size grocer",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "search: grocery micro-fulfillment investment payback",
+   "why": "search failed: Yahoo: Yahoo answered 500; Bing: unrelated results; metasearch: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co; Mojeek: Mojeek is resting after a rate limit; Brave: Brave is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "https://quickbooks.intuit.com/global/login/?msockid=00769de0e79d637806a685c8e6f062af",
+   "why": "could not reach quickbooks.intuit.com: The read operation timed out"
+  },
+  {
+   "what": "https://quickbooks.intuit.com/global/login/?msockid=33cb863b8a8e6b7b0a0b9e138bc16a3c",
+   "why": "could not reach quickbooks.intuit.com: The read operation timed out"
+  },
+  {
+   "what": "https://quickbooks.intuit.com/global/login/?msockid=0e6b0f4c8c68646c283f17648d736503",
+   "why": "could not reach quickbooks.intuit.com: The read operation timed out"
+  }
+ ]
+}

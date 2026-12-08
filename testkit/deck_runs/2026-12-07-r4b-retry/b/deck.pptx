@@ -1,0 +1,15 @@
+Auto-merging app/engines/research/library.py
+Auto-merging app/meshpool_harness/web.py
+Auto-merging app/tests/test_search_chain.py
+CONFLICT (content): Merge conflict in app/tests/test_search_chain.py
+Auto-merging docs/dev/FLAGS.md
+CONFLICT (content): Merge conflict in docs/dev/FLAGS.md
+Automatic merge failed; fix conflicts and then commit the result.
+merge conflict: using the deck branch as it is (it carries the integration branch up to its last merge)
+== diagnostic
+todesk, Inc.", "short": "Autodesk", "ticker": "ADSK", "exchange": "US-listed (SEC filer)", "country": "US", "market_symbol": "ADSK", "ir_site": "", "guessed": true}], "xbrl_facts": ["Autodesk, Inc. shares outstanding 208.0M shares at 2026-11-19 (10-Q filed 2026-11-25; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/", "Autodesk, Inc. long-term debt $3.48B at 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/769397/000076939726000", "Autodesk, Inc. revenue $6.14B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; http", "Autodesk, Inc. net income (loss) $1.55B for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edg", "Autodesk, Inc. capital expenditure $44.0M for the period 2026-02-01 to 2026-10-31 (10-Q filed 2026-11-25; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; h", "... 17 total"], "market_facts": ["Autodesk (ADSK) share price $237.82 at close on 2026-12-07 (Yahoo Finance daily close; https://finance.yahoo.com/quote/ADSK)", "Autodesk (ADSK) 52-week closing range $187.72 to $301.39 to 2026-12-07 (Yahoo Finance; https://finance.yahoo.com/quote/ADSK)", "Autodesk (ADSK) beta 0.76 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.co"], "web_search": {"read": 2, "failures": []}}
+
+preflight: ok [True, ''] ['/Applications/Meshpool.app/Contents/Resources/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice', 'MH_SOFFICE']
+== deck b
+{"key": "b", "ok": false, "error": "RuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.", "seconds": 8, "spend_usd": 0.0, "calls": 0, "review_rounds": null, "verdict": null, "icons_per_slide": null, "research": {"companies": [], "questions": 0, "found": 0, "facts": 0, "failures": []}}
+

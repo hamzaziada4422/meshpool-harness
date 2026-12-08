@@ -1,0 +1,251 @@
+{
+ "key": "a",
+ "prompt": "deck on autodesk for our IC, should we own it",
+ "code": "~/mh-deckbench-round/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "answer": "Built deck.pptx: 10 slides, in the company look (colours, fonts, logo), checked after rendering. Checks that did not fully pass: shapes sit on the layout grid; blocks line up and fill the page; no number the sources do not support (9 items; the details are in qa.json next to the deck). You asked for 24.4x on slide 1, but I could not find where it comes from, so I left it in. Which file should I take it from, or should I take it out? Storyboard: 4 review rounds before any slide was written, not signed off; research answered 1 of 36 reviewer questions with 2 sourced facts. Review panel after 5 rounds: Senior partner 6.5/10: revise, top issue: Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck  (slide 2, 'What the price already assumes' table, first row); MD 6.3/10: revise, top issue: Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24 (slide 2 vs slide 4 (and slide 1)). Not signed off: 20 open issues (9 blocking), among them slide 2, 'What the price already assumes' table, first row: Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck is underwriting on. Every other page uses 24.4x ($238.38 / $9.77). The slide therefore shows two multiples for the same stock on the same deck, and the 32.5x contradicts the page's own headline; slide 6, footnote, final two sentences: 'The issuer credit rating and outlook are not in hand; obtaining them is a logged research request.' This page is the pegging slide for the CP rollover risk argument, and it is missing the one input that determines the roll risk \u2014 the rating. The body then asserts 'it keeps the paper easy to roll' off a Prime-2 with no issuer rating behind it; slide 7: The page promises a return build (4.1% yield + 2.5% buyback + ~3% growth = 9.6% vs 5.00% 10-year) and shows nothing: no bars, no waterfall, no chart. The whole balance of the body is the title, then white space. A title over an empty page is not a slide; slide 3 (agenda): The agenda is seven numbered sections over the bottom half of the page with the top two-thirds empty. It also names section titles ('The valuation', 'The cash engine') rather than the claim each section proves. This is a reader aid, not evidence, and it is the only page in the deck with no visual. The rest are in qa.json. Not ready to send: 9 slides not ready: slide 1 (a calculation on the page does not hold); slide 2 (a calculation on the page does not hold); slide 4 (a calculation on the page does not hold); slide 5 (a calculation on the page does not hold); slide 6 (a calculation on the page does not hold); slide 7 (the slide is empty under its title) ....",
+ "artifacts": [
+  "~/mh-deckbench-round/out/2026-12-07-r3b/a/work/deck.pptx"
+ ],
+ "seconds": 1282,
+ "spend_usd": 0.4103,
+ "calls": 145,
+ "tokens": {
+  "in": 1126375,
+  "cached": 434176,
+  "cache_write": 0,
+  "out": 195972,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 0.4103,
+ "unpriced_calls": 0,
+ "by_model": {
+  "deepseek-v4.1-flash": {
+   "calls": 145,
+   "cost": 0.4103,
+   "in": 1126375,
+   "out": 195972
+  }
+ },
+ "totals_raw": {
+  "in": 1126375,
+  "cached": 434176,
+  "cache_write": 0,
+  "out": 195972,
+  "reasoning": 0,
+  "calls": 145,
+  "cost": 0.4102662419999999,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.17713043999999983,
+  "list_calls": 145,
+  "budget_cost": 0.4102662419999999
+ },
+ "review_rounds": 5,
+ "status": "revise",
+ "verdict": "Senior partner 6.5/10: revise, top issue: Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck  (slide 2, 'What the price already assumes' table, first row); MD 6.3/10: revise, top issue: Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24 (slide 2 vs slide 4 (and slide 1))",
+ "scores": [
+  5.71,
+  6.39,
+  5.96,
+  6.09,
+  4.95
+ ],
+ "open_issues": [
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2, 'What the price already assumes' table, first row",
+   "issue": "Row reads 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x'. 238.38 / 7.33 = 32.5, but that is a nine-month EPS, not the annualized figure the deck is underwriting on. Every other page uses 24.4x ($238.38 / $9.77). The slide therefore shows two multiples for the same stock on the same deck, and the 32.5x contradicts the page's own headline.",
+   "fix": "Rewrite the row to '238.38 / 9.77 annualized diluted EPS = 24.4x; 9.77 is nine-month diluted EPS of $7.33 at 12/9'. Delete the 32.5x figure. Add 'annualized from nine months, before the seasonally larger Q4' to the footnote to match the label already on slide 4.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 6, footnote, final two sentences",
+   "issue": "'The issuer credit rating and outlook are not in hand; obtaining them is a logged research request.' This page is the pegging slide for the CP rollover risk argument, and it is missing the one input that determines the roll risk \u2014 the rating. The body then asserts 'it keeps the paper easy to roll' off a Prime-2 with no issuer rating behind it.",
+   "fix": "Source the issuer rating and outlook (Moody's/S&P action date) before this page ships. If it cannot be sourced inside the review window, retitle the page to 'The $1B CP draw is cheap today; the roll risk turns on the issuer rating' and replace the two bullets with (a) '4.30% minus 4.23% T-bill = 7bp'; (b) 'Maturity under 365 days; $1.00B must be rolled or refinanced'; (c) 'Issuer rating not yet sourced \u2014 logged research item, gates the size increase.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The page promises a return build (4.1% yield + 2.5% buyback + ~3% growth = 9.6% vs 5.00% 10-year) and shows nothing: no bars, no waterfall, no chart. The whole balance of the body is the title, then white space. A title over an empty page is not a slide.",
+   "fix": "Draw the build as a stacked bar or waterfall: earnings yield 4.1%, buyback accretion 2.5%, growth ~3%, total 9.6%, with a labelled 5.00% 10-year reference line and the 4.6pt spread bracketed. Plot each labelled component as the source footnote states it (24.4x multiple, $9.77 annualized EPS, $1.25B repurchases on 208.0M shares, ~3% growth flagged as estimate). Then correct the title: 4.1 + 2.5 + 3.0 = 9.6 is the sum, so the title must say the components add to 9.6%, not that the build 'includes' a rounded total.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "No governing thought page. The machine check is right: the deck opens on the cover, then goes to a grid of assumptions (\"Own ADSK at $238.38: the multiple pays for margin durability, not growth\") without an executive summary that states the answer, the size, the stop and the return in one place.",
+   "fix": "Insert an executive summary as page 2: \"Own ADSK at $238.38, sized 2-3% of the portfolio, hard stop at 22.0% operating margin, expected return 9.6% versus the 5.00% 10-year.\" Four supporting points, one per argument: multiple needs only margin durability, not re-acceleration; cash conversion above 100% funds the buyback; balance sheet levered but liquid with a $1B CP roll to watch; pricing power is the open risk, gated by the add-gate on slide 9.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 vs slide 4 (and slide 1)",
+   "issue": "Slide 2 states 'Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x' while slides 1, 4 and 7 carry the same price against annualized EPS of $9.77 at 24.4x. 238.38 / 7.33 = 32.5x; 238.38 / 9.77 = 24.4x. Both are arithmetically correct but they are the same quantity on the same page run, and slide 2's own right-hand tile prints '24.4x Annualized EPS of $9.77' directly beside the 32.5x claim.",
+   "fix": "On slide 2, relabel the first row: 'The multiple | Nine-month diluted EPS of $7.33 on a $238.38 price is 32.5x on the reported nine months, 24.4x on annualized EPS of $9.77 \u2014 the basis used throughout this deck.' Or delete the 32.5x cell entirely and keep only 24.4x; do not leave two multiples for the same stock in one page.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 5, figure 04 and the retained-cash bar",
+   "issue": "The bridge does not hold against its own labels. The chart shows 1.99 \u2192 (0.04) \u2192 1.95 \u2192 (1.25) \u2192 0.70, but slide 5's own bullet 04 says 'the $1.68B of cash on hand covers only 1.3 times the $1.25B spent on buybacks in nine months' \u2014 that is a different story from the bridge and belongs on slide 6. More importantly, 1.99 \u2212 1.25 \u2212 0.04 = 0.70, so the bridge foots, but the deck nowhere shows what happened to the other 0.70 and the title claims 'leaving $0.70B retained', which is a residual of two line items, not capital allocation.",
+   "fix": "Keep the bridge as the arithmetic (it internally foots). Cut bullet 04 from slide 5 (it restates slide 6's liquidity point) and replace it with the so-what: '$0.70B retained on $1.95B FCF is retained because buybacks consumed 64% \u2014 at this pace the $1.68B cash pile funds the program for about four more quarters at unchanged price.' Label the retained bar as a residual, not an allocation decision.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 1 and slide 4 vs the model",
+   "issue": "Slide 1's headline '24.4x annualized EPS, 27.5% operating margin' and slide 4's 'At $238.38 the market pays 24.4x annualized EPS' both rest on nine-month EPS of $7.33 multiplied by 12/9. The deck's own footnote on slide 4 says '24.4x = $238.38 / $9.77 annualized diluted EPS (nine-month diluted EPS of $7.33 annualized at 12/9)'. Autodesk's fiscal Q4 is seasonally its largest; annualizing nine months at 12/9 without flagging the seasonality overstates the base. The house lesson is explicit: do not annualise a partial-period figure without addressing seasonality.",
+   "fix": "On slides 1, 2, 4 and 8, label the multiple '24.4x annualized (nine months annualized at 12/9; not a full-year estimate)' and add the sourced full-year consensus EPS as the reference basis in the source footnote. Do not headline 24.4x as the underwriting multiple without the seasonality caveat.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 7",
+   "issue": "Title promises a return build ('4.1% earnings yield plus buybacks and growth builds a 9.6% return') over an empty body: no waterfall, no table, no bars. Only the source footnote carries the arithmetic (4.1% + 2.5% + ~3% = 9.6% vs 5.00% 10-year). A title over a blank page is not a slide.",
+   "fix": "Put the build on the page as four labelled bars or a stacked column: earnings yield 4.1% (drawn as 1 / 24.4x), buyback accretion +2.5%, growth +3.0%, total 9.6%, with the 5.00% 10-year drawn as a reference line and the 4.6pt gap labelled. Cite the footnote values as the sources for each bar.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 9 vs slide 10",
+   "issue": "Slide 9 says the decisive input is missing: 'Pricing power, not growth, decides the position: three answers are still missing', and the table's Owner column is blank for 'AI exposure?' ('\u2014', 'not in the source'). Slide 10 then asks the committee to 'Buy ADSK at $238.38, sized at 2-3% of the portfolio' now. You cannot ask for a position on the page after the one that says the deciding evidence does not exist.",
+   "fix": "Make slide 10's step 1 conditional and dated, matching the analysis's own gate: 'Initiate 2-3% subject to the deal team confirming price-versus-seat mix by the Q2 FY27 meeting; defer the add until then.' Or move the three open questions ahead of the recommendation so the ask rests on the answers already given.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3 (agenda)",
+   "issue": "The agenda is seven numbered sections over the bottom half of the page with the top two-thirds empty. It also names section titles ('The valuation', 'The cash engine') rather than the claim each section proves. This is a reader aid, not evidence, and it is the only page in the deck with no visual.",
+   "fix": "Either delete the agenda and let slide 2 carry the executive summary, or replace it with a one-page 'answer and evidence map' that lists each argument's claim and cites the slide that proves it. If kept as an agenda, add a returned column to the right: 'Argument 1 \u2014 the market prices a compounder, not a growth stock; slide 4'. Do not ship an empty third of a page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, body panel",
+   "issue": "The body restates the title and the table. 'The company's $1B draw is cheap today, but it matures within 365 days and must be rolled' is the title verbatim, and 'Prime-2 is the second-highest short-term grade: it keeps the paper easy to roll' is the 'What it means' column of the table quoted back. The so-what for the IC is missing: what does the $1.00B draw do to net debt and coverage today, and what happens at the roll if the rating slips a notch?",
+   "fix": "Replace the two bullets with a single so-what line: '$1.00B drawn against $1.90B cash and marketable securities and $3.48B long-term debt \u2014 the CP position is a monitoring item, not a disqualifier, and it is the first place a liquidity shock shows up. Gate any size increase above 3% on the issuer rating staying Prime-2 or better.' Use only the figures already on the page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5, left half",
+   "issue": "The waterfall chart is drawn correctly but the four callout panels on the right duplicate the chart's own labels. Panel 01 restates the 1.99 minus 0.04 to 1.95 arithmetic the bars already compute; Panel 03 restates the $1.25B repurchase bar. That is a half page of text doing a chart's job, and the chart is drawn at a scale where the $0.04 capex bar is a sliver.",
+   "fix": "Keep the waterfall at full left width and use the right half for the two so-what bullets only: (a) 'Free cash flow is 1.2x the $1.69B of operating income \u2014 earnings understate the cash the business generates'; (b) '$1.25B of repurchases retire ~2.5% of shares in nine months with no dividend paid \u2014 capital return, not growth, is the EPS driver.' Put the arithmetic in the source footnote, not in three panels beside the bars that already show it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 9",
+   "issue": "The page asks the board to initiate today while its own right-hand box says \"Further buying waits on the three answers above, each tied to the add-gate on slide 10,\" and the AI-exposure row carries a dash for \"What would settle it\" and no owner. This is the page that most needs a named owner and a real date, and it has neither.",
+   "fix": "Make the ask conditional and dated: \"Initiate 2-3% at $238.38; add only after the Research desk delivers the price-versus-seat split and the AI-native revenue-at-risk estimate by Q2 FY27.\" Fill the two dashes: name the Research desk as owner of the AI-exposure work and put a date on the row. The blank dash is a hole in the argument.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 8",
+   "issue": "The title reads as a description of the table's output (\"A 22% margin stop costs 18% of the position at a constant multiple\") rather than the decision it proves. The page's real content -- the stop is what caps the loss, and each margin point is worth 3.6% -- is buried in the body bullets.",
+   "fix": "Retitle to state the decision: \"The 22% stop caps the loss at 18% of the position; without it the 20.0x re-rating case costs 26%.\" Keep the table and the three right-hand panels; they already carry the argument. Delete the duplicated bullet \"Each point of operating margin is worth about 3.6%\" from the lower-left box since the same figure is in the right-hand Arithmetic panel.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 10",
+   "issue": "Actions carry no real dates. Column 3 says \"At each earnings date\" -- a cadence, not a date. Column 2 says \"Present to the IC by Q2 FY27\" -- a quarter, not a date. Column 1 has no owner at all. The standard for a closing page is action, owner, dated gate.",
+   "fix": "Give every action a name and a date: 1) Deal team executes the buy at or below $238.38 by 19 December 2026. 2) Research desk presents the price-versus-seat and AI-native findings to the IC by 30 April 2027 (or the first earnings date after). 3) CFO executes the 22.0% stop -- first review at the Q3 FY27 earnings date. 4) Treasurer reviews each CP maturity; next roll date on the $1B draw. 5) IC confirms at the Q2 FY27 meeting.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The page says the 20.0x re-rating case \"is anchored to the 52-week low of $187.72\" -- a price-to-price anchor, not a peer- or precedent-derived multiple. The house lesson is explicit: do not draw a directional conclusion from a multiple with no peer or precedent support.",
+   "fix": "Source the 20.0x against named CAD/design-software comparables or precedent transactions, or label it plainly as a judgment scenario and remove the word 're-rating' from the panel heading. If it stays, the title must not lean on it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 1 and 10",
+   "issue": "The storyline is inverted: the cover states the price and multiple but not the sized thesis, and the close states the ask for the first time. The house lesson says put the governing thought and the ask on the cover.",
+   "fix": "Move the ask to the cover: \"Initiate 2-3% of the portfolio at $238.38; hard stop at 22.0% operating margin; expected return 9.6% versus the 5.00% 10-year; add only on pricing-power evidence.\" Then slide 10 becomes next steps, not the first place the reader meets the recommendation.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2",
+   "issue": "Slide 2 is where the answer and its so-what must sit, and the headline 'Own ADSK at $238.38: the multiple pays for margin durability, not growth' is the right thesis, but the page leads with 'What the price already assumes' as a five-row table and puts the decision in a box at the bottom right, with no return, no stop level in the body, and no downside size. 'The open question' row says 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified' \u2014 and the page still asks for 'approve a 2-3% position at $238.38'.",
+   "fix": "Restructure slide 2 as the executive summary: headline unchanged, then four tiles \u2014 the answer (own, 2-3%), the entry ($238.38), the stop (22.0% operating margin \u2192 18% loss of position per slide 8), the return (9.6% base per slide 7), and one line: 'the open question is priced, not ignored.' Move the 'what the price already assumes' rows to slide 4.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2, 'The open question' row and slide 9",
+   "issue": "The deck concedes on slide 2 that 'the research team could not decompose growth into price versus seats, so AI-native pricing risk is unquantified', then slide 9 is titled 'Pricing power, not growth, decides the position: three answers are still missing' and slide 10 says 'add only when margin holds and pricing power is proven'. That is internally coherent for the add-gate, but the 2-3% initiation is sized off the same unquantified risk with no downside scenario that prices the pricing-power shock.",
+   "fix": "On slide 2, state the sizing logic explicitly in one line: '2-3% so that the 22.0% margin stop caps the loss at 0.5% of the portfolio (18% of a 2-3% position).' Add a priced bear row to slide 8: 'pricing shock \u2192 margin to 22.0% \u2192 EPS ~$7.80 \u2192 position \u221218% \u2192 \u22120.5% of portfolio.' Then the initiation is sized, not asserted.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The title is an insight ('the bet is margin durability') but the body bullets are three restated numbers ('Nine months of revenue of $6.14B annualize to $8.19B, and net income of $1.55B annualizes to $2.03B'; 'Nine-month diluted EPS of $7.33 annualizes to $9.77, so the $238.38 price pays 24.4x earnings'; 'Operating income of $1.69B on revenue of $6.14B is a 27.5% operating margin and a 25.2% net margin'). Nothing compares the multiple to anything \u2014 no comp, no history, no growth-implied read.",
+   "fix": "Replace bullets 2 and 3 with the comparison the title needs: '24.4x annualized EPS against mid-single-digit implied growth (beta 0.76) is a compounder multiple, not a growth multiple; at 27.5% operating margin and 25.2% net margin the multiple is defensible only if margin holds.' Keep the $6.14B / $8.19B / $1.69B / $2.03B figures in the labelled side tiles, not in the prose.",
+   "persona": "md"
+  }
+ ],
+ "deck_path": "~/mh-deckbench-round/out/2026-12-07-r3b/a/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Autodesk, Inc.",
+    "ADSK",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 11,
+  "facts": 50,
+  "failures": [
+   "{'what': 'https://manage.autodesk.com/', 'why': 'too many redirects from manage.autodesk.com'}",
+   "{'what': 'https://www.autodesk.com/company/newsroom/corporate-info/executive-bios', 'why': 'HTTP 403 from https://www.autodesk.com/company/newsroom/corporate-info/executive-bios (the site blocks autom",
+   "{'what': 'https://www.autodesk.com/?msockid=10209ca5b6e162472e23848db76663fc', 'why': 'HTTP 403 from https://www.autodesk.com/?msockid=10209ca5b6e162472e23848db76663fc (the site blocks automated readi",
+   "{'what': 'https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/', 'why': 'HTTP 403 from https://www.marketbeat.com/stocks/NASDAQ/ADSK/competitors-and-alternatives/ (the site bloc",
+   "{'what': 'https://csimarket.com/stocks/competitionSEG2.php?code=ADSK', 'why': 'could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer cer",
+   "{'what': 'https://csimarket.com/stocks/ADSK-Competitors', 'why': 'could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ss"
+  ]
+ }
+}

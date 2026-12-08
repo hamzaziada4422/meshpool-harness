@@ -1,0 +1,54 @@
+{
+ "metasearch": {
+  "error": "WebError: free metasearch: ConnectError: ConnectError('error sending request for url (https://www.startpage.com/) > client error (Connect) > tcp co",
+  "s": 4.4
+ },
+ "Bing": {
+  "ok": 5,
+  "first": "https://www.autodesk.com/?msockid=0282f7bb232d63302adfef932201623c",
+  "s": 2.5
+ },
+ "Yahoo": {
+  "error": "WebError: Yahoo answered 500",
+  "s": 1.3
+ },
+ "Brave": {
+  "error": "WebError: Brave answered 429",
+  "s": 1.5
+ },
+ "DuckDuckGo": {
+  "error": "WebError: could not reach html.duckduckgo.com: timed out",
+  "s": 24.2
+ },
+ "Mojeek": {
+  "error": "WebError: Mojeek answered 403",
+  "s": 0.2
+ },
+ "Wikipedia": {
+  "ok": 5,
+  "first": "https://en.wikipedia.org/wiki/HP_Inc.",
+  "s": 0.5
+ },
+ "https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=ADSK": {
+  "status": 403
+ },
+ "https://query1.finance.yahoo.com/v7/finance/quote?symbols=ADSK": {
+  "status": 429
+ },
+ "https://en.wikipedia.org/wiki/Autodesk": {
+  "status": 200
+ },
+ "https://investors.autodesk.com/": {
+  "status": 403
+ },
+ "https://csimarket.com/": {
+  "error": "WebError: could not reach csimarket.com: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)"
+ },
+ "search()": [
+  "https://en.wikipedia.org/wiki/HP_Inc.",
+  "https://en.wikipedia.org/wiki/Salesforce",
+  "https://en.wikipedia.org/wiki/Brown_%26_Brown",
+  "https://en.wikipedia.org/wiki/Nvidia",
+  "https://en.wikipedia.org/wiki/Lowe%27s"
+ ]
+}

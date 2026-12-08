@@ -138,3 +138,5 @@ Answer **yes** to each question:
 - [ ] Are the downside, floor and any crossover calculated and labelled?
 - [ ] Is any missing evidence visible, with the recommendation made conditional where necessary?
 - [ ] Does the closing specify the motion, owners, timing, dependencies and triggers?
+- A multiple must use a full-year (or trailing twelve month) figure: "nine-month EPS of $7.33 on a $238 price is 32.5x" is wrong, annualise or use TTM ("24x TTM EPS of $9.77"). State the period next to every per-share figure and keep it identical on every slide.
+- Never ship a slide whose body is empty or only one chart of identical values (ten bars of 1): replace it with the argument in words and numbers, or cut it.

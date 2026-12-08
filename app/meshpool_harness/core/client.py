@@ -297,6 +297,10 @@ class LiveClient:
                 self._n429 = 0                                    # a success resets the 429 backoff
                 self._check_silent_cut(model, send, sent_tools, r, win)
                 _log_event(task_id, role, model, r)
+                if os.environ.get("MH_LLM_TRACE"):            # every prompt and reply, for tracing a run (local file)
+                    from meshpool_harness.core import llm_trace
+                    llm_trace.record(task_id=task_id, role=role, model=model, messages=send, reply=r,
+                                     started=t_start, extra=ex2)
                 return r
             except RuntimeError as e:
                 last = e

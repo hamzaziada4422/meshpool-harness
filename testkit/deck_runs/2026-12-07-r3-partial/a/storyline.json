@@ -1,0 +1,243 @@
+{
+ "governing_thought": "Own Autodesk at $239.07: 24.5x annualized diluted EPS of $9.77 and 18.8x annualized operating cash flow of $2.65B is not cheap on earnings, but the 5.3% cash flow yield clears the 5.02% 10-year by 28bp, and the billing transition moves cash timing, not demand.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "Autodesk (ADSK): initiate a $25M position at $239.07",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F20",
+    "F25",
+    "F11",
+    "F3"
+   ],
+   "needs": "Cover states the action and the entry only: initiate a $25M position in Autodesk at $239.07, a judgment size. One-line footer: market capitalisation $49.73B on 208.0M shares, 24.5x annualized diluted EPS of $9.77. Date December 2026. No argument blocks."
+  },
+  {
+   "node": "1",
+   "section": "The answer",
+   "section_no": "1",
+   "section_icon": "check",
+   "title": "Own it: the transition overhang is timing, not a broken business",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F5",
+    "F6",
+    "F9",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F20",
+    "F25",
+    "F54",
+    "F55",
+    "F63",
+    "F59",
+    "F61"
+   ],
+   "needs": "Governing thought as title; one point per section in order (what we pay, what the transition does, what could go wrong); metrics panel with $49.73B market cap, 24.5x annualized EPS, 18.8x annualized OCF, 5.3% cash flow yield; decision line: approve a $25M position at $239.07, stop at $175 (18x annualized EPS, -26%), review gate at the FY27 Q1 filing on current RPO ($5.24B, -4%)."
+  },
+  {
+   "node": "2",
+   "section": "What we pay",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "We pay 24.5x annualized EPS and 18.8x cash flow for 32% cash conversion",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "multiples",
+   "evidence": [
+    "F5",
+    "F6",
+    "F9",
+    "F11",
+    "F12",
+    "F13",
+    "F14",
+    "F20",
+    "F25"
+   ],
+   "needs": "Exhibit: the earnings and cash bridge on one basis, 9M FY26 annualized (x4/3) and labelled as such: revenue $8.19B, net income $2.07B, operating cash flow $2.65B, capex $59M, net PP&E $127M, market cap $49.73B. Argument blocks: the two multiples with their arithmetic ($239.07 / $9.77 annualized diluted EPS = 24.5x; $49.73B / $2.65B annualized OCF = 18.8x), the cash conversion (32% of revenue to OCF on $127M of net fixed assets), and the return on equity shown both ways: 54% annualized simple ($2.07B / $3.82B) and about 25-30% seasonally adjusted, with the bridge being the deferred-revenue-heavy fourth quarter. The adjusted figure is the one used later. One primary and one secondary multiple, used on every later slide."
+  },
+  {
+   "node": "3",
+   "section": "What we pay",
+   "section_no": "2",
+   "section_icon": "scale",
+   "title": "Cash flow yield of 5.3% clears the 5.02% 10-year by 28bp; the 4.1% earnings yield does not",
+   "archetype": "grid",
+   "visual": "two charts",
+   "intent": "deviation",
+   "evidence": [
+    "F9",
+    "F7",
+    "F6",
+    "F25",
+    "F24",
+    "F20",
+    "F21",
+    "F22"
+   ],
+   "needs": "Left chart: two series only, annualized operating cash flow $2.65B over market cap $49.73B = 5.3% against the 10-year Treasury 5.02%, with the 28bp gap drawn as the annotation. Right chart: where the price sits in its own 52-week range, $187.72 to $301.39 with $239.07 marked. Takeaway: the cash yield clears the 10-year by 28bp and the price sits 21% below the 52-week high; the earnings yield on annualized EPS is 4.1%, below the 10-year, so the case rests on cash flow and growth, not on the earnings multiple. Footnote: beta 0.75 against the S&P 500, so the required return to hold on the spread alone is low; the 13-week bill at 4.23% is context only."
+  },
+  {
+   "node": "4",
+   "section": "What we pay",
+   "section_no": "2",
+   "section_icon": "users",
+   "title": "No sourced peer set yet, so the 24.5x multiple rests on Autodesk's own cash conversion",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "multiples",
+   "evidence": [
+    "F20",
+    "F25",
+    "F11",
+    "F9",
+    "F12",
+    "F13",
+    "F14",
+    "F21"
+   ],
+   "needs": "Big numbers: 24.5x annualized diluted EPS of $9.77, 18.8x annualized operating cash flow of $2.65B, 32% of revenue converting to OCF, $127M of net fixed assets. Beside them, the honest position: the deck has no dated peer multiple set, so the multiple is defended by the cash conversion and the 52-week range ($187.72 to $301.39), not by a comp. Takeaway: the multiple is a judgment anchored to the business's own cash economics; a dated peer pull is the first research request before the position is increased."
+  },
+  {
+   "node": "5",
+   "section": "What the transition does",
+   "section_no": "3",
+   "section_icon": "calendar",
+   "title": "The billing transition depresses reported billings while demand holds, and we cannot yet prove the second half",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "from_to",
+   "evidence": [
+    "F27",
+    "F28",
+    "F49",
+    "F50",
+    "F54",
+    "F55",
+    "F63",
+    "F64",
+    "F31"
+   ],
+   "needs": "Three rows on a dated timeline, each with its date: the transaction model change (FY24, F27, F28), annual billing of multi-year contracts and its effect on billings and cash collections (FY24 to FY27, F49, F50), and the guidance raise (F31: raising the mid-points of billings, revenue, margins, EPS and free cash flow). Columns 'What changes' and 'What it means for the IC'. The retention evidence sits here as the counterweight: net revenue retention approximated the top end of the 100% to 110% range and was slightly above it on a constant-currency basis as of 2026-07-31 (F63), and NR3 measures the year-over-year change in recurring revenue for customers that existed a year ago (F64). Takeaway: the mechanic is dated and the retention measure is above its range, but the seat or subscriber number that would separate timing from churn is not disclosed, so the demand half stays open and is tested on the risk page."
+  },
+  {
+   "node": "6",
+   "section": "What the transition does",
+   "section_no": "3",
+   "section_icon": "warehouse",
+   "title": "FY27 guide of $2.73B free cash flow already carries $3.6B of MaintainX",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F57",
+    "F58",
+    "F37",
+    "F66",
+    "F67",
+    "F5",
+    "F9",
+    "F7",
+    "F42"
+   ],
+   "needs": "Big numbers from the company's own November 2026 outlook: full-year billings $8.60B to $8.65B, non-GAAP operating margin 39.2% to 39.3%, GAAP operating margin about 27%, free cash flow $2,725M to $2,750M, all including MaintainX. Acquisition line: MaintainX, announced 28 May 2026, an all-cash transaction valued at about $3.6B net of cash and debt (F37, F66), funded with approximately $1.6B of cash on hand and $2.0B of additional borrowing (F67); it contributes about $60M of second-half FY27 revenue and $70M of billings, with the organic raise higher than that. Beside them: nine-month revenue $6.14B plus the fourth-quarter range gives the full-year range exactly, and management states cash, cash flows and the revolver cover at least 12 months. Takeaway: the guidance is the company's, dated November 2026, and it already carries the acquisition."
+  },
+  {
+   "node": "7",
+   "section": "What the transition does",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "MaintainX was funded, not shoe-horned: $3.6B via $1B notes, $1B commercial paper and cash",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F37",
+    "F66",
+    "F67",
+    "F38",
+    "F39",
+    "F17",
+    "F19",
+    "F4",
+    "F18",
+    "F8",
+    "F3",
+    "F20",
+    "F25",
+    "F10",
+    "F26",
+    "F43"
+   ],
+   "needs": "From-to rows on one basis: the $3.6B MaintainX consideration (F37, F66) funded by $1.0B of notes issued 2026-09-10 (F38), $1.0B of commercial paper outstanding at 2026-10-31 at a 4.30% weighted-average rate (F17, F19), and cash on hand (F67); the notes repaid an outstanding term loan (F39). Closing balance: long-term debt $3.48B at 2026-10-31 (F4), against cash and equivalents $1.68B (F8) and total cash, equivalents and marketable securities $1.90B (F18). Capital return beside it: $1.25B repurchased in the nine months to 2026-10-31 (F10), funded from annualized operating cash flow $2.65B less capex $59M, about $2.59B; the $1B scaling rule (4.18M shares, 2.01% of the count, or $4.81 per share as a dividend) is a labelled footnote, not a proposed amount, and the filing shows no change to the buyback programme (F43). Takeaway: the deal is funded from cash, notes and commercial paper, and the balance sheet carries it."
+  },
+  {
+   "node": "8",
+   "section": "What could go wrong",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "Same earnings, three multiples: 18x is $175.86, 24x is $234.48, 30x is $293.10",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "risk",
+   "evidence": [
+    "F11",
+    "F20",
+    "F21",
+    "F53",
+    "F54",
+    "F55",
+    "F63",
+    "F64",
+    "F65",
+    "F24",
+    "F44",
+    "F45"
+   ],
+   "needs": "Exhibit: the same annualized diluted EPS of $9.77 held flat under three multiples, each labelled a judgment band and not a forecast: 18x = $175.86, 26% below today; 24x = $234.48, 2% below today; 30x = $293.10, 23% above today. The 52-week low $187.72 sits between the bear and base cases. Argument blocks: what forces the bear case (flagship AutoCAD and AutoCAD LT sales falling without a matching rise in collections, and RPO down 10% on the prior fourth quarter at $7.43B with current RPO $5.24B down 4%), the retention test (net revenue retention was slightly above the 100% to 110% range at 2026-07-31, but the company warns that changes in attrition may not show in results until future periods, and no seat or subscriber number is disclosed, so the timing-versus-churn question is settled only at the FY27 Q1 filing), and the rate path (a 100bp rise puts the 10-year at 6.02%, above the 5.3% cash flow yield, so the spread inverts and the position loses its carry). Exit trigger: exit if current RPO falls again at the FY27 Q1 filing or if the 10-year moves above 6%. Callout: the bear case is a 26% drawdown, so size the position to survive it."
+  },
+  {
+   "node": "9",
+   "section": "Next steps",
+   "section_no": "5",
+   "section_icon": "target",
+   "title": "Approve $25M at $239.07, stop at $175, review at the FY27 Q1 filing",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F20",
+    "F25",
+    "F11",
+    "F21",
+    "F54",
+    "F55",
+    "F63",
+    "F59",
+    "F61",
+    "F42",
+    "F24"
+   ],
+   "needs": "One boxed decision line: approve a $25M position in Autodesk at $239.07, a stop at $175 (the bear case at 18x annualized EPS), and a review gate at the FY27 Q1 filing. Steps, each with an owner and a dated milestone after December 2026: place the order at $239.07; confirm the liquidity position against management's 12-month statement; test current RPO ($5.24B, -4%) and net revenue retention at the FY27 Q1 filing; test the free cash flow range against the $2,725M to $2,750M outlook; report at the following board meeting. Watch items checklist: current RPO, the 10-year yield against the 6% trigger, and the seat or subscriber count if management begins to disclose it. The $25M is a judgment size, labelled as such on the page, and the same amount appears on the cover, the summary and here."
+  }
+ ],
+ "cut_to_fit_count": [
+  "No sourced peer set yet, so the 24.5x multiple rests on Autodesk's own cash conversion"
+ ]
+}

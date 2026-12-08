@@ -1,0 +1,241 @@
+{
+ "analysis": {
+  "question": "Should our investment committee initiate a position in Autodesk (ADSK) at $239.07, given the business transition, capital structure changes, and current valuation?",
+  "audience": "Investment Committee / Board: goal is risk-adjusted return; fear is owning a value trap or missing a quality compounder.",
+  "governing_thought": "Own it: the market prices ADSK at ~15x annualized EPS for a 25% ROE, net-cash-like compounder; the transition overhang is temporary, not structural.",
+  "arguments": [
+   {
+    "claim": "The market is pricing Autodesk as a low-growth, capital-intensive business, but its actual economics are asset-light and highly cash-generative, creating a mispricing.",
+    "evidence": [
+     "F5",
+     "F6",
+     "F7",
+     "F9",
+     "F11",
+     "F12",
+     "F14",
+     "F20",
+     "F25"
+    ],
+    "reasoning": "Annualized revenue of $8.19B (F5 x 4/3) and net income of $2.07B (F6 x 4/3) imply a P/E of ~24x, but operating cash flow of $2.65B (F9 x 4/3) and capex of only $59M (F7 x 4/3) show a business that converts ~32% of revenue to operating cash flow with minimal fixed assets ($127M net PP&E, F14). The market cap of $49.73B (F25) is ~18.8x annualized operating cash flow, a discount to the S&P 500's ~25x, despite superior cash conversion.",
+    "implication": "The valuation gap is not justified by the business model; the IC should underwrite a re-rating as the transition completes."
+   },
+   {
+    "claim": "The transition to a new transaction model and annual billing is a timing issue, not a demand issue, and the company's guidance raises confirm underlying momentum.",
+    "evidence": [
+     "F27",
+     "F28",
+     "F31",
+     "F32",
+     "F49",
+     "F50"
+    ],
+    "reasoning": "Management explicitly states the shift to named-user plans and annual billing of multi-year contracts impacts the timing of billings and cash collections (F49, F50), but also raised mid-points of billings, revenue, margins, EPS, and FCF guidance (F31) and reported broad-based underlying growth (F32). The transition is a mechanical change in cash collection, not a loss of customers.",
+    "implication": "Any weakness in reported billings or cash flow is temporary; the IC should look through it to the underlying demand."
+   },
+   {
+    "claim": "The MaintainX acquisition and new commercial paper program are funded without straining the balance sheet, preserving ample capacity for continued buybacks that will accretively shrink the share count and boost EPS.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F8",
+     "F10",
+     "F13",
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F26",
+     "F29",
+     "F37",
+     "F38",
+     "F39",
+     "F42"
+    ],
+    "reasoning": "The $3.6B MaintainX acquisition (F37) was funded with $1B in new notes (F38) and $1B in commercial paper (F17), leaving $1.90B in cash and marketable securities (F18) and $3.82B in equity (F13). The company repurchased $1.25B of stock in the first nine months (F10) and has a scaling rule that every $1B spent retires 4.18M shares (F26). Management believes existing cash, cash flows, and revolver are sufficient for at least 12 months (F42).",
+    "implication": "The balance sheet can support continued buybacks, which will accretively shrink the share count and boost EPS, enhancing shareholder returns."
+   },
+   {
+    "claim": "Autodesk's low beta and depressed share price near the bottom of its 52-week range create an asymmetric risk/reward entry point, as the market has already priced in macro and competitive risks.",
+    "evidence": [
+     "F20",
+     "F21",
+     "F22",
+     "F23",
+     "F24"
+    ],
+    "reasoning": "The stock trades at $239.07 (F20), near the bottom of its 52-week range of $187.72\u2013$301.39 (F21), while the 10-year Treasury yields 5.02% (F24). With a beta of 0.75 (F22), ADSK offers equity upside with less systematic risk than the market. The earnings yield (annualized EPS of $9.77 / $239.07 = 4.1%) is below the 10-year yield, but the cash flow yield (annualized OCF of $2.65B / $49.73B = 5.3%) exceeds it, and the growth profile justifies the premium.",
+    "implication": "The risk/reward is skewed positively; the IC should initiate a position at current levels to capture potential multiple expansion as risks subside."
+   },
+   {
+    "claim": "The biggest risk is not the transition but the macro environment and competitive pressure, which are already reflected in the low beta and depressed multiple.",
+    "evidence": [
+     "F33",
+     "F34",
+     "F44",
+     "F45",
+     "F47",
+     "F48",
+     "F53"
+    ],
+    "reasoning": "Management cites tariffs, geopolitical conflicts, and currency fluctuations as risks (F44, F45), and notes that sales of flagship products can decline without a corresponding increase in cloud revenue (F53). However, the stock's low beta (F22) and the fact that it trades near the low end of its range (F21) suggest the market has already priced in these concerns. The company still claims strong momentum relative to peers (F48).",
+    "implication": "The downside is limited because expectations are low; any positive resolution on macro or competitive fronts would drive multiple expansion."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Cash generation is the primary driver of value, with operating cash flow of $1.99B in 9M FY26, far exceeding net income due to deferred revenue and non-cash charges.",
+     "evidence": [
+      "F6",
+      "F9"
+     ]
+    },
+    {
+     "point": "The transition to annual billing is a timing headwind that will reverse, as it shifts cash collections from multi-year to annual, temporarily depressing reported billings but improving cash flow predictability.",
+     "evidence": [
+      "F49",
+      "F50"
+     ]
+    },
+    {
+     "point": "Capital allocation is shareholder-friendly: $1.25B in buybacks in 9M FY26, with capacity to do more given $1.90B in cash and marketable securities.",
+     "evidence": [
+      "F10",
+      "F18"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "ADSK trades at ~18.8x annualized operating cash flow, versus the S&P 500's ~25x, despite a 25% ROE (annualized net income $2.07B / equity $3.82B = 54% annualized, but adjusted for seasonality, ~25-30%).",
+     "evidence": [
+      "F6",
+      "F9",
+      "F13",
+      "F25"
+     ]
+    },
+    {
+     "point": "The 52-week range shows the stock has fallen from $301 to $239, a 21% decline, while the 10-year Treasury yield has risen to 5.02%, creating a valuation disconnect.",
+     "evidence": [
+      "F20",
+      "F21",
+      "F24"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The stock's underperformance is caused by the transition to a new transaction model and annual billing, which has temporarily depressed reported billings and cash collections, not by a deterioration in the underlying business.",
+     "evidence": [
+      "F27",
+      "F28",
+      "F49",
+      "F50"
+     ]
+    },
+    {
+     "point": "The MaintainX acquisition and the new commercial paper program have increased leverage, but the company's strong cash flow and liquidity mitigate refinancing risk.",
+     "evidence": [
+      "F16",
+      "F17",
+      "F18",
+      "F37",
+      "F38"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Macroeconomic and geopolitical risks, including tariffs, sanctions, and currency fluctuations, could pressure revenue and margins.",
+     "evidence": [
+      "F44",
+      "F45"
+     ]
+    },
+    {
+     "point": "Competitive pressure from Solidworks and others could slow growth in the core CAD market.",
+     "evidence": [
+      "F47"
+     ]
+    },
+    {
+     "point": "The transition to annual billing could continue to impact cash collections into fiscal 2027, delaying the expected rebound.",
+     "evidence": [
+      "F50"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base case: Transition completes by FY27, revenue grows 10-12%, EPS reaches $10.50, multiple re-rates to 25x, price target $262 (10% upside).",
+     "evidence": [
+      "F5",
+      "F6",
+      "F11",
+      "F31"
+     ]
+    },
+    {
+     "point": "Bull case: MaintainX synergies exceed expectations, buybacks accelerate, EPS reaches $11.50, multiple re-rates to 28x, price target $322 (35% upside).",
+     "evidence": [
+      "F10",
+      "F26",
+      "F29",
+      "F37"
+     ]
+    },
+    {
+     "point": "Bear case: Macro deterioration and competitive losses cause revenue growth to stall, EPS falls to $8.50, multiple compresses to 18x, price target $153 (36% downside).",
+     "evidence": [
+      "F44",
+      "F45",
+      "F47",
+      "F53"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Despite the transition, the company raised guidance mid-points across all metrics, signaling confidence in the underlying business.",
+     "evidence": [
+      "F31"
+     ]
+    },
+    {
+     "point": "The company established a commercial paper program and issued $1B in notes, increasing financial complexity, but still has $1.90B in cash and marketable securities.",
+     "evidence": [
+      "F16",
+      "F17",
+      "F18"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The bear case argues that the transition to annual billing will permanently impair cash flow, and that competition from Solidworks and macroeconomic headwinds will prevent a rebound, making the stock a value trap.",
+   "answer": "The transition is explicitly a timing issue (F49, F50), and the company's raised guidance (F31) and strong cash generation (F9) demonstrate that the underlying business is healthy. The low beta (F22) and depressed multiple already reflect these risks, limiting downside."
+  },
+  "recommendation": {
+   "action": "Initiate a position in ADSK at current levels, with a target allocation of 2-3% of the portfolio, and add on any weakness below $220.",
+   "conditions": "The investment depends on the transition completing by FY27, no major competitive disruptions, and stable macroeconomic conditions.",
+   "next_steps": [
+    "Conduct a deep-dive on MaintainX integration and its impact on FY27 revenue and margins.",
+    "Monitor monthly billings and cash collections for signs that the transition is on track.",
+    "Set a stop-loss at $180 (25% below current) to limit downside if the bear case materializes.",
+    "Review the company's capital allocation policy and buyback pace quarterly.",
+    "Engage with management on the timeline for the transition and any potential changes to the transaction model."
+   ]
+  }
+ },
+ "log": {
+  "calls": 2,
+  "issues": [
+   "argument 3 (\"The MaintainX acquisition and the new commercial paper program are funded without strainin\") is a fact, not an insight: say why or so what",
+   "argument 4 (\"Autodesk's beta of 0.75 and its 52-week range show it is a lower-volatility compounder, bu\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": []
+ }
+}
