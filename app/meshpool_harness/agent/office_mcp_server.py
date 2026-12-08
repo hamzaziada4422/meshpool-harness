@@ -323,10 +323,59 @@ def _peers_gate(request: str, files: list | None, tool: str) -> str | None:
         return None
 
 
+def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None, str]:
+    """A valuation ask that reaches make_spreadsheet starts the DCF engine itself, with no model call: for a company it
+    can find (Egypt, the Gulf) the engine downloads the statements, researches the assumptions and builds every tab
+    (forecast, DCF, bridge, reverse DCF, multiples, precedents) with live formulas. Edita, Dec 2026: both arms of the
+    head-to-head spent their money on research and left empty tabs, and the model never called the engine. A built file
+    comes back as the result and the model refines it; otherwise (None, fact pack) and the free build goes ahead with
+    the research pack in its brief. MH_DCF_SCAFFOLD=0 off."""
+    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or files:
+        return None, ""
+    from meshpool_harness.office_intent import valuation_job, valuation_target
+    asked = str(getattr(_CALL, "asked", None) or "") or request
+    if not (valuation_job(asked) or valuation_job(request)):
+        return None, ""
+    company, ticker, country = valuation_target(asked)
+    if not company:
+        company, ticker, country = valuation_target(request)
+    if not company:
+        return None, ""
+    local = _local_filings(country, ticker) and (country or not ticker or str(ticker).upper().endswith(
+        (".CA", ".SR", ".AD", ".DU", ".KW", ".QA")))
+    if local:
+        try:
+            r = dcf_from_scanned(company=company, ticker=ticker or None, country=country or None)
+            out, err = (r if isinstance(r, tuple) else (r, False))
+            if STILL_READING in str(out):         # still working: the same call again waits on the same work
+                return (str(out).replace("Call dcf_from_scanned again with exactly the same arguments",
+                        f"Call dcf_from_scanned(company={company!r}, ticker={ticker!r}, country={country!r}) again"),
+                        False), ""
+            if not err and "Saved the" in str(out):
+                return (f"The DCF engine built this valuation for you ({company}); make_spreadsheet was not needed. "
+                        + str(out) + "\nRefine it by calling dcf_from_scanned again with better inputs and sourced "
+                        "answers; keep this file as the deliverable and make the deck from it.", False), ""
+        except Exception as e:  # noqa: BLE001 - never stops the free build
+            swallowed(e, "office_mcp_server.scaffold.engine")
+    pack = ""
+    try:                                      # the research is deterministic and costs no model tokens
+        pack, perr = research_pack(company, ticker=ticker, country=country)
+        pack = "" if perr else str(pack)
+    except Exception as e:  # noqa: BLE001 - the build goes on without the pack
+        swallowed(e, "office_mcp_server.scaffold.pack")
+    return None, pack
+
+
 def make_spreadsheet(request: str, files: list | None = None, save_as: str | None = None):
     ask = _peers_gate(request, files, "make_spreadsheet")
     if ask:
         return ask, False
+    built, pack = _valuation_scaffold(request, files)
+    if built is not None:
+        return built
+    if pack:                                   # the free build starts from a finished fact pack, not a blank page
+        request = (request + "\n\nResearch already done for this company (use these facts, each with its source; do "
+                   "not search again):\n" + pack[:6000])
     return _engine("sheets", request, files, save_as)
 
 

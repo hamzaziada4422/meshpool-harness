@@ -760,3 +760,81 @@ def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_su
     assert {"mv_per_share", "pt_per_share", "weighted_value"} <= set(nm)
     errs = [(ws.title, c.coordinate, c.value) for ws in v.worksheets for r in ws.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("#")]
     assert not errs, errs
+
+
+# ---- a valuation ask that reaches make_spreadsheet starts the DCF engine itself (Edita head-to-head, Dec 2026) ------
+def test_valuation_target_reads_company_ticker_country():
+    from meshpool_harness.office_intent import valuation_target as vt
+    assert vt("Build a proper DCF valuation of Edita Food Industries (EFID.CA) in Excel, the way a bank would") == (
+        "Edita Food Industries", "EFID.CA", "Egypt")
+    assert vt("value Oriental Weavers") == ("Oriental Weavers", "", "")
+    assert vt("Build a DCF for Deere & Company (DE) and a deck")[:2] == ("Deere & Company", "DE")
+    assert vt("make a dcf in excel") == ("", "", "") and vt("what is CIB worth") == ("", "", "")
+
+
+def test_make_spreadsheet_on_a_valuation_ask_returns_the_engine_workbook(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    seen = {}
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: (seen.update(kw) or ("Saved the DCF workbook: /p/edita.xlsx.", False)))
+    monkeypatch.setattr(O, "_engine", lambda *a, **k: pytest.fail("the free build must not run"))
+    out, err = O.make_spreadsheet("Build a proper DCF valuation of Edita Food Industries (EFID.CA) in Excel")
+    assert not err and "/p/edita.xlsx" in out and "make_spreadsheet was not needed" in out
+    assert seen == {"company": "Edita Food Industries", "ticker": "EFID.CA", "country": "Egypt"}
+
+
+def test_a_valuation_the_engine_cannot_build_goes_on_as_a_free_build_with_the_fact_pack(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    got = {}
+    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("FACT PACK for " + company, False))
+    monkeypatch.setattr(O, "_engine", lambda eng, req, files, save_as=None: (got.update(req=req) or ("built", False)))
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: pytest.fail("a US ticker is not a local filing"))
+    assert O.make_spreadsheet("Build a DCF for Autodesk (ADSK) in Excel") == ("built", False)
+    assert "FACT PACK for Autodesk" in got["req"] and "do not search again" in got["req"]
+    # a failed engine build also falls through to the free build
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: ("Not built: no filings.", True))
+    got.clear()
+    assert O.make_spreadsheet("value Oriental Weavers")[0] == "built" and "FACT PACK" in got["req"]
+
+
+def test_scaffold_leaves_other_spreadsheets_and_the_switch_alone(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    called = []
+    monkeypatch.setattr(O, "_engine", lambda *a, **k: (called.append(a) or ("built", False)))
+    monkeypatch.setattr(O, "dcf_from_scanned", lambda **kw: pytest.fail("not a valuation"))
+    assert O.make_spreadsheet("a monthly budget tracker with formulas") == ("built", False)
+    monkeypatch.setenv("MH_DCF_SCAFFOLD", "0")
+    monkeypatch.setattr(O, "research_pack", lambda *a, **k: pytest.fail("off"))
+    assert O.make_spreadsheet("Build a DCF for Edita Food Industries (EFID.CA)") == ("built", False)
+
+
+def _wacc_book(tmp_path, rows):
+    from openpyxl import Workbook
+    from engines.valuation import dcf_md as MD
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "WACC"
+    for i, (lab, v) in enumerate(rows, 1):
+        ws.cell(i, 1, lab)
+        ws.cell(i, 2, v)
+    p = tmp_path / "w.xlsx"
+    wb.save(p)
+    return MD._Book(str(p), values=wb)
+
+
+def test_wacc_build_catches_double_tax_risk_free_as_debt_and_a_wacc_outside_its_parts(tmp_path):
+    from engines.valuation.dcf_substance import _wacc_build
+    ok = _wacc_book(tmp_path, [("Risk-free rate", 0.22), ("Pre-tax cost of debt", 0.26), ("Tax rate", 0.225),
+                               ("After-tax cost of debt", 0.26 * 0.775), ("Cost of equity", 0.31), ("WACC", 0.285)])
+    assert _wacc_build(ok)["status"] == "pass"
+    twice = _wacc_book(tmp_path, [("Risk-free rate", 0.05), ("Pre-tax cost of debt", 0.08), ("Tax rate", 0.25),
+                                  ("After-tax cost of debt", 0.08 * 0.75 * 0.75), ("WACC", 0.07)])
+    r = _wacc_build(twice)
+    assert r["status"] == "fail" and "twice" in r["detail"]
+    rf = _wacc_book(tmp_path, [("Risk-free rate", 0.22), ("Pre-tax cost of debt", 0.22), ("Tax rate", 0.225),
+                               ("After-tax cost of debt", 0.22 * 0.775), ("Cost of equity", 0.30), ("WACC", 0.26)])
+    assert "credit spread" in _wacc_build(rf)["detail"]
+    wild = _wacc_book(tmp_path, [("Pre-tax cost of debt", 0.10), ("After-tax cost of debt", 0.878), ("Cost of equity", 0.2),
+                                 ("WACC", 0.382)])
+    r = _wacc_build(wild)
+    assert r["status"] == "fail" and "above the pre-tax" in r["detail"]
+    assert _wacc_build(_wacc_book(tmp_path, [("Revenue", 5)]))["status"] == "pass"

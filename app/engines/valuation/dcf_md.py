@@ -90,6 +90,9 @@ ITEMS = [
     ("M37", "primary_method", "The conclusion names a primary method and says why, not an unexplained average of methods", "major"),
     ("M38", "football_complete", "The football field covers the DCF, trading comps, precedents, the 52-week range and the broker "
      "target range", "major"),
+    ("M39", "wacc_build", "The WACC build is arithmetically sound: after-tax cost of debt is the pre-tax rate times one minus the tax "
+     "rate (tax counted once), the cost of debt sits above the risk-free rate, and the WACC lies between the cost of debt and the "
+     "cost of equity", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -753,6 +756,9 @@ SCANNED_FIX = {
     "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
                   "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
                   "forecast starts from the current year with a stub.",
+    "wacc_build": "rebuild the WACC: after-tax cost of debt = pre-tax x (1 - tax rate) once, a pre-tax cost of debt above the "
+                  "risk-free rate (risk-free plus a credit spread, never the risk-free rate itself), and a WACC between the cost of "
+                  "debt and the cost of equity",
     "football_complete": "add the missing football-field rows: peers and precedents (peer_multiples, precedents), the 52-week "
                          "range (price_range_52w: low, high, source) and broker targets (broker_targets: low, median, high, "
                          "source); research_pack supplies the broker range.",

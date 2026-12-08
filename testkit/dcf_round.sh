@@ -1,10 +1,10 @@
 #!/bin/bash
 # One command for a DCF bench round on the Mac: fresh clone of the DCF branch, bench run (hard spend caps, DeepSeek from
 # the app's saved settings), scrub personal paths, commit and push the results with [skip ci].
-#   bash dcf_round.sh <round-name> <companies, e.g. adsk,orwe> <total-usd> <per-run-usd>
+#   bash dcf_round.sh <round-name> <companies, e.g. adsk,orwe> <total-usd> <per-run-usd> [raw] [builder-model]
 # Needs: the installed Meshpool app (its python and LibreOffice) and git push rights. Never commits app.log or .venv.
 set -u
-ROUND="${1:?round name}"; ONLY="${2:-adsk,orwe}"; TOTAL="${3:-4}"; PER="${4:-2}"; RAW="${5:-}"
+ROUND="${1:?round name}"; ONLY="${2:-adsk,orwe}"; TOTAL="${3:-4}"; PER="${4:-2}"; RAW="${5:-}"; MODEL="${6:-}"     # MODEL: the builder model for this run only, e.g. a strong one (the deck bench: Sonnet 7 vs flash 4)
 BRANCH="claude/project-thread-emfadz"
 APP="/Applications/Meshpool.app/Contents/Resources"
 DIR="$HOME/harvey/dcf-bench-$ROUND-$(date +%Y%m%d-%H%M%S)"
@@ -18,6 +18,11 @@ BENCH_HOME="$(mktemp -d "${TMPDIR:-/tmp}/meshpool-bench-XXXXXX")"
 for REAL in "$HOME/Library/Application Support/meshpool" "$HOME/Library/Application Support/Meshpool"; do
   [ -f "$REAL/meshpool.config" ] && cp "$REAL/meshpool.config" "$BENCH_HOME/meshpool.config" && break
 done
+if [ -n "$MODEL" ]; then            # the builder model, in the isolated settings only; the real settings stay as they are
+  touch "$BENCH_HOME/meshpool.config"
+  grep -v '^MH_MODEL=' "$BENCH_HOME/meshpool.config" > "$BENCH_HOME/cfg.tmp"; echo "MH_MODEL=$MODEL" >> "$BENCH_HOME/cfg.tmp"
+  mv "$BENCH_HOME/cfg.tmp" "$BENCH_HOME/meshpool.config"
+fi
 export MESHPOOL_HOME="$BENCH_HOME"
 env -u MESHPOOL_API_KEY -u MESHPOOL_BASE_URL PYTHONPATH="$PWD" \
   MH_SOFFICE="$APP/app/vendor/libreoffice/LibreOffice.app/Contents/MacOS/soffice" \
