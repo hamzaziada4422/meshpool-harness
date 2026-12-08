@@ -75,13 +75,15 @@ def _run(script: Path, out: Path, timeout: int = 150) -> tuple[bool, str]:
     return True, ""
 
 
-def lint_file(path: Path) -> list[tuple[int, str]]:
+def lint_file(path: Path, ask: str = "") -> list[tuple[int, str]]:
     """The kit's lint on a saved deck (in a clean process import: the script's own interpreter is not trusted)."""
     sys.path.insert(0, str(KIT.parent))
     try:
         import kit as K
         from pptx import Presentation
-        return K.lint(Presentation(str(path)))
+        from engines.forge import gates as G
+        prs = Presentation(str(path))
+        return K.lint(prs) + G.check(prs, ask)
     except Exception as e:  # noqa: BLE001 - a lint that cannot run is no finding
         return [(0, f"lint could not run: {type(e).__name__}")]
     finally:
@@ -125,7 +127,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             log(f"code deck round {k}: script failed: {err[-200:]}")
             msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")
             continue
-        issues = lint_file(pptx)
+        issues = lint_file(pptx, brief)
         score = None
         if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
             try:

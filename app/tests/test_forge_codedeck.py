@@ -146,3 +146,46 @@ def test_the_research_pack_becomes_sourced_facts():
     assert out[0]["id"] == "F40" and "2026-11-25" in out[0]["text"] and "sec.gov" in out[0]["text"]
     assert "median 300" in out[-1]["text"] and info["gaps"][0]["section"] == "news"
     assert PK.facts({"name": "X"}, 1, build=lambda *a, **k: 1 / 0)[1]["error"].startswith("ZeroDivisionError")
+
+
+def _deck(pages):
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    for i, rows in enumerate(pages, 1):
+        sl = K.frame(prs, "A real action title that says what this page proves about the business today", "Source: filing", i, len(pages))
+        K.table(sl, 0.5, 1.5, 8, [3, 2, 2], rows)
+    return prs
+
+
+def test_gates_catch_the_ceo_s_rejection_points():
+    from engines.forge import gates as G
+    ask = "Should Ferrari acquire Pirelli?"
+    prs = _deck([[["Measure", "Ferrari", "Pirelli"], ["EBITDA margin 2024A", "26.3% to 27.2%", "26.3% to 27.2%"]],
+                 [["a", "b", "c"], ["BUY Pirelli at 5.94 watch-list", "x", "–"], ["c", "d", "–"]]])
+    got = " ".join(m for _, m in G.check(prs, ask))
+    for needle in ("does not answer the question", "identical for every company", "minority stake", "path to control",
+                   "different question"):
+        assert needle in got, needle
+    assert G.decision_frame(ask)["target"] == "Pirelli"
+    assert G.decision_frame("make a deck on tyres") is None
+
+
+def test_weak_sources_and_split_conflicts_are_caught():
+    from engines.forge import gates as G
+    pages = ["Source: bingx.com, Ferrari Q2 earnings overview", "explicit 365 of enterprise value", "the explicit years sum to 3,076"]
+    assert G.weak_sources(pages)[0][0] == 1
+    assert "365" in G.split_conflict(pages)[0][1] and "3,076" in G.split_conflict(pages)[0][1]
+    assert not G.split_conflict(["terminal value 5,612 in 2024-2029", "5,612 of terminal value"])
+
+
+def test_a_decision_in_the_brief_leads_the_build(live, tmp_path):
+    class Seen(FP.Stub):
+        text = ""
+
+        def chat(self, *, model, messages, **kw):
+            Seen.text += " ".join(str(m["content"]) for m in messages)
+            return super().chat(model=model, messages=messages, **kw)
+    stub = Seen(lambda who, target, text, n: FP._signoff(who, target, text, n))
+    B.build("Should Ferrari acquire Pirelli? Board paper.", str(tmp_path), slides_wanted=3, client=stub, rules=live,
+            task_id="t", density="read")
+    assert "THE DECISION (answer exactly this, on page one" in Seen.text and "never as a fund's position" in Seen.text

@@ -2796,6 +2796,23 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
+    try:        # the decision the client actually asked ("should Ferrari acquire Pirelli?") leads the whole build (gates.py)
+        from engines.forge import gates as _GT
+        _fr = _GT.decision_frame(brief)
+        if _fr and not revise:
+            brief += (f"\n\nTHE DECISION (answer exactly this, on page one, before any evidence): should {_fr['actor']} "
+                      f"{_fr['verb']} {_fr['target']}? Page one says acquire, partner or walk away, and why. The deck is "
+                      f"written for {_fr['actor']}'s own board or CEO, never as a fund's position, a stock rating or a "
+                      f"watch-list. Cover: the alternatives (full purchase, minority stake, joint venture, supply or "
+                      f"development agreement); the effect on {_fr['actor']}'s own valuation, margins, multiple and "
+                      f"shareholders; the target's other customers and what ownership does to them; the path to control "
+                      f"(who sells, terms, approvals, timing); price and financing (standalone value that reconciles, a "
+                      f"control premium, the walk-away price, effect on EPS and the balance sheet); real comparables and "
+                      f"precedent transactions. Every number ties to the company's own filing or a dated source, never "
+                      f"an exchange, forum or aggregator; two companies never share a figure unless it is true of both; "
+                      f"no page is left unfinished.")
+    except Exception as _gx:  # noqa: BLE001
+        swallowed(_gx, "forge.build.decision_frame")
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
