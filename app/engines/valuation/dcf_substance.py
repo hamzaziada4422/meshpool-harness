@@ -269,5 +269,27 @@ def _spread_filled(bk):
     return _item("spread_filled", "pass", "the spread carries revenue, operating profit, D&A, capex and working capital")
 
 
+_MARKET_WORDS = r"(market (size|growth|forecast|cagr)|tam\b|industry report|consensus|guidance|bottom-up|penetration|population|third-party|analyst)"
+
+
+def _market_driven(bk):
+    """Revenue growth must come from the market (size and growth, consensus, guidance) or a driver build (customers x
+    price, volume x price, population x penetration), with history only as a sanity check. 'The median of the last
+    reported years' as the only source is the extrapolation an MD rejects."""
+    drv = _inp(bk, r": growth, first forecast year") if _inp(bk, r"\(1 \+ volume growth\)") else None
+    g = _inp(bk, r"revenue growth, first forecast year|revenue growth, each forecast year") or _inp(bk, r"revenue growth|^growth")
+    if drv is not None and (_sourced(drv[1], drv[2]) or re.search(_MARKET_WORDS, f"{drv[1]} {drv[2]}", re.I)):
+        return _item("market_driven", "pass", "revenue is built from sourced business drivers (" + drv[3] + ")")
+    if g is None:
+        return _item("market_driven", "review", "no revenue growth input found to test")
+    txt = f"{g[1]} {g[2]}"
+    if re.search(_MARKET_WORDS, txt, re.I) and _sourced(g[1], g[2]):
+        return _item("market_driven", "pass", "revenue growth starts from a sourced market view (" + g[3] + ")")
+    return _item("market_driven", "fail", f"revenue growth at {g[3]} comes from the company's own history, not a sourced "
+                 "market view: give market_cagr (blended third-party market growth, consensus and guidance, weights shown) "
+                 "with market_cagr_source, revenue_method (why this build for this business) and market_triangulation, "
+                 "or build revenue from drivers")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled)
+          _history_tie, _gap_explained, _spread_filled, _market_driven)

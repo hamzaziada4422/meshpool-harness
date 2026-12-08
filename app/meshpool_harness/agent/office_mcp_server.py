@@ -1074,7 +1074,7 @@ def _user_given(answers: dict, text: str) -> list:
     return out
 
 
-_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic")
+_BRIDGE_ANSWERS = ("debt_m", "shares_outstanding_m", "cash_m", "leases_m", "ronic", "market_cagr")
 _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> (low, high, what it is)
     "beta_unlevered": (0.2, 3.0, "the unlevered asset beta"),
     "exit_multiple": (2.0, 60.0, "the terminal EV/EBITDA multiple, from a named peer set"),

@@ -155,6 +155,16 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k.endswith("_source") and isinstance(v, str):      # where a figure came from: shown beside it on Inputs
             out[k] = v.strip()
             continue
+        if k in ("revenue_method", "market_triangulation") and isinstance(v, str):
+            out[k] = v.strip()          # why this build for this business; top-down vs bottom-up vs consensus, in words
+            continue
+        if k == "market_cagr":
+            r = _rate(v)
+            if r is None or not -0.10 <= r <= 0.6:
+                drop(k, "the blended market growth rate must be between -10% and 60% a year")
+            else:
+                out[k] = r
+            continue
         if k == "ronic":
             r = _rate(v)
             if r is None or not 0.02 <= r <= 0.6:

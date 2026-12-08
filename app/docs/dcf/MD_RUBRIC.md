@@ -87,3 +87,6 @@ score at 7.5 less 0.2 for each one, so a model with several cannot average its w
 - M32 A large gap to the market price is decomposed, not left as a review flag.
 
 Any workbook, not only a DCF: every typed input needs a source and no cell may show an error (sheets finish gate).
+
+- M33 spread_filled (blocking): the historical spread carries revenue, operating profit, D&A, capex and working capital for every year.
+- M34 market_driven (blocking): revenue growth starts from a sourced market view (market size and growth, consensus, guidance, blended CAGR with weights) or a sourced driver build; history only sanity-checks it. Answers: market_cagr, market_cagr_source, revenue_method, market_triangulation.
