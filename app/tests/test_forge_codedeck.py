@@ -708,3 +708,17 @@ def test_page_questions_are_atomic_and_tied_to_pages():
     qs = R.page_questions(call, [{"n": 3, "title": "Pirelli earns", "needs": "revenue and EBITDA"}], "Ferrari and Pirelli")
     assert [q["question"] for q in qs][0].startswith("Pirelli FY2025") and qs[0]["why"] == "page 3" and "3. Pirelli earns" in seen["us"]
     assert R.page_questions(lambda *a: 1 / 0, [], "x") == []
+
+
+def test_peer_industry_is_classified_not_tabled():
+    from engines.forge import peers
+    pages = [{"title": "cover", "text": ""}, {"title": "Peer multiples", "text": "Harley 9x Polaris 8x Michelin 5x"}]
+
+    def chat(sy, us, mt):
+        return ('{"subject":"Pirelli","subject_industry":"Rubber& Tires","peers":[{"name":"Harley","industry":"Auto & Truck"},'
+                '{"name":"Polaris","industry":"Recreation"},{"name":"Michelin","industry":"Rubber& Tires"}],"rationale_on_page":false}')
+    got = peers.industry_findings(pages, "Pirelli deal", chat)
+    assert 2 in got and "Harley" in got[2][0] and "Michelin" not in got[2][0]
+    ok = lambda sy, us, mt: '{"subject":"P","subject_industry":"Rubber& Tires","peers":[{"name":"M","industry":"Rubber& Tires"}]}'  # noqa: E731
+    assert peers.industry_findings(pages, "x", ok) == {}
+    assert peers.industry_findings(pages, "x", lambda *a: 1 / 0) == {}

@@ -3370,6 +3370,35 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                                       names=subjects if dossier is not None else None)
                 facts.extend(_res["facts"])
                 research_log.append(dict(_res, step="plan-driven research"))
+                # PER-PAGE GATE: a page is covered when its own questions returned at least two facts. An uncovered page gets a
+                # second pass aimed at the company's own annual report and investor pages, then is named in facts_gate.json
+                # and in a build note, so the writer states a judgement there and never prints a missing number.
+                def _cover(res_):
+                    got_ = {}
+                    for q_ in res_.get("questions") or []:
+                        m_ = re.match(r"page (\d+)", str(q_.get("why") or ""))
+                        if m_:
+                            got_[int(m_.group(1))] = got_.get(int(m_.group(1)), 0) + len(q_.get("facts") or [])
+                    return got_
+                _cov = _cover(_res)
+                _unc = [t_ for t_ in _thin if _cov.get(t_["n"], 0) < 2]
+                if _unc:
+                    _who = ", ".join(str(n_) for n_ in (subjects if dossier is not None and subjects else [])[:3])
+                    _q2 = [{"question": f"{_who + ' ' if _who else ''}{t_.get('needs') or t_.get('title')}: annual report, investor "
+                                        "relations or official statistics page, figures with units and years",
+                            "why": f"page {t_['n']}"} for t_ in _unc]
+                    _res2 = RS.investigate(_q2, facts, client=client, models=critics.text_models(cfg), out_dir=str(out), rules=rules,
+                                           task_id=f"{task_id}-research-plan2", names=subjects if dossier is not None else None)
+                    facts.extend(_res2["facts"])
+                    research_log.append(dict(_res2, step="plan-driven research, second pass"))
+                    for n_, c_ in _cover(_res2).items():
+                        _cov[n_] = _cov.get(n_, 0) + c_
+                    _unc = [t_ for t_ in _thin if _cov.get(t_["n"], 0) < 2]
+                (out / "page_coverage.json").write_text(json.dumps({"covered": _cov, "uncovered": [t_["n"] for t_ in _unc]}))
+                if _unc:
+                    facts.append({"id": f"F{len(facts) + 1}", "text": "Build note: figures for page(s) " + ", ".join(str(t_["n"]) for t_ in _unc)
+                                  + " could not be found in primary sources. Make those pages a reasoned judgement with the figures "
+                                  "that ARE in the facts; never print that a figure is missing and never invent one."})
         except Exception as _pe2:  # noqa: BLE001 - thinner facts, never a failed build
             swallowed(_pe2, "forge.build.plan_research")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))

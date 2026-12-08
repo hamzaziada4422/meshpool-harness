@@ -221,7 +221,7 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
         return []
 
 
-def structured_checks(path: Path, brief: str = "") -> list[tuple[int, str]]:
+def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int, str]]:
     """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
     try:
         slides = slide_dicts(path)
@@ -245,7 +245,8 @@ def structured_checks(path: Path, brief: str = "") -> list[tuple[int, str]]:
                   "text": " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
                   + " ".join(c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table
                              for r in sh.table.rows for c in r.cells)} for sl in Presentation(str(path)).slides]
-        for n, msgs in PE.peer_findings(pages, str(brief)).items():
+        gen = PE.industry_findings(pages, str(brief), chat) if chat else {}      # the general rule: classify every peer
+        for n, msgs in (gen or PE.peer_findings(pages, str(brief))).items():     # the small table when it cannot
             found += [(n, m) for m in msgs]
     except Exception:  # noqa: BLE001
         pass
@@ -413,7 +414,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
-        issues = lint_file(pptx, brief) + structured_checks(pptx, brief) + numbers_unsupported(pptx, facts)
+        issues = lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:
