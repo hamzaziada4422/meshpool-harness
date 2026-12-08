@@ -376,7 +376,60 @@ def make_spreadsheet(request: str, files: list | None = None, save_as: str | Non
     if pack:                                   # the free build starts from a finished fact pack, not a blank page
         request = (request + "\n\nResearch already done for this company (use these facts, each with its source; do "
                    "not search again):\n" + pack[:6000])
+    held = _valuation_rebuild_held(request, files)
+    if held:
+        return held, False
+    request = _valuation_plan(request)
     return _engine("sheets", request, files, save_as)
+
+
+_VAL_BUILDS: dict = {}
+
+
+def _valuation_rebuild_held(request: str, files: list | None) -> str:
+    """A second full build of the same valuation in one turn is held once. Edita, Dec 2026: after a 50-turn build that left
+    findings the model asked for a whole new build over the file, spent the rest of its budget on it and never got
+    to the fixes. The reply points at the findings and edit_office_file; the same call again goes ahead."""
+    try:
+        from meshpool_harness.office_intent import valuation_job
+        asked = str(getattr(_CALL, "asked", None) or "") or request
+        if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0" or not valuation_job(asked):
+            return ""
+        key = (str(_project()), re.sub(r"\s+", " ", asked.strip().lower())[:300])
+        n = _VAL_BUILDS[key] = _VAL_BUILDS.get(key, 0) + 1
+        if n == 2 and files:
+            return ("Not built: this valuation was built already in this turn; a second full build restarts the whole job and "
+                    "spends the budget before any fix lands. Read the checker's findings on the file, then fix each with "
+                    "edit_office_file (set_cell, set_range, add_sheet) in a few batches. If a full rebuild is really "
+                    "needed, call make_spreadsheet again with the same arguments.")
+    except Exception as e:  # noqa: BLE001 - never stops a build
+        swallowed(e, "office_mcp_server.valuation_rebuild")
+    return ""
+
+
+def _valuation_plan(request: str) -> str:
+    """A free-built valuation gets the playbook's sheet-by-sheet spec and a build order in its own brief. Edita, Dec 2026:
+    the sheets job had neither, explored for all 50 turns, and delivered ten tabs with no forecast, DCF or bridge, then
+    the model started a second full build. Said once; MH_DCF_SCAFFOLD=0 off."""
+    if os.environ.get("MH_DCF_SCAFFOLD", "1") == "0":
+        return request
+    try:
+        from meshpool_harness.office_intent import valuation_job
+        asked = str(getattr(_CALL, "asked", None) or "") or request
+        if not (valuation_job(asked) or valuation_job(request)) or "DCF BUILD PLAN" in request:
+            return request
+        from engines.valuation import dcf_md as _MD
+        return (request + "\n\nDCF BUILD PLAN (follow it; the reviewer checks every point):\n"
+                "1. Write the whole model in ONE script that builds every tab with live formulas, run it, and save by turn 10: "
+                "an empty tab at any time is a failure. Then fix what the checker lists, one batch per turn.\n"
+                "2. Never stop to research again: use the facts above and mark a missing input as missing with its reason.\n"
+                "3. Every tab below must hold numbers: summary, inputs, historicals, revenue build from market drivers, "
+                "forecast, WACC, DCF (Gordon and exit multiple), EV to equity bridge, value per share, sensitivities, "
+                "reverse DCF, trading multiples, precedents, football field, checks.\n\n"
+                + _MD.masterclass(asked)[:14000] + "\n\n" + _MD.brief())
+    except Exception as e:  # noqa: BLE001 - the build goes on with the request as it is
+        swallowed(e, "office_mcp_server.valuation_plan")
+        return request
 
 
 def analyze_data(request: str, files: list | None = None):

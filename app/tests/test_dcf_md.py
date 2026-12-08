@@ -838,3 +838,28 @@ def test_wacc_build_catches_double_tax_risk_free_as_debt_and_a_wacc_outside_its_
     r = _wacc_build(wild)
     assert r["status"] == "fail" and "above the pre-tax" in r["detail"]
     assert _wacc_build(_wacc_book(tmp_path, [("Revenue", 5)]))["status"] == "pass"
+
+
+def test_a_free_built_valuation_gets_the_spec_and_build_order(monkeypatch):
+    from meshpool_harness.agent import office_mcp_server as O
+    got = {}
+    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
+    monkeypatch.setattr(O, "_engine", lambda eng, req, files, save_as=None: (got.update(req=req) or ("built", False)))
+    O.make_spreadsheet("Build a DCF for Autodesk (ADSK) in Excel")
+    assert "DCF BUILD PLAN" in got["req"] and "ONE script" in got["req"] and "sheet" in got["req"].lower()
+    assert got["req"].count("DCF BUILD PLAN") == 1
+    got.clear()
+    O.make_spreadsheet("a monthly budget tracker with formulas")
+    assert "DCF BUILD PLAN" not in got["req"]
+
+
+def test_a_second_full_valuation_build_is_held_once(monkeypatch, tmp_path):
+    from meshpool_harness.agent import office_mcp_server as O
+    O._VAL_BUILDS.clear()
+    monkeypatch.setattr(O, "research_pack", lambda company, **kw: ("", True))
+    monkeypatch.setattr(O, "_engine", lambda *a, **k: ("built", False))
+    ask = "Build a DCF for Autodesk (ADSK) in Excel"
+    assert O.make_spreadsheet(ask) == ("built", False)
+    out, _ = O.make_spreadsheet(ask, files=["m.xlsx"])
+    assert out.startswith("Not built") and "edit_office_file" in out
+    assert O.make_spreadsheet(ask, files=["m.xlsx"]) == ("built", False)
