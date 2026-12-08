@@ -3130,7 +3130,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     _rd = _RSD.investigate(_dq, facts, client=client, models=_CRD.text_models(_CRD.settings(rules)) or [MODEL],
                                            out_dir=str(out), rules=_RSD.deep_rules(rules, len(_dq)), task_id=f"{task_id}-research-deep",
                                            names=subjects if dossier is not None else None)
-                    _keep = _RSD.drop_secondary(_rd["facts"], 25)
+                    _keep = _RSD.drop_secondary(_rd["facts"], 12)
                     _rd["dropped_secondary"] = len(_rd["facts"]) - len(_keep)
                     facts.extend(_keep)
                     (out / "deep_research.json").write_text(json.dumps({"questions": _rd.get("questions"), "new_facts": len(_keep), "dropped_secondary": _rd["dropped_secondary"]},

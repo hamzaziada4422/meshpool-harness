@@ -429,11 +429,17 @@ class Corpus:
     def search(self, query: str, n: int = 8, recency: str = "", site: str = "") -> list[dict]:
         search = self._search or _web().search
         self.queries.append(query + (f" site:{site}" if site else ""))
+        from engines.research import cache as _C
+        hit = None if self._search else _C.get("search", f"{query}|{site}|{recency}", _C.SEARCH_TTL)
+        if hit:
+            return hit
         err = None
         for attempt in range(3):                                 # every free engine "resting": wait for the cool-down, then ask again
             try:
                 with _SEARCH_SLOTS:                              # a few searches at a time: dozens at once get all engines limited
                     got = search(query, n, recency, "", site)
+                if got and not self._search:
+                    _C.put("search", f"{query}|{site}|{recency}", got)
                 return got
             except Exception as e:                               # noqa: BLE001
                 err = e
@@ -468,7 +474,7 @@ class Corpus:
         order.sort(key=lambda r: -_primary_score(r.get("url") or ""))      # agencies, filings and papers first (stable)
         spare, order = order[max_new:], order[:max_new]
         new = []
-        fetch = self._fetch or _web().fetch
+        fetch = self._fetch or _cached_fetch
         got = {}
         todo = list(order)
         for _wave in range(3):                                   # a refused page (403) is replaced by the next result
@@ -486,6 +492,21 @@ class Corpus:
                         self.failures.append({"what": r["url"], "why": str(e)[:700]})
             todo, spare = spare[:failed], spare[failed:]
             order += todo
+        follow: list[dict] = []
+        for r in order:                                          # Wikipedia is a pointer: its cited primary references are read
+            pg = got.get(r["url"])
+            if pg and re.search(r"wikipedia\.org", r["url"]):
+                refs = [u for _t, u in (pg.get("links") or []) if re.match(r"https?://", str(u)) and _primary_score(str(u)) > 0
+                        and "wikipedia" not in str(u) and "wikimedia" not in str(u)]
+                follow += [{"url": u} for u in dict.fromkeys(refs)][:3]
+        for r in follow[:6]:
+            if r["url"] in got or r["url"] in seen:
+                continue
+            try:
+                got[r["url"]] = fetch(r["url"])
+                order.append(r)
+            except Exception as e:                               # noqa: BLE001
+                self.failures.append({"what": r["url"], "why": str(e)[:300]})
         for r in order:                                          # add in rank order so ids follow relevance
             page = got.get(r["url"])
             if not page:
@@ -805,6 +826,26 @@ def _to_docx(md: str, path: Path) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ helpers
+def _cached_fetch(url: str) -> dict:
+    """web.fetch with the shared page cache (a page read within 14 days is not fetched again)."""
+    from engines.research import cache as _C
+    hit = _C.get("page", url, _C.PAGE_TTL)
+    if hit:
+        return hit
+    page = _web().fetch(url)
+    if isinstance(page, dict) and len(page.get("text") or "") >= 200:
+        _C.put("page", url, {k: page.get(k) for k in ("url", "title", "date", "text", "links") if k in page})
+    return page
+
+
+def read_known(self, urls: list[str], max_new: int = 8) -> list:
+    """Read known primary pages directly (no search); returns the new sources."""
+    return self._read_rows([[{"url": u} for u in urls]], max_new, 4)
+
+
+Corpus.read_known = read_known
+
+
 def _web():
     from meshpool_harness import web
     return web

@@ -659,6 +659,14 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                             for x in q["queries"]]
 
     no_company = names is not None and not names        # the caller found no company: a market, not a firm
+    if search_fn is None and fetch_fn is None:          # known primary pages first, read directly: no search to be limited
+        try:
+            from engines.research import known_sources as _KS
+            _urls = _KS.urls_for(" ".join(q["question"] for q in qs))
+            if _urls:
+                corpus.read_known(_urls)
+        except Exception:  # noqa: BLE001 - search is still the fallback
+            pass
     def gather(q):                                     # search + read in parallel across questions
         if time.time() - t0 > budget:
             return q, None, "skipped: time budget used"

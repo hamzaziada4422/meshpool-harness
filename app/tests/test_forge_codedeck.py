@@ -737,3 +737,20 @@ def test_a_rate_limited_search_waits_and_asks_again(tmp_path, monkeypatch):
         return [{"url": "https://usgs.gov/x", "title": "t"}]
     monkeypatch.setattr(L, "_web", lambda: type("W", (), {"search": staticmethod(web_search)}))
     assert c.search("water cycle") and len(calls) == 3 and not c.failures
+
+
+def test_cache_known_sources_and_wikipedia_as_a_pointer(tmp_path, monkeypatch):
+    from engines.research import cache, known_sources as KS
+    from engines.research import library as L
+    monkeypatch.setenv("MH_RESEARCH_CACHE_DIR", str(tmp_path / "rc"))
+    cache.put("search", "Water Cycle  evaporation", [{"url": "https://usgs.gov/a"}])
+    assert cache.get("search", "water cycle evaporation", 60) == [{"url": "https://usgs.gov/a"}]
+    assert cache.get("search", "other", 60) is None
+    assert any("usgs.gov" in u for u in KS.urls_for("Global annual evaporation, km3 per year"))
+    assert KS.urls_for("Pirelli FY2025 revenue") == []
+    pages = {"https://en.wikipedia.org/wiki/Water_cycle": {"title": "Water cycle", "text": "x " * 200,
+                                                           "links": [("USGS", "https://www.usgs.gov/water-science-school/science/water-cycle"), ("blog", "https://blog.example.com/a")]},
+             "https://www.usgs.gov/water-science-school/science/water-cycle": {"title": "Water cycle USGS", "text": "evaporation " * 100}}
+    c = L.Corpus(str(tmp_path / "c"), fetch_fn=lambda u: pages[u])
+    new = c._read_rows([[{"url": "https://en.wikipedia.org/wiki/Water_cycle"}]], 5, 2)
+    assert any("usgs.gov" in (s.url or "") for s in new)
