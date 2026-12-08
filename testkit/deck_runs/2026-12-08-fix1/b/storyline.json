@@ -1,0 +1,148 @@
+{
+ "type": "json_object",
+ "governing_thought": "Commission a four-to-six week unit-economics study before any launch decision: owned quick commerce costs at least $1.80 per order in picking and delivery alone, and the facts give no basket size, gross margin per order or partnership commission rate, so neither owned entry nor partnership can be priced today.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cart",
+   "title": "Should a mid-size European grocer launch quick commerce?",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Title, subtitle naming the audience (leadership/board) and the question, date December 2026."
+  },
+  {
+   "node": "1",
+   "section": "The point in one line",
+   "section_no": "1",
+   "section_icon": "scale",
+   "title": "Commission a 4-6 week unit-economics study: owned quick commerce costs at least $1.80 per order in picking and delivery alone, and the facts do not yet show whether any model clears that floor",
+   "archetype": "executive_summary",
+   "visual": "executive_summary",
+   "intent": "argument",
+   "evidence": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "Governing thought as title, with the $1.80 build shown on the page: picking $0.50 per retail unit (76 seconds of labour per order) plus driver-side $1.30-$2.40 per package equals a floor of at least $1.80 per order before rent, shrink, technology and overhead, labelled 'indicative, external benchmark'. Five section points, each anchored to a number or a stated gap: (1) cost floor - the $1.80 build above (F4, F5); (2) partnership is the prevalent model - most, if not all, big European q-commerce players have grocer relationships (F8), but no commission rate is in hand; (3) regulation - Paris, Amsterdam and Barcelona have already restricted dark stores (F9, F10); (4) defensive risk - real but unquantified, because the speed of mission erosion is not in the facts; (5) decision - the study resolves the four data gaps. Metrics panel: $1.80 per order indicative cost floor, 76 seconds picking labour per order, $0.50 per retail unit picking cost. Decision line: Decision today: approve a four-to-six week unit-economics study, reporting back before any launch commitment."
+  },
+  {
+   "node": "2",
+   "section": "The cost floor",
+   "section_no": "2",
+   "section_icon": "coins",
+   "title": "Owned quick commerce costs at least $1.80 per order in picking and delivery alone, an indicative external benchmark",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "structure",
+   "evidence": [
+    "F4",
+    "F5"
+   ],
+   "needs": "Waterfall or stacked bar showing the build with units labelled: picking cost $0.50 per retail unit (76 seconds of labour per order) plus driver-side cost $1.30-$2.40 per package equals a floor of at least $1.80 per order before dark-store rent, shrink, technology and overhead. Label the figure 'indicative, external benchmark'. Side panel: the floor is not a verdict, because basket size, units per order and gross margin per order are not in the facts. Footnote: source parameters (wage rate, units per order, scenario definition) from the mwpvl.com scenario and the warehousingcosts.com per-package range; both are vendor and trade sources, so the figure is a range to test, not a proven floor."
+  },
+  {
+   "node": "3",
+   "section": "The partnership route",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Partnership is the prevalent European model, but no commission rate is in the facts, so partnership cannot yet be compared to the $1.80 owned floor",
+   "archetype": "challenge_matrix",
+   "visual": "icon rows",
+   "intent": "problem_list",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8"
+   ],
+   "needs": "Three rows, each with its evidence line: (1) most, if not all, big European q-commerce players have grocer relationships (F8), so prevalence is established but the count is not; (2) niche and regional platforms Wolt and Everli operate through supermarket partnerships (F6); (3) Flink, EBITDA-profitable in 2024, is exploring funding or a sale because of capital intensity and thin margins (F7). Takeaway: partnership is an option to price, not a proven answer, because no commission rate or contribution margin is in the facts. Explicit research ask: obtain commission rates and contribution margin per order. Footnote: prevalence rests on trade press (pymnts.com) and a market report (researchandmarkets.com); the study must source the underlying contracts."
+  },
+  {
+   "node": "4",
+   "section": "The regulatory constraint",
+   "section_no": "4",
+   "section_icon": "building",
+   "title": "City planning law decides where the dark store can be, not whether the model works, and the cost impact is not quantified in the facts",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "Process grid with three steps in order: (1) Paris - the Conseil d'Etat ruled in 2023 that dark stores are warehouses under planning rules, giving the city control over location and permitting (F10); (2) Amsterdam and Barcelona - dark stores restricted or banned in residential areas, forcing relocation to industrial zones or conversion to conventional warehouses or stores (F9); (3) outlook - stricter rules on dark stores, grocer licensing and gig-worker benefits can raise costs and degrade service (F11). From-to strip underneath: owned and partnered both face the same city planning law; if the grocer owns the site or licenses its brand, the grocer may retain the permitting, relocation lease and conversion capex exposure. Takeaway: the study must map city-level permitting and assign that cost to whichever party bears it under each contract structure; no published relocation or conversion cost per dark store is in the facts."
+  },
+  {
+   "node": "5",
+   "section": "The cost of waiting",
+   "section_no": "5",
+   "section_icon": "users",
+   "title": "A partner already reaches our urban customer, so the cost of waiting is real but unquantified in the facts",
+   "archetype": "grid",
+   "visual": "2x2 matrix",
+   "intent": "risk",
+   "evidence": [
+    "F3",
+    "F6",
+    "F8"
+   ],
+   "needs": "2x2 matrix plotting the grocer's urban convenience and top-up missions by revenue at risk (high/low) against speed of erosion (fast/slow), with a shaded 'not in the facts' band across the erosion axis: the speed of mission erosion and the most-at-risk segments are not in the facts, so the cost of waiting cannot be sized. Side panel: a partner channel already exists (F6, F8), and a partner's cost stack differs from ours because operators manually batch pick 5 orders per trip to a pick cart in a dark store (F3), a mechanism the study must compare against our own picking. Explicit research ask: size urban customer overlap and the share at risk to partner-backed rivals. Takeaway: the study must quantify the defensive cost and name the segments that defect first."
+  },
+  {
+   "node": "6",
+   "section": "What the facts support",
+   "section_no": "6",
+   "section_icon": "clipboard",
+   "title": "Neither owned nor partnership can be approved on today's facts: owned has a $1.80 per order floor with no basket or margin, partnership has no commission rate",
+   "archetype": "grid",
+   "visual": "options vs criteria",
+   "intent": "options",
+   "evidence": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "Options-versus-criteria grid with yes/no/gap marks tied to named facts, no numeric scoring. Criteria as columns: unit economics evidenced, capital and regulatory exposure, evidence in hand today. Rows: (1) launch owned dark stores - cost floor at least $1.80 per order (F4, F5), regulatory exposure sits with the owner (F9, F10), gap: no basket size or gross margin per order in the facts; (2) launch through a platform partnership - prevalent model (F6, F8), regulatory exposure may sit with the platform, gap: no commission rate or contribution margin in the facts; (3) commission the four-to-six week study first - no facts required, resolves both gaps. Highlight the study row. Callout: owned entry has a cost floor but no margin evidence, partnership has prevalence but no commission evidence, and the study is the option that resolves both; the grid shows gaps, not scores."
+  },
+  {
+   "node": "7",
+   "section": "What it means for the reader",
+   "section_no": "7",
+   "section_icon": "scale",
+   "title": "Approve a four-to-six week study that tests the $1.80 floor against basket size, margin and commission",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F4",
+    "F5",
+    "F6",
+    "F7",
+    "F8",
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "Four-to-six week study roadmap with four milestones, each mapped to a data gap: (1) obtain basket size, units per order and gross margin per order to test the $1.80 indicative floor (F4, F5); (2) obtain partnership commission rates and contribution-margin benchmarks (F6, F8); (3) map city-level permitting in Paris, Amsterdam and Barcelona and assign the regulatory cost to the party that bears it (F9, F10, F11); (4) quantify the defensive cost of not entering and name the most-at-risk segments. Decision gate at the end of the four-to-six weeks: board reviews the study before any launch commitment. Owner left blank and flagged as a research request, because the brief and facts name none."
+  }
+ ]
+}

@@ -77,7 +77,7 @@ direct answer first, then the figure or the rule behind it, then what to change.
 answer depends on something you cannot see, say what to look up. Never invent a figure."""
 
 
-def ask(client, model: str, question: str, about: str = "", project=None, task_id: str = "md-ask") -> str:
+def ask(client, model: str, question: str, about: str = "", project=None, task_id: str = "md-ask", extra: str = "") -> str:
     """A mid-build question to the MD, answered with the whole engagement in view. "" when no model is configured."""
     if client is None or not model or not str(question).strip():
         return ""
@@ -90,6 +90,7 @@ def ask(client, model: str, question: str, about: str = "", project=None, task_i
                 {"role": "user", "content": f"RUBRIC:\n{_rubric()}\n\n"
                  + (f"LESSONS FROM EARLIER REVIEWS:\n{lessons}\n\n" if lessons else "")
                  + (f"THE ENGAGEMENT SO FAR:\n{seen}\n\n" if seen else "")
+                 + (f"STANDARD FOR THIS KIND OF DOCUMENT:\n{extra}\n\n" if extra else "")
                  + (f"ABOUT: {about}\n" if about else "") + f"QUESTION: {question}"[:4000]}]
         r = client.chat(model=model, messages=msgs, max_tokens=700, temperature=0.2, task_id=task_id, role="worker")
         ans = (r["choices"][0]["message"].get("content") or "").strip()

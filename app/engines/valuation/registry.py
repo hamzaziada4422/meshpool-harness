@@ -83,6 +83,9 @@ def _on(host: str, domain: str) -> bool:
     return host == d or host.endswith("." + d)
 
 
+LICENSED_INPUTS = ("historical_financials", "consensus", "market_price", "shares_outstanding")
+
+
 class Registry:
     def __init__(self, data: dict, path: str = ""):
         self.path = path
@@ -109,6 +112,25 @@ class Registry:
         self.cross_check = tuple(d.lower() for d in cc.get("domains") or ())
         self.blocked = tuple(d.lower() for d in bl.get("domains") or ())
         self.block_reason = str(bl.get("reason", "")).strip()
+
+    def licensed(self, ids) -> "Registry":
+        """A copy with the paid sources in `ids` switched on and tried first for the inputs a data vendor answers.
+        The user connected their own licence (Settings, Connectors); sources.yaml itself stays disabled."""
+        import copy
+        import dataclasses
+        ids = [i for i in ids if i in self.sources and self.sources[i].access == "paid"]
+        if not ids:
+            return self
+        r = copy.copy(self)
+        r.sources = dict(self.sources)
+        for i in ids:
+            r.sources[i] = dataclasses.replace(self.sources[i], enabled=True)
+        r.inputs = dict(self.inputs)
+        for key in LICENSED_INPUTS:
+            rule = self.inputs.get(key)
+            if rule:
+                r.inputs[key] = dataclasses.replace(rule, primary=tuple(ids) + tuple(p for p in rule.primary if p not in ids))
+        return r
 
     # ---- lookups
     def source(self, sid: str) -> Source:
@@ -310,3 +332,13 @@ def load(path: str | Path | None = None) -> Registry:
     with open(p, encoding="utf-8") as fh:
         data = yaml.safe_load(fh) or {}
     return Registry(data, str(p))
+
+
+def load_for_user() -> Registry:
+    """The bundled registry with the user's connected data vendors switched on (none: the plain registry)."""
+    reg = load()
+    try:
+        from meshpool_harness import marketdata
+        return reg.licensed(marketdata.source_ids())
+    except Exception:  # noqa: BLE001 - a connector problem must never stop a valuation
+        return reg

@@ -1,0 +1,334 @@
+{
+ "analysis": {
+  "question": "Should our investment committee take a position in Autodesk (ADSK) at $237.82?",
+  "audience": "Investment committee / board: they must decide whether to own ADSK, weighing the durability of the subscription model and the MaintainX-led growth story against a 30% price/FCF premium to peers and a 2.3-point operating-margin discount.",
+  "governing_thought": "Own ADSK at $237.82 as a 1.5% position, sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown.",
+  "arguments": [
+   {
+    "claim": "Autodesk is the most expensive name in its own peer set on free cash flow, and the premium is not yet backed by superior margins.",
+    "evidence": [
+     "F172",
+     "F176",
+     "F177",
+     "F181",
+     "F182",
+     "F187"
+    ],
+    "reasoning": "ADSK trades at 19.0x price/FCF versus a peer median of 14.6x (F176), a 30% premium, and its 5.3% FCF yield is 1.6 points below the 6.9% peer median (F181). The usual justification for a premium multiple is superior profitability, but ADSK's 27.5% operating margin is 2.3 points below the 29.8% peer median (F187). The premium is therefore a growth-and-quality option, not a margin story, and it has to be underwritten as such.",
+    "implication": "Do not pay the full premium up front; size the position so a re-rating toward the peer median is a drawdown the portfolio can absorb, not a thesis-breaker."
+   },
+   {
+    "claim": "The growth engine is intact and guided higher, but the incremental margin is being spent on MaintainX, so near-term EPS quality is lower than the headline growth suggests.",
+    "evidence": [
+     "F33",
+     "F34",
+     "F35",
+     "F46",
+     "F52",
+     "F54",
+     "F28",
+     "F30"
+    ],
+    "reasoning": "Management raised FY27 revenue guidance to $8.295\u2013$8.345B and billings to $8.575\u2013$8.650B (F35, F46), with Q2 FY27 GAAP operating margin at 29% (+4ppt) and non-GAAP at 41% (+2ppt) (F54). But the $3.065 midpoint of Q3 non-GAAP EPS guidance was set with MaintainX costs entering the outlook (F33), and FY27 GAAP operating margin guidance is 25\u201327% versus ~39% non-GAAP (F52). The gap between the two is the acquisition and stock-compensation drag, and it is the reason the multiple is not being rewarded yet.",
+    "implication": "Underwrite the position on FY28\u2013FY29 margin recovery as MaintainX scales, not on FY27 EPS; treat any further guidance cut from integration as a thesis test, not noise."
+   },
+   {
+    "claim": "The balance sheet has been re-levered with short-term paper and new notes, so the buyback that supports EPS is now funded partly with 4.30% debt rather than pure free cash flow.",
+    "evidence": [
+     "F16",
+     "F17",
+     "F18",
+     "F19",
+     "F37",
+     "F4",
+     "F8",
+     "F9",
+     "F10",
+     "F26"
+    ],
+    "reasoning": "Autodesk established a $2B commercial paper program in July 2026 and had $1B outstanding at a 4.30% weighted-average rate at 2026-10-31 (F16, F17, F19), on top of $3.48B long-term debt (F4) and $3.50B aggregate notes outstanding (F18). It repurchased $1.25B of stock in the nine months to 2026-10-31 (F10) against $1.99B operating cash flow (F9) and $1.68B cash (F8). At $237.82, every $1B of buyback retires 4.20M shares, or 2.02% of the count (F26) \u2014 real EPS support, but now with a funding cost.",
+    "implication": "The buyback is a floor under the share count, not a free option; monitor commercial paper rollover and the 4.30% cost as a check on how much EPS accretion is genuinely earned."
+   },
+   {
+    "claim": "The bear case is a demand problem, not a balance-sheet problem: AI-driven automation and a soft AEC cycle threaten seat counts and upsell, which is exactly what the premium multiple is paying for.",
+    "evidence": [
+     "F49",
+     "F50",
+     "F51",
+     "F30",
+     "F42",
+     "F43"
+    ],
+    "reasoning": "Externally, accelerating AI-driven automation in CAD threatens seat counts and upsell velocity, while a soft AEC cycle \u2014 exacerbated by sustained high rates \u2014 reduced new-seat expansion and delayed large enterprise deployments (F49). Management itself acknowledged sales disruption in Western Europe (F30), and the growth strategy can slow if construction demand weakens, pricing gets harder to push, or the cloud/AI rollout creates churn (F50). Lower-cost design tools could also make customers question premium subscriptions (F51). Revenue is concentrated in the US, Germany, the UK, Japan and Canada (F42), and foreign cash is subject to FX and tax frictions (F43).",
+    "implication": "The position must be sized to survive a growth deceleration to high single digits; if seat growth stalls, the 19.0x multiple compresses toward the 14.6x peer median regardless of MaintainX."
+   },
+   {
+    "claim": "Capital return is buyback-only, which is the right policy for a high-reinvestment software firm but removes the dividend cushion that some peers offer.",
+    "evidence": [
+     "F39",
+     "F41",
+     "F10",
+     "F40",
+     "F48",
+     "F127",
+     "F136",
+     "F130"
+    ],
+    "reasoning": "Autodesk pays no dividend (F39, F41) and returns capital through repurchases \u2014 $1.25B in the nine months to 2026-10-31 (F10), with FY26 targets raised to $1.2\u2013$1.3B (F40) and 4M shares repurchased for $901M in the six months to 2026-07-31 (F48). By contrast, Bentley pays a $0.07 quarterly dividend (F130, F136) and $63.6M of dividends in the nine months to 2026-09-30 (F127). Autodesk's policy is defensible for a company still integrating MaintainX and funding AI, but it means total return depends entirely on multiple expansion and EPS growth.",
+    "implication": "Do not underwrite ADSK for income; the return case is EPS growth plus any re-rating, and the buyback is the only mechanical support if the multiple stalls."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Subscription model with 91.5% gross margin versus Dassault's 85.2%, reflecting a pure-play cloud/software posture (F32), and revenue growth of 11.8% in the latest fiscal year (F31).",
+     "evidence": [
+      "F31",
+      "F32"
+     ]
+    },
+    {
+     "point": "MaintainX acquisition expands Autodesk into asset operations and maintenance management, adding a new segment and causing short-term margin dilution (F28, F30, F33, F34, F46).",
+     "evidence": [
+      "F28",
+      "F30",
+      "F33",
+      "F34",
+      "F46"
+     ]
+    },
+    {
+     "point": "Transition from upfront to annual billing for most multi-year contracts aligns operating income and free cash flow (F53), changing the timing of cash collection.",
+     "evidence": [
+      "F53"
+     ]
+    },
+    {
+     "point": "Aggressive buyback: $1.25B repurchased in the nine months to 2026-10-31 (F10), with FY26 targets of $1.2\u2013$1.3B (F40); every $1B retires 4.20M shares, or 2.02% of the count (F26).",
+     "evidence": [
+      "F10",
+      "F26",
+      "F40",
+      "F48"
+     ]
+    },
+    {
+     "point": "New short-term financing: $2B commercial paper program established July 2026, $1B outstanding at 4.30% at 2026-10-31 (F16, F17, F19), plus $1B notes issued 2026-09-10 (F37).",
+     "evidence": [
+      "F16",
+      "F17",
+      "F19",
+      "F37"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Price/FCF: ADSK 19.0x versus peer median 14.6x \u2014 a 30% premium (F172, F176).",
+     "evidence": [
+      "F172",
+      "F176"
+     ]
+    },
+    {
+     "point": "FCF yield: ADSK 5.3% versus peer median 6.9% \u2014 a 1.6-point discount (F177, F181).",
+     "evidence": [
+      "F177",
+      "F181"
+     ]
+    },
+    {
+     "point": "Operating margin: ADSK 27.5% versus peer median 29.8% \u2014 a 2.3-point discount (F182, F187).",
+     "evidence": [
+      "F182",
+      "F187"
+     ]
+    },
+    {
+     "point": "Gross margin: ADSK 91.5% versus Dassault 85.2% \u2014 a 6.3-point advantage (F32).",
+     "evidence": [
+      "F32"
+     ]
+    },
+    {
+     "point": "Revenue growth: ADSK 11.8% versus Dassault 5% constant-currency (F31); PTC 3-year revenue CAGR 9.2% (F99, F188).",
+     "evidence": [
+      "F31",
+      "F99",
+      "F188"
+     ]
+    },
+    {
+     "point": "Capital return: ADSK no dividend (F39, F41) versus Bentley $0.07 quarterly dividend (F130, F136) and $63.6M paid in nine months (F127).",
+     "evidence": [
+      "F39",
+      "F41",
+      "F127",
+      "F130",
+      "F136"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The premium multiple exists because the market is paying for the subscription model's durability and the MaintainX growth option, not for current margins \u2014 ADSK's 27.5% operating margin is below the 29.8% peer median (F182, F187).",
+     "evidence": [
+      "F182",
+      "F187"
+     ]
+    },
+    {
+     "point": "The margin discount is partly structural: MaintainX integration costs and stock compensation create a gap between FY27 GAAP operating margin guidance of 25\u201327% and non-GAAP of ~39% (F52), and the Q3 non-GAAP EPS midpoint was set with MaintainX costs entering the outlook (F33).",
+     "evidence": [
+      "F33",
+      "F52"
+     ]
+    },
+    {
+     "point": "The buyback is being funded partly with 4.30% commercial paper (F17) rather than pure FCF, because the billing transition (F53) and MaintainX cash needs compete for the same $1.99B operating cash flow (F9).",
+     "evidence": [
+      "F9",
+      "F17",
+      "F53"
+     ]
+    },
+    {
+     "point": "The bear case is demand-led: AI-driven automation and a soft AEC cycle threaten seat counts and upsell (F49), and management acknowledged Western Europe sales disruption (F30).",
+     "evidence": [
+      "F30",
+      "F49"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Multiple compression: if ADSK re-rates to the 14.6x peer median on unchanged FCF, the implied price is roughly $183/share, about 23% below the $237.82 close (derived from F172, F176, F20).",
+     "evidence": [
+      "F172",
+      "F176",
+      "F20"
+     ]
+    },
+    {
+     "point": "MaintainX integration: further margin dilution or a guidance cut would remove the growth premium and expose the 2.3-point margin discount (F33, F52, F187).",
+     "evidence": [
+      "F33",
+      "F52",
+      "F187"
+     ]
+    },
+    {
+     "point": "AI and AEC demand: accelerating AI-driven automation in CAD and a soft construction cycle could reduce seat expansion and delay enterprise deployments (F49, F50, F51).",
+     "evidence": [
+      "F49",
+      "F50",
+      "F51"
+     ]
+    },
+    {
+     "point": "Short-term funding: $1B of commercial paper at 4.30% (F17) must roll; a rate spike or credit-market closure would raise the cost of the buyback that supports EPS (F26).",
+     "evidence": [
+      "F17",
+      "F26"
+     ]
+    },
+    {
+     "point": "FX and repatriation: revenue is concentrated in the US, Germany, the UK, Japan and Canada (F42), and foreign cash is subject to FX restrictions and adverse tax costs (F43).",
+     "evidence": [
+      "F42",
+      "F43"
+     ]
+    },
+    {
+     "point": "Regulatory: new US state privacy laws (CCPA, CPRA and similar) increase compliance obligations (F44), with unquantified cost.",
+     "evidence": [
+      "F44"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Base (55%): FY27 revenue lands at the $8.295\u2013$8.345B guide (F35), MaintainX integrates on plan, operating margin recovers toward the high end of the 25\u201327% GAAP range (F52), and the multiple holds at 19.0x. Implies mid-single-digit annualised total return from EPS growth plus buyback, with the 5.3% FCF yield (F177) as the floor.",
+     "evidence": [
+      "F35",
+      "F52",
+      "F177"
+     ]
+    },
+    {
+     "point": "Bull (25%): AI and industry clouds re-accelerate seat growth, MaintainX contributes ahead of plan, and the margin gap to the 29.8% peer median (F187) closes. A re-rating to 24.4x (PTC's multiple, F174) on unchanged FCF implies roughly $305/share, about 28% above the close (derived from F172, F174, F20).",
+     "evidence": [
+      "F172",
+      "F174",
+      "F187",
+      "F20"
+     ]
+    },
+    {
+     "point": "Bear (20%): AEC weakness and AI-led seat pressure (F49) slow growth to high single digits, MaintainX dilution persists, and the multiple compresses to the 14.6x peer median (F176), implying roughly $183/share, about 23% below the close (derived from F172, F176, F20). The buyback at 4.20M shares per $1B (F26) cushions EPS but not the multiple.",
+     "evidence": [
+      "F49",
+      "F176",
+      "F26",
+      "F20"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Autodesk trades at a 30% premium to peers on price/FCF (F176) despite a 2.3-point operating-margin discount (F187) \u2014 the premium is a growth option, not a profitability premium, which is counter-intuitive for a mature software name.",
+     "evidence": [
+      "F176",
+      "F187"
+     ]
+    },
+    {
+     "point": "Autodesk's gross margin (91.5%, F32) is 6.3 points above Dassault's (85.2%, F32), yet its operating margin is below the peer median (F187) \u2014 the gap is operating expense, not cost of revenue, which points to the MaintainX and stock-compensation drag rather than a structural cost problem.",
+     "evidence": [
+      "F32",
+      "F187"
+     ]
+    },
+    {
+     "point": "The company raised FY27 revenue and billings guidance (F35, F46) while Q3 non-GAAP EPS guidance was set with MaintainX costs entering the outlook (F33) \u2014 growth is being bought with near-term margin, and the market is not yet paying for it.",
+     "evidence": [
+      "F33",
+      "F35",
+      "F46"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The strongest argument against owning ADSK is that the 30% price/FCF premium to peers (F176) is not earned by current profitability \u2014 the operating margin is 2.3 points below the peer median (F187) \u2014 so the stock is priced for a growth and margin recovery that MaintainX is currently diluting (F33, F52). If the AEC cycle stays soft and AI compresses seat growth (F49), the multiple can compress toward the 14.6x peer median (F176) and the position loses roughly 23% on unchanged FCF (derived from F172, F176, F20).",
+   "answer": "The counter does not change the answer, but it sets the size. The premium is real and unearned on current margins, which is why the position is 1.5% and not 3\u20134%. The offsetting facts are that the subscription model carries a 91.5% gross margin (F32), revenue is growing 11.8% (F31), management raised FY27 revenue and billings guidance (F35, F46), and the buyback retires 2.02% of shares per $1B spent (F26). Those are enough to own the name at a small size with a defined break level, not enough to own it large."
+  },
+  "recommendation": {
+   "action": "Initiate ADSK at $237.82 as a 1.5% portfolio position, staged in two tranches, with a hard review if the price falls below the level implied by the 14.6x peer median (F176) on unchanged FCF \u2014 roughly $183/share (derived from F172, F176, F20).",
+   "conditions": "The position depends on: (1) FY27 revenue landing within the $8.295\u2013$8.345B guide (F35) and billings within $8.575\u2013$8.650B (F46); (2) GAAP operating margin recovering toward the high end of the 25\u201327% FY27 range (F52) as MaintainX scales; (3) the $1B commercial paper at 4.30% (F17) rolling without a rate spike; and (4) no further AI-led seat-count deterioration beyond the Western Europe disruption already acknowledged (F30, F49). If any two of these fail together, cut the position.",
+   "next_steps": [
+    "Size and execute the first 0.75% tranche at or below $237.82, with the second 0.75% tranche contingent on the next quarterly print confirming FY27 revenue and billings guidance (F35, F46).",
+    "Build a one-page monitoring dashboard tracking the four conditions: FY27 revenue/billings versus guide (F35, F46), GAAP operating margin versus the 25\u201327% range (F52), commercial paper outstanding and rate (F17), and any disclosure on seat growth or AEC demand (F49, F50).",
+    "Set the hard review trigger at the 14.6x peer-median-implied price of roughly $183/share (derived from F172, F176, F20) and pre-agree the exit protocol with the IC.",
+    "Commission the missing research the fact set cannot answer: Autodesk's segment-level disclosure post-MaintainX, the capex and expansion pipeline, and any management or major-shareholder changes since 2024 \u2014 these are flagged as unanswered and must not be filled with estimates.",
+    "Re-underwrite the peer comparison at the next print using the same price/FCF and operating-margin methodology (F172, F176, F182, F187) so the premium/discount is measured consistently over time."
+   ]
+  }
+ },
+ "log": {
+  "calls": 3,
+  "issues": [],
+  "repaired": false,
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought does not answer the question with a number: 'Own Autodesk, but only as a small, staged position' gives no size, no entry price, no target \u2014 the IC asked 'should we own it' and got an adjective, not a decision.",
+    "The recommendation is asserted, not derived: the analysis says the 30% FCF premium 'is not yet earned' by a 2.3-point margin discount, but never shows the arithmetic that a 2.3-point margin gap justifies a 30% multiple gap \u2014 the two numbers are simply placed side by side and declared inconsistent.",
+    "Argument 1's downside figure is fabricated from the facts: 'a re-rating toward the peer median (roughly 14.6x, implying about $183/share on unchanged FCF)' \u2014 the facts give the 14.6x peer median and the $237.82 price, but the $183 is the associate's own multiplication, presented as if it were evidence.",
+    "Argument 2's central claim is unsupported: 'the $3.065 midpoint of Q3 non-GAAP EPS guidance sat about $0.08 below consensus' \u2014 consensus is not in the fact set, so the comparison cannot be verified from the facts given."
+   ],
+   "change": "Rewrite the governing thought as a single sentence with a number: state the recommended position size as a percent of the portfolio, the entry price, and the price at which the thesis breaks \u2014 e.g. 'Own ADSK at $237.82 as a 1.5% position, sized so a re-rating to the 14.6x peer median is a 2% portfolio drawdown' \u2014 and delete any figure, including the $183/share and the consensus comparison, that the fact set does not directly provide."
+  },
+  "revised_after_md": true
+ }
+}

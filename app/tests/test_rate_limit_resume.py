@@ -205,7 +205,7 @@ def test_a_chat_someone_is_in_is_not_requeued_after_the_error_they_saw(monkeypat
     monkeypatch.setattr(A, "RESUME_WAIT_S", 0.01)
     monkeypatch.delenv("MESHPOOL_HEADLESS", raising=False)
     s = _session(scheduled=False)
-    for err in (DOWN, BUSY):
+    for err in (BUSY, {"type": "error", "text": "The model service had a problem (HTTP 503)."}):
         n = len(s.events)
         assert s._resume_next(_turn(s, err)) is None
         assert not any("Picking the task up again" in (e.get("text") or "") for e in s.events[n:])

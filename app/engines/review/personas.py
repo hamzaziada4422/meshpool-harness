@@ -225,6 +225,9 @@ Stanley), a published McKinsey or BCG report exhibit. Work at that standard scor
 against that standard, not against an ideal no published deck meets. The other house's conventions are not faults:
 banking back-up pages carry label titles and dense tables of figures; consulting pages carry action titles and one
 message per page. Judge each page by what its kind of page needs, and the whole by whether it answers the question.
+McKinsey-style pages are READ, not presented: dense, with a lot of text, data and charts, and a full-sentence action
+title stating the conclusion. Never fail a page for being dense; fail it when something on it does not serve its
+title, when its title is a topic label, or when the dashes under the title do not prove it.
 Dimensions:
 {chr(10).join(f'- {k}: {lab} (weight {w:.2f})' for k, lab, w in dims)}
 

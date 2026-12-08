@@ -112,7 +112,7 @@ def test_pages_render_and_pass_the_deck_rules(books, tmp_path):
     p2, _ = pages_from_workbook(str(books / "val.xlsx"))
     pages += [p for p in p2 if p["title"].startswith(("Peers", "Precedent"))]
     out = tmp_path / "pages.pptx"
-    r = render(pages, str(out))
+    r = render(pages, str(out), density="balanced")
     assert r["errors"] == []
     res = validate(str(out), load_rules(), render=True)
     hard = [f for f in res["failures"] if f["status"] == "fail" and f["rule"] != "P20"]

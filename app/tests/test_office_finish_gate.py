@@ -21,6 +21,7 @@ from meshpool_harness import office_runtime as OR  # noqa: E402
 def _on(monkeypatch, tmp_path):
     monkeypatch.setenv("MH_OFFICE_FINISH_GATE", "1")
     monkeypatch.setenv("MH_OFFICE_GATE_RENDER", "0")       # structure rules only: no LibreOffice needed for these
+    monkeypatch.setenv("MH_MD_SUPERVISE", "0")             # the MD's model review has its own test below (a mock client)
     monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
 
 
@@ -259,3 +260,37 @@ def test_pi_gets_the_same_gate(tmp_path):
     p = Pi()
     note = PiAgent._office_finish(p)
     assert [c["type"] for c in p.sent] == ["prompt", "prompt"] and "Office checks: report.docx" in note
+
+
+def test_any_workbook_with_a_typed_input_and_no_source_fails_the_gate(tmp_path):
+    """A budget (not a model) is held to the same sourcing as a DCF: a blue typed input needs a Source (MD, Dec 2026)."""
+    from openpyxl import Workbook
+    from openpyxl.styles import Font
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Budget"
+    ws.append(["Item", "Amount", "Source"])
+    ws.append(["Rent", 1200, None])
+    ws["B2"].font = Font(color="0000FF")
+    ws.append(["Total", "=SUM(B2:B2)", None])
+    wb.save(str(tmp_path / "budget.xlsx"))
+    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
+    assert any(x["rule"] == "md:source_missing" for x in f["fails"])
+    ws["C2"] = "Lease, Jan 2026"
+    wb.save(str(tmp_path / "budget.xlsx"))
+    f = OF.check_file(tmp_path, "budget.xlsx", render=False)
+    assert not any(x["rule"] == "md:source_missing" for x in f["fails"])
+
+
+def test_the_mds_blocking_objection_joins_the_fails_the_author_fixes(tmp_path, monkeypatch):
+    import json as _j
+    from engines.sheets import scanned as SN
+    from meshpool_harness.core.client import MockClient
+    monkeypatch.setenv("MH_MD_SUPERVISE", "1")
+    _docx(tmp_path / "ok.docx")
+    mock = MockClient([{"role": "assistant", "content": _j.dumps({"accept": False, "objections": [
+        {"where": "para 1", "issue": "No recommendation", "fix": "Lead with it", "blocking": True}]})}])
+    monkeypatch.setattr(SN, "_review_client", lambda: mock)
+    g = OF.Gate(tmp_path, 0, render=False)
+    msg = g.step()
+    assert "md:review" in msg and "No recommendation" in msg

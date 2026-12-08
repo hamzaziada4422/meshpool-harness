@@ -80,7 +80,7 @@ def test_a_failed_microsoft_sign_in_says_so_and_connects_nothing(home, monkeypat
 
 def test_the_remote_catalog_stays_remote():
     assert all(c["url"].startswith("https://") for c in CN.CATALOG)
-    assert [c["id"] for c in CN.LOCAL] == ["microsoft-365"]
+    assert [c["id"] for c in CN.LOCAL] == ["microsoft-365", "bloomberg"]      # the second one is the Terminal on this computer
 
 
 def test_gmail_is_one_click_when_the_build_ships_a_google_client(home, monkeypatch):

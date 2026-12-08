@@ -12,7 +12,7 @@ office_task (engine slides) and the forge engine itself (`meshpool run --engine 
     needed_text(...)                  -> the "brief needed" tool result: the questions and how to call again
 
 A question is settled when the request says it (or a field gives it); recommendations come from the request and the
-input files (a board audience recommends "present"; a pre-read recommends "read").
+input files (every audience recommends "read", the McKinsey default; only a request that says "present", or a training audience, recommends "present").
 """
 from __future__ import annotations
 
@@ -157,10 +157,9 @@ def recommend(request: str, files=None, fields: dict | None = None) -> dict:
         dens = _density_of(t) or ""
     if dens not in DENSITIES:
         a = str(hit or "").lower()             # only an audience the request names moves the density
-        dens = ("present" if re.search(r"board|leader|exec|investor|client|customer|student|training", a)
-                else "balanced")
-        if re.search(r"(?i)\breport\b|\bdetailed\b|\bin[- ]depth\b|\bcomprehensive\b|\bdeliverable\b", t):
-            dens = "read"
+        # McKinsey rule (Hamza, 8 Dec 2026): slides are read, not presented. Boards, investors and clients get the dense
+        # send-ahead deck; only a teaching audience, or a request that says "present", gets the sparse one.
+        dens = "present" if re.search(r"student|training", a) else "read"
     slides = (_norm_answer("slides", _given(fields, "slides") or "") or slide_count(request)
               or {"present": 8, "balanced": 10, "read": 12}[dens])
     theme = str(_given(fields, "theme") or "").lower()

@@ -469,10 +469,47 @@ def refusal_text(jid: str, rel_to: Path | None = None) -> str:
             "checks remain. Build again only for a materially different request (new content, not a rewording).")
 
 
+MD_BRIEF_WAIT_S = 60.0          # the MD's brief may take this long; later, the build goes ahead without it
+
+
+def _with_md_brief(j: dict) -> None:
+    """The MD writes the maker's build brief first, by default, for a workbook: it is appended to the request the engine
+    process gets, not to the job's own request (which is what reuse and rebuild limits compare). Runs in the job's
+    thread, never blocks longer than MD_BRIEF_WAIT_S, and never fails the job. MH_MD_SUPERVISE=0 off."""
+    if j["engine"] != "sheets" or os.environ.get("MH_MD_SUPERVISE", "1") == "0" or os.environ.get("MH_NO_INTERNET") == "1" \
+            or os.environ.get("MH_OFFICE_FINISH_GATE", "1") == "0":
+        return
+    box: list = []
+
+    def work():
+        try:
+            if str(APP) not in sys.path:
+                sys.path.insert(0, str(APP))
+            from engines.review import maker_md
+            from engines.sheets import scanned as _SN
+            from meshpool_harness.core.models import reviewer_models
+            client = _SN._review_client()
+            if client is not None:
+                box.append(maker_md.plan(client, reviewer_models()[0], j["request"], "excel", project=j.get("root")))
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "agent.office_jobs._with_md_brief")
+    t = threading.Thread(target=work, daemon=True)
+    t.start()
+    t.join(MD_BRIEF_WAIT_S)
+    if box and "MD BUILD BRIEF" not in j["request"]:
+        from engines.review import maker_md
+        try:
+            i = j["cmd"].index("run") + 1
+            j["cmd"][i] = maker_md.with_brief(j["cmd"][i], box[0])
+        except (ValueError, IndexError):
+            pass
+
+
 def run(jid: str, timeout: float | None = None, should_stop=None, env_extra: dict | None = None) -> None:
     """Run a job's engine process to the end. Its output is read while it runs (a full pipe would block the engine
     until the timeout). should_stop() true: the process is killed and the job is marked stopped."""
     j = JOBS[jid]
+    _with_md_brief(j)
     timeout = float(timeout if timeout is not None else os.environ.get("OFFICE_JOB_TIMEOUT_S", "1800"))
     env = dict(os.environ, PYTHONPATH=str(APP), PYTHONUTF8="1", PYTHONIOENCODING="utf-8")
     env.pop("MH_EVENT_LOG", None)

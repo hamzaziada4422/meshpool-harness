@@ -202,6 +202,16 @@ def _codex_prompt(lean: bool = False, work: bool = False) -> str:
     return text
 
 
+def _licensed_data() -> str:
+    """The rule for using the user's connected data vendors (Capital IQ, FactSet, Bloomberg ...); empty when none."""
+    try:
+        from meshpool_harness import marketdata
+        g = marketdata.guidance()
+    except Exception:  # noqa: BLE001 - never stop a chat for it
+        return ""
+    return ("\n\n" + g) if g else ""
+
+
 def _c171_prompt() -> str:
     """Codex CLI 0.171's base instructions (app/defaults/engines/codex/prompt-171.md, Apache-2.0): the text after the
     NOTICE comment, exactly as the file has it (the comment is for readers of the file and is not sent)."""
@@ -493,7 +503,7 @@ web_search, read pages and PDFs with fetch_url, and use connected apps (mcp__ to
 research job, split it into parts, research each, then write up.
 4. When a file is the right deliverable (see 0), make it in the working folder. For decks, spreadsheets, models and data analysis use \
 office_task (a DCF or valuation: dcf_from_scanned): it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
-(.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx); write Markdown only \
+(.docx) with make_document (python-docx through bash to edit one), (first ask_md "Brief for: <request>"); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \
@@ -4200,7 +4210,7 @@ class Agent(GuardsMixin):
             text += addon(route)
         from meshpool_harness.assistant import HONESTY, PLAIN
         extra = os.environ.get("MH_APPEND_PROMPT", "").strip()
-        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "")
+        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "") + _licensed_data()
 
     def set_route(self, route, text: str = "") -> None:
         """Run this chat as a specialised harness (hrouter). Only before the first message: afterwards the system

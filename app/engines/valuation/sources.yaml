@@ -11,8 +11,9 @@
 #   - `max_age_days` is the freshness rule: a figure older than this (from its as-of date) is flagged stale and its
 #     confidence drops one step. It is not thrown away; the reviewer decides.
 #   - `max_confidence` on a source caps how much any figure from it can be trusted (for example an unofficial feed).
-#   - `access: paid` sources are listed so the team knows they exist; they stay `enabled: false` until the owner
-#     approves a licence. Do not enable one without that approval.
+#   - `access: paid` sources are listed so the team knows they exist; they stay `enabled: false` here. A user who
+#     connects their own licence in Settings, Connectors turns that vendor on for their runs only
+#     (Registry.licensed, fed by meshpool_harness.marketdata). Never set `enabled: true` in this file.
 #   - Run `python -m pytest app/tests/test_valuation_registry.py` after editing: it checks every id resolves, no blocked
 #     domain is listed as trusted, and every input has at least one enabled source.
 #
@@ -513,6 +514,38 @@ sources:
     kind: data
     tier: 1
     domains: [capitaliq.com, capitaliq.spglobal.com]
+    access: paid
+    enabled: false
+  factset:
+    name: FactSet (the user's own licence, through Meshpool's connector)
+    publisher: FactSet
+    kind: data
+    tier: 1
+    domains: [factset.com]
+    access: paid
+    enabled: false
+  daloopa:
+    name: Daloopa (the user's own licence, through Meshpool's connector)
+    publisher: Daloopa
+    kind: data
+    tier: 1
+    domains: [daloopa.com]
+    access: paid
+    enabled: false
+  pitchbook:
+    name: PitchBook (the user's own licence, through Meshpool's connector)
+    publisher: PitchBook
+    kind: data
+    tier: 1
+    domains: [pitchbook.com]
+    access: paid
+    enabled: false
+  morningstar:
+    name: Morningstar (the user's own licence, through Meshpool's connector)
+    publisher: Morningstar
+    kind: data
+    tier: 1
+    domains: [morningstar.com]
     access: paid
     enabled: false
   kroll_navigator:

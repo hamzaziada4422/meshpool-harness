@@ -56,6 +56,12 @@ Or with one command in PowerShell (Start, type PowerShell, Enter):
 & ([scriptblock]::Create((irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1))) -App
 ```
 
+or, with the same short form as the terminal version:
+
+```powershell
+$env:MESHPOOL_APP = "1"; irm https://raw.githubusercontent.com/hamzaziada4422/meshpool-harness/main/install.ps1 | iex
+```
+
 Pictures of the macOS and Windows prompts are illustrations; the wording on your computer may differ slightly.
 
 ## 3b. Install on Linux
@@ -70,7 +76,7 @@ Pictures of the macOS and Windows prompts are illustrations; the wording on your
    ```
 
    This adds meshpool to your applications menu and the `meshpool` command to `~/.local/bin`, for your user only.
-   `install.sh --uninstall` removes both; your data in `~/.config/meshpool` stays.
+   `install.sh --uninstall` removes both; your data in `~/.local/share/meshpool` stays (the same folder the terminal command uses).
 3. Open **meshpool** from the menu. It opens in its own window, using the browser engine that ships inside it.
 
 LibreOffice, Chromium, Node.js, Git and Python ship inside the folder. meshpool uses the graphics, font and printing
@@ -80,10 +86,10 @@ file and unpack it over the old folder.
 
 ## 4. First launch
 
-1. **Connect your meshpool account.** Paste your meshpool API key (get one at [meshpool.ai](https://meshpool.ai)). meshpool checks the key before it saves it.
+1. **Connect a model.** Paste your meshpool API key (get one at [meshpool.ai](https://meshpool.ai)), or choose **Another API key** to use an OpenAI-compatible key you already have. meshpool checks the key before it saves it. The terminal setup (`meshpool setup`) offers the same two choices.
 
    ![meshpool's first screen: Connect your meshpool account, with a box to paste the API key](setup/first-launch-key.png)
-2. **Choose where meshpool can work.** You can start without a folder, add folders you choose, or allow your whole home folder. It reads and writes only in the places you allow.
+2. **Choose where meshpool can work.** (Step 2 of 2, on the web card and in the terminal.) You can start without a folder, add folders you choose, or allow your whole home folder. It reads and writes only in the places you allow.
 
    ![meshpool's second screen: choose where meshpool can work, with no folder, folders you choose, or your whole home folder](setup/first-launch-folder.png)
 3. Ask for something, for example "Build a 10-slide board deck from sales.xlsx" or "Summarise this PDF into a one-page memo".

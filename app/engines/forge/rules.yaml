@@ -274,7 +274,7 @@ pptx:
           closing: 4
   titles:                       # P11. 130 reference decks: title words median 6, p90 18 (consulting p90 24); 4.2% of
                                 # titles run past 2 lines; 61% of English titles carry a verb. Kept as is.
-    max_words: 15
+    max_words: 24                # McKinsey action titles are full sentences stating the conclusion (8 Dec 2026)
     max_lines: 2
     require_verb: true
     exempt_archetypes: [cover, section_divider, agenda, appendix_divider, end]

@@ -604,7 +604,9 @@ def test_storyboard_variety_is_sent_back_like_a_partner_would():
             {"archetype": "benchmark", "visual": "benchmark bars"}, {"archetype": "grid", "visual": "options vs criteria"},
             {"archetype": "challenge_matrix", "visual": "icon rows"}, {"archetype": "grid", "visual": "roadmap"},
             {"archetype": "closing", "visual": "next steps"}]
-    assert story_variety(good, "Should we open 40 stores?") == []
+    assert "fewer than 2 dashes" in " | ".join(story_variety(good, "Should we open 40 stores?"))   # the dot-dash
+    dashed = [dict(x, dashes=["a proof (F1)", "another proof (F2)"]) for x in good]
+    assert story_variety(dashed, "Should we open 40 stores?") == []
 
 
 def test_executive_summary_and_band_composition(tmp_path, monkeypatch):

@@ -3699,7 +3699,8 @@ async function renderSection(sec) {
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
         : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
-        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>` : "";
+        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>`
+        : c.auth === "terminal" ? `<button class="btn primary" data-terminal="${esc(c.id)}">Connect</button>` : "";
       return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
@@ -3789,6 +3790,14 @@ async function renderSection(sec) {
           setTimeout(tick, (q.interval || r.interval || 5) * 1000);
         };
         setTimeout(tick, (r.interval || 5) * 1000);
+      });
+      $("[data-terminal]", b)?.addEventListener("click", async e => {
+        e.target.disabled = true; say("Looking for the Bloomberg Terminal...");
+        let r = await act({action: "terminal_connect", id: "bloomberg"});
+        if (r && !r.ok && r.problem === "library") { say("Installing Bloomberg's API library (one time)..."); r = await act({action: "terminal_connect", id: "bloomberg", install: true}); }
+        e.target.disabled = false; if (!r) return;
+        S.connCache = r.connectors; draw(r.connectors);
+        say(r.ok ? "Connected to your Bloomberg Terminal. New chats can read prices, fundamentals and estimates from it." : r.message, r.ok ? "ok" : "bad");
       });
       $("[data-msdev]", b)?.addEventListener("click", async e => {
         e.target.disabled = true; say("Starting the Microsoft sign-in...");
@@ -4091,7 +4100,7 @@ function showOnboarding() {
     setTimeout(tick, 3000);
   };
   let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o); keyNote(prov === "meshpool", spend, noCredit); };
+  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o, {toFolders: true}); keyNote(prov === "meshpool", spend, noCredit); };   // step 2: where meshpool can work
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = T('onb.sign_in_first'); return; }
@@ -4369,7 +4378,7 @@ function permStep(host, opts = {}) {
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
     ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
-    <div class="scope rows" role="radiogroup" aria-label=T('onb.where_meshpool_can_work')>
+    <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
       ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
       ${opt("home", T('onb.my_whole_home_folder'), T('onb.documents_desktop_downloads_and_everything'), `<small class="risk">${T('onb.agents_can_read_and_change')}</small>`)}
@@ -4422,7 +4431,8 @@ function keyNote(mine, spend, noCredit) {
 }
 
 /* The end of onboarding, from the last step or from the import page. */
-function endOnboarding(o) {
+function endOnboarding(o, next) {
+  if (next?.toFolders) { const kc = $("#onbKey", o); if (kc) kc.hidden = true; return permStep(o, next); }   // the key step hands over to step 2, where meshpool can work
   store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
   o.remove(); renderBar(); renderHero();
 }

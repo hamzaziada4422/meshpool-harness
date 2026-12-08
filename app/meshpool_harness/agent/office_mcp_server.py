@@ -373,6 +373,23 @@ def _three_statement_scaffold(request: str, files: list | None):
             + " Tell the user which inputs are assumptions to replace; do not rebuild it by hand."), False
 
 
+def _md_plan(request: str, office: str, kind: str | None = None) -> dict:
+    """The MD's build brief for this request ({"status": "not_run"} with no model, offline, or MH_MD_SUPERVISE=0)."""
+    if os.environ.get("MH_NO_INTERNET") == "1":
+        return {"status": "not_run"}
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.review import maker_md
+        from engines.sheets import scanned as _SN
+        from meshpool_harness.core.models import reviewer_models
+        client = _SN._review_client()
+        return maker_md.plan(client, reviewer_models()[0], request, office, kind, project=_project()) if client else {"status": "not_run"}
+    except Exception as _e:  # noqa: BLE001 - the build goes ahead without the brief
+        swallowed(_e, "agent.office_mcp_server._md_plan")
+        return {"status": "not_run"}
+
+
 def _valuation_scaffold(request: str, files: list | None) -> tuple[tuple | None, str]:
     """A valuation ask that reaches make_spreadsheet starts the DCF engine itself, with no model call: for a company it
     can find (Egypt, the Gulf) the engine downloads the statements, researches the assumptions and builds every tab
@@ -784,6 +801,24 @@ def _chat_brief() -> str:
         return ""
 
 
+def _md_note(path, request: str = "") -> str:
+    """The MD's gate on the Word file just written: what to fix before telling the user it is done ("" when it passes)."""
+    # 0 turns off the MD's checks on Word documents and workbook sources at the end of a turn
+    if os.environ.get("MH_DOC_MD", "1") == "0":
+        return ""
+    try:
+        if str(APP) not in sys.path:
+            sys.path.insert(0, str(APP))
+        from engines.review import doc_md
+        res = doc_md.grade(str(path))
+        fix = doc_md.fix_text(res)
+        return ("\nThe MD's check of this document fails; fix each point in the text and save again with make_document before "
+                "you tell the user it is done (the user's own instructions override a point; say so if one does):\n" + fix) if fix else ""
+    except Exception as _e:  # noqa: BLE001 - advice only
+        swallowed(_e, "agent.office_mcp_server._md_note")
+        return ""
+
+
 def make_document(markdown: str, filename: str = "document.docx", title: str | None = None, _clarity: bool = True,
                   _named: bool | None = None, paper: str | None = None, brand: str | None = None):
     """brand: the colours, fonts and footer the user asked for, in their words ("navy #14304F, amber #E8A33D,
@@ -900,7 +935,7 @@ def make_document(markdown: str, filename: str = "document.docx", title: str | N
         DS.finish(doc, title=title or DS.first_heading(markdown), footer=footer)
     path = _dest(filename, "document.docx", ".docx", _named)
     doc.save(path)
-    return f"Saved the Word document: {path}.{clarity_note}", False
+    return f"Saved the Word document: {path}.{clarity_note}{_md_note(path, markdown)}", False
 
 
 def read_document(path: str, sheet: str | None = None, pages: str | None = None, language: str | None = None,
@@ -1189,18 +1224,18 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
         except Exception:  # noqa: BLE001, S110
             pass
-        tb = traceback.extract_tb(e.__traceback__)[-1:] if e.__traceback__ else []
-        where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
+        where = f" ({_where(e)})"
+        short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
-            return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
+            return f"Could not build the DCF from {p.name}: {short}", True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
             for k in _SAFE_KNOBS:
                 os.environ[k] = "0"
             res = _build(answers or {})
-            note = (f"The live research step failed ({type(e).__name__}: {e}{where}), so this workbook was built "
+            note = (f"The live research step failed ({short}), so this workbook was built "
                     "from the statements and the engine's defaults with the research steps off: say so to the user "
                     "and treat every assumption flagged on the Assumption research tab as unresearched.")
             res["_retry_note"] = note
@@ -1220,6 +1255,30 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             _EG0.note(_project(), "workbook", f"{company}: DCF workbook built; the deck quotes its figures", res["path"])
         except Exception:  # noqa: BLE001, S110
             pass
+    try:
+        return _dcf_summary(res, p, statements_url, filename)
+    except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_summary_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        return (f"Saved the DCF workbook: {res['path']}. This workbook ({Path(res['path']).name}) is the deliverable. "
+                f"The summary of its checks could not be written ({_where(e)}); open the Checks tab and report what "
+                "it shows. Fix it by calling dcf_from_scanned again with better inputs, never by building another by "
+                "hand."), False
+
+
+
+
+def _where(e: BaseException) -> str:
+    """"IndexError: list index out of range at file.py:123 in function": a bare exception text says nothing."""
+    tb = traceback.extract_tb(e.__traceback__)[-1:] if getattr(e, "__traceback__", None) else []
+    return f"{type(e).__name__}: {e}" + (f" at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name}" if tb else "")
+
+
+def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
+    """The reply for a built DCF workbook: what it holds, what is estimated, the gate and the MD review."""
     a = res.get("assumptions") or {}
     missing = [k.replace("_", " ") for k, v in (a.get("assumptions") or {}).items() if v.get("status") == "missing"]
     review = [f["message"] for v in (a.get("assumptions") or {}).values() for f in v.get("flags") or []
@@ -1455,7 +1514,12 @@ def _slow(tool: str, fn, path: str, **kw):
                     with _U.bind_chat(ctx.get("chat")):
                         j["result"] = fn(path, **kw)
                 except Exception as e:  # noqa: BLE001
-                    j["result"] = (f"Could not finish {tool}: {e}", True)
+                    try:
+                        from meshpool_harness import incidents as _IN
+                        _IN.record("office", "tool_crash", tool, e)
+                    except Exception:  # noqa: BLE001, S110
+                        pass
+                    j["result"] = (f"Could not finish {tool}: {_where(e)}", True)
                 finally:
                     j["event"].set()
             threading.Thread(target=work, daemon=True).start()
@@ -1486,7 +1550,20 @@ def ask_md(question: str, about: str | None = None):
     if os.environ.get("MH_NO_INTERNET") == "1":
         return "The MD is not available offline.", True
     client = _SN._review_client()
-    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project()) if client else ""
+    extra = ""
+    try:
+        from engines.review import doc_kinds as _DK
+        off = _DK.office_of(about or "")
+        if re.match(r"\s*brief\b", question, re.I):          # "Brief for: <request>": the MD's build brief for any document
+            req = re.sub(r"^\s*brief( for)?\s*:?\s*", "", question, flags=re.I)
+            res = _md_plan(req, off or "word")
+            if res.get("status") == "ok":
+                from engines.review import maker_md
+                return maker_md.with_brief("Build to this brief.", res), False
+        extra = _DK.brief(_DK.classify(f"{question} {about or ''}", off)) if off else ""
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "agent.office_mcp_server.ask_md")
+    ans = _CS.ask(client, reviewer_models()[0], question, about or "", project=_project(), extra=extra) if client else ""
     return (ans, False) if ans else ("The MD could not be reached; use your own judgement and say so.", True)
 
 

@@ -1157,7 +1157,6 @@ def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
         for r in rows:
             u, title, desc = r.get("url", ""), r.get("title", ""), r.get("description", "") or r.get("snippet", "")
             blob = f"{title} {desc} {urllib.parse.unquote(u)}"
-            low = blob.lower()
             who = f"{title} {urllib.parse.unquote(u)}".lower()
             if u in seen or not any(re.search(r"(?<![a-z0-9])" + re.escape(t) + r"(?![a-z0-9])", who) for t in toks):
                 continue

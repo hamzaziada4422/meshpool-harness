@@ -6,7 +6,16 @@ while [ -L "$SOURCE" ]; do
   [[ "$SOURCE" != /* ]] && SOURCE="$DIR/$SOURCE"
 done
 ROOT="$(cd -P "$(dirname "$SOURCE")" && pwd)"
-export MESHPOOL_HOME="${MESHPOOL_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}/meshpool}"
+# One data folder for the terminal command and the app, the same one config.user_home_default() uses
+# (~/.local/share/meshpool). An earlier download kept it in ~/.config/meshpool: move that over once.
+if [ -z "${MESHPOOL_HOME:-}" ]; then
+  MESHPOOL_HOME="${XDG_DATA_HOME:-$HOME/.local/share}/meshpool"
+  OLD_HOME="${XDG_CONFIG_HOME:-$HOME/.config}/meshpool"
+  if [ ! -e "$MESHPOOL_HOME" ] && [ -d "$OLD_HOME" ]; then
+    mkdir -p "$(dirname "$MESHPOOL_HOME")" && mv "$OLD_HOME" "$MESHPOOL_HOME" 2>/dev/null || MESHPOOL_HOME="$OLD_HOME"
+  fi
+  export MESHPOOL_HOME
+fi
 export PATH="$ROOT/python/bin:$PATH"
 export PYTHONPATH="$ROOT/app" PYTHONUTF8=1 PYTHONNOUSERSITE=1 PYTHONIOENCODING=utf-8
 export PYTHONDONTWRITEBYTECODE=1   # bytecode is precompiled in the download; never write into it

@@ -83,6 +83,8 @@ sandbox, loop guards (a call refused or failing repeatedly with nothing changed 
 
 ## Office results
 
+> This section measures the office route from 0.0.17. The README table keeps the earlier Office-7 row (42 vs 41 of 42 at 0.94x, the 0.0.16 route); the two come from different runs and are not mixed. Both wait for a remeasure with `testkit/remeasure_p2.sh` before the headline changes.
+
 Since 0.0.17, an office edit or a file the user names in a Work chat sends Codex 0.171's own
 request, the same one code chats send: its prompt and its one command tool, with none of Meshpool's office notes,
 checks or office tools (`MH_WORK_OFFICE_STYLE=c171`, the default; `=lean` keeps the 0.0.16 route). A new deck, report
