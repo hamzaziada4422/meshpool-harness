@@ -78,8 +78,9 @@ class Deck:
             try:
                 if sh.fill.type == 1 and str(sh.fill.fore_color.rgb) == old_hex.upper():
                     sh.fill.fore_color.rgb = RGBColor.from_string(new_hex.upper()); k += 1
-            except Exception:  # noqa: BLE001 - shapes without a solid fill
-                pass
+            except Exception as _e:  # noqa: BLE001 - shapes without a solid fill
+                from meshpool_harness.core.swallowed import swallowed
+                swallowed(_e, "forge.deckedit.recolor")
         return k
 
     def delete_slide(self, n: int) -> None:

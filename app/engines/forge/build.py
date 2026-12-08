@@ -3424,8 +3424,8 @@ built by the engine: do not write them.""",
             try:                                          # the slide map beside the deck: later edits find pages exactly
                 from engines.forge import deckedit as _DE
                 (out / "slide_map.json").write_text(json.dumps(_DE.Deck(cd["pptx"]).slide_map(), indent=1))
-            except Exception:  # noqa: BLE001 - a map is a convenience; the deck stands without it
-                pass
+            except Exception as _e:  # noqa: BLE001 - a map is a convenience; the deck stands without it
+                swallowed(_e, "forge.build.slide_map")
             (out / "facts.json").write_text(json.dumps(facts, indent=1))        # so a later "change slide 3" finds this run
             (out / "storyline.json").write_text(json.dumps({"slides": plan}, indent=1))   # (engine.source_run) and edits
             (out / "slides.json").write_text(json.dumps(plan, indent=1))                  # its script, not a rebuild

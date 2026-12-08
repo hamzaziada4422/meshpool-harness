@@ -2833,14 +2833,14 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 # Descriptions stay short: they ride in every request. Option lists (themes, icon sets, edit operations) are in the
 # BRIEF NEEDED answer, in an error message or in find_icon list_sets, which the model reaches only when it needs them.
 TOOLS = {
-    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
-                   "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 5-10 min, 15 at most (reviews stop at 15).",
+    "add_slides": (add_slides, "Add slides to an existing .pptx in its own look, saved into it (Undo keeps the "
+                   "earlier version). 'save as a copy' in the request writes '<name> (updated).pptx'. Never "
+                   "hand-write slides with python-pptx. 5-10 min.",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat: it rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 5 to 10 minutes, 15 at most.",
+                      "(optional). 5-10 min.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
