@@ -1,0 +1,1774 @@
+[
+ {
+  "id": "F1",
+  "text": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Ferrari N.V. (RACE) share price $410.25 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "share price",
+  "value": 410.25
+ },
+ {
+  "id": "F4",
+  "text": "Ferrari N.V. (RACE) 52-week closing range $314.63 to $436.54 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true
+ },
+ {
+  "id": "F5",
+  "text": "Ferrari N.V. (RACE) beta 0.82 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "beta",
+  "value": 0.8166826254085734
+ },
+ {
+  "id": "F6",
+  "text": "US 13-week Treasury bill yield 4.25% at close on 2026-12-08 (Yahoo Finance, 13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)",
+  "source": "https://finance.yahoo.com/quote/%5EIRX",
+  "research": true,
+  "label": "treasury bill yield",
+  "value": 4.247000217437744
+ },
+ {
+  "id": "F7",
+  "text": "US 10-year Treasury yield 5.00% at close on 2026-12-08 (Yahoo Finance, US 10-year Treasury yield index; https://finance.yahoo.com/quote/%5ETNX)",
+  "source": "https://finance.yahoo.com/quote/%5ETNX",
+  "research": true,
+  "label": "treasury yield",
+  "value": 5.004000186920166
+ },
+ {
+  "id": "F8",
+  "text": "Marco Polo International Italy S.r.l. (ChemChina) (34.1%) (China) Camfin S.p.A. (Marco Tronchetti Provera) (26.2%) (Italy) (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p3",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float), and what do the shareholder agreement, Sinochem's governance limits and the Italian golden-power ruling allow a buyer to do?"
+ },
+ {
+  "id": "F9",
+  "text": "Pirelli shareholders as of January 2025: Marco Polo International Italy (an intermediate holding company for Sinochem) (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p20",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float), and what do the shareholder agreement, Sinochem's governance limits and the Italian golden-power ruling allow a buyer to do?"
+ },
+ {
+  "id": "F10",
+  "text": "On May 29, 2024 Silk Road Fund began the total sale of its shareholding. While Tronchetti Provera's Camfin strengthened its shareholding together with other Italian investors. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p13",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin/Tronchetti Provera, free float), and what do the shareholder agreement, Sinochem's governance limits and the Italian golden-power ruling allow a buyer to do?"
+ },
+ {
+  "id": "F11",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) share price $6.26 at close on 2026-12-07 (Yahoo Finance daily close; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true,
+  "company": "Pirelli & C. S.p.A.",
+  "label": "share price",
+  "value": 6.264999866485596
+ },
+ {
+  "id": "F12",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) 52-week closing range $5.55 to $6.98 to 2026-12-07 (Yahoo Finance; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true
+ },
+ {
+  "id": "F13",
+  "text": "Tesla, Inc. shares outstanding 3,952.8M shares at 2026-10-15 (10-Q filed 2026-10-22; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "shares outstanding",
+  "value": 3952757946.0,
+  "annual": true,
+  "end": "2026-10-15"
+ },
+ {
+  "id": "F14",
+  "text": "Tesla, Inc. long-term debt $7.96B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "long-term debt",
+  "value": 7956000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F15",
+  "text": "Tesla, Inc. current debt $1.31B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL DebtCurrent; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "current debt",
+  "value": 1311000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F16",
+  "text": "Tesla, Inc. revenue $78.67B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL Revenues; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "revenue",
+  "value": 78669000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F17",
+  "text": "Tesla, Inc. net income (loss) $2.38B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "net income (loss)",
+  "value": 2378000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F18",
+  "text": "Tesla, Inc. capital expenditure $13.01B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure",
+  "value": 13014000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F19",
+  "text": "Tesla, Inc. cash and cash equivalents $17.85B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "cash and cash equivalents",
+  "value": 17853000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F20",
+  "text": "Tesla, Inc. operating cash flow $14.90B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "operating cash flow",
+  "value": 14897000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F21",
+  "text": "Tesla, Inc. diluted EPS $0.67 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "diluted EPS",
+  "value": 0.67,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F22",
+  "text": "Tesla, Inc. operating income $2.06B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "operating income",
+  "value": 2057000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F23",
+  "text": "Tesla, Inc. shareholders' equity $89.29B at 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "shareholders' equity",
+  "value": 89289000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F24",
+  "text": "Tesla, Inc. income tax expense $610.0M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-22; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "income tax expense",
+  "value": 610000000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F25",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"Letters of Credit As of September 30, 2026, we had $ 1.62 billion of unused letters of credit outstanding.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F26",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. capital expenditure guidance: \"We currently expect our capital expenditures to be in excess of $20 billion in 2026, driven by our SI initiatives, including investments in compute infrastructure and data centers, the expansion and ramp of our manufacturing and R&D production lines and facilities, and growth in our fleet of company-operated SI-enabled assets and our retail, service and charging footprint.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F27",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"As of September 30, 2026, we had $30.00 billion of unused committed amounts under our senior unsecured credit facilities.\" (10-Q filed 2026-10-22, tsla-20260930.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026066775/tsla-20260930.htm)"
+ },
+ {
+  "id": "F28",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. capital expenditure guidance: \"We currently expect our capital expenditures to be in excess of $20 billion in 2026, driven by our AI initiatives, including investments in compute infrastructure and data centers, the expansion and ramp of our manufacturing and R&D production lines and facilities, and growth in our fleet of company-operated AI-enabled assets and our retail, service and charging footprint.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F29",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "dividend",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. dividend: \"The weighted-average assumptions used in the Black-Scholes model for stock options are as follows: Year Ended December 31, 2025 2024 2023 Risk-free interest rate 3.95 % 3.92 % 3.90 % Expected term (in years) 4.7 4.3 4.5 Expected volatility 60 % 59 % 63 % Dividend yield \u2014 % \u2014 % \u2014 % Grant date fair value per share $ 178.36 $ 114.29 $ 121.62 The risk-free interest rate is based on the U.S.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F30",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm",
+  "tier": 1,
+  "text": "Tesla, Inc. liquidity and credit facilities: \"Letters of Credit As of December 31, 2025, we had $ 556 million of unused letters of credit outstanding.\" (10-K filed 2026-01-29, tsla-20251231.htm; https://www.sec.gov/Archives/edgar/data/1318605/000162828026003952/tsla-20251231.htm)"
+ },
+ {
+  "id": "F31",
+  "text": "Tesla, Inc. (TSLA) share price $364.70 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "share price",
+  "value": 364.70001220703125
+ },
+ {
+  "id": "F32",
+  "text": "Tesla, Inc. (TSLA) 52-week closing range $298.32 to $489.88 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true
+ },
+ {
+  "id": "F33",
+  "text": "Tesla, Inc. (TSLA) beta 1.76 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/TSLA)",
+  "source": "https://finance.yahoo.com/quote/TSLA",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "beta",
+  "value": 1.7555020746346186
+ },
+ {
+  "id": "F34",
+  "text": "Lucid Group, Inc. shares outstanding 396.3M shares at 2026-11-03 (10-Q filed 2026-11-09; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "shares outstanding",
+  "value": 396252830.0,
+  "annual": true,
+  "end": "2026-11-03"
+ },
+ {
+  "id": "F35",
+  "text": "Lucid Group, Inc. revenue $1.04B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "revenue",
+  "value": 1038131000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F36",
+  "text": "Lucid Group, Inc. net income (loss) -$2.89B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "net income (loss)",
+  "value": -2894054000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F37",
+  "text": "Lucid Group, Inc. capital expenditure $794.1M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "capital expenditure",
+  "value": 794065000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F38",
+  "text": "Lucid Group, Inc. cash and cash equivalents $930.7M at 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "cash and cash equivalents",
+  "value": 930742000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F39",
+  "text": "Lucid Group, Inc. operating cash flow -$3.16B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "operating cash flow",
+  "value": -3160533000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F40",
+  "text": "Lucid Group, Inc. long-term debt (non-current) $3.74B at 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL LongTermDebtNoncurrent; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "long-term debt (non-current)",
+  "value": 3741353000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F41",
+  "text": "Lucid Group, Inc. operating lease liabilities $290.8M at 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL OperatingLeaseLiability; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "operating lease liabilities",
+  "value": 290827000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F42",
+  "text": "Lucid Group, Inc. diluted EPS $-9.43 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "diluted EPS",
+  "value": -9.43,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F43",
+  "text": "Lucid Group, Inc. operating income -$2.93B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "operating income",
+  "value": -2929240000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F44",
+  "text": "Lucid Group, Inc. shareholders' equity -$2.10B at 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "shareholders' equity",
+  "value": -2095000000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F45",
+  "text": "Lucid Group, Inc. income tax expense $0.9M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-09; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "income tax expense",
+  "value": 935000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F46",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"The Company also had $ 778.8 million, $ 263.4 million, and $ 2.3 million of unused available credit amounts from the DDTL Credit Facility, the ABL Credit Facility, and the 2025 GIB Credit Facility, respectively, as of September 30, 2026.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F47",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"As of September 30, 2026 and December 31, 2025, availability under the GIB credit facility was SAR 8.7 million (approximately $ 2.3 million) and SAR 143.5 million (approximately $ 38.3 million), respectively, after giving effect to the outstanding letters of credit.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F48",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"Outstanding letters of credit under the ABL Credit Facility were $ 135.5 million and $ 104.1 million as of September 30, 2026 and December 31, 2025, respectively.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F49",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"In April 2026, the Company also entered into Amendment No. 2 to Credit Agreement (the \u201cDDTL Amendment\u201d), pursuant to which the aggregate undrawn delayed commitments under the DDTL Credit Facility were increased by $ 500.0 million, such that, after giving effect to such increase, the aggregate sum of outstanding delayed draw term loans and aggregate undrawn commitments was increased to approximately $ 2.48 billion.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F50",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"As of September 30, 2026 and December 31, 2025, the Company was in compliance with applicable covenants under the DDTL Credit Facility. 27 As of September 30, 2026 and December 31, 2025, the Company had an outstanding principal balance of $ 1,690.9 million and nil , respectively, under the DDTL Credit Facility.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F51",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"In October 2026, the Company also elected to capitalize interest accrued on the outstanding borrowings under the DDTL Credit Facility by increasing the outstanding principal balance, resulting in a $ 34.4 million increase in the outstanding principal balance related to the interest accrued as of September 30, 2026.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F52",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"DDTL Credit Facility As of September 30, 2026, the aggregate sum of outstanding loans and aggregate undrawn commitments under the five year DDTL Credit Facility with Ayar was $ 2.48 billion.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F53",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"In November 2026, the Company entered into an Amendment No. 3 to Credit Agreement, pursuant to which, among other amendments, the aggregate undrawn delayed commitments under the DDTL Credit Facility were increased by $ 1.75 billion, such that, after giving effect to such increase, the aggregate sum of outstanding delayed draw term loans and aggregate undrawn commitments was increased to approximately $ 4.23 billion.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F54",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"We also had $778.8 million, $263.4 million, and $2.3 million of unused available credit amounts from the DDTL Credit Facility, the ABL Credit Facility, and the 2025 GIB Credit Facility, respectively, as of September 30, 2026.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F55",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"As of September 30, 2026, we had an outstanding principal balance of $1,690.9 million under the DDTL Credit Facility.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F56",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"In addition, we had outstanding borrowings of SAR 1,890.0 million (approximately $503.4 million) under the 2025 GIB Credit Facility as of September 30, 2026.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F57",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"The DDTL Credit Facility provides for approximately $2.13 billion in undrawn delayed draw term commitments, subject to drawdown conditions, following a $500.0 million draw in April 2026, a $800.0 million draw in July 2026, a $400.0 million draw in August, an additional $400.0 million draw in October 2026, and a $1.75 billion increase to the aggregate undrawn delayed commitments in November 2026.\" (10-Q filed 2026-11-09, lcid-20260930.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026072216/lcid-20260930.htm)"
+ },
+ {
+  "id": "F58",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"We also had $1.98 billion, $396.8 million, and $38.3 million of unused available credit amounts from the DDTL Credit Facility, the ABL Credit Facility, and the 2025 GIB Credit Facility, respectively, as of December 31, 2025.\" (10-K filed 2026-02-24, lcid-20251231.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm)"
+ },
+ {
+  "id": "F59",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"As of December 31, 2025 and 2024, availability under the GIB credit facility was SAR 143.5 million (approximately $38.3 million) and SAR 523.2 million (approximately $139.2 million), respectively, after giving effect to the outstanding letters of credit.\" (10-K filed 2026-02-24, lcid-20251231.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm)"
+ },
+ {
+  "id": "F60",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"Outstanding letters of credit under the ABL Credit Facility were $104.1 million and $56.9 million as of December 31, 2025 and 2024, respectively.\" (10-K filed 2026-02-24, lcid-20251231.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm)"
+ },
+ {
+  "id": "F61",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm",
+  "tier": 1,
+  "text": "Lucid Group, Inc. liquidity and credit facilities: \"Availability under the ABL Credit Facility was $596.0 million (including $199.2 million cash and cash equivalents) and $354.9 million (including $191.1 million cash and cash equivalents) as of December 31, 2025 and 2024, respectively, after giving effect to the borrowing base and the outstanding letters of credit.\" (10-K filed 2026-02-24, lcid-20251231.htm; https://www.sec.gov/Archives/edgar/data/1811210/000162828026011053/lcid-20251231.htm)"
+ },
+ {
+  "id": "F62",
+  "text": "Lucid Group, Inc. (LCID) share price $2.32 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/LCID)",
+  "source": "https://finance.yahoo.com/quote/LCID",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "share price",
+  "value": 2.319999933242798
+ },
+ {
+  "id": "F63",
+  "text": "Lucid Group, Inc. (LCID) 52-week closing range $2.32 to $12.98 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/LCID)",
+  "source": "https://finance.yahoo.com/quote/LCID",
+  "research": true
+ },
+ {
+  "id": "F64",
+  "text": "Lucid Group, Inc. (LCID) beta 0.86 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/LCID)",
+  "source": "https://finance.yahoo.com/quote/LCID",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "beta",
+  "value": 0.8645804793241463
+ },
+ {
+  "id": "F65",
+  "text": "HARLEY-DAVIDSON, INC. shares outstanding 101.0M shares at 2026-10-30 (10-Q filed 2026-11-04; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "shares outstanding",
+  "value": 100992350.0,
+  "annual": true,
+  "end": "2026-10-30"
+ },
+ {
+  "id": "F66",
+  "text": "HARLEY-DAVIDSON, INC. long-term debt $1.87B at 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "long-term debt",
+  "value": 1869015000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F67",
+  "text": "HARLEY-DAVIDSON, INC. revenue $3.49B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL Revenues; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "revenue",
+  "value": 3485606000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F68",
+  "text": "HARLEY-DAVIDSON, INC. net income (loss) $147.3M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "net income (loss)",
+  "value": 147339000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F69",
+  "text": "HARLEY-DAVIDSON, INC. capital expenditure $64.4M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "capital expenditure",
+  "value": 64422000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F70",
+  "text": "HARLEY-DAVIDSON, INC. cash and cash equivalents $2.08B at 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "cash and cash equivalents",
+  "value": 2076378000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F71",
+  "text": "HARLEY-DAVIDSON, INC. operating cash flow $275.9M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "operating cash flow",
+  "value": 275934000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F72",
+  "text": "HARLEY-DAVIDSON, INC. dividends paid $60.4M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL PaymentsOfDividends; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "dividends paid",
+  "value": 60382000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F73",
+  "text": "HARLEY-DAVIDSON, INC. share repurchases $191.2M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL PaymentsForRepurchaseOfCommonStock; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "share repurchases",
+  "value": 191169000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F74",
+  "text": "HARLEY-DAVIDSON, INC. long-term debt (non-current) $1.33B at 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL LongTermDebtNoncurrent; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "long-term debt (non-current)",
+  "value": 1325275000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F75",
+  "text": "HARLEY-DAVIDSON, INC. diluted EPS $1.38 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "diluted EPS",
+  "value": 1.38,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F76",
+  "text": "HARLEY-DAVIDSON, INC. operating income $136.8M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "operating income",
+  "value": 136806000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F77",
+  "text": "HARLEY-DAVIDSON, INC. shareholders' equity $3.03B at 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "shareholders' equity",
+  "value": 3032587000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F78",
+  "text": "HARLEY-DAVIDSON, INC. net property and equipment $663.3M at 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL PropertyPlantAndEquipmentNet; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "net property and equipment",
+  "value": 663252000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F79",
+  "text": "HARLEY-DAVIDSON, INC. income tax expense $51.2M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-11-04; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "income tax expense",
+  "value": 51245000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F80",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"Refer to Note 18 of the Notes to Consolidated financial statements for further information about the renewal. (c) Includes facilities expiring in the next 12 months which the Company expects to renew prior to expiration. (1) (d) Total committed borrowing capacity of the U.S. commercial paper conduit facility was $1.50 billion at September 30, 2026.\" (10-Q filed 2026-11-04, hog-20260930.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm)"
+ },
+ {
+  "id": "F81",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"Availability was limited based on the amount of U.S. retail finance receivables available to be used as collateral. (e) Total committed borrowing capacity of the Canadian Conduit facility was C$50.0 million ($35.2 million) at September 30, 2026.\" (10-Q filed 2026-11-04, hog-20260930.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm)"
+ },
+ {
+  "id": "F82",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"Credit Facilities \u2013 On April 6, 2026, the Company amended its credit facility that was scheduled to mature in April 2027 by reducing the facility's capacity from $710.0 million to $650.0 million and extending the maturity to April 2031.\" (10-Q filed 2026-11-04, hog-20260930.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm)"
+ },
+ {
+  "id": "F83",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"The Company's credit facility with a maturity in April 2029 was also amended by reducing the facility's capacity from $710.0 million to $650.0 million and to conform in all respects to the April 2031 credit facility other than maturity date.\" (10-Q filed 2026-11-04, hog-20260930.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000070/hog-20260930.htm)"
+ },
+ {
+  "id": "F84",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. share repurchase plan: \"The Company previously announced its plan to repurchase $1 billion of its common stock on a discretionary basis between the third quarter of 2024 and the end of 2026.\" (10-K filed 2026-02-26, hog-20251231.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm)"
+ },
+ {
+  "id": "F85",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. share repurchase plan: \"Proceeds from the HDFS Transaction were also used to pay down the Company's $450 million term loan and enter into a $200 million accelerated share repurchase (ASR) program, which contributed 6.3 million shares to the Company's 2025 discretionary share repurchases, with the remainder available for settlement of the HDFS medium-term notes due in 2026 and expected to be used for general corporate purposes (1) .\" (10-K filed 2026-02-26, hog-20251231.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm)"
+ },
+ {
+  "id": "F86",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. share repurchase plan: \"The Company previously announced a plan to repurchase approximately $1 billion of shares on a discretionary basis in aggregate from the third quarter of 2024 through the end of 2026.\" (10-K filed 2026-02-26, hog-20251231.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm)"
+ },
+ {
+  "id": "F87",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"Availability was limited based on the amount of U.S. retail finance receivables available to be used as collateral. (d) Total committed borrowing capacity of the Canadian Conduit facility was C$165.0 million ($120.4 million) at December 31, 2025.\" (10-K filed 2026-02-26, hog-20251231.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm)"
+ },
+ {
+  "id": "F88",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm",
+  "tier": 1,
+  "text": "HARLEY-DAVIDSON, INC. liquidity and credit facilities: \"The Company estimates that a one-percentage point increase in the interest rate on commercial paper and debt issued through the commercial paper conduit facilities as of December 31, 2025 would increase Financial services interest expense by approximately $5.0 mi llion.\" (10-K filed 2026-02-26, hog-20251231.htm; https://www.sec.gov/Archives/edgar/data/793952/000079395226000011/hog-20251231.htm)"
+ },
+ {
+  "id": "F89",
+  "text": "HARLEY-DAVIDSON, INC. (HOG) share price $31.54 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/HOG)",
+  "source": "https://finance.yahoo.com/quote/HOG",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "share price",
+  "value": 31.540000915527344
+ },
+ {
+  "id": "F90",
+  "text": "HARLEY-DAVIDSON, INC. (HOG) 52-week closing range $17.19 to $35.05 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/HOG)",
+  "source": "https://finance.yahoo.com/quote/HOG",
+  "research": true
+ },
+ {
+  "id": "F91",
+  "text": "HARLEY-DAVIDSON, INC. (HOG) beta 0.70 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/HOG)",
+  "source": "https://finance.yahoo.com/quote/HOG",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "beta",
+  "value": 0.7015751482790886
+ },
+ {
+  "id": "F92",
+  "text": "Polaris Inc. shares outstanding 56.9M shares at 2026-10-20 (10-Q filed 2026-10-27; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "shares outstanding",
+  "value": 56925967.0,
+  "annual": true,
+  "end": "2026-10-20"
+ },
+ {
+  "id": "F93",
+  "text": "Polaris Inc. revenue $5.72B for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "revenue",
+  "value": 5724100000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F94",
+  "text": "Polaris Inc. net income (loss) $97.4M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "net income (loss)",
+  "value": 97400000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F95",
+  "text": "Polaris Inc. capital expenditure $140.3M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "capital expenditure",
+  "value": 140300000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F96",
+  "text": "Polaris Inc. cash and cash equivalents $301.7M at 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "cash and cash equivalents",
+  "value": 301700000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F97",
+  "text": "Polaris Inc. interest expense $92.3M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL InterestExpense; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "interest expense",
+  "value": 92300000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F98",
+  "text": "Polaris Inc. operating cash flow $291.8M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "operating cash flow",
+  "value": 291800000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F99",
+  "text": "Polaris Inc. dividends paid $116.3M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL PaymentsOfDividendsCommonStock; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "dividends paid",
+  "value": 116300000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F100",
+  "text": "Polaris Inc. share repurchases $9.3M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL PaymentsForRepurchaseOfCommonStock; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "share repurchases",
+  "value": 9300000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F101",
+  "text": "Polaris Inc. diluted EPS $1.67 per share for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "diluted EPS",
+  "value": 1.67,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F102",
+  "text": "Polaris Inc. operating income $183.1M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "operating income",
+  "value": 183100000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F103",
+  "text": "Polaris Inc. shareholders' equity $844.5M at 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "shareholders' equity",
+  "value": 844500000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F104",
+  "text": "Polaris Inc. net property and equipment $975.8M at 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL PropertyPlantAndEquipmentNet; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "net property and equipment",
+  "value": 975800000.0,
+  "annual": true,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F105",
+  "text": "Polaris Inc. income tax expense $33.9M for the period 2026-01-01 to 2026-09-30 (10-Q filed 2026-10-27; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "income tax expense",
+  "value": 33900000.0,
+  "annual": false,
+  "end": "2026-09-30"
+ },
+ {
+  "id": "F106",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm",
+  "tier": 1,
+  "text": "Polaris Inc. share repurchase plan: \"As of September 30, 2026, the Board of Directors has authorized the Company to repurchase up to an additional $ 1.1 billion of the Company\u2019s common stock.\" (10-Q filed 2026-10-27, pii-20260930.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm)"
+ },
+ {
+  "id": "F107",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "dividend",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm",
+  "tier": 1,
+  "text": "Polaris Inc. dividend: \"Cash dividends declared and paid per common share for the three and nine months ended September 30, 2026 and 2025 were as follows: 16 Table of Contents Three months ended September 30, Nine months ended September 30, 2026 2025 2026 2025 Cash dividends declared and paid per common share $ 0.68 $ 0.67 $ 2.04 $ 2.01 Net income (loss) per share.\" (10-Q filed 2026-10-27, pii-20260930.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm)"
+ },
+ {
+  "id": "F108",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm",
+  "tier": 1,
+  "text": "Polaris Inc. liquidity and credit facilities: \"Our credit facility also includes a term loan facility (the \u201cTerm Loan Facility\u201d), pursuant to which $456.3 million was outstanding as of September 30, 2026.\" (10-Q filed 2026-10-27, pii-20260930.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm)"
+ },
+ {
+  "id": "F109",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm",
+  "tier": 1,
+  "text": "Polaris Inc. liquidity and credit facilities: \"Additionally, as of September 30, 2026, we had letters of credit outstanding of $59.4 million, primarily related to inventory purchases.\" (10-Q filed 2026-10-27, pii-20260930.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm)"
+ },
+ {
+  "id": "F110",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm",
+  "tier": 1,
+  "text": "Polaris Inc. share repurchase plan: \"As of September 30, 2026, the Company was authorized to repurchase up to an additional $1.1 billion of the Company\u2019s common stock.\" (10-Q filed 2026-10-27, pii-20260930.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026067531/pii-20260930.htm)"
+ },
+ {
+  "id": "F111",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm",
+  "tier": 1,
+  "text": "Polaris Inc. share repurchase plan: \"As of December 31, 2025, the Company was authorized to repurchase up to an additional $ 1.1 billion of the Company\u2019s common stock.\" (10-K filed 2026-02-13, pii-20251231.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm)"
+ },
+ {
+  "id": "F112",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "dividend",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm",
+  "tier": 1,
+  "text": "Polaris Inc. dividend: \"On January 29, 2026, we announced that our Board of Directors declared a quarterly cash dividend of $0.68 per share for the first quarter of 2026, a one percent increase from the prior quarterly cash dividend, representing the 31st consecutive year of increased dividends to shareholders.\" (10-K filed 2026-02-13, pii-20251231.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm)"
+ },
+ {
+  "id": "F113",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm",
+  "tier": 1,
+  "text": "Polaris Inc. liquidity and credit facilities: \"Our credit facility also includes a Term Loan Facility, pursuant to which $475.0 million was outstanding as of December 31, 2025.\" (10-K filed 2026-02-13, pii-20251231.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm)"
+ },
+ {
+  "id": "F114",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm",
+  "tier": 1,
+  "text": "Polaris Inc. liquidity and credit facilities: \"Additionally, as of December 31, 2025, we had outstanding letters of credit of $58.4 million, primarily related to purchase obligations for raw materials.\" (10-K filed 2026-02-13, pii-20251231.htm; https://www.sec.gov/Archives/edgar/data/931015/000162828026008033/pii-20251231.htm)"
+ },
+ {
+  "id": "F115",
+  "text": "Polaris Inc. (PII) share price $61.05 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/PII)",
+  "source": "https://finance.yahoo.com/quote/PII",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "share price",
+  "value": 61.04999923706055
+ },
+ {
+  "id": "F116",
+  "text": "Polaris Inc. (PII) 52-week closing range $47.88 to $74.70 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/PII)",
+  "source": "https://finance.yahoo.com/quote/PII",
+  "research": true
+ },
+ {
+  "id": "F117",
+  "text": "Polaris Inc. (PII) beta 0.90 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/PII)",
+  "source": "https://finance.yahoo.com/quote/PII",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "beta",
+  "value": 0.9018297972846353
+ },
+ {
+  "id": "F118",
+  "text": "WINNEBAGO INDUSTRIES INC shares outstanding 28.4M shares at 2026-10-14 (10-K filed 2026-10-21; SEC XBRL EntityCommonStockSharesOutstanding; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "shares outstanding",
+  "value": 28444142.0,
+  "annual": true,
+  "end": "2026-10-14"
+ },
+ {
+  "id": "F119",
+  "text": "WINNEBAGO INDUSTRIES INC long-term debt $443.3M at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL LongTermDebt; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "long-term debt",
+  "value": 443300000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F120",
+  "text": "WINNEBAGO INDUSTRIES INC revenue $2.70B for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "revenue",
+  "value": 2703900000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F121",
+  "text": "WINNEBAGO INDUSTRIES INC net income (loss) $34.5M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL NetIncomeLoss; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "net income (loss)",
+  "value": 34500000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F122",
+  "text": "WINNEBAGO INDUSTRIES INC capital expenditure $24.1M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "capital expenditure",
+  "value": 24100000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F123",
+  "text": "WINNEBAGO INDUSTRIES INC cash and cash equivalents $181.4M at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL CashAndCashEquivalentsAtCarryingValue; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "cash and cash equivalents",
+  "value": 181400000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F124",
+  "text": "WINNEBAGO INDUSTRIES INC operating cash flow $168.7M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "operating cash flow",
+  "value": 168700000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F125",
+  "text": "WINNEBAGO INDUSTRIES INC dividends paid $39.9M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL PaymentsOfDividendsCommonStock; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "dividends paid",
+  "value": 39900000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F126",
+  "text": "WINNEBAGO INDUSTRIES INC share repurchases $1.7M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL PaymentsForRepurchaseOfCommonStock; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "share repurchases",
+  "value": 1700000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F127",
+  "text": "WINNEBAGO INDUSTRIES INC long-term debt (non-current) $443.3M at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL LongTermDebtNoncurrent; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "long-term debt (non-current)",
+  "value": 443300000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F128",
+  "text": "WINNEBAGO INDUSTRIES INC operating lease liabilities $44.4M at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL OperatingLeaseLiability; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "operating lease liabilities",
+  "value": 44400000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F129",
+  "text": "WINNEBAGO INDUSTRIES INC dividends declared per share $1.41 per share for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL CommonStockDividendsPerShareDeclared; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "dividends declared per share",
+  "value": 1.41,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F130",
+  "text": "WINNEBAGO INDUSTRIES INC diluted EPS $1.21 per share for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL EarningsPerShareDiluted; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "diluted EPS",
+  "value": 1.21,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F131",
+  "text": "WINNEBAGO INDUSTRIES INC operating income $66.2M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL OperatingIncomeLoss; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "operating income",
+  "value": 66200000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F132",
+  "text": "WINNEBAGO INDUSTRIES INC shareholders' equity $1.24B at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL StockholdersEquity; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "shareholders' equity",
+  "value": 1236600000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F133",
+  "text": "WINNEBAGO INDUSTRIES INC net property and equipment $317.6M at 2026-08-29 (10-K filed 2026-10-21; SEC XBRL PropertyPlantAndEquipmentNet; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "net property and equipment",
+  "value": 317600000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "id": "F134",
+  "text": "WINNEBAGO INDUSTRIES INC income tax expense $9.9M for the period 2025-08-31 to 2026-08-29 (10-K filed 2026-10-21; SEC XBRL IncomeTaxExpenseBenefit; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "income tax expense",
+  "value": 9900000.0,
+  "annual": true,
+  "end": "2026-08-29"
+ },
+ {
+  "label": "revenue 3-year growth",
+  "value": -0.08161235352021246,
+  "text": "WINNEBAGO INDUSTRIES INC revenue grew -8.2% a year over three years, from $3.49B (year to 2023-08-26) to $2.70B (year to 2026-08-29) (computed from SEC XBRL RevenueFromContractWithCustomerExcludingAssessedTax; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "id": "F135",
+  "research": true,
+  "derived": true,
+  "annual": true
+ },
+ {
+  "label": "capital expenditure 3-year growth",
+  "value": -0.3383455484129375,
+  "text": "WINNEBAGO INDUSTRIES INC capital expenditure grew -33.8% a year over three years, from $83.2M (year to 2023-08-26) to $24.1M (year to 2026-08-29) (computed from SEC XBRL PaymentsToAcquirePropertyPlantAndEquipment; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "id": "F136",
+  "research": true,
+  "derived": true,
+  "annual": true
+ },
+ {
+  "label": "operating cash flow 3-year growth",
+  "value": -0.16949306910346684,
+  "text": "WINNEBAGO INDUSTRIES INC operating cash flow grew -16.9% a year over three years, from $294.5M (year to 2023-08-26) to $168.7M (year to 2026-08-29) (computed from SEC XBRL NetCashProvidedByUsedInOperatingActivities; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/)",
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/",
+  "id": "F137",
+  "research": true,
+  "derived": true,
+  "annual": true
+ },
+ {
+  "id": "F138",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC liquidity and credit facilities: \"The ABL Credit Facility is available for issuance of letters of credit to a specified limit of $ 35.0 million.\" (10-Q filed 2026-06-25, wgo-20260530.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm)"
+ },
+ {
+  "id": "F139",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC liquidity and credit facilities: \"Debt and Capital We maintain a $350.0 million asset-based revolving credit facility (\"ABL Credit Facility\") with a maturity date of July 15, 2027, subject to certain factors which may accelerate the maturity date.\" (10-Q filed 2026-06-25, wgo-20260530.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm)"
+ },
+ {
+  "id": "F140",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "liquidity and credit facilities",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC liquidity and credit facilities: \"As of May 30, 2026, we had $57.1 million in cash and cash equivalents and $350.0 million in unused ABL Credit Facility.\" (10-Q filed 2026-06-25, wgo-20260530.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm)"
+ },
+ {
+  "id": "F141",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "share repurchase plan",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC share repurchase plan: \"On August 17, 2022, our Board of Directors authorized a new share repurchase program in the amount of $350.0 million with no time restriction on the authorization, which took effect immediately and replaced the prior program.\" (10-Q filed 2026-06-25, wgo-20260530.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026045496/wgo-20260530.htm)"
+ },
+ {
+  "id": "F142",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "dividend",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/wgo-20260829.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC dividend: \"Dividends On August 12, 2026, our Board of Directors declared a quarterly cash dividend of $0.36 per share, totaling $10.2 million, to be paid on September 23, 2026 to common shareholders of record at the close of business on September 9, 2026.\" (10-K filed 2026-10-21, wgo-20260829.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/wgo-20260829.htm)"
+ },
+ {
+  "id": "F143",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "capital expenditure guidance",
+  "source": "https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/wgo-20260829.htm",
+  "tier": 1,
+  "text": "WINNEBAGO INDUSTRIES INC capital expenditure guidance: \"We currently expect cash on hand, funds generated from operations, and the borrowing available under our ABL Credit Facility to be sufficient to cover both short-term and long-term operating requirements. 29 Table of Contents Capital Expenditures We anticipate capital expenditures in Fiscal 2027 of approximately $35.0 million to $45.0 million.\" (10-K filed 2026-10-21, wgo-20260829.htm; https://www.sec.gov/Archives/edgar/data/107687/000162828026066701/wgo-20260829.htm)"
+ },
+ {
+  "id": "F144",
+  "text": "WINNEBAGO INDUSTRIES INC (WGO) share price $28.82 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/WGO)",
+  "source": "https://finance.yahoo.com/quote/WGO",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "share price",
+  "value": 28.81999969482422
+ },
+ {
+  "id": "F145",
+  "text": "WINNEBAGO INDUSTRIES INC (WGO) 52-week closing range $22.67 to $49.85 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/WGO)",
+  "source": "https://finance.yahoo.com/quote/WGO",
+  "research": true
+ },
+ {
+  "id": "F146",
+  "text": "WINNEBAGO INDUSTRIES INC (WGO) beta 0.87 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/WGO)",
+  "source": "https://finance.yahoo.com/quote/WGO",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "beta",
+  "value": 0.8696165369576614
+ },
+ {
+  "id": "F147",
+  "research": true,
+  "section": "consensus",
+  "text": "Street expects revenue (source: en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir)",
+  "source": "en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir",
+  "url": "https://en.wikipedia.org/wiki/Palantir"
+ },
+ {
+  "id": "F148",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F149",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F150",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F151",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) Stock Price, News, Quote & History - Yahoo! Finance Canada (source: Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5)",
+  "source": "Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5"
+ },
+ {
+  "id": "F152",
+  "research": true,
+  "section": "news",
+  "text": "Congressional Republicans race to pass stock trading ban before Democrats take power - CNBC (source: CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5)",
+  "source": "CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5"
+ },
+ {
+  "id": "F153",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5"
+ },
+ {
+  "id": "F154",
+  "research": true,
+  "section": "news",
+  "text": "Quantum Stocks Rally as OpenAI and Anthropic Race to Adopt Quantum-Safe Encryption by 2027 - TipRanks (source: TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5)",
+  "source": "TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5"
+ },
+ {
+  "id": "F155",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5"
+ },
+ {
+  "id": "F156",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F157",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F158",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F159",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari Nv Stock Price Forecast. Should You Buy RACE? - StockInvest.us (source: StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5)",
+  "source": "StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5"
+ },
+ {
+  "id": "F160",
+  "research": true,
+  "section": "events",
+  "text": "FERRARI N.V.: PERIODIC REPORT ON THE BUYBACK PROGRAM - GlobeNewswire (source: GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5)",
+  "source": "GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5"
+ },
+ {
+  "id": "F161",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari (BIT:RACE) Stock Forecast & Analyst Predictions - Simply Wall St (source: Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5)",
+  "source": "Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5"
+ },
+ {
+  "id": "F162",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari: Luxury Cars Crash, Too (Rating Downgrade) (NYSE:RACE) - Seeking Alpha (source: Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5)",
+  "source": "Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5"
+ },
+ {
+  "id": "F163",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari Raises 2026 Outlook Despite Second-Quarter Earnings Miss - Yahoo Finance (source: Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5)",
+  "source": "Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5"
+ },
+ {
+  "id": "F164",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "market capitalisation",
+  "text": "Tesla, Inc. market capitalisation $1,441.57B = share price $364.70 x 3,952.8M shares (computed: share price F31; shares outstanding F13)",
+  "derived": true
+ },
+ {
+  "id": "F165",
+  "research": true,
+  "company": "Tesla, Inc.",
+  "label": "scaling rule for any amount returned",
+  "text": "Tesla, Inc. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 2.74M shares (0.07% of 3,952.8M) at $364.70, and every $1B paid as a special dividend is $0.25 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F31; shares outstanding F13)",
+  "derived": true
+ },
+ {
+  "id": "F166",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "market capitalisation",
+  "text": "Lucid Group, Inc. market capitalisation $919.3M = share price $2.32 x 396.3M shares (computed: share price F62; shares outstanding F34)",
+  "derived": true
+ },
+ {
+  "id": "F167",
+  "research": true,
+  "company": "Lucid Group, Inc.",
+  "label": "scaling rule for any amount returned",
+  "text": "Lucid Group, Inc. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 431.03M shares (108.78% of 396.3M) at $2.32, and every $1B paid as a special dividend is $2.52 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F62; shares outstanding F34)",
+  "derived": true
+ },
+ {
+  "id": "F168",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "market capitalisation",
+  "text": "HARLEY-DAVIDSON, INC. market capitalisation $3.19B = share price $31.54 x 101.0M shares (computed: share price F89; shares outstanding F65)",
+  "derived": true
+ },
+ {
+  "id": "F169",
+  "research": true,
+  "company": "HARLEY-DAVIDSON, INC.",
+  "label": "scaling rule for any amount returned",
+  "text": "HARLEY-DAVIDSON, INC. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 31.71M shares (31.39% of 101.0M) at $31.54, and every $1B paid as a special dividend is $9.90 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F89; shares outstanding F65)",
+  "derived": true
+ },
+ {
+  "id": "F170",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "market capitalisation",
+  "text": "Polaris Inc. market capitalisation $3.48B = share price $61.05 x 56.9M shares (computed: share price F115; shares outstanding F92)",
+  "derived": true
+ },
+ {
+  "id": "F171",
+  "research": true,
+  "company": "Polaris Inc.",
+  "label": "scaling rule for any amount returned",
+  "text": "Polaris Inc. scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 16.38M shares (28.77% of 56.9M) at $61.05, and every $1B paid as a special dividend is $17.57 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F115; shares outstanding F92)",
+  "derived": true
+ },
+ {
+  "id": "F172",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "free cash flow",
+  "text": "WINNEBAGO INDUSTRIES INC free cash flow $144.6M = operating cash flow $168.7M less capital expenditure $24.1M (computed: operating cash flow F124; capital expenditure F122)",
+  "derived": true
+ },
+ {
+  "id": "F173",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "cash cover of capex",
+  "text": "WINNEBAGO INDUSTRIES INC cash cover of capex 7.5x = cash $181.4M / capital expenditure $24.1M (computed: cash and cash equivalents F123; capital expenditure F122)",
+  "derived": true
+ },
+ {
+  "id": "F174",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "market capitalisation",
+  "text": "WINNEBAGO INDUSTRIES INC market capitalisation $819.8M = share price $28.82 x 28.4M shares (computed: share price F144; shares outstanding F118)",
+  "derived": true
+ },
+ {
+  "id": "F175",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "scaling rule for any amount returned",
+  "text": "WINNEBAGO INDUSTRIES INC scaling rule for any amount returned (a rate to multiply, not a proposed amount): every $1B spent on a buyback retires 34.70M shares (121.99% of 28.4M) at $28.82, and every $1B paid as a special dividend is $35.16 per share; for $X billion multiply both by X (shares retired = amount / price, dividend per share = amount / shares) (computed: share price F144; shares outstanding F118)",
+  "derived": true
+ },
+ {
+  "id": "F176",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "earnings yield",
+  "text": "WINNEBAGO INDUSTRIES INC earnings yield 4.20% = diluted EPS $1.21 / share price $28.82 (an EPS-accretion test only: it ignores growth, so it is not the return a buyback earns and is never compared with a cash yield) (computed: diluted EPS F130; share price F144)",
+  "derived": true
+ },
+ {
+  "id": "F177",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "cost of equity (CAPM)",
+  "text": "WINNEBAGO INDUSTRIES INC cost of equity (CAPM) 9.4% = 10-year Treasury 5.00% (F7) + beta 0.87 x 5.0% equity risk premium (the premium is an assumption, a common long-run estimate; state it as one) (computed: beta F146)",
+  "derived": true
+ },
+ {
+  "id": "F178",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "implied return of buying shares at today's price",
+  "text": "WINNEBAGO INDUSTRIES INC implied return of buying shares at today's price -12.8% a year = earnings yield 4.20% + operating cash flow growth -16.9% a year over three years (a growing-perpetuity estimate: the return a buyback earns if that growth holds; compare it with the cost of equity, and show it at lower growth) (computed: diluted EPS F130; share price F144; operating cash flow 3-year growth F137)",
+  "derived": true
+ },
+ {
+  "id": "F179",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "diluted EPS after a $1B buyback",
+  "text": "WINNEBAGO INDUSTRIES INC diluted EPS after a $1B buyback $-5.50 = EPS $1.21 x 28.4M / -6.3M shares (before lost interest on the cash) (computed: diluted EPS F130; shares outstanding F118; share price F144)",
+  "derived": true
+ },
+ {
+  "id": "F180",
+  "research": true,
+  "company": "WINNEBAGO INDUSTRIES INC",
+  "label": "after-tax return on capital",
+  "text": "WINNEBAGO INDUSTRIES INC after-tax return on capital 3.1% = operating income $66.2M x (1 - 22.3% effective tax rate) / (equity $1.24B + long-term debt $443.3M) (computed: operating income F131; income tax expense F134; net income (loss) F121; shareholders' equity F132; long-term debt (non-current) F127)",
+  "derived": true
+ },
+ {
+  "id": "F181",
+  "text": "\"Pirelli to continue as Formula 1's exclusive tyre supplier until 2027\". (Source: en.wikipedia.org, 2027 Formula One World Championship - Wikipedia, 2023-01-19; https://en.wikipedia.org/wiki/2027_Formula_One_World_Championship)",
+  "passage": "S80.p24",
+  "source": "en.wikipedia.org, 2027 Formula One World Championship - Wikipedia, 2023-01-19",
+  "url": "https://en.wikipedia.org/wiki/2027_Formula_One_World_Championship",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli Formula 1 exclusive supply contract FIA through 2027 and extension, years and terms"
+ },
+ {
+  "id": "F182",
+  "text": "All teams are due to compete with tyres supplied by Pirelli. (Source: en.wikipedia.org, 2027 Formula One World Championship - Wikipedia, 2023-01-19; https://en.wikipedia.org/wiki/2027_Formula_One_World_Championship)",
+  "passage": "S80.p2",
+  "source": "en.wikipedia.org, 2027 Formula One World Championship - Wikipedia, 2023-01-19",
+  "url": "https://en.wikipedia.org/wiki/2027_Formula_One_World_Championship",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli Formula 1 exclusive supply contract FIA through 2027 and extension, years and terms"
+ },
+ {
+  "id": "F183",
+  "text": "Pirelli shareholders as of January 2025 include Marco Polo International Italy (an intermediate holding company for Sinochem). (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p20",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli 2026 current shareholder stakes: Sinochem/Marco Polo, Camfin, free float, percent, Consob register"
+ },
+ {
+  "id": "F184",
+  "text": "In November 2024, Italy opened an investigation into Sinochem, the largest shareholder of Pirelli, for potential violations of restrictions to protect Italian national strategic assets. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S85.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli 2026 current shareholder stakes: Sinochem/Marco Polo, Camfin, free float, percent, Consob register"
+ },
+ {
+  "id": "F185",
+  "text": "In April 2025, the Board of Directors, in compliance with the Italian government Decreto del Presidente del Consiglio dei Ministri 4 agosto 2023 (DPCM) and the IFRS 10 international accounting principle, determined that Sinochem's control over Pirelli had ended. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S53.p14",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Italian government golden power decree on Pirelli Sinochem governance, date and conditions, Palazzo Chigi DPCM"
+ },
+ {
+  "id": "F186",
+  "text": "Citing concerns about sales into the U.S. market with a Chinese state shareholder, the Italian government aims to make Sinochem a passive investor in Pirelli. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S85.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian government golden power decree on Pirelli Sinochem governance, date and conditions, Palazzo Chigi DPCM"
+ },
+ {
+  "id": "F187",
+  "text": "Piovaccari, Giulio; Fonte, Giuseppe (January 15, 2026). \"Pirelli faces fresh Italian golden power scrutiny as Sinochem, Camfin prepare to end governance pact\". (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S85.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian government golden power decree on Pirelli Sinochem governance, date and conditions, Palazzo Chigi DPCM"
+ }
+]
