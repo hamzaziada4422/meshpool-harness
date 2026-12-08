@@ -97,6 +97,31 @@ def test_personal_data_is_removed_from_text_that_can_leave_the_machine():
     assert "sk-abcdefghijklmnopqrstuvwxyz" not in out
 
 
+def test_hyphen_and_dot_model_ids_use_the_same_gateway_price():
+    """claude-haiku-4-5 and claude-haiku-4.5 are the same model. The card's row is the dotted id."""
+    hyphen = U.price_for("claude-haiku-4-5", GW)
+    dot = U.price_for("claude-haiku-4.5", GW)
+    assert hyphen["in"] == pytest.approx(dot["in"]) == pytest.approx(0.9)
+    assert hyphen["out"] == pytest.approx(dot["out"]) == pytest.approx(4.5)
+
+
+def test_savings_are_not_positive_when_the_host_bill_is_higher():
+    """1M cached + 50k out on Sonnet: list $0.60, invented host bill $0.63, saved must not be +$0.05."""
+    norm = _norm(1_000_000, 50_000, cached=1_000_000)
+    host, _ = U.cost_of("claude-sonnet-5.5", norm, GW)
+    list_cost, _ = U.cost_of("claude-sonnet-5.5", norm)
+    saved = U.saved_vs_list("claude-sonnet-5.5", norm, GW)
+    assert host == pytest.approx(0.63)
+    assert list_cost == pytest.approx(0.60)
+    assert saved is None or saved <= 0
+
+
+def test_small_cap_is_not_printed_as_zero_dollars():
+    text = str(U.BudgetExceeded("t", 0.001, 12.0))
+    assert "$0.00 limit" not in text
+    assert "0.001" in text or "$0.001" in text
+
+
 def test_usage_page_shows_when_the_gateway_costs_more_than_list():
     app_js = (APP / "meshpool_harness" / "ui" / "app.js").read_text(encoding="utf-8")
     settings_js = (APP / "meshpool_harness" / "ui" / "settings.js").read_text(encoding="utf-8")

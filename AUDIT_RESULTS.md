@@ -13,7 +13,7 @@ Overall verdict: a new person can install the terminal command, and the installe
 3. Gateway cache cost is invented, and the savings line hides the cases where meshpool costs more than list (F-04, F-05).
 4. Personal data is not scrubbed on the way to a model or a report (F-06).
 
-Repro tests (they fail on purpose, 10 failed): `app/tests/test_audit_repro.py`.
+Repro tests (they fail on purpose): `app/tests/test_audit_repro.py`. After the persona follow-up, that file is **13 failed** in 0.19s. The three added failures are F-18, F-19, and F-20.
 
 ```text
 cd app && python -m pytest -q -p no:cacheprovider tests/test_audit_repro.py
@@ -41,6 +41,12 @@ cd app && python -m pytest -q -p no:cacheprovider tests/test_audit_repro.py
 | F-15 | P2 | Windows | Windows installer is x86_64 only, has no `MESHPOOL_SRC`, and deletes the old app tree before packages install. |
 | F-16 | P2 | harness | A terminal install does not recalculate workbook formulas (no LibreOffice). |
 | F-17 | P3 | docs | Some installer strings capitalize the product name. Keep it `meshpool`. |
+| F-18 | P1 | finance | `claude-haiku-4-5` misses the gateway row `claude-haiku-4.5` and is billed at list. |
+| F-19 | P1 | finance | A positive "saved" figure is stored when the same functions price the call above list. |
+| F-20 | P1 | finance | A cap under one cent is shown as $0.00, and `record` keeps adding spend after the cap. |
+| F-21 | P2 | finance | Zero prices disable a positive cap. Legacy `receipts.cost_of` rounds tiny calls to $0. |
+| F-22 | P2 | harness | `meshpool check` says to pip-install faster-whisper when that package is already installed. |
+| F-23 | P2 | Windows, docs | The README one-liner cannot pass `-App`, and a failed `install.ps1` still looks successful. |
 
 ## F-01 Install finishes, then the user is stuck on a key
 
@@ -330,7 +336,7 @@ MESHPOOL_API_KEY=sk-audit-not-real MESHPOOL_BASE_URL=http://127.0.0.1:1 \
 
 Connecting to `127.0.0.1:1` with a 3 second socket timeout returns `ConnectionRefusedError` in 0.001s. The check process was still in `hrtimer_nanosleep` after 10 minutes, and its stdout had not produced a "Live test FAILED" line. `gateway._recover_budget_s` (`core/gateway.py` lines 642–645) is `(MH_RECOVER_MIN or 30) * 60` seconds. `cli.ping` calls `led.chat(..., timeout=60, retries=1)` with `side` left false, so `GW.call` uses that 30 minute budget (`gateway.py` lines 649–664).
 
-Expected: a refused connection prints a plain failure in a few seconds and exits non-zero. Actual: the process sleeps.
+Expected: a refused connection prints a plain failure in a few seconds and exits non-zero. Actual: the process sleeps. Setting `MH_RECOVER_MIN=0.05` made the same command exit 1 in 3 seconds with "Couldn't reach 127.0.0.1:1". Setting `MH_RECOVER_MIN=0` does not turn the wait off, because `os.environ.get("MH_RECOVER_MIN") or 30` treats `0` as missing (`gateway.py` line 644).
 
 Fix direction: `check --live` is a probe. Pass `side=True` or `recover_s=0` so a down endpoint fails immediately. Apply the same to the first-run key check so setup does not sit for half an hour on a typo in the URL.
 
@@ -388,6 +394,81 @@ Severity: P3. Area: docs.
 
 The product name is `meshpool`. The tarball installer prints "Meshpool is set up." Some comments in `config.py` say "Meshpool". User-visible strings should be lowercase `meshpool`.
 
+## F-18 Hyphen and dot model ids are different prices
+
+Severity: P1. Area: finance.
+
+Executed:
+
+```text
+price_for("claude-haiku-4-5", https://llm.meshpool.ai/v1) -> in 1.0, out 5.0, cost of 1M+1M = $6.00
+price_for("claude-haiku-4.5", same host)                -> in 0.9, out 4.5, cost of 1M+1M = $5.40
+```
+
+The host table key is `claude-haiku-4.5` (`prices.json` around line 49). The hyphen id is only in the lab list (`prices.json` around line 12, $1 / $5). `price_for` does not treat `-` and `.` as the same model, so a gateway call under the hyphen id is billed at list, $0.60 more per 1M/1M, and any saving versus list is zero because both sides are the list row.
+
+Root cause: model-id matching is exact after lowercasing. The card and the labs spell the same model both ways (`claude-haiku-4-5` and `claude-haiku-4.5`, and the same pattern on other Claude ids that do have both rows).
+
+Fix direction: when matching, treat a single `-` before a version digit as equivalent to `.` (and the reverse), and prefer the host row when `base` is the meshpool gateway. `test_hyphen_and_dot_model_ids_use_the_same_gateway_price` must pass. Check the other hyphen/dot pairs in `prices.json` the same way (Fable, Opus, Sonnet, Haiku).
+
+## F-19 Savings can be positive while the bill is higher than list
+
+Severity: P1. Area: finance. This is the cache-shaped case of F-05, with numbers.
+
+Executed for `claude-sonnet-5.5`, 1,000,000 input tokens all cached, 50,000 output, base `https://llm.meshpool.ai/v1`:
+
+| | USD |
+|---|---|
+| List bill (published cache hit $0.10, output $10) | 0.60 |
+| Host bill (`cost_of`, invented cache $0.18, output $9) | 0.63 |
+| `saved_vs_list` | **+0.05** |
+
+The host bill is $0.03 **above** list. The stored saving is $0.05 because line 307 of `usage.py` ignores cached tokens and only compares the 50,000 output tokens at $10 vs $9. `test_audit023_core.py` line 186 locks a smaller version of this: 1,000 cached input and 10 output must save `+1e-5`. That assertion matches today's formula and disagrees with list-minus-host. Update it. Do not keep it.
+
+`test_savings_are_not_positive_when_the_host_bill_is_higher` fails today (`saved` is 0.05).
+
+Fix direction: `saved` is list cost minus host cost using the same token buckets and only published rates. If either side has no cache rate, do not emit a positive saving for that call. After F-04, recompute this row: both sides should count cached tokens at a real rate, and the sign should match list minus host.
+
+## F-20 The cap message says $0.00, and record() ignores the cap
+
+Severity: P1. Area: finance.
+
+Executed:
+
+```text
+str(BudgetExceeded("t", 0.001, 12.0))
+-> Spending limit reached: this task has used $12.00 of its $0.00 limit (Settings, Spending limit per task).
+```
+
+`BudgetExceeded.__str__` (`usage.py` lines 135–137) uses `.2f`. A cap of $0.001 prints as $0.00. A task started at `budget_usd=0.001` then `record` of a large unknown-price call stored `budget_cost` 12 and did not raise. A second `record` was appended and spent went to 24. `record` is written to never raise (`usage.py` around 1046–1050). The next `reserve` does raise, so a chat that reserves first will stop. Anything that only calls `record` will not.
+
+`test_small_cap_is_not_printed_as_zero_dollars` fails today.
+
+Fix direction: format the limit with enough digits that a sub-cent cap is not $0.00 (four decimal places, or the shortest form that round-trips). After a task is over budget, `record` may still store the call that already happened, and it must not accept another call's cost. The message and `test_small_cap_is_not_printed_as_zero_dollars` must show the real $0.001.
+
+## F-21 Zero prices and the legacy receipt pricer
+
+Severity: P2. Area: finance.
+
+`MH_PRICE_IN=0` and `MH_PRICE_OUT=0` produced a price of `{in: 0, out: 0}`. A huge `record` against `budget_usd=0.001` had `budget_cost` 0, so `reserve` was allowed. A zero rate is a published rate of nothing, which disables the cap. Reject zero the same way negatives are rejected, and fall back to the default cap prices.
+
+`receipts.cost_of` (`receipts.py` line 50) rounds each call to 4 decimal dollars. One thousand calls of 3 input and 1 output tokens each round to $0.0000 and sum to $0. One call with 3,000 input and 1,000 output rounds to $0.0008. The ledger sum of those thousand calls is $0.0008. Do not use the 4-decimal receipt pricer for a total. The live ledger path is the one the report should use.
+
+## F-22 Speech check names the wrong fix
+
+Severity: P2. Area: harness.
+
+After the curl install, `faster-whisper` 1.2.1 is in the venv. `meshpool check` still says speech-to-text is missing and tells the user to `pip install faster-whisper`. The missing piece is the model weights (`MESHPOOL_WHISPER_MODEL`), not the package. On system Python, where the package really is absent, the same sentence is right. Say which of the two is missing.
+
+## F-23 Windows command shape and a failed install that looks fine
+
+Severity: P2. Area: Windows, docs. Not executed (no PowerShell). From reading `install.ps1`.
+
+- README lines 55–56 are `irm ... | iex`. That invocation does not forward `-App`. `docs/SETUP.md` uses the scriptblock form so `-App` installs the desktop app. A person who follows the README on Windows gets the terminal CLI. The script header says this. The README does not.
+- The `catch` sets `LASTEXITCODE` to 1 and then the scriptblock ends normally (`install.ps1` around 288–292), so PowerShell `$?` stays true after a failed install.
+
+Fix direction: point the README Windows line at the same command `docs/SETUP.md` uses, and `exit 1` from the scriptblock on failure.
+
 ## What each persona did
 
 ### Linux, README only
@@ -395,8 +476,8 @@ The product name is `meshpool`. The tarball installer prints "Meshpool is set up
 1. Read the Install section and `docs/SETUP.md` Linux section.
 2. Ran the documented `curl | sh` with a throwaway `HOME`. Exit 0. The script verified `Meshpool-src.tar.gz` against `SHA256SUMS.txt` for tag `v0.0.29`, installed packages, and said to type `meshpool` to set up.
 3. It also claimed Python 3.10 was missing (F-09) even though Python 3.12.3 was on `PATH`.
-4. `meshpool check` with no key: not ready, exit 1. `meshpool -p "Say hello in one sentence"`: no API key. Empty `-p` and a missing `--files` path failed with a clear error (`error: -p needs a request`, `error: file(s) not found`).
-5. Unpacked the Linux desktop tarball named in the README. Its installer said it was set up. The app log showed the native window failure (F-10). The written config had an empty key and `MH_BUDGET_USD=0`.
+4. `meshpool check` with no key: not ready, exit 1. With no terminal, `meshpool -p "Say hello in one sentence"` exits 1 and names the missing key. On a terminal, both `meshpool` and `meshpool -p` sit on "Paste your API key" and do not answer (left running 30 seconds, then killed, exit 124). The chooser never appears: `provider_step` keeps only the meshpool key. The desktop first screen is different: `app.js` `onbProviders` (around line 4033) always keeps `custom`, so the app does offer "Another API key" and the terminal does not.
+5. Unpacked the Linux desktop tarball (about 1.2 GB, exit 0). Its installer said it was set up. The app log showed the native window failure (F-10). With a display, Chromium opened an `--app` window titled like the localhost address, not meshpool. The written config had an empty key and `MH_BUDGET_USD=0`. `meshpool check` on that install reported LibreOffice as present, and still exited 1 for the missing key. Speech-to-text on the curl install asked for a pip install of a package that was already there (F-22).
 6. No report was produced.
 
 After the fix: the same curl command, then one Enter or a non-interactive `meshpool`, prints the shadow report. No key. Cap stated. No live call.
@@ -407,7 +488,7 @@ Not executed. This environment is Linux. Static reading of `install.sh`: `--app`
 
 ### Windows, install.ps1
 
-Not executed. No PowerShell. Read the whole script. Checksums and the latest-tag lookup match Linux. F-11, F-15, and the shared key gate and cap bugs apply. The `-App` example in the script header matches `docs/SETUP.md`.
+Not executed. No PowerShell. Read the whole script. Checksums and the latest-tag lookup match Linux. F-11, F-15, F-23, and the shared key gate and cap bugs apply. The `-App` example in the script header matches `docs/SETUP.md` and does not match the README one-liner.
 
 ### Finance / FinOps
 
@@ -417,7 +498,7 @@ After the fix: the same inputs produce the "Hand, no cache discount" column for 
 
 ### Engineer, harness and testkit
 
-`python3 -m meshpool_harness check` from `app/` works without the full desktop bundle and lists missing LibreOffice, pandoc, and speech. `pytest` is not installed on the system Python; it is installed in the venv the curl installer created (`requirements-cli.txt`). That venv ran `tests/test_audit_repro.py`: 10 failed, as intended. Existing usage tests were not re-run to green; they still encode the invented cache rate and the crossing call (names in F-03 and F-04). `testkit/bench3` was not run: it is a paid benchmark, and this audit was told not to invent benchmark results and not to spend. There is no offline shadow command for the engineer to point at the testkit (F-02).
+`python3 -m meshpool_harness check` from `app/` works without the full desktop bundle and lists missing LibreOffice, pandoc, and speech. `pytest` is not installed on the system Python. With dependencies on `PYTHONPATH`, `tests/test_usage_ledger.py`, `tests/test_audit023_core.py`, and `tests/test_usage_wiring.py` were **75 passed, 0 failed**. Those passes lock today's bugs (invented cache rate, crossing call, the positive cache "saving" at `test_audit023_core.py` line 186). `testkit/loop/small_offline.py` exited 0 in about 2 seconds with `BUDGETS OK` and printed list-price dollars for a scripted 6-step task (`code` and `work` $0.0012, `chat` $0.0007, `data` $0.0008) against a local fake server. That is an engineer bench, not a prospect report, and it does not scrub personal data. `testkit/bench3` was not run. There is still no user-facing shadow command (F-02). The curl venv ran `tests/test_audit_repro.py`: 10 failed, as intended, before F-18 through F-20 were added.
 
 After the fix: `pytest tests/test_audit_repro.py` passes, and `meshpool shadow` on a fixture JSONL in `testkit/` prints the hand totals without a key.
 
@@ -430,21 +511,23 @@ After the fix: `pytest tests/test_audit_repro.py` passes, and `meshpool shadow` 
 | `MH_BUDGET_USD` `not-a-number`, `-5`, empty | Cap becomes 0. Unlimited. F-03. |
 | Budget $0.01 then a $2.70 call | Call recorded. Next `reserve` stops. F-03. |
 | Estimate already over a fresh $0.01 cap | `reserve` allows it. F-03. |
-| `http://127.0.0.1:1` with `check --live` | Still sleeping after 10 minutes. F-12. |
-| PII sample through `redact`, `incidents.scrub`, `errtext.scrub` | Phone, SSN, and card survive all three. Email survives `redact` and `errtext`. F-06. |
-| Unknown model | Cost `None`, not $0. Good. |
-| `MH_PRICE_IN` without `MH_PRICE_OUT` | Ignored (both are required). Good. |
+| `http://127.0.0.1:1` with `check --live` | Still sleeping after 10 minutes. With `MH_RECOVER_MIN=0.05`, the same command exited 1 in 3 seconds and printed "Couldn't reach 127.0.0.1:1". `MH_RECOVER_MIN=0` cannot turn the wait off (`0 or 30` is 30). F-12. |
+| PII sample through `redact`, `incidents.scrub`, `errtext.scrub`, `assistant.scrub`, `support_api.redact` | Phone, SSN, and card survive all of them. Email survives `redact`, `errtext`, and the support-report scrub. F-06. |
+| Unknown model | Cost `None`, not $0. Cap uses the dearest table price. Good. |
+| `MH_PRICE_IN=0` and `MH_PRICE_OUT=0` | Cost 0, so a $0.001 cap does not stop. F-21. |
+| `MH_PRICE_IN` without `MH_PRICE_OUT`, bad `MH_PRICES` JSON | Ignored. Falls through to the table or to unknown. No traceback. |
+| Cap $0.001 then two `record` calls | Message says "$0.00 limit". Second record is stored. F-20. |
 
 ## Recommended fix order
 
 1. F-02 and F-01, so a new user gets a real report with no key. Wire the quick start (F-13) to that command in the same change.
-2. F-03, so the cap refuses before the call. Default $1.
-3. F-04 and F-05, so the report's dollars match the hand column and negative savings are visible. Update the old tests that lock input/10.
+2. F-03 and F-20, so the cap refuses before the call, the message shows a sub-cent cap, and `record` does not keep adding spend. Default $1.
+3. F-04, F-05, F-18, and F-19, so the report's dollars match the hand column, hyphen and dot ids share a price, and a saving cannot be positive when the bill is above list. Update the old tests that lock input/10 and `test_audit023_core.py` line 186.
 4. F-06, and call the scrubber from the shadow report and from the model path.
 5. F-07 and F-08, so durations, peak, and the words measured/estimated are in the same report.
-6. F-12, so a bad URL fails in seconds.
+6. F-12, so a bad URL fails in seconds. `MH_RECOVER_MIN=0` must mean no wait, not 30 minutes (`gateway.py` line 644, `or 30`).
 7. F-09, F-10, F-11, F-14, F-15.
-8. F-16 and F-17.
+8. F-16, F-17, F-21, F-22, and F-23.
 
 ## Owner-only
 
