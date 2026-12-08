@@ -120,7 +120,7 @@ def test_open_gaps_are_listed_not_hidden():
 
 def test_make_document_tells_the_builder_what_the_md_would_send_back(tmp_path, monkeypatch):
     from meshpool_harness.agent import office_mcp_server as O
-    monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None: str(tmp_path / "x.docx"))
+    monkeypatch.setattr(O, "_dest", lambda f, d, e, n=None, **kw: str(tmp_path / "x.docx"))
     msg, err = O.make_document("# Update\n\nBackground first. " * 5 + "\n\nRevenue is $9bn and margins 31%. TBD\n", "x.docx", _clarity=False)
     assert not err and "MD's check" in msg and "W3" in msg
 
