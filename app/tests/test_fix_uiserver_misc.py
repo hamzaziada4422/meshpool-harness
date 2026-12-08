@@ -58,7 +58,10 @@ def test_clear_chats_beyond_listing_cap(sessions):
         _save(sessions, f"c{i:03d}")
     _save(sessions, "sub-1")
     assert SV2.clear_chats() == 450
-    assert [p.name for p in sessions.iterdir()] == ["sub-1"]
+    left = {p.name for p in sessions.iterdir()}
+    # the 450 chats the test made are all gone and the sub-agent folder stays; a chat some other thread on the worker
+    # opened in this folder meanwhile (seen once in the pr-fast run) is not this test's to judge
+    assert "sub-1" in left and not any(n.startswith("c") for n in left), sorted(left)
 
 
 def test_listing_and_search_skip_rows_without_id(sessions):
