@@ -3436,10 +3436,22 @@ built by the engine: do not write them.""",
             if not [r_ for r_ in pn_.get("reviews") or [] if r_.get("status") == "ok"]:
                 raise RuntimeError(critics.why_not_run(pn_))
             (out / "code_review.json").write_text(json.dumps(pn_, indent=1, default=str))
+            try:                                  # self-learning: what the partner and MD objected to becomes a stored rule
+                from engines.review import memory as _MEM2
+                got_ = _MEM2.learn("slides", pn_.get("reviews") or [], client, (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
+                if got_:
+                    (out / "learned.json").write_text(json.dumps(got_, indent=1))
+            except Exception as e_:  # noqa: BLE001 - a lesson that cannot be saved is reported, never fatal
+                print(f"LEARN: could not store lessons: {type(e_).__name__}", file=sys.stderr)
             found_ = [(critics.P.slide_of(i_.get("where", "")) or 0, f"({i_.get('persona')}, {i_.get('severity')}) {i_['issue']} -> {i_.get('fix') or ''}")
                       for i_ in pn_.get("issues") or [] if i_.get("severity") in ("blocking", "major")]
             return critics.score(pn_), found_
-        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
+        try:                                      # the team's stored rules (MD and user comments) are loaded into every deck
+            from engines.review import memory as _MEM3
+            lessons_ = "\n\n".join(x for x in (_MEM3.load("slides"), _MEM3.load("analyst")) if x)
+        except Exception:  # noqa: BLE001
+            lessons_ = ""
+        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_,
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
             raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")

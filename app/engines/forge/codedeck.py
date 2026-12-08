@@ -65,6 +65,8 @@ WORKED PAGE (the shape every content page takes; real values come from the facts
   K.sowhat(sl, "So what: the multiple should follow services, so value the group at the services peer median.")
 - When the content is a cycle or loop (water cycle, flywheel, feedback loop), draw it with K.cycle, one stage per node with its fact
   beside or under it. No shape may be empty: every box carries text or an exhibit. One font family only (the kit's).
+- Build each page in its own function `def slide_01(prs, F):` ... `def slide_NN(prs, F):` (F is the figures dict), then call them in
+  order in the main body, so one page can be rewritten without touching the others.
 - Keep the script compact (under about 700 lines): helper functions and loops for repeated page shapes, short strings.
 - Fill the page: the exhibit spans the body (1.45 to 6.0 in) and the text beside it carries the evidence; no area empty.
 - Each slide has a Source line naming the filing, file or page the facts came from (never a fact id).
@@ -79,6 +81,35 @@ where KITDIR is given in os.environ['KITDIR']), building every slide and saving 
 def _code(txt: str) -> str:
     m = re.search(r"```(?:python)?\n(.*?)```", txt or "", re.S)
     return (m.group(1) if m else txt or "").strip()
+
+
+_FN = re.compile(r"^def (slide_\d+)\(", re.M)
+
+
+def _functions(code: str) -> dict[str, str]:
+    """name -> source of every top-level `def slide_NN(...)` in a script."""
+    ms = list(_FN.finditer(code))
+    out = {}
+    for i, m in enumerate(ms):
+        end = len(code)
+        body = m.end() + code[m.end():].find("\n") + 1                       # from the next line on
+        nxt = re.search(r"^(?=\S)", code[body:], re.M)          # the next top-level statement
+        if nxt:
+            end = body + nxt.start()
+        out[m.group(1)] = code[m.start():end].rstrip() + "\n"
+    return out
+
+
+def splice(code: str, reply: str) -> str | None:
+    """Replace the slide functions of `code` with those in `reply` (a reply that holds only the corrected functions).
+    None when the reply has no slide function that the script also has (then the reply is read as a whole script)."""
+    new, old = _functions(reply), _functions(code)
+    hit = [n for n in new if n in old]
+    if not hit or re.search(r"^import |^prs\s*=|^K\.new_prs", reply, re.M):
+        return None
+    for n in hit:
+        code = code.replace(old[n], new[n].rstrip() + "\n", 1)
+    return code
 
 
 def _run(script: Path, out: Path, timeout: int = 150) -> tuple[bool, str]:
@@ -170,7 +201,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
-    skill = skill or skill_notes(outline)
+    skill = "\n\n".join(x for x in (skill_notes(outline), skill) if x)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
@@ -179,7 +210,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
-    calls, best, best_issues, best_score, msgs = 0, None, None, None, user
+    calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
     budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
     t0 = time.monotonic()
     last = 0.0
@@ -193,6 +224,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
             try:
                 code = _code(chat(system, msgs, 40000))
+                if k and prev_code and (merged := splice(prev_code, code)):
+                    code = merged
                 break
             except Exception as e:  # noqa: BLE001
                 log(f"code deck: model call failed (attempt {attempt + 1}): {e}")
@@ -221,8 +254,22 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         log(f"code deck round {k}: {len(issues)} findings in {last:.0f} s")
         if not issues or k == rounds:
             break
-        msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
-                "return the full script:\n" + "\n".join(f"- slide {n}: {t}" for n, t in issues[:25]))
+        bad_n = sorted({n for n, _ in issues if n})
+        fns = _functions(code)
+        if bad_n and all(n == 0 or n > 0 for n in bad_n) and not any(n == 0 for n, _ in issues) and fns:
+            names = [f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}" for n in bad_n]
+            pages = [n for n in names if n in fns]
+        else:
+            pages = []
+        listing = "\n".join(f"- slide {n}: {t}" for n, t in issues[:25])
+        if pages:                                   # rebuild only the flagged pages: the rest of the deck is kept as it is
+            msgs = (user + f"\n\nTHE CURRENT SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems:\n{listing}\n\n"
+                    f"Rewrite ONLY the functions {', '.join(pages)} (complete `def` blocks, changing the layout or exhibit where "
+                    "the problem is a weak visual, not just the wording). Return those functions in one code block and nothing else.")
+        else:
+            msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems; fix each and "
+                    "return the full script:\n" + listing)
+        prev_code = code
     if best is None:
         return None
     pptx.write_bytes(best)

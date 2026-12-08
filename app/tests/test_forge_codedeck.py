@@ -323,3 +323,22 @@ def test_sowhat_does_not_repeat_its_label():
     sl = K.frame(prs, "A title that is a full sentence about water and its cycle", "Source: x", 1, 1)
     K.sowhat(sl, "So what: the loop never ends")
     assert "So what: So what" not in " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+
+
+def test_splice_replaces_only_the_flagged_page_function():
+    code = ("import os\nF = {}\n\ndef slide_01(prs, F):\n    a = 1\n    b = 2\n\ndef slide_02(prs, F):\n    c = 3\n\n"
+            "prs = None\nslide_01(prs, F)\nslide_02(prs, F)\n")
+    reply = "def slide_02(prs, F):\n    c = 99\n    d = 100\n"
+    out = CD.splice(code, reply)
+    assert out and "c = 99" in out and "c = 3" not in out and "a = 1" in out and "slide_02(prs, F)\n" in out
+    assert CD.splice(code, "import os\nprs = 1\ndef slide_02(prs, F):\n    pass\n") is None
+
+
+def test_lessons_reach_the_code_writer_and_page_repair_is_targeted(live, monkeypatch, tmp_path):
+    seen = []
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD + "\n```"
+    CD.write(chat, "m", brief="b", analysis="", outline=[{"title": "A title with enough words to be a sentence here", "dashes": ["x"]}],
+             facts=[{"text": "fact", "source": "s"}], out_dir=tmp_path, skill="Learned rule: never use grey text.", rounds=0)
+    assert "never use grey text" in seen[0]
