@@ -1,0 +1,1062 @@
+[
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 116,
+  "changed": 36,
+  "edits": [
+   {
+    "id": "s2.0",
+    "issue": "dangling 'walk away'",
+    "old": "Acquire Pirelli for \u20ac12.4bn at \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn debt, and walk away above \u20ac8.60",
+    "new": "Acquire Pirelli for \u20ac12.4bn at \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn debt, and exit above \u20ac8.60"
+   },
+   {
+    "id": "s2.1",
+    "issue": "jargon 'leverage ceiling'",
+    "old": "Ferrari can fund the \u20ac12.4bn deal without breaching its leverage ceiling",
+    "new": "Ferrari can fund the \u20ac12.4bn deal without exceeding its debt limit"
+   },
+   {
+    "id": "s2.2",
+    "issue": "jargon 'leverage ceiling'",
+    "old": "\u20ac4bn cash and \u20ac8.4bn new debt keep net debt/EBITDA at 1.6x, below the 2.0x ceiling",
+    "new": "\u20ac4bn cash and \u20ac8.4bn new debt keep net debt/EBITDA at 1.6x, below the 2.0x limit"
+   },
+   {
+    "id": "s3.2",
+    "issue": "jargon 'JV'",
+    "old": "Acquire beats a stake, a JV and a supply deal on control and synergy",
+    "new": "Acquire beats a stake, a joint venture and a supply deal on control and synergy"
+   },
+   {
+    "id": "s3.3",
+    "issue": "jargon 'leverage ceiling'",
+    "old": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+    "new": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x limit"
+   },
+   {
+    "id": "s4.3",
+    "issue": "jargon 'leverage ceiling'",
+    "old": "The remaining \u20ac8.4bn is debt, taking net debt to 1.6x EBITDA, below the 2.0x ceiling",
+    "new": "The remaining \u20ac8.4bn is debt, taking net debt to 1.6x EBITDA, below the 2.0x limit"
+   },
+   {
+    "id": "s5.0",
+    "issue": "jargon 'leverage ceiling'",
+    "old": "Ferrari's 34% EBITDA margin and \u20ac1.4bn net cash fund the deal without breaching its 2.0x leverage ceiling",
+    "new": "Ferrari's 34% EBITDA margin and \u20ac1.4bn net cash fund the deal without exceeding its 2.0x debt limit"
+   },
+   {
+    "id": "s5.1",
+    "issue": "jargon 'ceiling'",
+    "old": "**The deal peaks at 1.6x, 0.4x below the ceiling**",
+    "new": "**The deal peaks at 1.6x, 0.4x below the limit**"
+   },
+   {
+    "id": "s7.8",
+    "issue": "unclear subject",
+    "old": "Also supplies Ferrari's premium-car rivals (F1)",
+    "new": "Pirelli also supplies Ferrari's premium-car rivals (F1)"
+   },
+   {
+    "id": "s7.12",
+    "issue": "dangling this",
+    "old": "Reversing it costs more than the **\u20ac0.8bn** (F1)",
+    "new": "Reversing the deal costs more than the **\u20ac0.8bn** (F1)"
+   },
+   {
+    "id": "s7.16",
+    "issue": "unclear subject",
+    "old": "**A rival can pre-empt during review**",
+    "new": "**A rival can pre-empt during the review**"
+   },
+   {
+    "id": "s8.0",
+    "issue": "jargon",
+    "old": "Acquire beats a stake, a JV and a supply deal on control and synergy",
+    "new": "Acquiring Pirelli beats a stake, a JV and a supply deal on control and synergy"
+   },
+   {
+    "id": "s9.0",
+    "issue": "dangling which",
+    "old": "Only full ownership captures the \u20ac0.9bn of synergy and the Formula 1 supply, which a stake or a supply deal cannot",
+    "new": "Only full ownership captures the \u20ac0.9bn of synergy and the Formula 1 supply; a stake or a supply deal cannot"
+   },
+   {
+    "id": "s10.4",
+    "issue": "dangling 'this'",
+    "old": "The EPS bridge and the leverage test are built from the board paper's own figures; the standalone and pro forma cases use the same FY2026 basis",
+    "new": "The EPS bridge and the leverage test use the board paper's own figures; the standalone and pro forma cases use the same FY2026 basis"
+   },
+   {
+    "id": "s11.0",
+    "issue": "synergy pays for premium",
+    "old": "The \u20ac0.9bn synergy pays for the \u20ac0.7bn premium, leaving \u20ac0.2bn of value even before growth",
+    "new": "The \u20ac0.9bn synergy covers the \u20ac0.7bn premium, leaving \u20ac0.2bn of value even before growth"
+   },
+   {
+    "id": "s11.3",
+    "issue": "passive voice",
+    "old": "The **\u20ac0.7bn** premium is paid away, but **\u20ac0.9bn** of synergy is captured",
+    "new": "Ferrari pays away the **\u20ac0.7bn** premium but captures **\u20ac0.9bn** of synergy"
+   },
+   {
+    "id": "s11.4",
+    "issue": "dangling 'rising'",
+    "old": "Net value created is **\u20ac0.2bn** before any growth, rising with the **8%** market",
+    "new": "Net value created is **\u20ac0.2bn** before any growth, and rises with the **8%** market"
+   },
+   {
+    "id": "s12.0",
+    "issue": "unclear subject",
+    "old": "Pirelli's Formula 1 and premium-car supply stays open to rivals, but ownership protects Ferrari's tyre edge",
+    "new": "Pirelli's Formula 1 and premium-car supply stays open to rivals, but owning Pirelli protects Ferrari's tyre edge"
+   },
+   {
+    "id": "s12.2",
+    "issue": "fragment",
+    "old": "Including Ferrari's direct rivals (F1)",
+    "new": "This includes Ferrari's direct rivals (F1)"
+   },
+   {
+    "id": "s12.3",
+    "issue": "fragment",
+    "old": "No say over terms (F1)",
+    "new": "Ferrari has no say over terms (F1)"
+   },
+   {
+    "id": "s12.5",
+    "issue": "fragment",
+    "old": "Protects its tyre edge (F1)",
+    "new": "Ferrari protects its tyre edge (F1)"
+   },
+   {
+    "id": "s12.6",
+    "issue": "fragment",
+    "old": "Raises antitrust questions (F1)",
+    "new": "The deal raises antitrust questions (F1)"
+   },
+   {
+    "id": "s12.8",
+    "issue": "fragment",
+    "old": "No visibility on their volumes (F1)",
+    "new": "Ferrari has no visibility on their volumes (F1)"
+   },
+   {
+    "id": "s12.9",
+    "issue": "fragment",
+    "old": "No pricing influence (F1)",
+    "new": "Ferrari has no pricing influence (F1)"
+   },
+   {
+    "id": "s12.12",
+    "issue": "fragment",
+    "old": "Must keep supply open (F1)",
+    "new": "Ferrari must keep supply open (F1)"
+   },
+   {
+    "id": "s12.14",
+    "issue": "fragment",
+    "old": "No golden power review (F1)",
+    "new": "No golden power review is needed (F1)"
+   },
+   {
+    "id": "s12.15",
+    "issue": "fragment",
+    "old": "No antitrust review (F1)",
+    "new": "No antitrust review is needed (F1)"
+   },
+   {
+    "id": "s12.17",
+    "issue": "fragment",
+    "old": "Filing in January 2027 (F1)",
+    "new": "Ferrari files in January 2027 (F1)"
+   },
+   {
+    "id": "s12.18",
+    "issue": "fragment",
+    "old": "Close by June 2027 (F1)",
+    "new": "The deal closes by June 2027 (F1)"
+   },
+   {
+    "id": "s13.0",
+    "issue": "unclear subject",
+    "old": "Sinochem's 37% stake and Camfin's 14% give a path to control, with the market holding the rest",
+    "new": "Sinochem's 37% stake and Camfin's 14% give Ferrari a path to control, with the market holding the rest"
+   },
+   {
+    "id": "s13.4",
+    "issue": "dangling modifier",
+    "old": "The **49% free float** is bought at **\u20ac7.60** a share, a 22% premium",
+    "new": "The buyer acquires the **49% free float** at **\u20ac7.60** a share, a 22% premium"
+   },
+   {
+    "id": "s13.5",
+    "issue": "missing subject and verb",
+    "old": "**Italian golden power and antitrust** are the two approval gates, filed January 2027",
+    "new": "**Italian golden power and antitrust** are the two approval gates, to be filed January 2027"
+   },
+   {
+    "id": "s14.0",
+    "issue": "missing subject",
+    "old": "The \u20ac12.4bn price is 7.2x EBITDA, below the 8.0x peer high, and pays back in five years",
+    "new": "The \u20ac12.4bn price is 7.2x EBITDA, below the 8.0x peer high, and the deal pays back in five years"
+   },
+   {
+    "id": "s15.2",
+    "issue": "missing subject",
+    "old": "Board approves \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn new debt, keeping leverage at 1.6x against the 2.0x ceiling.",
+    "new": "The board approves \u20ac7.60 a share, a 22% premium, funded with \u20ac4bn cash and \u20ac8.4bn new debt, keeping leverage at 1.6x against the 2.0x ceiling."
+   },
+   {
+    "id": "s15.5",
+    "issue": "missing verb",
+    "old": "Secure Sinochem and Camfin",
+    "new": "Secure Sinochem and Camfin support"
+   },
+   {
+    "id": "s15.15",
+    "issue": "missing subject and verb",
+    "old": "Synergy tracking from day one",
+    "new": "Track synergies from day one"
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s12.11",
+    "old": "Early read on rival launches (F1)",
+    "new": "Ferrari gets an early read on rival launches (F1)",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s14.3",
+    "old": "Payback in **five years** from **\u20ac0.9bn** of annual synergy",
+    "new": "The deal pays back in **five years** from **\u20ac0.9bn** of annual synergy",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 10,
+  "changed": 2,
+  "edits": [
+   {
+    "id": "s2.4",
+    "issue": "vague waiting clause",
+    "old": "Pirelli is cheap at 13.8x EBITDA and waiting raises the price",
+    "new": "Pirelli is cheap at 13.8x EBITDA, and waiting raises the price"
+   },
+   {
+    "id": "s2.7",
+    "issue": "dangling synergy clause",
+    "old": "Only full ownership captures the \u20ac0.9bn synergy and the Formula 1 supply",
+    "new": "Only full ownership captures the \u20ac0.9bn synergy and secures the Formula 1 supply"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 109,
+  "changed": 5,
+  "edits": [
+   {
+    "id": "s4.3",
+    "issue": "dangling 'It'",
+    "old": "It requires a standalone valuation that reconciles, a realistic control premium and a walk-away price before any offer is made",
+    "new": "The paper requires a standalone valuation that reconciles, a realistic control premium and a walk-away price before any offer is made"
+   },
+   {
+    "id": "s7.5",
+    "issue": "unclear what costs more",
+    "old": "About **0.8bn** more for the same asset",
+    "new": "Ferrari pays about **0.8bn** more for the same asset"
+   },
+   {
+    "id": "s11.3",
+    "issue": "unclear phrasing",
+    "old": "Ferrari pays away the premium but captures the synergy",
+    "new": "Ferrari pays the premium but captures the synergy"
+   },
+   {
+    "id": "s12.2",
+    "issue": "dangling this",
+    "old": "This includes Ferrari's direct rivals (F1)",
+    "new": "Pirelli's customers include Ferrari's direct rivals (F1)"
+   },
+   {
+    "id": "s13.4",
+    "issue": "unclear subject",
+    "old": "The buyer acquires the **49% free float** at a premium to the market price",
+    "new": "Ferrari acquires the **49% free float** at a premium to the market price"
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s2.4",
+    "old": "Pirelli is cheap at 13.8x EBITDA, and waiting raises the price",
+    "new": "Pirelli is cheap at 7.2x EBITDA, and waiting raises the price",
+    "why": "numbers changed"
+   },
+   {
+    "id": "s7.6",
+    "old": "**13.2bn** enterprise value",
+    "new": "The deal values Pirelli at **13.2bn** enterprise value",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s7.13",
+    "old": "**Golden power and antitrust are needed**",
+    "new": "**Italy's golden power and EU antitrust approvals are needed**",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s7.14",
+    "old": "Italian golden power review",
+    "new": "Italy reviews the deal under golden power",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s7.15",
+    "old": "EU antitrust clearance",
+    "new": "The EU reviews the deal for antitrust clearance",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.11",
+    "old": "Early read on rival launches (F1)",
+    "new": "Ferrari gets an early read on rival launches (F1)",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 98,
+  "changed": 18,
+  "edits": [
+   {
+    "id": "s4.0",
+    "issue": "dangling 'what it can pay'",
+    "old": "Ferrari's own cash flow is the first test of what it can pay for Pirelli",
+    "new": "Ferrari's own cash flow is the first test of how much it can pay for Pirelli"
+   },
+   {
+    "id": "s4.2",
+    "issue": "long, hard to parse",
+    "old": "The paper asks whether Ferrari's own cash flow and balance sheet can carry a full acquisition of Pirelli, against a minority stake, a joint venture or an expanded supply agreement",
+    "new": "The paper asks whether Ferrari's own cash flow and balance sheet can carry a full acquisition of Pirelli, rather than a minority stake, a joint venture or an expanded supply agreement"
+   },
+   {
+    "id": "s9.6",
+    "issue": "dangling metaphor",
+    "old": "Builds on the supply deal: buys a seat at the table, not the wheel",
+    "new": "Builds on the supply deal: buys influence, not control"
+   },
+   {
+    "id": "s10.0",
+    "issue": "jargon leverage",
+    "old": "The deal lifts EPS about 12% and keeps leverage at 1.6x, below the 2.0x ceiling",
+    "new": "The deal lifts EPS about 12% and keeps net debt at 1.6x, below the 2.0x ceiling"
+   },
+   {
+    "id": "s10.1",
+    "issue": "jargon leverage",
+    "old": "The deal adds about 12% to EPS and still leaves leverage at 1.6x, below the 2.0x ceiling",
+    "new": "The deal adds about 12% to EPS and still leaves net debt at 1.6x, below the 2.0x ceiling"
+   },
+   {
+    "id": "s10.4",
+    "issue": "unclear subject",
+    "old": "The EPS bridge and the leverage test use the board paper's own figures; the standalone and pro forma cases use the same FY2026 basis",
+    "new": "The EPS bridge and the net debt test use the board paper's own figures; the standalone and pro forma cases use the same FY2026 basis"
+   },
+   {
+    "id": "s12.8",
+    "issue": "Dangling 'their'",
+    "old": "Ferrari has no visibility on their volumes (F1)",
+    "new": "Ferrari has no visibility on rivals' volumes (F1)"
+   },
+   {
+    "id": "s12.17",
+    "issue": "Missing subject",
+    "old": "Ferrari files after the board decision (F1)",
+    "new": "Ferrari files after the board decides (F1)"
+   },
+   {
+    "id": "s12.18",
+    "issue": "Missing subject",
+    "old": "The deal closes after approvals (F1)",
+    "new": "The deal closes after regulators approve it (F1)"
+   },
+   {
+    "id": "s15.0",
+    "issue": "Missing subject",
+    "old": "Approve the offer at 7.60 a share, file for approvals and close",
+    "new": "The board approves the offer at 7.60 a share, files for approvals and closes"
+   },
+   {
+    "id": "s15.1",
+    "issue": "Missing subject",
+    "old": "Approve the offer",
+    "new": "The board approves the offer"
+   },
+   {
+    "id": "s15.3",
+    "issue": "Missing verb",
+    "old": "Board resolution in December 2026",
+    "new": "The board resolves in December 2026"
+   },
+   {
+    "id": "s15.4",
+    "issue": "Missing subject and verb",
+    "old": "Financing committed before signing",
+    "new": "Ferrari commits financing before signing"
+   },
+   {
+    "id": "s15.5",
+    "issue": "Missing subject",
+    "old": "Secure Sinochem and Camfin support",
+    "new": "Ferrari secures Sinochem and Camfin support"
+   },
+   {
+    "id": "s15.7",
+    "issue": "Missing subject and verb",
+    "old": "Irrevocable undertakings",
+    "new": "Ferrari obtains irrevocable undertakings"
+   },
+   {
+    "id": "s15.8",
+    "issue": "Missing subject",
+    "old": "File for approvals",
+    "new": "Ferrari files for approvals"
+   },
+   {
+    "id": "s15.12",
+    "issue": "dangling 'lifting'",
+    "old": "Complete the acquisition and consolidate Pirelli's revenue and EBITDA, lifting EPS about 12% to 9.18.",
+    "new": "Complete the acquisition and consolidate Pirelli's revenue and EBITDA, which lifts EPS about 12% to 9.18."
+   },
+   {
+    "id": "s15.15",
+    "issue": "unclear subject",
+    "old": "If the price passes 8.60 a share the deal turns EPS-neutral; stop and redeploy the 4bn of cash elsewhere.",
+    "new": "If the price passes 8.60 a share, the deal turns EPS-neutral; stop and redeploy the 4bn of cash elsewhere."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s4.3",
+    "old": "The paper requires a standalone valuation that reconciles, a realistic control premium and a walk-away price before any offer is made",
+    "new": "The paper requires a standalone valuation that ties to the numbers, a realistic control premium and a walk-away price before any offer is made",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.11",
+    "old": "Early read on rival launches (F1)",
+    "new": "Ferrari gets an early read on rival launches (F1)",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 96,
+  "changed": 22,
+  "edits": [
+   {
+    "id": "s4.1",
+    "issue": "unclear subject",
+    "old": "The paper sets the affordability test, not the answer",
+    "new": "The paper sets the affordability test but does not answer it"
+   },
+   {
+    "id": "s4.3",
+    "issue": "missing subject",
+    "old": "The paper requires a standalone valuation that reconciles, a realistic control premium and a walk-away price before any offer is made",
+    "new": "The paper requires Ferrari to reconcile a standalone valuation, set a realistic control premium and a walk-away price before making any offer"
+   },
+   {
+    "id": "s7.2",
+    "issue": "fragment, no verb",
+    "old": "Cost of waiting: today against 12 months",
+    "new": "Waiting costs more: today against 12 months"
+   },
+   {
+    "id": "s9.1",
+    "issue": "missing verb",
+    "old": "Pirelli stays free to sign rivals",
+    "new": "Pirelli stays free to sign rivals."
+   },
+   {
+    "id": "s9.2",
+    "issue": "missing subject",
+    "old": "Buys a seat at the table, not the wheel",
+    "new": "A stake buys a seat at the table, not the wheel."
+   },
+   {
+    "id": "s9.3",
+    "issue": "missing subject",
+    "old": "Buys the whole company and the right to direct it",
+    "new": "Full ownership buys the whole company and the right to direct it."
+   },
+   {
+    "id": "s10.0",
+    "issue": "missing verb",
+    "old": "The deal lifts EPS about 12% and keeps net debt at 1.6x, below the 2.0x ceiling",
+    "new": "The deal lifts EPS about 12% and keeps net debt at 1.6x, below the 2.0x ceiling."
+   },
+   {
+    "id": "s11.5",
+    "issue": "missing verb",
+    "old": "Standalone Pirelli equity value is the base of the bridge",
+    "new": "Standalone Pirelli equity value is the base of the bridge."
+   },
+   {
+    "id": "s11.6",
+    "issue": "missing verb",
+    "old": "Ferrari pays the premium but captures the synergy",
+    "new": "Ferrari pays the premium but captures the synergy."
+   },
+   {
+    "id": "s11.7",
+    "issue": "missing verb",
+    "old": "Net value created is positive before any growth",
+    "new": "Net value created is positive before any growth."
+   },
+   {
+    "id": "s12.1",
+    "issue": "missing verb",
+    "old": "**Pirelli supplies every F1 team**",
+    "new": "**Pirelli supplies every F1 team.**"
+   },
+   {
+    "id": "s12.2",
+    "issue": "missing verb",
+    "old": "Pirelli's customers include Ferrari's direct rivals (F1)",
+    "new": "Pirelli's customers include Ferrari's direct rivals (F1)."
+   },
+   {
+    "id": "s12.3",
+    "issue": "missing verb",
+    "old": "Ferrari has no say over terms (F1)",
+    "new": "Ferrari has no say over terms (F1)."
+   },
+   {
+    "id": "s12.4",
+    "issue": "missing verb",
+    "old": "**Ferrari owns the tyre maker**",
+    "new": "**Ferrari owns the tyre maker.**"
+   },
+   {
+    "id": "s12.5",
+    "issue": "missing verb",
+    "old": "Ferrari protects its tyre edge (F1)",
+    "new": "Ferrari protects its tyre edge (F1)."
+   },
+   {
+    "id": "s12.6",
+    "issue": "dangling 'the deal'",
+    "old": "The deal raises antitrust questions (F1)",
+    "new": "The Pirelli deal raises antitrust questions (F1)"
+   },
+   {
+    "id": "s12.8",
+    "issue": "dangling 'rivals'",
+    "old": "Ferrari has no visibility on rivals' volumes (F1)",
+    "new": "Ferrari has no visibility on its rivals' volumes (F1)"
+   },
+   {
+    "id": "s12.18",
+    "issue": "dangling 'the deal'",
+    "old": "The deal closes after regulators approve it (F1)",
+    "new": "The Pirelli deal closes after regulators approve it (F1)"
+   },
+   {
+    "id": "s15.0",
+    "issue": "dangling 'the offer'",
+    "old": "The board approves the offer at 7.60 a share, files for approvals and closes",
+    "new": "The board approves the Pirelli offer at 7.60 a share, files for approvals and closes"
+   },
+   {
+    "id": "s15.1",
+    "issue": "dangling 'the offer'",
+    "old": "The board approves the offer",
+    "new": "The board approves the Pirelli offer"
+   },
+   {
+    "id": "s15.2",
+    "issue": "missing subject",
+    "old": "Approve 7.60 a share, a 22% premium, funded with 4bn cash and new debt, keeping leverage at 1.6x against the 2.0x ceiling.",
+    "new": "The board approves 7.60 a share, a 22% premium, funded with 4bn cash and new debt, keeping leverage at 1.6x against the 2.0x ceiling."
+   },
+   {
+    "id": "s15.12",
+    "issue": "unclear who lifts EPS",
+    "old": "Complete the acquisition and consolidate Pirelli's revenue and EBITDA, which lifts EPS about 12% to 9.18.",
+    "new": "Complete the acquisition and consolidate Pirelli's revenue and EBITDA, lifting EPS about 12% to 9.18."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s12.11",
+    "old": "Early read on rival launches (F1)",
+    "new": "Ferrari gets an early read on rival launches (F1)",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 67,
+  "changed": 4,
+  "edits": [
+   {
+    "id": "s5.0",
+    "issue": "1.4xbn is not a unit",
+    "old": "Ferrari's 34% EBITDA margin and 1.4xbn net cash fund the deal without exceeding its 2.0x debt limit",
+    "new": "Ferrari's 34% EBITDA margin and 1.4bn net cash fund the deal without exceeding its 2.0x debt limit"
+   },
+   {
+    "id": "s5.3",
+    "issue": "1.4xbn is not a unit",
+    "old": "Net cash of **1.4xbn** before the deal, plus **8.4bn** of new debt, funds the **12.4bn** price",
+    "new": "Net cash of **1.4bn** before the deal, plus **8.4bn** of new debt, funds the **12.4bn** price"
+   },
+   {
+    "id": "s7.2",
+    "issue": "fragment, no verb",
+    "old": "Cost of waiting: today against 12 months",
+    "new": "Waiting costs: today against 12 months"
+   },
+   {
+    "id": "s15.15",
+    "issue": "dangling 'the level'",
+    "old": "If the price passes the level where the deal turns EPS-neutral, stop and redeploy the 4bn of cash elsewhere.",
+    "new": "If the price rises above the level where the deal turns EPS-neutral, stop and redeploy the 4bn of cash elsewhere."
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 29,
+  "changed": 0,
+  "edits": [],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 21,
+  "changed": 0,
+  "edits": [],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 58,
+  "changed": 3,
+  "edits": [
+   {
+    "id": "s13.0",
+    "issue": "unclear subject and verb",
+    "old": "Two blocks and the market give Ferrari a route to control of Pirelli",
+    "new": "Two blocks and the market give Ferrari a route to control Pirelli"
+   },
+   {
+    "id": "s13.1",
+    "issue": "dangling 'the register'",
+    "old": "**Control is reachable through known holders**, not a hostile scramble: the two blocks plus the market cover the register",
+    "new": "**Control is reachable through known holders**, not a hostile scramble: the two blocks plus the market cover the shares"
+   },
+   {
+    "id": "s13.3",
+    "issue": "unclear 'gates'",
+    "old": "**Golden power and antitrust are the two gates**; both sit with Italian and EU authorities, so timing follows their review, not Ferrari's",
+    "new": "**Golden power and antitrust are the two approvals needed**; both sit with Italian and EU authorities, so timing follows their review, not Ferrari's"
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s13.2",
+    "old": "**The free float is the largest single piece**, so the tender price, not the block price, sets the total bill",
+    "new": "**The free float is the largest single piece**, so the tender price, not the price paid for the blocks, sets the total bill",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 14,
+  "changed": 9,
+  "edits": [
+   {
+    "id": "s5.0",
+    "issue": "dangling 'the deal'",
+    "old": "Ferrari's cash flow and net cash fund the deal while leverage stays inside its debt limit",
+    "new": "Ferrari's cash flow and net cash fund the Pirelli deal while leverage stays inside its debt limit"
+   },
+   {
+    "id": "s5.2",
+    "issue": "unclear subject",
+    "old": "Ferrari's EBITDA margin and cash generation cover the funding need without straining the balance sheet",
+    "new": "Ferrari's EBITDA margin and cash generation cover the funding need without straining its balance sheet"
+   },
+   {
+    "id": "s5.3",
+    "issue": "dangling 'the deal'",
+    "old": "Net cash before the deal plus new debt funds the price, with headroom against the leverage ceiling",
+    "new": "Net cash before the Pirelli deal plus new debt funds the price, with headroom against the leverage ceiling"
+   },
+   {
+    "id": "s6.0",
+    "issue": "dangling 'the price'",
+    "old": "Pirelli's revenue and EBITDA sit below Ferrari's, and waiting raises the price",
+    "new": "Pirelli's revenue and EBITDA sit below Ferrari's, and waiting raises Pirelli's price"
+   },
+   {
+    "id": "s6.2",
+    "issue": "unclear subject",
+    "old": "Standalone value is set against a peer range",
+    "new": "Pirelli's standalone value is set against a peer range"
+   },
+   {
+    "id": "s6.3",
+    "issue": "dangling 'the price'",
+    "old": "Waiting a year at **market growth** raises the price",
+    "new": "Waiting a year at **market growth** raises Pirelli's price"
+   },
+   {
+    "id": "s6.4",
+    "issue": "dangling 'the price'",
+    "old": "The **offer** is a premium to the undisturbed price",
+    "new": "The **offer** is a premium to Pirelli's undisturbed price"
+   },
+   {
+    "id": "s10.0",
+    "issue": "dangling 'the deal'",
+    "old": "The deal lifts EPS and keeps leverage below the board's ceiling",
+    "new": "The Pirelli deal lifts EPS and keeps leverage below the board's ceiling"
+   },
+   {
+    "id": "s10.1",
+    "issue": "dangling 'the deal'",
+    "old": "The deal adds to EPS and still leaves net debt below the board's ceiling",
+    "new": "The Pirelli deal adds to EPS and still leaves net debt below the board's ceiling"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 8,
+  "changed": 5,
+  "edits": [
+   {
+    "id": "s5.0",
+    "issue": "dangling 'its'",
+    "old": "Ferrari's cash flow and net cash fund the Pirelli deal while leverage stays inside its debt limit",
+    "new": "Ferrari's cash flow and net cash fund the Pirelli deal while leverage stays inside Ferrari's debt limit"
+   },
+   {
+    "id": "s5.1",
+    "issue": "passive voice",
+    "old": "**The deal is affordable on Ferrari's own cash flow**",
+    "new": "**Ferrari's own cash flow covers the deal**"
+   },
+   {
+    "id": "s5.2",
+    "issue": "vague 'funding need'",
+    "old": "Ferrari's cash generation covers the funding need without straining its balance sheet",
+    "new": "Ferrari's cash generation covers the cost without straining its balance sheet"
+   },
+   {
+    "id": "s5.3",
+    "issue": "dangling 'the price'",
+    "old": "Net cash before the Pirelli deal plus new debt funds the price, with headroom against the leverage ceiling",
+    "new": "Net cash before the Pirelli deal plus new debt funds the purchase price, with headroom against the leverage ceiling"
+   },
+   {
+    "id": "s5.4",
+    "issue": "passive voice",
+    "old": "Leverage falls back as Pirelli's EBITDA is consolidated from close",
+    "new": "Leverage falls back as Ferrari consolidates Pirelli's EBITDA from close"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 74,
+  "changed": 13,
+  "edits": [
+   {
+    "id": "s7.3",
+    "issue": "dangling 'it'",
+    "old": "The entry price is today's undisturbed price plus the control premium; the standalone valuation reconciles to it.",
+    "new": "The entry price is today's undisturbed price plus the control premium, and the standalone valuation reconciles to that price."
+   },
+   {
+    "id": "s7.8",
+    "issue": "dangling 'follows'",
+    "old": "A rival can **pre-empt** during the review; Sinochem's stake is the prize and Camfin's follows",
+    "new": "A rival can **pre-empt** during the review; Sinochem's stake is the prize and Camfin's stake follows"
+   },
+   {
+    "id": "s9.4",
+    "issue": "unclear 'pays for the premium'",
+    "old": "Full ownership is the only option that consolidates Pirelli, directs its Formula 1 supply and pays for the premium.",
+    "new": "Full ownership is the only option that consolidates Pirelli, directs its Formula 1 supply and pays the premium."
+   },
+   {
+    "id": "s10.4",
+    "issue": "jargon 'leverage'",
+    "old": "Leverage is net debt / EBITDA; the ceiling is the board's stated limit, and the pro forma case consolidates Pirelli for the full year",
+    "new": "Net debt / EBITDA is the leverage measure; the ceiling is the board's stated limit, and the pro forma case consolidates Pirelli for the full year"
+   },
+   {
+    "id": "s12.1",
+    "issue": "dangling 'the edge'",
+    "old": "The edge is real, the obligations are real too",
+    "new": "Ferrari's tyre edge is real, and so are the supply obligations"
+   },
+   {
+    "id": "s12.2",
+    "issue": "unclear subject",
+    "old": "What ownership changes for Pirelli's customers",
+    "new": "How ownership changes Pirelli's customers"
+   },
+   {
+    "id": "s12.5",
+    "issue": "unclear subject",
+    "old": "Ferrari sees the order book and early read on rival launches",
+    "new": "Ferrari sees Pirelli's order book and an early read on rival launches"
+   },
+   {
+    "id": "s14.3",
+    "issue": "dangling 'It'",
+    "old": "It also asks for real comparables and precedent transactions, which is where the peer range will come from",
+    "new": "The board paper also asks for real comparables and precedent transactions, which is where the peer range will come from"
+   },
+   {
+    "id": "s14.4",
+    "issue": "dangling 'that range'",
+    "old": "Until that range is built, the price cannot be called the obstacle or the bargain; the customer question and the path to control stand on their own",
+    "new": "Until the peer range is built, the price cannot be called the obstacle or the bargain; the customer question and the path to control stand on their own"
+   },
+   {
+    "id": "s15.6",
+    "issue": "dangling modifier",
+    "old": "Lock the anchor stake held by Sinochem and the Italian partner Camfin, giving a path to control of the free float.",
+    "new": "Ferrari locks the anchor stake held by Sinochem and the Italian partner Camfin, giving a path to control of the free float."
+   },
+   {
+    "id": "s15.9",
+    "issue": "missing subject",
+    "old": "Submit the Italian golden power and antitrust filings, the gating item for the whole timetable.",
+    "new": "Ferrari submits the Italian golden power and antitrust filings, the gating item for the whole timetable."
+   },
+   {
+    "id": "s15.12",
+    "issue": "missing subject",
+    "old": "Complete the acquisition and consolidate Pirelli's revenue and EBITDA, lifting EPS.",
+    "new": "Ferrari completes the acquisition and consolidates Pirelli's revenue and EBITDA, lifting EPS."
+   },
+   {
+    "id": "s15.15",
+    "issue": "missing subject",
+    "old": "If the price rises above the level where the deal turns EPS-neutral, stop and redeploy the cash elsewhere.",
+    "new": "If the price rises above the level where the deal turns EPS-neutral, Ferrari stops and redeploys the cash elsewhere."
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 74,
+  "changed": 12,
+  "edits": [
+   {
+    "id": "s7.1",
+    "issue": "dangling it",
+    "old": "Waiting costs more than it saves",
+    "new": "Waiting costs Ferrari more than it saves"
+   },
+   {
+    "id": "s7.2",
+    "issue": "fragment, no verb",
+    "old": "Cost of waiting: today against 12 months",
+    "new": "Cost of waiting: today against 12 months from now"
+   },
+   {
+    "id": "s7.3",
+    "issue": "unclear whose entry price",
+    "old": "The entry price is today's undisturbed price plus the control premium.",
+    "new": "Ferrari's entry price is today's undisturbed price plus the control premium."
+   },
+   {
+    "id": "s10.0",
+    "issue": "jargon 'leverage'",
+    "old": "The Pirelli deal lifts EPS and keeps leverage below the board's ceiling",
+    "new": "The Pirelli deal lifts EPS and keeps net debt below the board's ceiling"
+   },
+   {
+    "id": "s10.1",
+    "issue": "jargon 'leverage'",
+    "old": "The deal clears both tests: EPS rises and leverage stays under the ceiling, so the board can fund the acquisition without a rights issue",
+    "new": "The deal clears both tests: EPS rises and net debt stays under the ceiling, so the board can fund the acquisition without a rights issue"
+   },
+   {
+    "id": "s10.4",
+    "issue": "jargon 'leverage'",
+    "old": "Net debt / EBITDA is the leverage measure; the ceiling is the board's stated limit, and the pro forma case consolidates Pirelli for the full year",
+    "new": "Net debt / EBITDA is the measure; the ceiling is the board's stated limit, and the pro forma case consolidates Pirelli for the full year"
+   },
+   {
+    "id": "s12.2",
+    "issue": "dangling 'ownership'",
+    "old": "How ownership changes Pirelli's customers",
+    "new": "How Ferrari's ownership changes Pirelli's customers"
+   },
+   {
+    "id": "s12.6",
+    "issue": "ambiguous 'supply'",
+    "old": "Ferrari must keep supply open after the deal",
+    "new": "Ferrari must keep supplying every rival after the deal"
+   },
+   {
+    "id": "s13.0",
+    "issue": "vague 'the market'",
+    "old": "Two blocks and the market give Ferrari a route to control Pirelli",
+    "new": "Two blocks and the free float give Ferrari a route to control Pirelli"
+   },
+   {
+    "id": "s13.1",
+    "issue": "vague 'the market'",
+    "old": "**Control is reachable through known holders**, not a hostile scramble: the two blocks plus the market cover the shares",
+    "new": "**Control is reachable through known holders**, not a hostile scramble: the two blocks plus the free float cover the shares"
+   },
+   {
+    "id": "s13.4",
+    "issue": "vague 'the float'",
+    "old": "**Sinochem's block is the anchor**; without it, Camfin and the float alone do not reach control",
+    "new": "**Sinochem's block is the anchor**; without it, Camfin and the free float alone do not reach control"
+   },
+   {
+    "id": "s15.6",
+    "issue": "dangling modifier, unclear actor",
+    "old": "Ferrari locks the anchor stake held by Sinochem and the Italian partner Camfin, giving a path to control of the free float.",
+    "new": "Ferrari locks the anchor stake held by Sinochem and the Italian partner Camfin, giving Ferrari a path to control of the free float."
+   }
+  ],
+  "rejected": [
+   {
+    "id": "s6.0",
+    "old": "Pirelli's revenue and EBITDA sit below Ferrari's, and waiting raises Pirelli's price",
+    "new": "Pirelli's revenue and EBITDA sit below Ferrari's, and waiting raises the price Ferrari pays for Pirelli",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s6.3",
+    "old": "Waiting a year at **market growth** raises Pirelli's price",
+    "new": "Waiting a year at **market growth** raises the price Ferrari pays for Pirelli",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s12.8",
+    "old": "The deal closes after regulators approve it",
+    "new": "The deal closes after Italian and EU regulators approve it",
+    "why": "longer than the original"
+   },
+   {
+    "id": "s14.4",
+    "old": "Until the peer range is built, the price cannot be called the obstacle or the bargain; the customer question and the path to control stand on their own",
+    "new": "Until the peer range is built, the price cannot be called the obstacle or the bargain; the question of whether Ferrari must keep supplying rivals and the path to control stand on their own",
+    "why": "longer than the original"
+   }
+  ],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 16,
+  "changed": 1,
+  "edits": [
+   {
+    "id": "s7.2",
+    "issue": "unclear 'today against'",
+    "old": "Cost of waiting: today against 12 months from now",
+    "new": "Cost of waiting: today versus 12 months from now"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 8,
+  "changed": 5,
+  "edits": [
+   {
+    "id": "s7.0",
+    "issue": "dangling gerund subject",
+    "old": "Waiting a year lets a rival lock up Pirelli's Formula 1 supply",
+    "new": "A one-year wait lets a rival lock up Pirelli's Formula 1 supply"
+   },
+   {
+    "id": "s7.1",
+    "issue": "unclear subject of waiting",
+    "old": "**Waiting is not free**: the same asset costs more in 12 months and a rival can lock up the F1 supply during the approval window",
+    "new": "**Waiting is not free**: in 12 months the same asset costs more, and a rival can lock up the F1 supply during the approval window"
+   },
+   {
+    "id": "s7.2",
+    "issue": "unclear who opens talks",
+    "old": "**Move now**: open talks with Sinochem and Camfin before the golden power and antitrust reviews begin",
+    "new": "**Move now**: Pirelli should open talks with Sinochem and Camfin before the golden power and antitrust reviews begin"
+   },
+   {
+    "id": "s14.2",
+    "issue": "wordy, vague subject",
+    "old": "The paper asks for a standalone valuation that reconciles and a realistic control premium, so the test is defined even though the multiple is not yet computed",
+    "new": "The paper asks for a standalone valuation that reconciles and a realistic control premium, so it defines the test even though the multiple is not yet computed"
+   },
+   {
+    "id": "s14.3",
+    "issue": "awkward construction",
+    "old": "Real comparables and precedent transactions are where the peer range will come from",
+    "new": "The peer range will come from real comparables and precedent transactions"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ },
+ {
+  "model": "deepseek-v4.1-flash",
+  "checked": 5,
+  "changed": 1,
+  "edits": [
+   {
+    "id": "s14.4",
+    "issue": "dangling 'that range'",
+    "old": "Until that range is built, the price cannot be called the obstacle or the bargain",
+    "new": "Until the peer range is built, the price cannot be called the obstacle or the bargain"
+   }
+  ],
+  "rejected": [],
+  "errors": []
+ }
+]

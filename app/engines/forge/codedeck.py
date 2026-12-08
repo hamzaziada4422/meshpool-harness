@@ -116,10 +116,14 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     calls, best, best_issues, best_score, msgs = 0, None, None, None, user
     for k in range(rounds + 1):
         calls += 1
-        try:
-            code = _code(chat(system, msgs, 24000))
-        except Exception as e:  # noqa: BLE001
-            log(f"code deck: model call failed: {e}")
+        code = ""
+        for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
+            try:
+                code = _code(chat(system, msgs, 24000))
+                break
+            except Exception as e:  # noqa: BLE001
+                log(f"code deck: model call failed (attempt {attempt + 1}): {e}")
+        if not code:
             break
         script.write_text(code)
         ok, err = _run(script, pptx)

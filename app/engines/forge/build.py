@@ -3389,6 +3389,10 @@ built by the engine: do not write them.""",
         from engines.forge import codedeck as CDK
         _stage("writing the deck as code")
         def _cd_chat(system, user, mt):
+            # a strong writer may think for minutes before its first token: the default first-token wait (120 s) cut the
+            # Ferrari run's Sonnet call at 121 s and the build fell back to the structured path (8 Dec 2026)
+            os.environ.setdefault("MH_STREAM_FIRST_S", "420")
+            os.environ.setdefault("MH_STREAM_IDLE_S", "120")
             r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
                 {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
                 temperature=0.2, task_id=f"{task_id}-code", role="worker")

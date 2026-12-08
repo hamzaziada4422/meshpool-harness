@@ -189,3 +189,15 @@ def test_a_decision_in_the_brief_leads_the_build(live, tmp_path):
     B.build("Should Ferrari acquire Pirelli? Board paper.", str(tmp_path), slides_wanted=3, client=stub, rules=live,
             task_id="t", density="read")
     assert "THE DECISION (answer exactly this, on page one" in Seen.text and "never as a fund's position" in Seen.text
+
+
+def test_a_dropped_model_call_is_retried_once(tmp_path):
+    calls = []
+
+    def chat(system, user, mt):
+        calls.append(1)
+        if len(calls) == 1:
+            raise RuntimeError("timed out")
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[], out_dir=tmp_path, rounds=0)
+    assert res and len(calls) == 2
