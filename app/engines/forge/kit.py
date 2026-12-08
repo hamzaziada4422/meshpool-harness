@@ -525,8 +525,14 @@ def icon_list(sl, x, y, w, h, items, size=13, head=None, meanings=None):
         words = (meanings[i] if meanings and i < len(meanings) else
                  " ".join(re.sub(r"[^\w ]", " ", str(it[0] if isinstance(it, (tuple, list)) else it)).split()[:6]))
         pad = d * 0.2
-        if not icon(sl, words, cx + pad, cy + pad, d - 2 * pad, color=ACC):
-            tb(sl, cx, cy, d, d, str(i + 1), size=size, bold=True, color=ACC, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+        placed = icon(sl, words, cx + pad, cy + pad, d - 2 * pad, color=ACC)
+        if not placed:                                     # no honest icon for the phrase: try its content words, longest first
+            for w_ in sorted({w for w in re.findall(r"[A-Za-z]{4,}", words)}, key=len, reverse=True)[:4]:
+                if icon(sl, w_, cx + pad, cy + pad, d - 2 * pad, color=ACC):
+                    placed = True
+                    break
+        if not placed:                                     # a plain dot, never a numeral that reads as an error
+            _soft_circle(sl, cx + d * 0.36, cy + d * 0.36, d * 0.28, fill=ACC, alpha=0.9)
         runs = [[(str(it[0]), True, NAVY), (" " + str(it[1]), False, GREY)]] if isinstance(it, (tuple, list)) else [str(it)]
         tb(sl, x + d + 0.25, ry + 0.04, w - d - 0.3, rh - 0.08, runs, size=size, anchor=MSO_ANCHOR.MIDDLE)
     return True
