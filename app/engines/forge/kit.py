@@ -365,4 +365,26 @@ def lint(prs, min_words=45, max_title_words=30):
             if len(ttl.split()) < 8: bad.append((i, 'title is not a full-sentence action title'))
             if wordcount(sl) < min_words: bad.append((i, f'only {wordcount(sl)} words: a reading slide carries more'))
             if not re.search(r"(?i)source", t): bad.append((i, 'no source line'))
+    titles = {}
+    for i, sl in enumerate(prs.slides, 1):
+        first = [x for x in sl.shapes if x.has_text_frame and x.text_frame.text.strip()]
+        t = re.sub(r"\W+", " ", first[0].text_frame.text.lower()).strip() if first else ""
+        if i > 1 and t:
+            if t in titles: bad.append((i, f"same title as slide {titles[t]}: every page proves its own point"))
+            titles.setdefault(t, i)
+        for sh in sl.shapes:
+            if not getattr(sh, "has_chart", False) or not sh.has_chart: continue
+            ch = sh.chart
+            try:
+                plot = ch.plots[0]; vals = [v for s_ in plot.series for v in s_.values if v is not None]
+                cats = list(plot.categories)
+            except Exception: continue
+            near = " ".join(x.text_frame.text for x in sl.shapes if x.has_text_frame and x is not sh).lower()
+            if not ch.has_title and not re.search(r"\b(revenue|margin|yield|price|%|\$|cash|growth|multiple|ebitda|income|fcf|x\b)", near):
+                bad.append((i, "a chart has no title or caption saying what it measures"))
+            if vals and max(abs(v) for v in vals) > 0:
+                top = max(abs(v) for v in vals)
+                if any(0 < abs(v) < top * 0.04 for v in vals) and ch.chart_type in (51, 52, 57, 58, 59):
+                    bad.append((i, "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"))
+            if len(set(cats)) != len(cats): bad.append((i, "a chart repeats a category"))
     return bad

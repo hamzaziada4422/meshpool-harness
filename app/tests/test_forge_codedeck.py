@@ -92,3 +92,36 @@ def test_a_follow_up_edits_the_script_and_keeps_the_other_pages(tmp_path):
     assert res and out.exists() and "change the cover subtitle" in seen[0] and "CURRENT SCRIPT" in seen[0]
     from pptx import Presentation
     assert "revised" in " ".join(s.text_frame.text for s in Presentation(str(out)).slides[0].shapes if s.has_text_frame)
+
+
+def test_the_review_panel_scores_each_round_and_its_issues_go_back(tmp_path):
+    seen, scores = [], iter([5.0, 7.5])
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"
+
+    def review(p):
+        return next(scores), [(2, "(md, blocking) the chart has no axis label -> label it")]
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
+                   rounds=1, review=review)
+    assert res["score"] == 7.5 and len(seen) == 2 and "no axis label" in seen[1]
+
+
+def test_a_review_that_cannot_run_is_reported_in_the_findings(tmp_path):
+    def boom(p):
+        raise RuntimeError("no vision model")
+    res = CD.write(lambda s, u, m: "```python\n" + GOOD.replace("#EXTRA", "") + "\n```", "m", brief="b", analysis="",
+                   outline=[], facts=[], out_dir=tmp_path, rounds=0, review=boom)
+    assert any("review panel could not run" in t for _, t in res["issues"])
+
+
+def test_lint_catches_duplicate_titles_and_invisible_bars():
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "T", "s")
+    for n in (2, 3):
+        s = K.frame(prs, "Same action title that states what this page proves about cash", "Source: x", n, 3)
+        K.chart(s, 1, 1.5, 6, 3, ["a", "b"], [("s", [100, 2])])
+    got = " ".join(t for _, t in K.lint(prs))
+    assert "same title as slide 2" in got and "nearly invisible" in got

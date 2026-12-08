@@ -77,8 +77,18 @@ def lint_file(path: Path) -> list[tuple[int, str]]:
         sys.path.remove(str(KIT.parent))
 
 
+def slides_of(path: Path) -> list[dict]:
+    """The deck's pages as the reviewers' outline expects them: archetype and title (the first text on the page)."""
+    from pptx import Presentation
+    out = []
+    for i, sl in enumerate(Presentation(str(path)).slides, 1):
+        t = next((sh.text_frame.text.strip() for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()), "")
+        out.append({"archetype": "cover" if i == 1 else "slide", "title": t})
+    return out
+
+
 def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], facts: list[dict], out_dir: Path,
-          theme: str = "", skill: str = "", rounds: int = 2, log=print) -> dict | None:
+          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None) -> dict | None:
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -90,7 +100,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
-    calls, best, best_issues, msgs = 0, None, None, user
+    calls, best, best_issues, best_score, msgs = 0, None, None, None, user
     for k in range(rounds + 1):
         calls += 1
         try:
@@ -105,8 +115,17 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")
             continue
         issues = lint_file(pptx)
-        if best is None or len(issues) <= len(best_issues):
-            best, best_issues = pptx.read_bytes(), issues
+        score = None
+        if review is not None:                  # the senior-partner and MD panel on the rendered pages (critics.deck_panel)
+            try:
+                score, found = review(pptx)
+                issues = issues + [(n, t) for n, t in found]
+            except Exception as e:  # noqa: BLE001 - a review that cannot run is reported, never silent
+                log(f"code deck round {k}: review failed: {e}")
+                issues = issues + [(0, f"the review panel could not run: {type(e).__name__}")]
+        better = best is None or (score or 0) > (best_score or 0) or (score == best_score and len(issues) <= len(best_issues))
+        if better:
+            best, best_issues, best_score = pptx.read_bytes(), issues, score
             (out_dir / "deck_best.py").write_text(code)
         log(f"code deck round {k}: {len(issues)} findings")
         if not issues or k == rounds:
@@ -116,7 +135,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     if best is None:
         return None
     pptx.write_bytes(best)
-    return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls}
+    return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
+            "score": best_score}
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

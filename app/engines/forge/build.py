@@ -3354,8 +3354,18 @@ built by the engine: do not write them.""",
                 {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
                 temperature=0.2, task_id=f"{task_id}-code", role="worker")
             return r_["choices"][0]["message"].get("content") or ""
+        def _cd_review(pp):                       # the partner and MD read the rendered pages, as on every other path
+            if not panel_on:
+                return None, []
+            pn_ = critics.deck_panel(client, str(pp), CDK.slides_of(pp), str(out / "review"), cfg, task_id=f"{task_id}-panel")
+            if not [r_ for r_ in pn_.get("reviews") or [] if r_.get("status") == "ok"]:
+                raise RuntimeError(critics.why_not_run(pn_))
+            (out / "code_review.json").write_text(json.dumps(pn_, indent=1, default=str))
+            found_ = [(critics.P.slide_of(i_.get("where", "")) or 0, f"({i_.get('persona')}, {i_.get('severity')}) {i_['issue']} -> {i_.get('fix') or ''}")
+                      for i_ in pn_.get("issues") or [] if i_.get("severity") in ("blocking", "major")]
+            return critics.score(pn_), found_
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
-                       theme=json.dumps(theme or brand or {}) if (theme or brand) else "")
+                       theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if cd:
             calls += cd["calls"]
             (out / "code_deck.json").write_text(json.dumps({k: v for k, v in cd.items()}, indent=1, default=str))
