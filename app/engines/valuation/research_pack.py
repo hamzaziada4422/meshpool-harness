@@ -1010,7 +1010,7 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
     read = [0]
 
     def take(res):
-        items = getattr(res, "filings", None) or (res.get("filings") if isinstance(res, dict) else []) or []
+        items = res if isinstance(res, list) else (getattr(res, "filings", None) or (res.get("filings") if isinstance(res, dict) else []) or [])
         for f in items[:16]:
             def g(k, d=""):
                 return f.get(k, d) if isinstance(f, dict) else getattr(f, k, d)
@@ -1018,7 +1018,7 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
             if not url or url in seen:
                 continue
             seen.add(url)
-            pe = period_end(title) or period_end(url) or (dt.date(int(g("year")), 12, 31).isoformat() if g("year") and kind == "annual" else "")
+            pe = g("period") or period_end(title) or period_end(url) or (dt.date(int(g("year")), 12, 31).isoformat() if g("year") and kind == "annual" else "")
             when = _iso_date(title) or _iso_date(urllib.parse.unquote(url)) or ""
             pres = kind == "presentation" or re.search(r"(?i)presentation|earnings|release|عرض|نتائج", title + " " + url)
             sec = "earnings_releases" if pres and kind != "annual" else "filings"
@@ -1032,8 +1032,12 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
                     pack.add(fact)
         return bool(items)
 
-    got = take(src.locate(pack.company, pack.ticker, pack.country, year))
+    ir_got = _try(pack, "ir_pages", read_ir_pages, pack, src, today, take) or False
+    got = ir_got
     fr = freshness(pack, today)
+    if not ir_got or fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
+        got = take(_try(pack, "locate", src.locate, pack.company, pack.ticker, pack.country, year) or {}) or got
+        fr = freshness(pack, today)
     if fr["stale"] or fr["annual_behind"] or not fr["latest_interim"]:
         for y in (today.year - 1, today.year):
             if year == y:
@@ -1044,6 +1048,43 @@ def collect_issuer(pack: Pack, src: Sources, year: int | None, today: dt.date | 
         chase_latest(pack, src, today, seen)
     if not got and not pack.get("filings") and not pack.get("earnings_releases"):
         pack.gap("filings", "no investor-relations or exchange documents found by the locator")
+
+
+def _link_pairs(d) -> list:
+    out = []
+    for ln in (d.get("links") if isinstance(d, dict) else None) or []:
+        if isinstance(ln, dict):
+            out.append((ln.get("text", ""), ln.get("url", "")))
+        elif isinstance(ln, (tuple, list)) and len(ln) == 2:
+            out.append((str(ln[0]), str(ln[1])))
+        elif isinstance(ln, str):
+            out.append(("", ln))
+    return out
+
+
+def read_ir_pages(pack: Pack, src: Sources, today: dt.date, take) -> bool:
+    """The company's own results page (verified addresses in ir_pages.SEEDS), read directly: no search engine involved.
+    Each page is tried twice; every document gets the period it covers and how that was read (title, file, upload month)."""
+    from . import ir_pages
+    ok = False
+    for u in ir_pages.seed_urls(pack.ticker):
+        d = None
+        for _ in range(2):
+            d = _try(pack, f"ir:{_host(u)}", src.fetch, u)
+            if d and _link_pairs(d):
+                break
+        pairs = _link_pairs(d) if d else []
+        docs = ir_pages.parse_links(pairs, today, base=u)
+        if not docs:
+            pack.gap("filings", f"results page {u} gave no dated documents (page unreadable or empty); other sources used")
+            continue
+        keep = []
+        for kind, n in (("annual", 3), ("interim", 6), ("release", 6)):
+            keep += [x for x in docs if x["kind"] == kind and x["scope"] == "consolidated"][:n]
+        take([{"url": x["url"], "title": x["title"] + ("" if x["period_how"] == "title" else f" [period from {x['period_how']}]"),
+               "kind": "presentation" if x["kind"] == "release" else x["kind"], "period": x["period"]} for x in keep])
+        ok = True
+    return ok
 
 
 def chase_latest(pack: Pack, src: Sources, today: dt.date, seen: set):
