@@ -1,0 +1,241 @@
+[
+ {
+  "node": "0",
+  "title": "The water cycle never loses water, but the part people can reach is a sliver",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "Water keeps cycling, but lakes and rivers hold about 1/150th of 1% of it and withdrawals are up 6.5x",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.2",
+  "title": "Over 96% of Earth's water is ocean, and lakes and rivers hold only about 1/150th of 1%",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "stacked_bar",
+  "annotations": [
+   "highlight",
+   "totals"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits a stacked bar (0.50), shown as chart with its takeaway beside it"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+   },
+   {
+    "form": "big_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Big numbers page",
+    "visual": "big_numbers",
+    "pattern": "numbers:hero",
+    "arch": "grid",
+    "why": "part_whole fits big numbers page (0.30) (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Groundwater supplies about half the world's drinking water, and freshwater withdrawals have grown 6.5x since 1900",
+  "intent": "ranking",
+  "intent_from": "storyline",
+  "form": "chart_full",
+  "pattern": "chart:full-width",
+  "kind": "bar",
+  "annotations": [
+   "highlight",
+   "deltas"
+  ],
+  "layout": null,
+  "label": "one big chart across the page",
+  "confidence": 0.4,
+  "why": [
+   "ranking fits a bar (0.95), shown as one big chart across the page",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_cards",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "label": "Bar chart with the argument in cards",
+    "visual": "chart_cards/bar",
+    "pattern": "chart+cards",
+    "arch": "exhibit_argument",
+    "why": "ranking fits a bar (0.95), shown as chart with an argument in cards (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "Eight movements keep one loop turning, and water spends only about 9 days in the air",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "4.1",
+  "title": "Dams, land change and pumping already alter local water flows, though the sources do not size the effect",
+  "intent": "problem_list",
+  "intent_from": "storyline",
+  "form": "icon_rows",
+  "pattern": "rows:icons",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "rows of issues with evidence",
+  "confidence": 0.7,
+  "why": [
+   "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "table_panel",
+    "kind": null,
+    "annotations": [],
+    "label": "Table with one row in focus",
+    "visual": "table_panel",
+    "pattern": "table:panel",
+    "arch": "table_focus",
+    "why": "problem_list fits table with one row in focus (0.35)"
+   },
+   {
+    "form": "twocol",
+    "kind": null,
+    "annotations": [],
+    "label": "Two columns of words",
+    "visual": "twocol",
+    "pattern": "text:two-column",
+    "arch": "comparison",
+    "why": "problem_list fits two columns of words (0.35)"
+   }
+  ]
+ },
+ {
+  "node": "4.2",
+  "title": "Scarcity is about where water is held: 4 billion people face it at least one month a year",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Chart with 2-3 big figures",
+    "visual": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "label": "Key figures in tiles",
+    "visual": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "arch": "layout",
+    "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+   }
+  ]
+ }
+]
