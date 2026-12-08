@@ -1,0 +1,6 @@
+{"company": "Autodesk", "ticker": "ADSK", "seconds": 2402, "state": "working", "error": null, "build_usd": 1.641, "workbook": "adsk/Autodesk_DCF_Valuation.xlsx", "deck": "adsk/Autodesk_DCF_Presentation.pptx", "rubric_score": 9.1, "rubric_blocking": 1, "rubric_passed": false, "rubric_failed": ["M9 beta_source", "M22 deck_ties"], "md_workbook": {"overall": 5.8, "verdict": "revise", "status": "ok", "error": null, "blocking": ["Exit multiple of 23.10x is asserted 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2026-01-05' with no industry named, no peer set, no date-consistent EV/EBITD
+| Company | Rubric | Blocking failed | MD workbook | MD deck | Time | Build spend |
+|---|---|---|---|---|---|---|
+| Autodesk | 9.1 | M9 beta_source, M22 deck_ties | 5.8 revise | 4.55 revise | 2402s | $1.641 |
+
+Build spend (app usage): $1.64; reviewer calls not included.

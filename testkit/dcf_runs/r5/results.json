@@ -1,0 +1,46 @@
+{
+ "build_usd": 1.64,
+ "runs": [
+  {
+   "company": "Autodesk",
+   "ticker": "ADSK",
+   "seconds": 2402,
+   "state": "working",
+   "error": null,
+   "build_usd": 1.641,
+   "workbook": "adsk/Autodesk_DCF_Valuation.xlsx",
+   "deck": "adsk/Autodesk_DCF_Presentation.pptx",
+   "rubric_score": 9.1,
+   "rubric_blocking": 1,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M9 beta_source",
+    "M22 deck_ties"
+   ],
+   "md_workbook": {
+    "overall": 5.8,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Exit multiple of 23.10x is asserted 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2026-01-05' with no industry named, no peer set, no date-consistent EV/EBITDA cross-check; it drives one of the two terminal values (dcf_ev_exit = 55,924.79 vs Gordon dcf_ev = 23,349.14) and the entire -55% market gap narrative.",
+     "The equity bridge (DCF!B67: 23,349.14 - 4,703 + 2,289 = 20,935.14) uses a debt figure of 4,703 that does not tie to the FY2026 total borrowings of 2,734 read from the statements (Historicals!D25 = 2,734). A ~1,969m plug in net debt moves value per share by roughly $9.50.",
+     "Diluted shares of 208m is unsourced and does not tie to any statement in the workbook; value per share (DCF!B71 = 100.65) is a straight division of a $20.9bn equity value by it, so a wrong share count moves the headline number 1:1.",
+     "The two terminal methods disagree by 139.5%: Gordon implies 6.46x EBITDA (DCF!B55) against a 23.1x exit multiple. M12 flags the gap and M19 is REVIEW. That is not a cross-check, it is two different companies.",
+     "The risk-free rate in Inputs (5.1%) does not tie to the researched value (4.85%) on the Assumption research tab, which itself has source = MISSING across every row. WACC (DCF!B34 = 9.6%) and the terminal WACC (DCF!B36 = 9.6%) both inherit the difference."
+    ]
+   },
+   "md_deck": {
+    "overall": 4.55,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "58.8% is not a WACC and cannot be. The workbook's WACC is 9.57% (M22: 'slide 7: 58.8% WACC vs workbook 9.57%, 9.57%'). Either the label is wrong (58.8% is the EBITDA margin a bull case would need) or the value is from the wrong row. As printed, the page tells the client the market requires a 58.8% cost of capital; that is not a sentence anyone can defend.",
+     "Two required terminal growth rates on two pages: 7.7% on slide 2 and 7.5% on slide 7, both against the same 3.0% modelled. One of them is wrong and the client will find it. It also breaches the model on slide 2 itself, which states a 3.0% rate while the deck's own title on slide 2 quotes a market solution the model does not produce.",
+     "The cross-check is not a cross-check, it is a 3.6x gap. The Gordon value implies 6.5x EBITDA against the 23.1x exit multiple the deck uses for the same terminal year. M12 passes only because it shows both, not because they agree. Slide 2's claim that 'No single assumption justifies the USD $237.82 market price' is also contradicted by the deck's own exit-multiple value of $257.26, which is above the market price. That is a headline its own number refutes."
+    ]
+   }
+  }
+ ]
+}

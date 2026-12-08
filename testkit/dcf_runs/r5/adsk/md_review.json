@@ -1,0 +1,308 @@
+{
+ "model": "deepseek-v4.1-flash",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 5.0,
+   "assumptions": 5.0,
+   "valuation": 7.0,
+   "structure": 7.0,
+   "outputs": 6.0
+  },
+  "overall": 5.8,
+  "calibrated": 5.8,
+  "verdict": "revise",
+  "headline": "The mechanics are clean and the model self-checks, but it is not reconciled to itself: the Gordon TV implies 6.5x against a 23.1x exit multiple (139.5% gap, DCF!B57), the '23.1x' exit multiple has no peer set, and the 208m share count and equity bridge disagree with the workbook's own historicals (4,703 vs 2,734 debt). Fix those before this leaves the building.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "DCF!B51 and Inputs exit_multiple",
+    "issue": "Exit multiple of 23.10x is asserted 'industry multiple, risk-adjusted: A. Damodaran, NYU Stern, 2026-01-05' with no industry named, no peer set, no date-consistent EV/EBITDA cross-check; it drives one of the two terminal values (dcf_ev_exit = 55,924.79 vs Gordon dcf_ev = 23,349.14) and the entire -55% market gap narrative.",
+    "fix": "Replace 23.10x with a sourced comparable set: name the software peers, show each one's EV/EBITDA(FY1) with the date, take the median, and state the multiple used. Until then mark it illustrative and say who confirms it.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Inputs total_debt = 4,703 vs Historicals D25 = 2,734; cash = 2,289 vs Historicals",
+    "issue": "The equity bridge (DCF!B67: 23,349.14 - 4,703 + 2,289 = 20,935.14) uses a debt figure of 4,703 that does not tie to the FY2026 total borrowings of 2,734 read from the statements (Historicals!D25 = 2,734). A ~1,969m plug in net debt moves value per share by roughly $9.50.",
+    "fix": "Set total_debt from the same FY2026 balance sheet the rest of the model uses (2,734) and, if a lease or convertible is being added, add it on its own line (lease_liabilities is 0), sourced. Re-run.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Inputs diluted_shares = 208, 'Given by the user'",
+    "issue": "Diluted shares of 208m is unsourced and does not tie to any statement in the workbook; value per share (DCF!B71 = 100.65) is a straight division of a $20.9bn equity value by it, so a wrong share count moves the headline number 1:1.",
+    "fix": "Source diluted shares from the FY2026 10-K diluted weighted-average share count with the treasury-stock-method add-back shown; put the calculation on its own row and reference it from Inputs.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "structure",
+    "where": "DCF!B46 (Gordon TV 24,411.26) vs DCF!B54 (exit TV) and DCF!B55 implied 6.46x / B57 gap 139.5%",
+    "issue": "The two terminal methods disagree by 139.5%: Gordon implies 6.46x EBITDA (DCF!B55) against a 23.1x exit multiple. M12 flags the gap and M19 is REVIEW. That is not a cross-check, it is two different companies.",
+    "fix": "Either the 23.1x is wrong (likely, see above) or the Gordon growth/reinvestment assumptions are wrong (B44 reinvestment 31.3%, B45 RONIC 9.6%). Reconcile to a single defensible terminal multiple and explain the residual in one line on the sheet.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs risk_free = 5.1% / risk_free_terminal = 5.1% vs Assumption research 'risk free = 4.85%'; and DCF!B35 = 5.1%",
+    "issue": "The risk-free rate in Inputs (5.1%) does not tie to the researched value (4.85%) on the Assumption research tab, which itself has source = MISSING across every row. WACC (DCF!B34 = 9.6%) and the terminal WACC (DCF!B36 = 9.6%) both inherit the difference.",
+    "fix": "Pick one dated 10-year UST yield, put it in Inputs with the source and date, and have the entire Assumption research tab reference Inputs rather than carry a second, different number.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs da_pct = 6.4%, ebitda_margin = 34.0%, terminal_growth = 3.0%, cost_of_debt = 6.3%",
+    "issue": "The Assumption research tab lists every one of these with source = MISSING and the underlying row is 'Given by the user' or 'convention'. D&A/revenue of 6.4% 'median of FY2024-FY2026' is not consistent with the historical D&A/revenue of 10.1% shown on the same Inputs tab (da_pct_hist = 10.1%).",
+    "fix": "For each of these, name the filing page or the published data set with a date and a low/high range, and reconcile da_pct to the historical 10.1% or explain the step-down.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs capex_pct = 0.80% rising to capex_pct_end = 12.0%",
+    "issue": "Capex/revenue of 0.8% in year 1 against a historical 0.6% is fine; jumping to 12.0% by year 7 purely to make the terminal year reinvest enough (source: 'steady-state solve') is a plug dressed as an assumption. It is 20x the historical rate and is what drives the terminal FCF of 1,557.71 (DCF!B40).",
+    "fix": "Show capex as maintenance capex (\u2248 D&A) plus growth capex tied to incremental revenue at the RONIC (DCF!B45); source the ratio from the actual FY growth capex and anchor the terminal year to maintenance + growth, not a solve.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "structure",
+    "where": "DCF!B46, B47, B50",
+    "issue": "Terminal value is 57.7% of EV (DCF!B50) on the Gordon method, which is inside the ~85% guide, but the exit-multiple method produces roughly 2.4x the Gordon EV; the deck/reader has no way to know which one the recommendation rests on. M19 REVIEW is open.",
+    "fix": "State explicitly which TV the recommendation uses, why the other is rejected, and put the TV share of EV and implied multiple for both methods side by side on the DCF tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Market check B54 = -55.0%, B47 = -57.7%, B48 = -67.3%",
+    "issue": "The model's EV is 55% below market and the DCF is 67% below the consensus target, and the reading (B75) says 'a wide gap'. A ~2,400m net debt claim and a 208m share count can absorb a chunk of this, but the gap is not reconciled to a specific driver; mc_gap_flag = REVIEW is left open.",
+    "fix": "Add one line to Market check quantifying how much of the 67% gap is share count, net debt, revenue growth, and WACC (the reverse DCF already has the sensitivities: mc_need_m = 58.8%, mc_need_w = 5.7%, mc_need_g = 45.6%).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "consistency",
+    "where": "Market check!C71 = 58.8%",
+    "issue": "The reverse DCF says the market price needs a 58.8% EBITDA margin and 45.6% revenue growth to justify the price; those are absurd, which means the model's problem is the discount rate or the share count, not revenue. The workbook states the number but does not draw the conclusion.",
+    "fix": "On the Market check tab, write the conclusion: 'No plausible operating path closes the gap; the ~67% discount is a discount-rate/capital-structure issue, not an operating one,' and cite mc_need_w = 5.7% as the WACC that would close it.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Assumption research tab, 105 rows, source = MISSING throughout",
+    "issue": "A research tab that exists to document sourcing instead shows MISSING on every populated row; that is worse than no tab because it signals the work was attempted and abandoned.",
+    "fix": "Either populate each row with document, page and date, or delete the tab and put sources in the Inputs comments.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "structure",
+    "where": "DCF!B11 formula =ebitda_margin+(ebitda_margin_end-ebitda_margin)*(B5-1)",
+    "issue": "EBITDA margin interpolates linearly from B5 (period 1) to period 7 across the row; if the row moved or a column were inserted, the (B5-1) anchor would break. It is live, but fragile.",
+    "fix": "Reference a period index row explicitly (e.g., a dedicated year number row) rather than subtracting 1 from the period column.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "DCF!B19 and H19",
+    "what": "Every forecast row (revenue, EBITDA, capex, NWC, UFCF) is a live formula tracing to Inputs; no hard-coded numbers inside formulas; no error cells.",
+    "why": "M18 and M21 pass; the file will move when inputs move, which is the only version of a DCF worth sending."
+   },
+   {
+    "where": "DCF!A9 revenue build",
+    "what": "Revenue is built volume x price: paid subscribers (6.8m) x ARPU (1,059.71), growing 7% x 4.5% to 11.8%.",
+    "why": "M1 passes properly; it is the business's own driver and it means a bear case can be argued on subscribers, not on a growth rate."
+   },
+   {
+    "where": "DCF!B20-B22 mid-year convention",
+    "what": "Discount periods 0.5...6.5 and factor =EXP(-((year-1)*LN(1+WACC)+...)), with the Gordon TV discounted at H22 (0.552).",
+    "why": "M13 passes; mid-year is applied consistently through to the terminal value."
+   },
+   {
+    "where": "Reverse DCF and Market check",
+    "what": "A shadow DCF reproduces 100.65 (Market check!B46 = dcf_per_share, checks OK to 1e-9) and solvers back out the revenue growth, margin, WACC and terminal growth the market price implies.",
+    "why": "That is the single most valuable analytical page here; it forces the 'what would have to be true' question and it ties to the model by construction."
+   },
+   {
+    "where": "Checks tab",
+    "what": "18 checks including TV share of EV (57.7%), g vs nominal GDP (3.0% vs 3.7%), WACC band, and sensitivity centre = base.",
+    "why": "Master status OK and the checks that matter are live; the two REVIEW lines (market gap, implied multiple) are correctly flagged rather than suppressed."
+   }
+  ],
+  "to_8": [
+   "Reconcile the terminal value: pull the 23.1x exit multiple off a named peer set with dated EV/EBITDA(FY1) figures, and show the implied Gordon multiple (6.46x, DCF!B55) against it; explain the residual in one line. Right now the 139.5% gap means the two methods describe different companies.",
+   "Fix the equity bridge and share count: set total_debt from FY2026 (2,734, Historicals!D25), add any lease/minority on its own line, and source diluted shares with the treasury-stock-method add-back; re-run value per share (currently 100.65 on 208m shares).",
+   "Populate the Assumption research tab: every row currently says source = MISSING; put document, page, date, and a low/high range against risk-free (4.85% vs Inputs 5.1%), ERP, beta, cost of debt, terminal growth, exit multiple, and D&A%.",
+   "Close the market-gap question on the Market check tab: state that no plausible operating path (58.8% margin, 45.6% growth) justifies the price and that the ~67% discount is a capital-structure/discount-rate issue (mc_need_w = 5.7%), so the recommendation rests on the corrected bridge, not on a revenue revision."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the FY2026 diluted share count and the treasury-stock-method add-back from the 10-K, and what is FY2026 total debt including leases from the same balance sheet?",
+    "why": "The current 208m shares and 4,703m debt are unsourced and disagree with the workbook's own historicals (2,734m); value per share scales 1:1 with the share count and 1:1 with net debt."
+   },
+   {
+    "question": "What is the dated (e.g., 30-day) 10-year U.S. Treasury yield to be used as the risk-free rate, and which Damodaran data set and date for ERP and industry unlevered beta?",
+    "why": "Inputs say 5.1% but the research tab says 4.85%; WACC (9.6%) inherits the difference and the entire valuation moves with it."
+   },
+   {
+    "question": "What peer set and date underlies a defensible EV/EBITDA multiple for Autodesk, and what is each peer's multiple?",
+    "why": "The 23.1x exit multiple drives the second terminal value and roughly triples EV; without a named peer set it is an assertion, and the Gordon 6.46x shows the model's own disagreement."
+   },
+   {
+    "question": "What is the FY2026 EBITDA margin and D&A/revenue from the statements, and what is the capex/revenue trajectory implied by the company's own guidance?",
+    "why": "Forecast D&A% of 6.4% sits against a historical 10.1%, and capex rising from 0.8% to 12.0% is a solve, not a sourced assumption; terminal free cash flow (1,557.71) depends on both."
+   }
+  ]
+ },
+ "deck": {
+  "persona": "md",
+  "target": "deck",
+  "status": "ok",
+  "scores": {
+   "accuracy": 4.0,
+   "consistency": 3.0,
+   "sourcing": 5.0,
+   "rigour": 5.0,
+   "honesty": 5.0,
+   "polish": 6.0
+  },
+  "overall": 4.55,
+  "calibrated": 4.55,
+  "verdict": "revise",
+  "headline": "Do not send this. Slide 7 labels 58.8% as WACC against a 9.6% model figure, slide 2 and slide 7 give two different required terminal growth rates, and the exit multiple at 23.1x against a 6.5x implied Gordon multiple is not a cross-check, it is a red flag the deck walks past. Fix the tie-out and the terminal value or this does not leave the building.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 7, reverse-DCF table, row 'WACC': 'Input | Model | Market needs'. Cell under Model reads '9.6%', cell under Market needs reads '58.8%'.",
+    "issue": "58.8% is not a WACC and cannot be. The workbook's WACC is 9.57% (M22: 'slide 7: 58.8% WACC vs workbook 9.57%, 9.57%'). Either the label is wrong (58.8% is the EBITDA margin a bull case would need) or the value is from the wrong row. As printed, the page tells the client the market requires a 58.8% cost of capital; that is not a sentence anyone can defend.",
+    "fix": "Read the Reverse DCF tab and put the correct required WACC in the 'Market needs' cell for WACC; if 58.8% is the required EBITDA margin, move it to the margin row and re-derive the required WACC the model actually solves to. Do not type a value; link the cell to the Reverse DCF tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "content",
+    "where": "Slide 2, bullet: 'Terminal growth would have to run at 7.7% against the 3.0% we model'; Slide 7, reverse-DCF table, row 'Terminal growth | 3.0% | 7.5%'.",
+    "issue": "Two required terminal growth rates on two pages: 7.7% on slide 2 and 7.5% on slide 7, both against the same 3.0% modelled. One of them is wrong and the client will find it. It also breaches the model on slide 2 itself, which states a 3.0% rate while the deck's own title on slide 2 quotes a market solution the model does not produce.",
+    "fix": "Take one required terminal growth from the Reverse DCF tab, state it once, and make the other page reference the same cell. If the two pages use different solve constraints (one solving on WACC, one on g), say which is which in a footnote. Delete the other number or reconcile it in the tab.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "storyline",
+    "where": "Slide 2, bullet: 'The exit-multiple method gives USD $257.26 a share against the Gordon value'; Slide 5: 'Exit-multiple cross-check: $257.26 per share'; Slide 6, exit multiple grid at 9.6% / 23.1x = $257.26; and the workbook M19 REVIEW: 'the Gordon value implies 6.5x EBITDA against a 23.1x exit multiple'.",
+    "issue": "The cross-check is not a cross-check, it is a 3.6x gap. The Gordon value implies 6.5x EBITDA against the 23.1x exit multiple the deck uses for the same terminal year. M12 passes only because it shows both, not because they agree. Slide 2's claim that 'No single assumption justifies the USD $237.82 market price' is also contradicted by the deck's own exit-multiple value of $257.26, which is above the market price. That is a headline its own number refutes.",
+    "fix": "Reconcile the terminal value: either the exit multiple is wrong (a 23.1x terminal multiple on a 32% EBITDA margin, 3% growth business is not a defensible terminal multiple) or the Gordon growth is. Rebuild the exit multiple from the comps on the Comps tab, state the multiple, the peer set and the date, and show the implied multiple of the Gordon value on the same page. Then rewrite slide 2's title to what the reconciled numbers actually say. If the two methods still disagree by more than 25%, explain why on slide 5.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "data",
+    "where": "Slide 4, WACC build-up and sources: 'Risk-free rate | 5.1% | Given by the user: 10-year yield less the default spread'; 'Unlevered beta | 1.04 | Given by the user'. Workbook M9 FAIL: \"beta source does not name a peer set or published data: 'Given by the user' (Inputs!A54)\".",
+    "issue": "'Given by the user' is not a source. M9 fails on exactly this and the deck repeats it in print on a client page. The risk-free rate also quotes '10-year yield less the default spread' without naming the currency, the date, or the yield it started from, so the client cannot tie 5.1% to anything.",
+    "fix": "Name the peer set (or Damodaran / Bloomberg industry beta) and the date for the 1.04 unlevered beta on Inputs!A54, and carry that source to slide 4. For the risk-free rate, state the currency, the instrument, the date and the observed yield before the default spread so 5.1% ties.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 5: 'Terminal value is 57.7% of enterprise value'; Slide 6: perpetuity method only reaches $121.81 at 8.6% WACC and 4.0% terminal growth; Slide 5 exit-multiple cross-check $257.26.",
+    "issue": "The deck shows a base case of $100.65 and a range of $86.88-$121.81, then quietly shows a second method at $257.26 without ever stating which method the recommendation rests on or what the downside is. The Gordon and exit multiple values do not bracket; they are 2.6x apart. A committee will ask why the exit method was not chosen, and the deck has no answer.",
+    "fix": "Add one line on slide 5 stating which method the recommendation uses and why, and what the value is on the other method. If the exit method is rejected, say so and say why the 23.1x multiple is not credible for a 3% growth business. If it is not rejected, the recommendation has to change.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 2, reverse-DCF table: 'Revenue growth | 11.8% | No' and 'Market needs 45.6%'; Slide 7, reverse-DCF table: 'Revenue growth | 11.8% | 45.6%'.",
+    "issue": "Slide 2 presents the market-required revenue growth as an assertion ('No' to 'Most defensible?') and only slide 7 gives the 45.6% number. The two pages use the same workbook but the deck reads as if the required values were derived twice. Slide 2 also has no source line for the 7.7% terminal growth figure, only a general 'Source: Autodesk_DCF_Valuation.xlsx'.",
+    "fix": "Make slide 2's table the same table as slide 7, with the same numbers and cells, or fold slide 2 into slide 7 and use the freed page for the synthesis. Add cell-level source references on slide 2.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "content",
+    "where": "Slide 3, title: 'Unlevered free cash flow falls from $2,000m to $1,558m a year over the forecast as the EBITDA margin moves from 34.0% to 32.0%'.",
+    "issue": "The title attributes the UFCF decline to the 200bp margin move, but the table also shows capex rising from ($64)m to ($1,418)m, which is the dominant driver. Capex grows 22x while EBITDA grows 38%. The margin explanation is the wrong cause and a numerically literate client will see it.",
+    "fix": "Rewrite the title to the actual driver, e.g. 'Unlevered free cash flow falls from $2,000m to $1,558m as capex rises from $64m to $1,418m, more than offsetting EBITDA growth', and put a line under the table explaining the capex step-up (what is being built and why).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "storyline",
+    "where": "Slide 3, capex row: ($64)m, ($237)m, ($438)m, ($664)m, ($908)m, ($1,163)m, ($1,418)m against D&A of ($515)m, ($568)m, ($618)m, ($663)m, ($702)m, ($733)m, ($755)m.",
+    "issue": "Terminal-year capex of $1,418m is nearly 2x D&A of $755m and 1.9x the terminal-year revenue growth of 3.0%. M5 passes on the 'capex at least D&A' test only because the aggregate is above it, but no reader can tell whether this is maintenance or a growth programme. The terminal capex is the single largest swing factor in the value and the deck does not explain it.",
+    "fix": "Split capex into maintenance and growth on slide 3, or add a footnote stating what the growth capex builds and why it does not persist into terminal. If it does not persist, the terminal-year capex should be close to D&A plus a small growth increment; reconcile the two.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 1: '01 What the market price implies; 02 Valuation'.",
+    "issue": "The two numbered items read as a table of contents but neither maps to the slides that follow (slide 2 is Reverse DCF, slides 3-6 are the DCF, slide 7 is DCF against the market). A reader scanning slide 1 cannot find the value per share on any of the labels.",
+    "fix": "Replace with three or four section labels that match the deck (Reverse DCF, DCF, Value per share, Market comparison) and put the page range or the page numbers beside them.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "layout",
+    "where": "Slide 6: 'Heat map around the base case (boxed): darker = further from it'.",
+    "issue": "The grid is annotated as a heat map but is shown in the text extraction as plain numbers; if there is no actual shading in the rendered file, the note is wrong. If there is shading, the legend needs the magnitude (what does one shade step mean in $/share).",
+    "fix": "Either remove the 'heat map' line or add a two-band legend with the $/share range each shade covers. The base case at 9.6% / 3.0% should be visibly boxed and the box should be reflected in the shading key.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Slide 1",
+    "what": "The thesis is stated up front: 'we underwrite USD $100.65 a share' and the DCF is framed as 'a disciplined floor, not a price target'.",
+    "why": "It tells the client the answer and the posture before the analysis, which is what a good opening page does."
+   },
+   {
+    "where": "Slide 3",
+    "what": "The UFCF build is shown line by line from paid subscribers and ARPU through EBITDA, D&A, tax, capex and working capital to UFCF and PV.",
+    "why": "Every step is visible and the discount factor row lets a reader re-derive the PV without opening the model. This is the right way to show a DCF on one page."
+   },
+   {
+    "where": "Slide 6",
+    "what": "Two sensitivity grids, WACC x terminal growth and WACC x exit multiple, each 25 cells, with the base case identified and the extremes named.",
+    "why": "The reader can see how the answer moves on the two inputs that matter and can find the base case without a caption. Keep this format."
+   }
+  ],
+  "to_8": [
+   "Fix slide 7: the cell labelled 'WACC | Market needs' shows 58.8% against the model's 9.57%. Link it to the Reverse DCF tab, move 58.8% to the row it belongs to (it is the required EBITDA margin), and re-solve. Then reconcile slide 2's '7.7%' terminal growth with slide 7's '7.5%' and keep one number.",
+   "Fix the terminal value before anything else on the page. The Gordon value implies 6.5x EBITDA against a 23.1x exit multiple in the same year. Rebuild the exit multiple from the comps on the Comps tab, name the peer set and the date, put the implied multiple of the Gordon value beside it on slide 5, and either reconcile the two or state which one the recommendation rests on. Until that gap is closed, slide 2's title 'No single assumption justifies the USD $237.82 market price' is contradicted by the deck's own $257.26 exit-multiple value, which is above the market price.",
+   "Source the inputs the deck currently attributes to the user: the 1.04 unlevered beta (Inputs!A54) needs a named peer set or published data with a date, and the 5.1% risk-free rate needs the currency, instrument, date and observed yield. Carry those sources onto slide 4.",
+   "Rewrite slide 3's title to the actual driver of the UFCF decline. Capex goes from ($64)m to ($1,418)m and is the reason, not the 200bp margin move. Add one line explaining the capex step-up and whether it persists into terminal."
+  ],
+  "research_requests": [
+   {
+    "question": "What is the correct market-required WACC the Reverse DCF solves to for Autodesk, and what is the corresponding required EBITDA margin?",
+    "why": "Slide 7 prints 58.8% as the WACC the market needs against a modelled 9.6%, which is not a possible value. The deck cannot go out until this cell is right and the label matches the row."
+   },
+   {
+    "question": "What is the right terminal EV/EBITDA multiple for Autodesk and its named peer set, with the date and the source?",
+    "why": "The deck uses 23.1x in the exit-multiple grid, while the Gordon value implies 6.5x. Without a sourced, defensible terminal multiple the cross-check on slide 5 and slide 2 cannot be made and the two methods cannot be reconciled."
+   },
+   {
+    "question": "What is the peer set and the observation date behind the 1.04 unlevered beta, and what is the currency, instrument, date and yield behind the 5.1% risk-free rate before the default spread?",
+    "why": "The workbook fails M9 on exactly this ('Given by the user', Inputs!A54) and slide 4 repeats it on a client page. Both inputs drive the WACC and therefore the answer."
+   },
+   {
+    "question": "What does the forecast capex of ($1,418)m in 2033 build, and what portion is maintenance vs growth?",
+    "why": "Terminal capex is 1.9x D&A and is the largest swing factor in the value per share. Without knowing what it is for and whether it persists, a committee cannot accept the terminal UFCF or the terminal value."
+   }
+  ]
+ }
+}

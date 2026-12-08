@@ -339,7 +339,7 @@ SPEC_NEEDS = ("revenue", "operating_income", "da", "capex", "cash", "income_tax"
 SPEC_FORMAT = ('financials={"currency": "USD", "unit": "m", "source": "<filing, date, link>", "years": {"2024": '
                '{"revenue": ..., "operating_income": ..., "pretax_income": ..., "income_tax": ..., "da": ..., '
                '"capex": ..., "cash": ..., "short_debt": ..., "long_debt": ..., "receivables": ..., "inventory": ..., '
-               '"payables": ..., "shares": ...}, "2025": {...}}, "line_sources": {"<line>": "<where>"}}')
+               '"payables": ..., "shares": ..., "interest_expense": ...}, "2025": {...}}, "line_sources": {"<line>": "<where>"}}')
 
 
 def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | None, list]:
@@ -368,6 +368,10 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
         miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
         if miss:
             probs.append(f"FY{ys[-1]} lacks {miss}: the DCF needs them; research them from the filing")
+        debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
+        if debt and not isinstance(last.get("interest_expense"), (int, float)):
+            probs.append(f"FY{ys[-1]} has debt ({debt:,.0f}) but no interest_expense (the finance cost): the cost of debt "
+                         "is built from it; read it from the income statement or the debt note")
     if probs:
         return None, probs
     lsrc = spec.get("line_sources") or {}
