@@ -3451,7 +3451,7 @@ built by the engine: do not write them.""",
             lessons_ = "\n\n".join(x for x in (_MEM3.load("slides"), _MEM3.load("analyst")) if x)
         except Exception:  # noqa: BLE001
             lessons_ = ""
-        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_,
+        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
             raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")

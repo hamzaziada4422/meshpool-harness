@@ -211,7 +211,7 @@ def skill_notes(outline: list[dict]) -> str:
 
 
 def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], facts: list[dict], out_dir: Path,
-          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None) -> dict | None:
+          theme: str = "", skill: str = "", rounds: int = 2, log=print, review=None, want_slides: int = 0) -> dict | None:
     """chat(system, user, max_tokens) -> str. Returns {"pptx", "script", "issues", "calls"} or None when no run produced a
     file (the caller falls back to the other writers)."""
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -263,6 +263,10 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
         issues = lint_file(pptx, brief)
+        from pptx import Presentation as _P
+        n_made = len(_P(str(pptx)).slides)
+        if want_slides and n_made != want_slides:
+            issues.append((0, f"the deck has {n_made} slides; the brief and outline call for {want_slides}: one page per outline entry, plus the cover"))
         want = [m for m in re.findall(r"type (cycle|process|pyramid_funnel|venn_overlap|timeline_roadmap|matrix_framework)", skill)]
         if want and not usage.get("library") and not usage.get("cycle_used"):
             issues.append((0, "no library layout was used although the skill named page types that have one (" + ", ".join(sorted(set(want)))

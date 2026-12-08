@@ -52,10 +52,10 @@ def test_the_kit_lints_what_an_md_objects_to():
 def test_a_script_runs_and_a_failed_one_is_sent_back(live, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_DECK_MODE", "code")
     stub = CodeStub(lambda who, target, text, n: FP._signoff(who, target, text, n),
-                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", "")])
+                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", ""), GOOD.replace("#EXTRA", "")])
     res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
     assert res["mode"] == "code" and (tmp_path / "deck.pptx").exists()
-    assert len(stub.seen) == 2 and "boom" in stub.seen[1]
+    assert len(stub.seen) >= 2 and "boom" in stub.seen[1]            # then the slide-count finding sends it back once more
     from pptx import Presentation
     assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 2
 
@@ -402,3 +402,12 @@ def test_system_checks_for_the_md_findings_of_water1():
     ok = K.new_prs()
     K.cover(ok, "The water cycle", "Explainer", sections=["Where water sits", "How it moves", "What changes it"])
     assert "cover's lower half" not in " | ".join(t for _, t in K.lint(ok))
+
+
+def test_at_most_n_pages_is_met_by_fewer_and_exact_count_is_a_finding(tmp_path):
+    from engines.forge import engine as EN
+    p = tmp_path / "d.pptx"; p.write_bytes(b"x")
+    _, ans, hard = EN.mark_draft(str(p), ["P16"], 14, 15, "ok", "Make it at most 15 pages")
+    assert not hard and p.exists()
+    _, ans, hard = EN.mark_draft(str(p), [], 14, 15, "ok", "Make it 15 pages")
+    assert "P16" in hard
