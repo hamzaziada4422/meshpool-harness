@@ -20,7 +20,7 @@ Summary, never fill it by guess and never label it "user provided".
 Gate: the pack is saved; every guidance, consensus or target figure you use cites its url and date.
 
 ## Stage 1. Inputs and history (gate: M2, M33)
-Research: 3 to 5 fiscal years of revenue, operating profit, D&A, capex, working capital, SBC, cash taxes, shares, debt,
+Research (start from the research_pack output, stage 0b; research only what it marks as a gap): 3 to 5 fiscal years of revenue, operating profit, D&A, capex, working capital, SBC, cash taxes, shares, debt,
 cash, leases from the filing (10-K, annual report, XBRL), plus the latest quarter and year-to-date.
 Cite: form, period, page or note. Units stated (m or bn).
 Build: Inputs tab (value, as-of date, source, low, high) and a filled Spread tab. Every core line filled for every year.
@@ -34,7 +34,7 @@ year-1 FCF reconciles to the guidance midpoint within a stated tolerance.
 Pick the build by business type and say why in the workbook (answer `revenue_method`): SaaS customers x ARPU x retention;
 consumer or telecom population x penetration x ARPU; industrial volume x price or end-market growth; bank loans x yield;
 retail stores x sales per store. History never drives growth: it only sanity-checks it.
-Research the market: size (TAM/SAM) and growth from named industry reports and consensus, company guidance, population
+Take market_cagr, its source and weights, revenue_method and market_triangulation from research_pack first (pass industry for non-US names), then check them. Research the market: size (TAM/SAM) and growth from named industry reports and consensus, company guidance, population
 or customer data. Blend the reliable sources into one CAGR with the weights shown (answers `market_cagr`,
 `market_cagr_source`). Show the triangulation of top-down, bottom-up and consensus (`market_triangulation`) and explain
 any gap between them.
