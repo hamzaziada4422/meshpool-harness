@@ -3441,6 +3441,8 @@ built by the engine: do not write them.""",
             return critics.score(pn_), found_
         cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
                        theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
+        if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
+            raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")
         if not cd:                       # never silent: the structured writers take over, and the run says so
             TLN.fallback("code-mode deck writer", "no script ran after the model call(s); the structured slide writers were used")
             print("FALLBACK: code-mode deck writer produced no deck; using the structured slide writers", file=sys.stderr)

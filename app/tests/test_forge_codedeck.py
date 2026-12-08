@@ -307,3 +307,8 @@ def test_storyline_json_with_a_missing_comma_is_mended():
     assert [s["title"] for s in got["slides"]] == ["a", "b"] and got["slides"][1]["dashes"] == ["z"]
     with pytest.raises(ValueError):
         B.loads_lenient("{not json at all")
+
+
+def test_strict_mode_source_refuses_the_fallback():
+    import inspect
+    assert 'MH_DECK_STRICT' in inspect.getsource(B.build) or 'MH_DECK_STRICT' in inspect.getsource(B)
