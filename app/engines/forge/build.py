@@ -3260,6 +3260,27 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
                 _MEM3.record("analyst", _lines, "md one-on-one")
         except Exception as _mdx:  # noqa: BLE001 - supervision is advice; the build goes on
             swallowed(_mdx, "forge.build.md_story")
+    if author_md and rs_ok and story.get("slides"):
+        # PLAN-DRIVEN RESEARCH: the author named what each page must prove; every page whose dashes carry fewer than two figures
+        # with a fact id gets a targeted primary-source question now, before the writer starts (the storyboard loop that did
+        # this is skipped in author mode). water11: the plan asked for fluxes the facts never held.
+        try:
+            _qs = []
+            for _s in story["slides"]:
+                if not isinstance(_s, dict) or _s.get("archetype") in ("cover", "agenda", "section_divider", "closing"):
+                    continue
+                _nums = [d for d in _s.get("dashes") or [] if re.search(r"\d", str(d)) and re.search(r"\bF\d+\b", str(d))]
+                if len(_nums) < 2:
+                    _qs.append({"question": f"{_s.get('needs') or _s.get('title')}: the figures (value, unit, year) from a primary "
+                                            "source (agency dataset, filing, or the study itself)", "why": str(_s.get("title") or "")[:160]})
+            if _qs:
+                _res = RS.investigate(_qs[:int(rcaps["max_questions"])], facts, client=client, models=critics.text_models(cfg),
+                                      out_dir=str(out), rules=rules, task_id=f"{task_id}-research-plan",
+                                      names=subjects if dossier is not None else None)
+                facts.extend(_res["facts"])
+                research_log.append(dict(_res, step="plan-driven research"))
+        except Exception as _pe2:  # noqa: BLE001 - thinner facts, never a failed build
+            swallowed(_pe2, "forge.build.plan_research")
     (out / "storyline.json").write_text(json.dumps(story, indent=1))
     nodes = [{"id": s.get("node"), "title": s.get("title")} for s in story.get("slides", [])]
 
