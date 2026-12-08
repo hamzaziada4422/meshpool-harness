@@ -1,0 +1,376 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle runs on clocks from 9 days to millions of years, so slow water is not renewable",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F9",
+    "F11",
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the answer as title, subtitle 'An explainer for a general audience', date December 2026, navy theme.",
+   "dashes": [
+    "Residence times run from roughly 9 days in the atmosphere to potentially millions of years in deep aquifers (F9)",
+    "Date: December 2026 (F2)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "The cycle in one line",
+   "section_no": "0",
+   "section_icon": "compass",
+   "title": "Water is mostly out of reach and moves on very different clocks, so refill speed decides what is usable",
+   "archetype": "executive_summary",
+   "visual": "SCR executive summary with three numbered points and three big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F6",
+    "F7",
+    "F9",
+    "F3",
+    "F11"
+   ],
+   "needs": "Governing thought as title, one point per section in order, metrics 2.5% fresh, 68.7% of freshwater in ice, 9 days in the air.",
+   "dashes": [
+    "Point 1: only 2.5% of Earth's water is fresh and 68.7% of that is ice and glaciers (F6, F7)",
+    "Point 2: NOAA's list of arrows runs well beyond evaporation, condensation and precipitation, and the land side is the complex one (F3, F5)",
+    "Point 3: residence time runs from roughly 9 days in the air to potentially millions of years in deep aquifers, and fossil groundwater is non-renewable on human horizons (F9, F11)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Only 2.5% of Earth's water is fresh, and most of that is frozen or underground",
+   "section_no": "1",
+   "section_icon": "globe",
+   "title": "Only 2.5% of Earth's water is fresh, and 68.7% of that sits in glaciers and ice caps",
+   "archetype": "grid",
+   "visual": "big numbers page",
+   "intent": "part_whole",
+   "evidence": [
+    "F6",
+    "F7"
+   ],
+   "needs": "Two linked breakdowns on one shared percent scale: all water (oceans 96.5%, freshwater 2.5%, other saline 0.9%), then freshwater (ice 68.7%, groundwater 30.1%, surface and other 1.2%). Highlight the slices people can reach. Callout: scarcity here is about access, not about the planet lacking water. Footnote that the NOAA shares are rounded.",
+   "dashes": [
+    "All water: oceans 96.5%, freshwater 2.5%, other saline water 0.9% (F6)",
+    "Freshwater: glaciers and ice caps 68.7%, groundwater 30.1%, surface and other freshwater 1.2% (F7)",
+    "Groundwater is the second-largest freshwater store, nearly 44 times the 'surface and other' slice (30.1 / 1.2 = 25x, derived)"
+   ],
+   "_viz": {
+    "intent": "part_whole",
+    "intent_from": "storyline",
+    "form": "big_numbers",
+    "pattern": "numbers:hero",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "big numbers page",
+    "confidence": 0.7,
+    "why": [
+     "part_whole fits big numbers page (0.30) (the storyline's own choice)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "The cycle is a network of many processes, not a three-step circle",
+   "section_no": "2",
+   "section_icon": "network",
+   "title": "The classroom circle shows three steps, but NOAA's own list names at least nine processes",
+   "archetype": "grid",
+   "visual": "from-to rows with the size of the shift",
+   "intent": "from_to",
+   "evidence": [
+    "F12",
+    "F13",
+    "F3",
+    "F5"
+   ],
+   "needs": "Left: the taught three steps (F12). Right: the nine NOAA process groups: evaporation, condensation, precipitation, runoff, infiltration and percolation, groundwater flow, plant uptake and transpiration, sublimation, deposition. Rows group them as 'in the circle' and 'left out, mostly on land'. Callout: keep the circle as a legend and expect the complexity on land. Footnote that the count of nine groups the arrows NOAA lists.",
+   "dashes": [
+    "The circle is often taught as evaporation, condensation and precipitation, 'a useful model' but 'much more complicated' in reality (F12, F13)",
+    "NOAA's arrows add runoff, infiltration and percolation, groundwater flow, plant uptake and transpiration, sublimation and deposition (F3)",
+    "On land, NASA adds storage in soil, lakes, streams and groundwater, polar and glacial ice, and use by vegetation and people (F5)"
+   ],
+   "_viz": {
+    "intent": "from_to",
+    "intent_from": "storyline",
+    "form": "shift",
+    "pattern": "shift:from-to",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "from-to rows with the size of the shift",
+    "confidence": 0.7,
+    "why": [
+     "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "from_to fits table with one row in focus (0.30)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "from_to fits built-in layout (comparison) (0.40)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "shift",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "2.3",
+   "section": "The cycle is a network of many processes, not a three-step circle",
+   "section_no": "2",
+   "section_icon": "network",
+   "title": "Water leaves the sea as vapor, crosses to land, and returns through rivers and groundwater",
+   "archetype": "layout",
+   "visual": "cycle diagram of the five global components, ocean as a node",
+   "intent": "process",
+   "evidence": [
+    "F4",
+    "F14"
+   ],
+   "needs": "A five-node ring from NASA's major components: evaporation from ocean and land, vapor transport by the atmosphere, precipitation on ocean and land, net atmospheric transport from land areas to ocean, return flow of fresh water from land to ocean. Ocean shown as a node; only sourced links drawn. Side takeaway: the ocean is both start and end of the loop. Footnote: global flux volumes were not found in the sources and are not shown.",
+   "dashes": [
+    "NASA lists five major physical components: evaporation, vapor transport, precipitation, net atmospheric transport from land to ocean, and return flow of fresh water (F4)",
+    "Ocean currents also move heat: the Global Conveyer Belt carries warm surface water from the equator toward the poles (F14)"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "layout:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "layout",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Reservoirs run on clocks from 9 days to millions of years",
+   "section_no": "3",
+   "section_icon": "clock",
+   "title": "Water stays about 9 days in the air and a few days in rivers, but up to millions of years in deep aquifers",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "ranking",
+   "evidence": [
+    "F9",
+    "F10",
+    "F8"
+   ],
+   "needs": "Rows: atmosphere (roughly 9 days), rivers (typically a few days), deep confined aquifers (potentially millions of years). Column on what each clock means for response. Surprise bullet: rivers hold 0.49% of surface and other freshwater yet respond to every rainfall because they turn over in days. No chart is drawn because rivers give no single figure.",
+   "dashes": [
+    "Residence times span roughly 9 days in the atmosphere to potentially millions of years in deep, confined aquifers (F9)",
+    "Rivers typically hold water just a few days, so they respond quickly to rainfall events and seasons (F10)",
+    "Rivers are only 0.49% of surface and other freshwater, yet the flow people rely on comes from a fast-turning store (F8, F10)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "ranking fits a bar (0.95), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "Reservoirs run on clocks from 9 days to millions of years",
+   "section_no": "3",
+   "section_icon": "hourglass",
+   "title": "Fossil groundwater is non-renewable on any human horizon, so drawing it down is mining, not use",
+   "archetype": "table_focus",
+   "visual": "table with one row in focus",
+   "intent": "from_to",
+   "evidence": [
+    "F11",
+    "F9",
+    "F10"
+   ],
+   "needs": "Left: fast reservoirs (air, rivers) refill within days, so use is replaced by the next storm. Right: slow reservoirs (fossil groundwater, infiltrated thousands to millions of years ago per UNESCO) will not refill within planning horizons. Callout: for the reader, the question is where water comes from and how fast it refills. Footnote: the deck's own framing; how climate change alters the cycle was not found in sourced material and is not covered.",
+   "dashes": [
+    "UNESCO defines fossil groundwater as water that infiltrated thousands to millions of years ago and has been stored underground since (F11)",
+    "Fast stores respond to each rainfall event within days; slow stores do not refill on a human timescale (F10, F11)",
+    "The spread from about 9 days to millions of years is why a simple circle misleads about scarcity (F9, F12)"
+   ],
+   "_viz": {
+    "intent": "from_to",
+    "intent_from": "storyline",
+    "form": "table_panel",
+    "pattern": "table:panel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "table with one row in focus",
+    "confidence": 0.7,
+    "why": [
+     "from_to fits table with one row in focus (0.30)"
+    ],
+    "alternatives": [
+     {
+      "form": "shift",
+      "kind": null,
+      "annotations": [],
+      "label": "From-to rows with the size of the shift",
+      "visual": "shift",
+      "pattern": "shift:from-to",
+      "arch": "grid",
+      "why": "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "from_to fits built-in layout (comparison) (0.40)"
+     }
+    ]
+   }
+  }
+ ]
+}

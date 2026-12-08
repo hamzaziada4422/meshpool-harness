@@ -1,0 +1,515 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Arrows illustrate key processes including evaporation from oceans and lakes, condensation forming clouds, precipitation as rain or snow, runoff from land and mountains into rivers, infiltration and percolation into soil, groundwater flow, plant uptake and transpiration, sublimation from ice and snow, and deposition. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p4",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F4",
+  "text": "The major physical components of the global water cycle include the evaporation from the ocean and land surfaces, the transport of water vapor by the atmosphere, precipitation onto the ocean and land surfaces, the net atmospheric transport of water from land areas to ocean, and the return flow of fresh water from the land back into the ocean. (Source: gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education; https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle)",
+  "passage": "S7.p4",
+  "source": "gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education",
+  "url": "https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F5",
+  "text": "On land the situation is considerably more complex, and includes the deposition of rain and snow on land; water flow in runoff; infiltration of water into the soil and groundwater; storage of water in soil, lakes and streams, and groundwater; polar and glacial ice; and use of water in vegetation and human activities. (Source: gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education; https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle)",
+  "passage": "S7.p4",
+  "source": "gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education",
+  "url": "https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be defined in plain language?"
+ },
+ {
+  "id": "F6",
+  "text": "The first shows all of Earth's water divided into oceans (96.5%), freshwater (2.5%), and other saline water (0.9%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p10",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is available as usable freshwater?"
+ },
+ {
+  "id": "F7",
+  "text": "The second shows all freshwater divided into glaciers and ice caps (68.7%), groundwater (30.1%), and surface and other freshwater (1.2%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p10",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is available as usable freshwater?"
+ },
+ {
+  "id": "F8",
+  "text": "The third shows surface water and other freshwater divided into ground ice and permafrost (69.0%), lakes (20.9), soil moisture (3.8%), atmosphere (3.0%), swamps and marshes (2.6%), rivers (0.49%), and living things (0.26%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p10",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the authoritative figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is available as usable freshwater?"
+ },
+ {
+  "id": "F9",
+  "text": "The range of residence times across Earth's water reservoirs is staggering \u2013 spanning from roughly 9 days in the atmosphere to potentially millions of years in deep, confined aquifers. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p4",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "How long does water typically stay in each reservoir (residence times in atmosphere, rivers, lakes, groundwater, ice, oceans)?"
+ },
+ {
+  "id": "F10",
+  "text": "Residence times in rivers are typically just a few days, making them highly responsive to rainfall events and seasonal changes. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p6",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "How long does water typically stay in each reservoir (residence times in atmosphere, rivers, lakes, groundwater, ice, oceans)?"
+ },
+ {
+  "id": "F11",
+  "text": "UNESCO defines fossil groundwater as water that infiltrated the ground thousands to millions of years ago and has been stored underground since \u2013 making it non-renewable on any human planning horizon. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p18",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "How long does water typically stay in each reservoir (residence times in atmosphere, rivers, lakes, groundwater, ice, oceans)?"
+ },
+ {
+  "id": "F12",
+  "text": "The water cycle is often taught as a simple, circular cycle of evaporation, condensation, and precipitation. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p1",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple visuals or everyday analogies best convey the cycle to non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F13",
+  "text": "Although this can be a useful model, the reality of the cycle is much more complicated. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p1",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple visuals or everyday analogies best convey the cycle to non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F14",
+  "text": "The Global Conveyer Belt represents in a simple way how ocean currents carry warm surface waters from the equator toward the poles and moderate global climate. (Source: gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education; https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle)",
+  "passage": "S7.p14",
+  "source": "gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education",
+  "url": "https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple visuals or everyday analogies best convey the cycle to non-experts, and what common misconceptions should the deck correct?"
+ },
+ {
+  "id": "F15",
+  "text": "Total annual evapotranspiration amounts to approximately 505,000 km3 (121,000 cu mi) of water, 434,000 km3 (104,000 cu mi) of which evaporates from the oceans. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S21.p14",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual evaporation from oceans, km3 per year, latest USGS or peer-reviewed global water budget"
+ },
+ {
+  "id": "F16",
+  "text": "86% of global evaporation occurs over the ocean. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S21.p14",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual evaporation from oceans, km3 per year, latest USGS or peer-reviewed global water budget"
+ },
+ {
+  "id": "F17",
+  "text": "Approximately 505,000 km3 (121,000 mi3) of water falls as precipitation each year across the globe with 398,000 km3 (95,000 mi3) of it over the oceans. (Source: en.wikipedia.org, Rain - Wikipedia, 2002-01-20; https://en.wikipedia.org/wiki/Rain)",
+  "passage": "S29.p72",
+  "source": "en.wikipedia.org, Rain - Wikipedia, 2002-01-20",
+  "url": "https://en.wikipedia.org/wiki/Rain",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual precipitation over oceans, km3 per year, from the global water budget"
+ },
+ {
+  "id": "F18",
+  "text": "The global annual runoff into the oceans (38,500\u201344,200 km3/year) is dominated by runoff into the South Atlantic from eastern South America, into the western Pacific from east Asia, and into the Indian Ocean from India, and southeast Asia. (Source: en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10; https://en.wikipedia.org/wiki/List_of_rivers_by_discharge)",
+  "passage": "S37.p2",
+  "source": "en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10",
+  "url": "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual river and groundwater runoff from land to oceans, km3 per year"
+ },
+ {
+  "id": "F19",
+  "text": "The Amazon and Orinoco Basins (a total of 6,500 km3/year or 15 percent of global runoff) South and Southeast Asia, with a total of 8,000 km3/year or 18 percent of global runoff (Source: en.wikipedia.org, Water distribution on Earth - Wikipedia, 2006-08-04; https://en.wikipedia.org/wiki/Water_distribution_on_Earth)",
+  "passage": "S22.p19",
+  "source": "en.wikipedia.org, Water distribution on Earth - Wikipedia, 2006-08-04",
+  "url": "https://en.wikipedia.org/wiki/Water_distribution_on_Earth",
+  "tier": 3,
+  "research": true,
+  "question": "Global annual river and groundwater runoff from land to oceans, km3 per year"
+ },
+ {
+  "id": "F20",
+  "text": "The majority of total freshwater on Earth, about 68.7 percent, is held in ice caps and glaciers. (Source: usgs.gov, Ice, Snow, and Glaciers and the Water Cycle; https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle)",
+  "passage": "S18.p19",
+  "source": "usgs.gov, Ice, Snow, and Glaciers and the Water Cycle",
+  "url": "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Share of global freshwater held in glaciers and ice caps, percent, USGS"
+ },
+ {
+  "id": "F21",
+  "text": "The amount of water locked up in ice and snow is only about 1.7 percent of all water on Earth. (Source: usgs.gov, Ice, Snow, and Glaciers and the Water Cycle; https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle)",
+  "passage": "S18.p19",
+  "source": "usgs.gov, Ice, Snow, and Glaciers and the Water Cycle",
+  "url": "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Share of global freshwater held in glaciers and ice caps, percent, USGS"
+ },
+ {
+  "id": "F22",
+  "text": "Groundwater: This liquid water is below ground and accounts for approximately 30% of freshwater. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p9",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Share of global freshwater held as groundwater, percent, USGS"
+ },
+ {
+  "id": "F23",
+  "text": "By comparison the average residence time in the atmosphere is about nine days. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S71.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "Average atmospheric water residence time, days, from the global water budget"
+ },
+ {
+  "id": "F24",
+  "text": "Ocean residence time is estimated at 3,000 to 3,230 years. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p9",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in oceans, years, USGS or NOAA"
+ },
+ {
+  "id": "F25",
+  "text": "The global average residence time of a water molecule in the ocean is about 3,200 years. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S71.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in oceans, years, USGS or NOAA"
+ },
+ {
+  "id": "F26",
+  "text": "Water enters the ocean through river discharge and precipitation, and leaves primarily through evaporation. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p9",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in oceans, years, USGS or NOAA"
+ },
+ {
+  "id": "F27",
+  "text": "The residence time of a reservoir within the hydrologic cycle is the average time a water molecule will spend in that reservoir. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S21.p20",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in oceans, years, USGS or NOAA"
+ },
+ {
+  "id": "F28",
+  "text": "Shallow gravel aquifers can cycle water in days, while deep confined aquifers may hold water for thousands to millions of years. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p8",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of deep groundwater, years, USGS"
+ },
+ {
+  "id": "F29",
+  "text": "The average residence time for fresh groundwater is estimated at hundreds to thousands of years. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p8",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of deep groundwater, years, USGS"
+ },
+ {
+  "id": "F30",
+  "text": "If it is frozen in the Antarctic or drawn into deep groundwater it can be sequestered for ten thousand years. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S71.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of deep groundwater, years, USGS"
+ },
+ {
+  "id": "F31",
+  "text": "The report also indicated that 2025 ranked among the two or three hottest individual years on record globally, with the global mean temperature estimated at 1.43 \u00b0C (2.57 \u00b0F) above the 1850-1900 preindustrial baseline. (Source: en.wikipedia.org, List of weather records - Wikipedia, 2006-03-25; https://en.wikipedia.org/wiki/List_of_weather_records)",
+  "passage": "S79.p13",
+  "source": "en.wikipedia.org, List of weather records - Wikipedia, 2006-03-25",
+  "url": "https://en.wikipedia.org/wiki/List_of_weather_records",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean surface air temperature anomaly 2025, \u00b0C versus 1850-1900, WMO or NOAA"
+ },
+ {
+  "id": "F32",
+  "text": "The World Meteorological Organization (WMO) stated in its State of the Global Climate 2025 report that the period from 2015 to 2025 represented the warmest eleven-year span since global temperature records began. (Source: en.wikipedia.org, List of weather records - Wikipedia, 2006-03-25; https://en.wikipedia.org/wiki/List_of_weather_records)",
+  "passage": "S79.p13",
+  "source": "en.wikipedia.org, List of weather records - Wikipedia, 2006-03-25",
+  "url": "https://en.wikipedia.org/wiki/List_of_weather_records",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean surface air temperature anomaly 2025, \u00b0C versus 1850-1900, WMO or NOAA"
+ },
+ {
+  "id": "F33",
+  "text": "IPCC AR6 expresses medium confidence in increase of total water vapor at about 1%\u20132% per decade; it is expected to increase by around 7% per 1 \u00b0C (1.8 \u00b0F) of warming. (Source: en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23; https://en.wikipedia.org/wiki/Water_vapor)",
+  "passage": "S66.p45",
+  "source": "en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23",
+  "url": "https://en.wikipedia.org/wiki/Water_vapor",
+  "tier": 3,
+  "research": true,
+  "question": "Increase in atmospheric water vapour capacity per 1\u00b0C warming, percent, Clausius-Clapeyron, IPCC AR6"
+ },
+ {
+  "id": "F34",
+  "text": "This relation between temperature and saturation vapor pressure is described in the Clausius\u2013Clapeyron equation, which states that saturation pressure will increase by 7% when temperature rises by 1 \u00b0C. (Source: en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18; https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle)",
+  "passage": "S16.p9",
+  "source": "en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18",
+  "url": "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Increase in atmospheric water vapour capacity per 1\u00b0C warming, percent, Clausius-Clapeyron, IPCC AR6"
+ },
+ {
+  "id": "F35",
+  "text": "Its overall atmospheric concentration depends almost entirely on the average planetary temperature, and has the potential to increase by as much as 7% with every degree (\u00b0C) of temperature rise (see also: Clausius\u2013Clapeyron relation). (Source: en.wikipedia.org, Radiative forcing - Wikipedia, 2004-02-13; https://en.wikipedia.org/wiki/Radiative_forcing)",
+  "passage": "S91.p33",
+  "source": "en.wikipedia.org, Radiative forcing - Wikipedia, 2004-02-13",
+  "url": "https://en.wikipedia.org/wiki/Radiative_forcing",
+  "tier": 3,
+  "research": true,
+  "question": "Increase in atmospheric water vapour capacity per 1\u00b0C warming, percent, Clausius-Clapeyron, IPCC AR6"
+ },
+ {
+  "id": "F36",
+  "text": "Half a billion people live in areas with severe water scarcity throughout the year, and around four billion people face severe water scarcity at least one month per year. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S57.p4",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "People living with water scarcity at least one month per year, billions, UN World Water Development Report 2025"
+ },
+ {
+  "id": "F37",
+  "text": "In 2026, the United Nations declared that humanity had entered the era of \"Water bankruptcy\" because more than 50% of large lakes have declined since the 1990s, 35% of wetlands have disappeared since 1970, 75% of the world's population live in water-insecure countries, 4 billion people experience water scarcity for at least one month per year, and droughts cost $307 billion per year. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S35.p156",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "People living with water scarcity at least one month per year, billions, UN World Water Development Report 2025"
+ },
+ {
+  "id": "F38",
+  "text": "The 2023 World Meteorological Organization report found further acceleration to 4.62 mm/yr over the 2013\u20132022 period. (Source: en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11; https://en.wikipedia.org/wiki/Sea_level_rise)",
+  "passage": "S17.p45",
+  "source": "en.wikipedia.org, Sea level rise - Wikipedia, 2002-01-11",
+  "url": "https://en.wikipedia.org/wiki/Sea_level_rise",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean sea level rise rate 2014-2023, mm per year, NASA or WMO"
+ },
+ {
+  "id": "F39",
+  "text": "The remainder, which goes to groundwater replenishment and surface runoff, is sometimes called \"total actual renewable freshwater resources\". (Source: en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16; https://en.wikipedia.org/wiki/Water_footprint)",
+  "passage": "S113.p21",
+  "source": "en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16",
+  "url": "https://en.wikipedia.org/wiki/Water_footprint",
+  "tier": 3,
+  "research": true,
+  "question": "Annual global renewable freshwater resources, km3 per year, FAO AQUASTAT"
+ },
+ {
+  "id": "F40",
+  "text": "Its magnitude was in 2012 estimated at 52,579 km3 (12,614 cu mi)/year. (Source: en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16; https://en.wikipedia.org/wiki/Water_footprint)",
+  "passage": "S113.p21",
+  "source": "en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16",
+  "url": "https://en.wikipedia.org/wiki/Water_footprint",
+  "tier": 3,
+  "research": true,
+  "question": "Annual global renewable freshwater resources, km3 per year, FAO AQUASTAT"
+ },
+ {
+  "id": "F41",
+  "text": "Evaporation of this runoff into the atmosphere begins the hydrologic cycle over again. Some of the water percolates into the soil and into the ground water only to be drawn into plants again for transpiration to take place. (Source: noaa.gov, The Hydrologic Cycle; https://www.noaa.gov/jetstream/atmosphere/hydro)",
+  "passage": "S5.p12",
+  "source": "noaa.gov, The Hydrologic Cycle",
+  "url": "https://www.noaa.gov/jetstream/atmosphere/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, storage) must be covered, and in what order for a general audience?"
+ },
+ {
+  "id": "F42",
+  "text": "The water cycle is often taught as a simple, circular cycle of evaporation, condensation, and precipitation. Although this can be a useful model, the reality of the cycle is much more complicated. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p1",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which common misconceptions about the water cycle should the deck correct (for example, that water is used up, or that the cycle is a simple loop)?"
+ },
+ {
+  "id": "F43",
+  "text": "The water cycle describes how water moves above, on, and through the Earth. But, in fact, much more water is \"in storage\" at any one time than is actually moving through the cycle on an annual basis. (Source: usgs.gov, Ice, Snow, and Glaciers and the Water Cycle; https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle)",
+  "passage": "S18.p5",
+  "source": "usgs.gov, Ice, Snow, and Glaciers and the Water Cycle",
+  "url": "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which common misconceptions about the water cycle should the deck correct (for example, that water is used up, or that the cycle is a simple loop)?"
+ },
+ {
+  "id": "F44",
+  "text": "As water travels through the water cycle, some water will become part of The Global Conveyer Belt and can take up to 1,000 years to complete this global circuit. (Source: gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education; https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle)",
+  "passage": "S7.p14",
+  "source": "gpm.nasa.gov, NASA Earth Science: Water Cycle | Precipitation Education",
+  "url": "https://gpm.nasa.gov/education/articles/nasa-earth-science-water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which common misconceptions about the water cycle should the deck correct (for example, that water is used up, or that the cycle is a simple loop)?"
+ },
+ {
+  "id": "F45",
+  "text": "The frequency, intensity, and length of extreme weather events, like floods or droughts, are also changing. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S19.p11",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F46",
+  "text": "This means there can be longer intervals between rainfalls, and rainfalls may be more intense. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p32",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F47",
+  "text": "Climate change is already altering residence times across the globe by shifting precipitation patterns, accelerating glacial melt, and increasing evaporation rates. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S20.p12",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier melt, evaporation rates), according to IPCC or NASA/USGS sources?"
+ },
+ {
+  "id": "F48",
+  "text": "Any liquid water can evaporate \u2014 from falling rain to water in the ocean or in a puddle on the sidewalk. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p15",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What simple, familiar examples or analogies (a puddle drying, a kettle, a cold glass) will make each stage tangible for non-specialists?"
+ },
+ {
+  "id": "F49",
+  "text": "Evaporation happens when water absorbs energy from the sun, the atmosphere, or even our own body heat. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p15",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What simple, familiar examples or analogies (a puddle drying, a kettle, a cold glass) will make each stage tangible for non-specialists?"
+ },
+ {
+  "id": "F50",
+  "text": "Water Science School HOME \u2022 Water Cycle Diagrams \u2022 Glossary of Water Cycle Terms \u2022 Water Pools and Fluxes Data Tables (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+  "passage": "S19.p1",
+  "source": "usgs.gov, Water cycle",
+  "url": "https://www.usgs.gov/water-science-school/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) provide diagrams or data that can be cited and reused, and what is the date of their latest figures?"
+ },
+ {
+  "id": "F51",
+  "text": "The USGS provides historic and recent water use data for the United States including the District of Columbia, Puerto Rico, and the U.S. (Source: usgs.gov, Water Use in the United States; https://www.usgs.gov/mission-areas/water-resources/science/water-use-united-states)",
+  "passage": "S1.p36",
+  "source": "usgs.gov, Water Use in the United States",
+  "url": "https://www.usgs.gov/mission-areas/water-resources/science/water-use-united-states",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) provide diagrams or data that can be cited and reused, and what is the date of their latest figures?"
+ },
+ {
+  "id": "F52",
+  "text": "NOAA and other government agencies collect data on the pools and fluxes of the water cycle using a variety methods and in multiple scales, from satellite imagery to rain gages and stream gages. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S3.p20",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) provide diagrams or data that can be cited and reused, and what is the date of their latest figures?"
+ },
+ {
+  "id": "F53",
+  "source": "build note",
+  "text": "Research found only 34 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]
