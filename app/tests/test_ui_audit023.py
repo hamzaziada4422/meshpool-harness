@@ -193,8 +193,8 @@ def test_the_model_chip_and_menus_use_the_gateway_models_display_names(page):
 
 
 def test_usage_shows_saved_vs_list_only_when_there_is_a_saving(page):
-    """U6: the Usage page shows what the calls cost less than at the labs' list prices, and nothing when it is not
-    known or not a saving."""
+    """U6: the Usage page shows what the calls cost less than at the labs' list prices, a loss when they cost more
+    (M10), and nothing when the list price is not known or the difference is zero."""
     def draw(saved):
         page.route("**/api/usage", lambda r: r.fulfill(status=200, content_type="application/json", body=json.dumps(
             {"total": {"in": 1000, "cached": 0, "out": 100, "calls": 2, "cost": 0.01, "unpriced_calls": 0,
@@ -207,7 +207,9 @@ def test_usage_shows_saved_vs_list_only_when_there_is_a_saving(page):
         page.evaluate("() => closeSettings()")
         return out
     assert "Saved vs provider list" in draw(0.25) and "$0.25" in draw(0.25)
-    assert draw(-0.1) == "" and draw(0) == ""
+    assert draw(0) == ""                                              # nothing saved, nothing lost: no line
+    lost = draw(-0.1)                                                 # M10: a loss is shown, not dropped
+    assert "More than provider list" in lost and "$0.10" in lost
 
 
 # ---------------------------------------------------------------------------------------------------------------- U4

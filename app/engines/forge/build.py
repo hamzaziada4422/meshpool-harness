@@ -2968,6 +2968,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+    from engines.forge import synthesis as SY
     if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client):
         try:                                     # filings, guidance, street targets, news with source and date (packfacts.py)
             from engines.forge import packfacts as _PK
@@ -3443,8 +3444,8 @@ built by the engine: do not write them.""",
             try:                                          # the slide map beside the deck: later edits find pages exactly
                 from engines.forge import deckedit as _DE
                 (out / "slide_map.json").write_text(json.dumps(_DE.Deck(cd["pptx"]).slide_map(), indent=1))
-            except Exception:  # noqa: BLE001 - a map is a convenience; the deck stands without it
-                pass
+            except Exception as _e:  # noqa: BLE001 - a map is a convenience; the deck stands without it
+                swallowed(_e, "forge.build.slide_map")
             (out / "facts.json").write_text(json.dumps(facts, indent=1))        # so a later "change slide 3" finds this run
             (out / "storyline.json").write_text(json.dumps({"slides": plan}, indent=1))   # (engine.source_run) and edits
             (out / "slides.json").write_text(json.dumps(plan, indent=1))                  # its script, not a rebuild

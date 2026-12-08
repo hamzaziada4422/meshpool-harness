@@ -403,8 +403,9 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
         try:                                       # a lasting preference in the comment updates the company skill
             from engines.forge import company_skill as _CS
             _CS.learn_from_request(task)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "forge.engine.learn_from_request")
         from engines.forge import deckedit as _DE  # an exact swap is done in place with python-pptx, no model call
         sim = _DE.simple_edit(task, run, part)
         if sim:

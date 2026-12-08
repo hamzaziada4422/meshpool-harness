@@ -207,6 +207,12 @@ PROFILE = {"sector": "general", "stage": "mature", "context": "control", "driver
            "tv_share": 0.7}
 
 
+VAL_SRC = {"risk_free": "US Treasury 10-year par yield, 2026-11-12, treasury.gov",
+           "exit_multiple": "Peer median EV/EBITDA: Deere 12.1x, Caterpillar 11.8x, CNH 9.4x, Nov 2026, Bloomberg",
+           "diluted_shares": "Annual report FY2025, 10-K note 12, diluted weighted average shares, 2026",
+           "beta_unlevered": "Peer set: Damodaran US machinery unlevered beta, January 2026"}
+
+
 def build_model(path, scenario=1):
     wb = B.banker_workbook("Synthetic Co", "Integrated model and valuation", "Test", "2026-11-13",
                            middle=("Inputs", "Model", "DCF", "Outputs", "Valuation inputs"))
@@ -222,7 +228,7 @@ def build_model(path, scenario=1):
     sb.section("Valuation")
     for k, v in VAL.items():
         sb.add(k.replace("_", " ").capitalize(), v, fmt="pct" if v < 1 and k not in ("beta_unlevered",) else "num",
-               name=k, source="Test source", rationale="Test")
+               name=k, source=VAL_SRC.get(k, "Test source"), rationale="Test")
     m = B.three_statement(wb["Model"], 3, **MODEL_ARGS)
     d = B.dcf_from_statements(wb["DCF"], 3, m)
     O = wb["Outputs"]
@@ -307,7 +313,8 @@ def recompute(case: str) -> dict:
     dw, tx = x["debt_weight"], x["tax_rate"]
     beta = x["beta_unlevered"] * (1 + (1 - tx) * dw / (1 - dw))
     wacc = (1 - dw) * (x["risk_free"] + beta * x["equity_risk_premium"]) + dw * x["cost_of_debt"] * (1 - tx)
-    debt, cash0, sh = x["term_debt_open"] + x["revolver_open"], x["cash_open"], x["diluted_shares"]
+    debt, cash0, sh = (x["term_debt_open"] + x["revolver_open"] + x["other_ncl_open"], x["cash_open"],
+                       x["diluted_shares"])
 
     def value(w, g):
         pv = sum(f / (1 + w) ** (t - x["mid_year"] / 2) for t, f in enumerate(o["fcf"], start=1))

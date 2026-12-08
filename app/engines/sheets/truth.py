@@ -280,6 +280,12 @@ def recompute_dcf(wb, vals: _Values, names: dict, cmp: _Cmp):
         if wacc <= g:
             continue
         tv = fcf[-1] * (1 + g) / (wacc - g)
+        rs_n, wt_n, nop_r = names.get("ronic_spread"), names.get(f"{p}wacc_t"), _find_row(ws, r"^final-year nopat")
+        rs_v = vals.get(*rs_n) if rs_n else None
+        wt_v = vals.get(*wt_n) if wt_n else None
+        nop_v = vals.get(sh, f"B{nop_r}") if nop_r else None
+        if _num(rs_v) and abs(rs_v) > 0 and _num(wt_v) and _num(nop_v) and wt_v > g and wt_v + rs_v > 0:
+            tv = nop_v * (1 + g) * (1 - g / (wt_v + rs_v)) / (wt_v - g)      # value driver: NOPAT x (1 - g / RONIC)
         ev = spv + tv / (1 + wacc) ** dp[-1]
         # the bridge's other claims, then (as the scanned-report DCF does) a roll-forward of the equity value to the
         # valuation date and what was paid out since: claims after the first "Equity value" row apply after the roll

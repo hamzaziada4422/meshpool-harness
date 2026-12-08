@@ -257,7 +257,7 @@ def _pricing_note():
         from meshpool_harness.core import meshpool_info as MI
         return MI.pricing_note()
     except Exception:  # noqa: BLE001 - setup text must never break the settings
-        return "Every model on one key, below provider list prices."
+        return "Every model on one key, at the prices on meshpool.ai/pricing."
 
 
 def _policy_view() -> dict:
@@ -1785,6 +1785,9 @@ class Handler(BaseHTTPRequestHandler):
                 if act == "ms365_device":
                     r = CN.ms365_start(restart=bool(b.get("restart")))
                     return self._send(200, dict(r, inapp=_open_web(r["url"])))
+                if act == "terminal_connect":
+                    r = CN.terminal_connect(install=bool(b.get("install")))
+                    return self._send(200, dict(r, connectors=CN.listing()))
                 if act == "ms365_poll":
                     r = CN.ms365_poll()
                     return self._send(200, dict(r, connectors=CN.listing()))

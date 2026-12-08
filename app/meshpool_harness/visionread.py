@@ -62,7 +62,8 @@ def setting_on() -> bool:
 def model_name() -> str:
     from meshpool_harness import config as C
     from meshpool_harness import providers as PV
-    m = os.environ.get("MH_SCAN_MODEL") or os.environ.get("MH_MODEL") or C.read().get("MH_MODEL") or "deepseek-v4.1-flash"
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    m = os.environ.get("MH_SCAN_MODEL") or os.environ.get("MH_MODEL") or C.read().get("MH_MODEL") or _DM
     return PV.split(m)[1]
 
 

@@ -359,7 +359,7 @@ def _build(tmp_path, market=None, fin=None, assumptions=None):
 def _advisory(wb):
     ch = wb["Checks"]
     start = next(r[0].row for r in ch.iter_rows() if r[1].value == "Measured")
-    return [(r[0].value, r[1].value, r[3].value, r[4].value) for r in ch.iter_rows(min_row=start + 1) if r[0].value]
+    return [(r[0].value, r[1].value, r[3].value, r[4].value) for r in ch.iter_rows(min_row=start + 1) if r[0].value and r[3].value]
 
 
 def test_the_workbook_always_has_the_market_tabs_and_asks_for_a_price_when_none_is_given(tmp_path):
@@ -679,10 +679,9 @@ def test_orwe_full_statements_pass_the_economic_gate(tmp_path):
     assert _named(wb, "diluted_shares") == pytest.approx(665.107268)            # issued capital / par 1, from the statements
     sq = next(q for q in res["questions"] if q["key"] == "shares_outstanding_m")   # found, used, and confirmed
     assert "issued capital" in sq["used"] and "665.1" in sq["used"]
-    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # estimated, and said, and asked
-    assert "parent" in dq["used"]
-    paid = 1551147666 / 1e6 * (1 - 1966368620 / 20832202240)                   # the parent's share of the line
-    assert paid / 1.04 < _named(wb, "dividends_since_fye") < paid               # less the employees' profit share
+    dq = next(q for q in res["questions"] if q["key"] == "dividends_since_m")   # not assumed: zero, said, and asked
+    assert "parent" in dq["used"] and "not yet entered" in dq["used"]
+    assert _named(wb, "dividends_since_fye") == 0                               # a full extra year is never a default
     assert not {q["key"] for q in res["questions"]} & {"debt_m", "nci_m", "leases_m", "investments_m", "cash_m"}
     g = res["gate"]
     assert not [b for b in g["block"] if b["code"] != "review"], g["block"]

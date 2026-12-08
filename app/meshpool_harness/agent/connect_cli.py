@@ -107,7 +107,7 @@ def listing(st=None) -> int:
         _p(f"\n  {st.bold(g)}")
         for r in groups[g]:
             how = {"none": "no sign-in", "token": "token", "oauth": "browser sign-in",
-                   "device": "sign-in code"}.get(r["auth"], r["auth"])
+                   "device": "sign-in code", "terminal": "Terminal on this computer"}.get(r["auth"], r["auth"])
             if r["needs_client"] and not r["own_client"]:
                 how = "your own client ID"
             mark = st.green("on ") if r["connected"] and r["enabled"] else st.dim("off") if r["connected"] else "   "
@@ -231,6 +231,11 @@ def _connect(target: str, name: str, token: str, st) -> tuple[bool, str]:
         CN.set_token(cid, tok)
     elif hit["auth"] == "device":
         if not _device_sign_in(st, cid):
+            return False, cid
+    elif hit["auth"] == "terminal":
+        r = CN.terminal_connect(install=True)
+        if not r["ok"]:
+            _p(st.red("  " + r["message"]))
             return False, cid
     elif not _browser_sign_in(st, cid):
         return False, cid

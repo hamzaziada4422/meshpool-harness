@@ -44,8 +44,7 @@ AUTO = {"id": "meshpool-auto", "name": "meshpool auto", "mode": "any", "type": "
 # The official Codex agent, over the Agent Client Protocol. It is a harness (which agent runs); the provider of the
 # thread's model decides the credentials it runs on (see credentials() below).
 CODEX_ACP = "@agentclientprotocol/codex-acp@2.6.0"
-NODE_NOTE = ("It installs on first use and needs Node.js: install it first (the meshpool app brings its own "
-             "Node.js).")
+NODE_NOTE = "It needs Node.js, which was not found on this computer. Install it from nodejs.org and pick this again."
 # Codex: the same official agent on the Meshpool key, another API key (its own config in the Meshpool data folder
 # points it at that endpoint) or the user's ChatGPT sign-in (Codex's own login in ~/.codex).
 CODEX = {"id": "codex", "name": "Codex", "mode": "code", "type": "acp", "models": "meshpool", "login": "codex",
@@ -74,7 +73,7 @@ OPENCODE = {"id": "opencode", "name": "OpenCode", "mode": "code", "type": "acp",
             "command": "npx", "args": ["-y", OPENCODE_PKG, "acp"], "share_mcp": True, "install": NODE_NOTE,
             "tagline": "The open-source coding agent, with its own tools and plans",
             "description": ("OpenCode, the popular open-source coding agent, on your meshpool key, another API key or "
-                            "your ChatGPT sign-in. Uses your connected apps and skills.")}
+                            "your ChatGPT sign-in.")}
 # Claude Code, over ACP through the Claude agent adapter. It runs on what Claude Code itself is signed in with on this
 # computer: an Anthropic key in the environment, or the user's own Claude plan (`claude auth login --claudeai`, on
 # Anthropic's page). Meshpool never reads that sign-in (core/claude_signin.py asks the CLI), only starts the agent.
@@ -241,8 +240,7 @@ def prepare_codex(model: str | None = None, chat: str = "") -> dict:
     home = _chat_dir(codex_home(), chat)
     home.mkdir(parents=True, exist_ok=True)
     base = PV.key_base()
-    prov, bare = PV.split(model or os.environ.get("MH_MODEL") or "")
-    model = bare if prov == "key" and bare else "deepseek-v4.1-flash"
+    model = PV.agent_model(model)
     q = lambda v: '"' + str(v).replace("\\", "\\\\").replace('"', '\\"') + '"'
     from meshpool_harness import fsio
     extra = ""
@@ -389,7 +387,7 @@ def prepare_hermes(model: str | None = None) -> dict:
     prov = PV.for_harness("hermes", model or os.environ.get("MH_MODEL")) or "key"
     base, key = PV.agent_endpoint(prov)         # the key endpoint, or the local relay when it needs more than Bearer
     p_, bare = PV.split(model or os.environ.get("MH_MODEL") or "")
-    env = {HERMES_ENV["base_url"]: base, HERMES_ENV["default"]: bare if p_ == prov and bare else "deepseek-v4.1-flash",
+    env = {HERMES_ENV["base_url"]: base, HERMES_ENV["default"]: PV.agent_model(model, prov),
            HERMES_ENV["api_key"]: key or "",
            # an Anthropic Messages endpoint (Hermes strips the /v1 itself), else chat completions
            HERMES_ENV["api_mode"]: "anthropic_messages" if prov == "key" and PV.key_wire() == "anthropic"

@@ -472,6 +472,8 @@ def split(model: str | None) -> tuple[str, str]:
     """(provider, model id the provider knows) for a model id from the picker or settings."""
     m = (model or "").strip()
     head, sep, rest = m.partition(":")
+    if sep and head == "key":                    # "key:<id>" is the key endpoint's own model, written with its provider
+        m, sep = rest.strip(), ""
     if sep and head in PREFIXED:
         return head, rest
     if sep and head in RETIRED:                  # a model saved for a provider Meshpool no longer has: use the default
@@ -481,6 +483,15 @@ def split(model: str | None) -> tuple[str, str]:
     if m in ("", DEFAULT_MODEL) and env_deployment():
         m = env_deployment()                     # Azure from the environment: the deployment is the model
     return "key", m
+
+
+def agent_model(model: str | None, prov: str = "key") -> str:
+    """The one place a model id becomes the name an agent sends to the endpoint: the bare id when `model` belongs to
+    `prov` (the key endpoint unless said otherwise), else the default. A ChatGPT model never goes to the key endpoint
+    and a retired provider's model never goes anywhere (Codex, OpenCode, Pi, Hermes and OpenHands all use this, so
+    one id means one thing in every agent)."""
+    p_, bare = split(model or os.environ.get("MH_MODEL") or "")
+    return bare if p_ == prov and bare else DEFAULT_MODEL
 
 
 def join(prov: str, model: str) -> str:

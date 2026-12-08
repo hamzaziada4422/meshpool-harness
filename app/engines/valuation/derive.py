@@ -68,6 +68,18 @@ def _done(ctx: Context, key: str):
     return None if a is None or a.status == Status.MISSING or a.blocked else a
 
 
+DEVELOPED = {"US", "CA", "GB", "DE", "FR", "IT", "ES", "NL", "BE", "CH", "SE", "NO", "DK", "FI", "AT", "IE", "PT", "AU",
+             "NZ", "JP", "SG", "LU", "IS"}
+
+
+def developed_market(country: str) -> bool:
+    """A developed-market company. The research snapshot carries Emerging Markets industry rows only (Damodaran), so for
+    these the beta, debt weight, margin and exit multiple of that table are not applied (audit M46: a US machinery
+    company was valued on an Emerging Markets beta of 1.50, a 10.9% debt weight, a margin walked from 23% to 9%, and a
+    23x exit multiple against a 5.2x Gordon-implied one)."""
+    return country_code(country or "") in DEVELOPED
+
+
 def money_country(ctx: Context) -> str:
     """The country whose currency the cash flows are in: the company's own when the reporting currency is its
     currency, the US for dollars, Germany for euros. The risk-free rate and long-run growth follow this country."""
@@ -368,6 +380,8 @@ def _weighted_crp(ctx: Context, home: Figure, mix: dict):
 
 @register("beta_unlevered")
 def beta_unlevered(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # an Emerging Markets beta does not apply: the agent researches one (answers beta_unlevered)
     figs = ctx.fetch("beta_unlevered", industry=ctx.company.industry)
     if not figs:
         return None
@@ -438,6 +452,8 @@ def cost_of_debt(ctx: Context):
 
 @register("debt_weight")
 def debt_weight(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # the Emerging Markets industry average does not apply to a developed-market company
     figs = ctx.fetch("debt_weight", industry=ctx.company.industry)
     if not figs:
         return None
@@ -626,7 +642,7 @@ def ebitda_margin(ctx: Context):
     flags = dict(ctx.route.get("flags") or [])
     start = _median(hist[-RECENT:])
     last = hist[-1].value
-    ind = ctx.fetch("industry_margin", industry=ctx.company.industry)
+    ind = [] if developed_market(ctx.company.country) else ctx.fetch("industry_margin", industry=ctx.company.industry)
     im = ind[0].value if ind else None
     if "trough" in flags:
         start = _median(hist)
@@ -637,7 +653,8 @@ def ebitda_margin(ctx: Context):
         how = (f"a third of the way to the Emerging Markets industry margin ({_pc(im)}) by year {n}: margins are "
                "persistent, so convergence is partial")
     else:
-        end, how = start, "flat (no industry margin was found)"
+        end, how = start, ("flat: the Emerging Markets industry margin does not apply to a developed-market company"
+                           if developed_market(ctx.company.country) else "flat (no industry margin was found)")
     path = _ramp(start, end, n)
     approx = next((h.note[h.note.index("(no operating"):] for h in hist if "(no operating" in h.note), "")
     a = _A("ebitda_margin", path, "pct", "history_toward_industry",
@@ -656,8 +673,11 @@ def da_pct_revenue(ctx: Context):
     if not hist:
         return None
     v = _median(hist)
+    last = max(hist, key=lambda h: str(h.source.as_of)).value
+    step = (f" Last year was {_pc(last)}: D&A steps down because the amortisation of acquired intangibles rolls off while "
+            "capex stays at its own level." if v and abs(last - v) / abs(v) > 0.35 else "")
     return _A("da_pct_revenue", round(v, 6), "pct", "history_median",
-              f"D&A as a share of revenue: the median of the last {len(hist)} year(s) ({_pc(v)}).", hist)
+              f"D&A as a share of revenue: the median of the last {len(hist)} year(s) ({_pc(v)})." + step, hist)
 
 
 @register("capex_pct_revenue")
@@ -683,11 +703,11 @@ def capex_pct_revenue(ctx: Context):
         end = da.at(0) * ratio
         ev += ind[:1]
         how = f"D&A times the industry capex to D&A ratio ({ratio:.2f}x, bounded to 1 to 2)"
-    end = max(end, da.at(0))
+    end = min(max(end, da.at(0)), 1.3 * da.at(0))     # a steady state reinvests D&A plus growth; beyond 1.3x it is a plug
     path = _ramp(start, end, n)
     return _A("capex_pct_revenue", path, "pct", "maintenance_plus_growth",
               f"Starts at the median capex share of the last {len(hist)} year(s) ({_pc(start)}) and moves to a steady "
-              f"state of {_pc(end)} by year {n}: {how}. Capex never ends below D&A.", ev,
+              f"state of {_pc(end)} by year {n}: {how}. Capex never ends below D&A or above 1.3 times it.", ev,
               low=min(path), high=max(path))
 
 
@@ -719,6 +739,8 @@ def nwc_pct_revenue(ctx: Context):
 
 @register("exit_multiple")
 def exit_multiple(ctx: Context):
+    if developed_market(ctx.company.country):
+        return None            # needs a named peer set (answers exit_multiple and exit_multiple_source)
     figs = ctx.fetch("exit_multiple", industry=ctx.company.industry)
     if not figs:
         return None
@@ -916,7 +938,7 @@ def payout_ratio(ctx: Context):
 
 
 # ---------------------------------------------------------------------------------------------- the terminal year
-def steady_state(aset, years: int | None = None, fixed: float | None = None) -> dict | None:
+def steady_state(aset, years: int | None = None, fixed: float | None = None, ronic: float | None = None) -> dict | None:
     """Make the last forecast year a steady state (Damodaran, stable growth): it reinvests what its growth needs and no
     more, g / RONIC of NOPAT, with the return on new capital at the cost of capital (excess returns fade to zero in
     perpetuity). Capex in the last year is set from that, net of the working capital the growth ties up, and never
@@ -939,7 +961,8 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     nopat = (m - da) * (1 - t)
     if nopat <= 0 or w <= g:
         return None
-    need = g / w * nopat                           # reinvestment / revenue at RONIC = WACC
+    r = max(float(ronic), w) if ronic else w       # the return on new capital: the cost of capital unless sourced higher
+    need = g / r * nopat                           # reinvestment / revenue at RONIC
     wc = nwc * g / (1 + g)                         # the working capital that growth ties up, per unit of revenue
     # the floor: worn assets replaced at today's prices (D&A grown by terminal growth), and, when the fixed assets per
     # unit of revenue are known (fixed = net PP&E and right-of-use assets / revenue), the fixed capital growth needs
@@ -957,8 +980,8 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     cx.value = _ramp(path[0], end, n)
     cx.low, cx.high = min(cx.value), max(cx.value)
     if not at_floor:
-        note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(w)} = "
-                f"{need / nopat:.0%}), the return on new capital held at the cost of capital, so capex is D&A "
+        note = (f" The last year is set to a steady state: it reinvests g / RONIC of NOPAT ({_pc(g)} / {_pc(r)} = "
+                f"{need / nopat:.0%}), the return on new capital held at {_pc(r)}" + (" (sourced, above the cost of capital)" if r > w + 1e-9 else ", the cost of capital") + f", so capex is D&A "
                 f"({_pc(da)}) plus {_pc(need)} of revenue less the {_pc(wc)} working capital takes ({_pc(end)}, was "
                 f"{_pc(old)}).")
     elif fx and da + fx >= da * (1 + g):
@@ -972,6 +995,6 @@ def steady_state(aset, years: int | None = None, fixed: float | None = None) -> 
     cx.reason += note
     cx.flag("steady_state", Severity.INFO, f"Last-year capex {_pc(old)} -> {_pc(end)}: " + (
         "its floor, the fixed capital growth needs." if at_floor else
-        "the terminal year reinvests what its growth needs at a return equal to the cost of capital."))
+        "the terminal year reinvests what its growth needs at the return on new capital."))
     return {"capex_end": end, "was": old, "changed": True, "reinvestment_rate": need / nopat, "floor": floor,
             "at_floor": at_floor}

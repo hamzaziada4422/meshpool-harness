@@ -147,7 +147,7 @@ def test_the_reply_footer_does_not_say_code_mode(app, page):
     assert R.plain_reason("Code mode") == ""
     bits = page.evaluate("""() => receiptBits010({type: 'task_receipt', secs: 8, cost: 0.004, model: 'deepseek-v4.1-flash', harness: 'meshpool-auto',
         harness_name: 'meshpool', reason: 'Code mode', text: '8 s · <$0.01 · DeepSeek V4.1 Flash, code mode'})""")
-    assert " ".join(bits) == "8 s <$0.01 DeepSeek V4.1 Flash", bits
+    assert " ".join(bits) == "8 s $0.004 DeepSeek V4.1 Flash", bits      # M16: the amount, not "<$0.01"
 
 
 def test_service_down_line_is_plain_has_stop_and_never_shows_still_waiting(app, page):

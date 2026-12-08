@@ -35,7 +35,7 @@ function routeMenu(anchor) {
   });
   m.querySelector("button")?.focus();
 }
-// One cost format: "$0.42", and "<$0.01" for anything under a cent (never "$0.0005"). One duration format: "<1 s",
+// One cost format (below). One duration format: "<1 s",
 // "42 s", "3 min 45 s", "1 h 5 min" (receipts.py writes the same).
 // "Summarized 12 earlier messages so the task can keep going." (agent/core.py) in the words of the chat.
 // A note's details hold nothing technical: a line that names a folder of saved copies (a checkpoint path) is left out.
@@ -44,7 +44,17 @@ const plainStatus = t => String(t || "").replace(/^Summarized \d+ earlier messag
 // Every account and billing link goes to the meshpool account sign-in (U-S1); a new user's "No key yet?" goes
 // to sign-up (MP_SIGNUP, U-OB1). Never to the chat site.
 const ACCOUNT_URL = "https://meshpool.ai/auth/signin";
-function fmtCost(x) { x = Number(x) || 0; return x > 0 && x < 0.01 ? "<$0.01" : "$" + x.toFixed(2); }
+// One money format (core/usage.py fmt_usd, receipts.py fmt_cost): two decimals from one cent up, and under a cent
+// enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount. USD.
+function fmtCost(x) {
+  x = Number(x) || 0; const sign = x < 0 ? "-" : "", v = Math.abs(x);
+  if (!(v > 0)) return "$0.00";
+  if (v >= 0.01) return sign + "$" + v.toFixed(2);
+  const dec = Math.min(8, Math.max(4, 1 - Math.floor(Math.log10(v))));
+  let t = v.toFixed(dec).replace(/0+$/, ""); const frac = t.split(".")[1] || "";
+  if (frac.length < 2) t += "0".repeat(2 - frac.length);
+  return sign + "$" + t;
+}
 function fmtDur(s) {
   s = Number(s); if (!(s >= 0)) return ""; if (s < 1) return "<1 s";
   s = Math.round(s); return s < 60 ? `${s} s` : s < 3600 ? `${Math.floor(s / 60)} min` + (s % 60 ? ` ${s % 60} s` : "") : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min`;
@@ -824,6 +834,7 @@ async function addAttachments(files) {
   $("#input")?.focus({preventScroll: true});      // typing goes on in the message box, not nowhere
 }
 function renderAttach() {
+  if (S.attachments.length) clearFileHint();
   $("#attachRow").innerHTML = S.attachments.map((a, i) => `<span class="att-chip"${a.pasted ? ` title="${esc(a.text.slice(0, 600))}" data-paste="${i}"` : ""}>${a.image ? `<img src="data:${esc(a.mime)};base64,${esc(a.data)}" alt="">` : ICON.file}<span>${esc(a.name)}</span><button data-i="${i}" aria-label="Remove ${esc(a.name)}">×</button></span>`).join("");
   $$("#attachRow [data-paste] > span").forEach(x => x.onclick = () => {     // put a pasted block back in the box
     const i = +x.parentElement.dataset.paste, a = S.attachments[i], inp = $("#input");
@@ -855,6 +866,8 @@ async function sendNow(interrupt) {
   try { sessionStorage.removeItem(draftKey()); } catch (e) {}
   const inp = $("#input"); let text = inp.value.trim(); const typed = text;
   if (!text && !S.attachments.length) return;
+  if (missingFile(text)) { fileHint(text); $("#attachHintBtn")?.focus(); return; }   // M31: nothing is attached yet, so nothing is sent
+  clearFileHint();
   S.recall = null; rememberSent(typed);
   const busy = cfg().busy;
   if (text.startsWith("/") && await runSlash(text)) { inp.value = ""; inp.dispatchEvent(new Event("input")); return; }
@@ -2082,6 +2095,19 @@ function stripNotes(t) {
 const hideCtx = t => stripNotes(String(t || "").replace(/\n*\u200b(?:Today is |\[[Mm]eshpool\]|\[Session start hook\]|\(From the connected app)[\s\S]*$/, "").replace(/\n\n\u200b[\s\S]*$/, ""));
 const stripGoal = t => hideCtx(t).replace(/\n*^\W*GOAL:\s*(DONE|CONTINUE|READY|NEEDS YOU|BLOCKED)\b.*$/gim, "").trimEnd();
 const RETRY_RX = /Trying again \(\d+ of \d+\)|^Rate limited by the endpoint|^Trying again without streaming/;   // old transcripts have no retry flag
+// M43: a reply that was cut off while the engine retries must not read as a finished paragraph, and the line that
+// says so carries "Report this" (the chat itself is never attached).
+function retryLine(el, text, ev) {
+  el.textContent = (document.body.classList.contains("calm") ? T("calm.retrying") : text) + " ";
+  const b = document.createElement("button"); b.className = "linkbtn"; b.type = "button"; b.dataset.rp = "1"; b.textContent = T("retry.report");
+  b.title = T("retry.report_tip"); b.addEventListener("click", () => reportProblem(String(ev.text || text)));
+  el.appendChild(b);
+}
+function markStopped(cur) {
+  const el = cur.live && cur.live.isConnected ? cur.live : cur.lastAi && cur.lastAi.isConnected ? cur.lastAi : null;
+  if (!el || !(cur.liveText || cur.held || el.textContent.trim()) || el.querySelector(":scope > .stopmark")) return;
+  const m = document.createElement("div"); m.className = "stopmark"; m.textContent = T("retry.stopped"); el.appendChild(m);
+}
 const clearRetry = () => $$(".note.retry", colEl()).forEach(n => n.remove());   // the call went through: the "trying again" notes are history
 // OSS-12: one event that cannot be drawn must not break the page or the rest of a saved chat.
 function safe(fn) { try { return fn(); } catch (e) { try { console.warn("meshpool: could not draw part of this chat", e); } catch (_) {} } }
@@ -2130,7 +2156,7 @@ function applyEvRaw(ev) {
       if (String(ev.text).trim() === GOAL_NEXT) { closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; add(`${ICON.bolt}<span>Continuing toward the goal</span>`, "goalturn"); break; }
       if (ev.steer) { closeGroup(); add(`<div class="b"><span class="tag">Added while working</span> <button class="linkbtn" data-takeback title="Take it back before the agent reads it">Take back</button><br><span class="stx">${esc(ev.text)}</span></div>`, "msg-user steer"); $("#queuedChip")?.remove(); break; }
       cur.officeEl?.remove(); cur.officeEl = null; cur.foldEl = null;   // "Starting the office tools..." was the wait before this message
-      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.tpaths = []; cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
+      closeGroup(); cur.thought = null; cur.plan = null; cur.turn += 1; cur.activity = "Thinking"; cur.tpaths = []; cur.ask = String(ev.text || ""); cur.lastAi = null; cur.lastText = ""; cur.down = false; cur.downEl = null;
       { const mu = add(`<div class="macts" aria-hidden="false"><span class="mts">${cur.ready ? "just now" : ""}</span><button class="iconbtn" data-ma="edit" data-tip="Edit and send again" data-tip-pos="below" aria-label="Edit and send again">${ICON.pencil}</button><button class="iconbtn" data-ma="copy" data-tip="Copy" data-tip-pos="below" aria-label="Copy">${ICON.copy}</button><button class="iconbtn" data-ma="rewind" data-tip="Rewind to here" data-tip-pos="below" aria-label="Rewind to here">${ICON.undo}</button><button class="iconbtn" data-ma="fork" data-tip="Fork from here" data-tip-pos="below" aria-label="Fork from here">${ICON.branch}</button></div><div class="b">${ev.plan ? `<span class="tag">Plan mode</span><br>` : ""}${userBody(ev.text)}${ev.images && ev.images.length ? `<span class="att">${ICON.clip} ${ev.images.map(esc).join(", ")}</span>` : ""}</div>`, "msg-user"); mu.dataset.ei = ev.i; mu._text = String(ev.text ?? ""); cur.turnEi = ev.i; cur.lastFoot = null; cur.lastStep = ""; }
       break; }
     case "text_delta":
@@ -2219,7 +2245,7 @@ function applyEvRaw(ev) {
       const fname = ev.folder === false || cur.view?.scratch ? "this chat's folder"       // a no-folder chat: never its scratch id
         : ev.folder_name || String(cur.view?.workdir || "").replace(/[\\/]+$/, "").split(/[\\/]/).pop() || "this folder";
       const opts = ev.options && ev.options.length ? ev.options.map(o => `<button class="btn ${o.kind === "allow_once" ? "primary" : String(o.kind).startsWith("reject") ? "danger" : ""}" data-d="${esc(o.id)}">${esc(OPT[o.kind] || o.label)}</button>`).join("")
-        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}. Deletes that can't be undone still ask.">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input placeholder="Note for the agent (optional)" aria-label="Note for the agent">`;
+        : `<button class="btn primary" data-d="yes">Allow just this</button>${ev.scope === "once" ? "" : `<button class="btn" data-d="always" title="For the rest of this chat: ${esc(ev.scope || (ev.kind === "edit" ? "edits in this folder" : ev.kind === "bash" ? "commands like this one" : "this tool"))}. Deletes that can't be undone still ask.">Allow for this whole chat</button>`}${ev.scope !== "once" && ev.folder !== false && ["edit", "bash", "mcp"].includes(ev.kind) ? `<button class="btn" data-d="save" title="Saves a rule for this folder in your own settings: this command and its subcommand with any arguments, file edits, or this tool. A test or build command that runs project code then runs whatever that code holds.">Always allow in ${esc(fname)}</button>` : ""}<button class="btn danger" data-d="no">Deny</button><input class="apnote" placeholder="${T('approval.note_ph')}" aria-label="${T('approval.note_label')}">`;
       const title = String(ev.title || "").replace(/^(run a command|execute terminal|terminal)\s*:.*$/is, "Run this command?").replace(/^Approve edit:\s*(.+)$/i, "Change $1?");
       const g0 = gKeep;
       // Work: the plain line is the question ("Read a.csv and calculate the margins?"), not the program's name and its
@@ -2231,7 +2257,7 @@ function applyEvRaw(ev) {
       const body = more !== undefined ? `${plain ? `<ul class="apsum">${plain.split("\n").filter(Boolean).map(l => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}<details class="apdet"><summary>Details</summary><pre>${esc(more)}</pre></details>`
         : chatMode() && ev.kind === "bash" && (ev.sum || ev.file) && ev.detail ? plainApproval(plainHead ? {...ev, title: plainHead} : ev, fname)
         : ev.detail ? (ev.kind === "doc" ? `<div class="docprev">${md(ev.detail)}</div>` : `<pre>${ev.kind === "edit" ? diffLines(ev.detail) : esc(ev.detail)}</pre>`) : "";
-      const d = add(`<b>${esc(plainHead || title)}</b>${body}<div class="acts">${opts}</div>`, "appr");
+      const d = add(`<b>${esc(plainHead || title)}</b>${body}<p class="apwhy">${esc(T("approval.why").replace("{folder}", fname))}</p><div class="acts">${opts}</div>`, "appr");
       if (g0) { $(".rows", g0).appendChild(d); cur.group = g0; bumpGroup(g0); g0.open = true; }   // the Allow buttons must stay visible
       d.id = "appr-" + ev.id; if (typeof ev.i === "number") d.dataset.i = ev.i;
       $$("button", d).forEach(b => b.onclick = async () => {
@@ -2242,7 +2268,7 @@ function applyEvRaw(ev) {
       });
       answerWaiting(); break; }
     case "approval_done": { for (const t of Object.values(cur.tools || {})) { const st = $(".st.run", t); if (st && /approval|waiting/i.test(st.textContent)) { st.textContent = ""; const nm = t.dataset.name || ""; $(".tn", t).textContent = t.dataset.prun || TOOL_RUN[nm] || TOOL_LABEL[nm] || nm; } }
-      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
+      const d = cardEl("appr-" + ev.id); if (d) { d.classList.add("done"); const a = $(".acts", d); $("pre", d)?.remove(); $(".docprev", d)?.remove(); $(".apdet", d)?.remove(); $(".apwhy", d)?.remove(); $(".apsum", d)?.remove(); $(".apone", d)?.remove(); $(".apfile", d)?.remove(); { const bt = $("b", d); if (bt) bt.textContent = bt.textContent.replace(/\?$/, ""); } if (a) a.outerHTML = `<div class="note">${ev.closed ? "Closed when meshpool restarted." : ev.decision === "stopped" ? "Stopped before running." : ev.decision === "timeout" ? "No answer in time." : ev.reason ? esc(ev.reason) : ev.decision === "no" || /deny|reject/.test(ev.decision) ? (d.dataset.note ? `Denied. Your note: ${esc(d.dataset.note)}` : "Denied.") : ev.decision === "save" ? "Allowed, and saved for this folder." : ev.decision === "always" || /always|session/.test(ev.decision) ? "Allowed for this chat." : "Allowed."}</div>`;
         const g = d.previousElementSibling; if (g?.classList.contains("work") && d === col.lastElementChild) { $(".rows", g).appendChild(d); cur.group = g; } } break; }
     case "thought": {
       if (ev.final && cur.thoughtLive) {      // the saved copy of what streamed live: add only what this page missed
@@ -2323,10 +2349,10 @@ function applyEvRaw(ev) {
       if (ev.retry || RETRY_RX.test(ev.text || "")) {
         cur.activity = "Reconnecting";
         const rl = cur.retryEl && cur.retryEl.isConnected ? cur.retryEl : null;
-        if (rl) { rl.textContent = plainStatus(ev.text); colEl().appendChild(rl); break; }
+        if (rl) { retryLine(rl, plainStatus(ev.text), ev); colEl().appendChild(rl); markStopped(cur); break; }
       }
       { const nn = add(esc(plainStatus(ev.text)) + (plainDetail(ev.detail) ? ` <details class="notedet"><summary>Details</summary><div>${esc(plainDetail(ev.detail)).replace(/\n/g, "<br>")}</div></details>` : ""), ev.retry || RETRY_RX.test(ev.text || "") ? "note retry" : "note");
-        if (ev.retry || RETRY_RX.test(ev.text || "")) cur.retryEl = nn; if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
+        if (ev.retry || RETRY_RX.test(ev.text || "")) { cur.retryEl = nn; retryLine(nn, plainStatus(ev.text), ev); markStopped(cur); } if (ev.undo && ev.undo.ids && ev.undo.ids.length) nn.dataset.undo = JSON.stringify(ev.undo.ids); if (ev.look) { endLook(cur, ""); cur.lookEl = nn; nn.dataset.look = "1"; } else if (/^Starting the office tools/.test(ev.text || "")) { cur.officeEl?.remove(); cur.officeEl = nn; } } break; }
     case "gate": {                                      // all model slots busy: say so while it waits, drop the line once it runs
       if (cur.gateEl && !cur.gateEl.isConnected) cur.gateEl = null;
       if (ev.state === "waiting") {
@@ -2867,7 +2893,11 @@ function paneHandle(id, isSide) {
     if (to === null) return;
     e.preventDefault(); paneSet(key, to);
   });
-  $("#app").appendChild(h);
+  // M42: the resize handles sit outside every landmark (axe "region"); one labelled, size-less region holds them. The wrapper
+  // is not positioned, so the handles keep placing themselves against #app.
+  let wrap = $("#rzWrap");
+  if (!wrap) { wrap = document.createElement("div"); wrap.id = "rzWrap"; wrap.setAttribute("role", "region"); wrap.setAttribute("aria-label", T("a11y.resize_region")); $("#app").appendChild(wrap); }
+  wrap.appendChild(h);
   return h;
 }
 function setupPanes() {
@@ -3708,7 +3738,8 @@ async function renderSection(sec) {
       const btn = c.connected ? `<label class="chk" title="Chats can read from it but not change anything: its create, update, delete and send tools are left out"><input type="checkbox" data-ro="${esc(c.id)}" ${c.read_only ? "checked" : ""}> Read only</label><label class="switch" title="Use in new chats"><input type="checkbox" data-on="${esc(c.id)}" ${c.enabled ? "checked" : ""} aria-label="Use ${esc(c.name)}"><span></span></label><button class="btn" data-test="${esc(c.id)}">Test</button><button class="btn" data-off="${esc(c.id)}">${c.auth === "none" ? "Turn off" : "Disconnect"}</button>`
         : c.auth === "none" ? `<button class="btn primary" data-turnon="${esc(c.id)}">Turn on</button>`
         : c.auth === "oauth" && !own ? `<button class="btn primary" data-go="${esc(c.id)}">${c.expired ? "Sign in again" : "Connect"}</button>`
-        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>` : "";
+        : c.auth === "device" ? `<button class="btn primary" data-msdev="${esc(c.id)}">Connect</button>`
+        : c.auth === "terminal" ? `<button class="btn primary" data-terminal="${esc(c.id)}">Connect</button>` : "";
       return `<li data-id="${esc(c.id)}" data-cat="${esc(cat)}" data-text="${esc((c.name + " " + c.description + " " + (c.category || "") + " " + (c.keywords || "")).toLowerCase())}" data-name="${esc(c.name.toLowerCase())}">${connLogo(c)}<span class="tg"><b>${esc(c.name)}</b>${c.connected ? ` <span class="badge added">${c.auth === "none" ? "On" : "Connected"}</span>` : c.expired ? ` <span class="badge deleted">Sign in again</span>` : c.auth === "none" ? ` <span class="badge">No sign-in</span>` : ""}<small>${esc(c.description)}</small>
         ${c.id === "github" && !c.connected ? `<span class="row" style="margin-top:8px;display:flex;gap:8px;flex-wrap:wrap">${c.can_sign_in ? `<button class="btn primary" data-ghdev="1">Sign in with GitHub</button>` : ""}<button class="btn ${c.can_sign_in ? "" : "primary"}" data-ghfound="1">Use the GitHub login on this computer</button><a class="btn" href="https://github.com/settings/tokens/new?scopes=repo,workflow,read:org&amp;description=meshpool" target="_blank" rel="noopener">Create a token</a></span>` : ""}
         ${c.auth === "token" && !c.connected ? `<span class="keyrow" style="margin-top:4px"><input type="password" data-tok="${esc(c.id)}" placeholder="Paste a token" autocomplete="off" spellcheck="false"><button class="btn" data-save="${esc(c.id)}">Save</button></span><small>${esc(c.token_help)}</small>` : ""}
@@ -3798,6 +3829,14 @@ async function renderSection(sec) {
           setTimeout(tick, (q.interval || r.interval || 5) * 1000);
         };
         setTimeout(tick, (r.interval || 5) * 1000);
+      });
+      $("[data-terminal]", b)?.addEventListener("click", async e => {
+        e.target.disabled = true; say("Looking for the Bloomberg Terminal...");
+        let r = await act({action: "terminal_connect", id: "bloomberg"});
+        if (r && !r.ok && r.problem === "library") { say("Installing Bloomberg's API library (one time)..."); r = await act({action: "terminal_connect", id: "bloomberg", install: true}); }
+        e.target.disabled = false; if (!r) return;
+        S.connCache = r.connectors; draw(r.connectors);
+        say(r.ok ? "Connected to your Bloomberg Terminal. New chats can read prices, fundamentals and estimates from it." : r.message, r.ok ? "ok" : "bad");
       });
       $("[data-msdev]", b)?.addEventListener("click", async e => {
         e.target.disabled = true; say("Starting the Microsoft sign-in...");
@@ -3933,9 +3972,9 @@ async function renderSection(sec) {
       const fullOn = normMode(get0("MH_AGENT_PERMISSIONS")) === "auto";   // Full access: new chats never ask
       b.innerHTML = `${close}<h3>Permissions</h3>
         <h3 style="font-size:16px;margin:4px 0 4px">When meshpool asks you</h3>
-        <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo and git cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
+        <p class="lead">${fullOn ? "New chats start in Full access: meshpool works on its own until the task is done, including using the internet and installing. It stops only to ask you a question, or before deleting something Undo cannot bring back." : autoOn ? "meshpool reads, runs and writes files in the chat's folder on its own (Undo keeps every change). It asks before it deletes files, uses the internet, installs something, or goes outside the folder." : "meshpool asks before every command and every file change."}</p>
         <div class="row" style="gap:8px;margin-bottom:4px"><select class="sr-sel" id="permAuto" aria-label="When meshpool asks you"><option value="1" ${!fullOn && autoOn ? "selected" : ""}>Only for risky actions (recommended)</option><option value="0" ${!fullOn && !autoOn ? "selected" : ""}>Before every command and change</option><option value="full" ${fullOn ? "selected" : ""}>Never (Full access)</option></select><span class="res" id="permAutoRes"></span></div>
-        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Dangerously skip all permissions</b><br><small>Agents never ask, for anything: deletes Undo and git cannot bring back, the internet, installs, paths outside the folder. For long unattended tasks on a computer you can restore.</small></span></label>
+        <label class="chk" style="margin:8px 0 4px;display:flex;gap:8px;align-items:flex-start"><input type="checkbox" id="permSkipAll" ${["1", "true", "yes", "on"].includes(String(get0("MH_DANGEROUSLY_SKIP_PERMISSIONS") ?? "0").toLowerCase()) ? "checked" : ""}><span><b>Do not ask me (not recommended)</b><br><small>Deletes, the internet, installs and work outside the folder will run without a question. This cannot be fully undone. For long unattended tasks on a computer you can restore.</small></span></label>
         ${fullOn && homeScoped() ? `<div class="riskbox" id="permRisk" role="alert">${ICON.warn}<span>${esc(HOME_FULL_WARN)} <button class="linkbtn" id="permRiskAsk">Ask only for risky actions</button></span></div>` : ""}
         <p class="lead">${esc(r.note || "")} meshpool works only in the folders you add.${r.platform === "darwin" ? " When an agent opens a protected folder such as Desktop, Documents or Downloads for the first time, your Mac asks you to allow it." : ""}</p>
         ${r.platform === "darwin" ? `<button class="btn primary" id="permAll" style="margin-bottom:8px">Allow all</button>` : ""}
@@ -3944,8 +3983,8 @@ async function renderSection(sec) {
         <ul class="rows2">${S.projects.map(p => `<li><span class="tg"><b>${esc(p.name)}</b><small title="${esc(p.managed ? "" : p.path)}">${esc(p.managed ? "GitHub" : homePath(p.path))}</small></span><button class="iconbtn" data-rmp="${esc(p.path)}" aria-label="Remove">${ICON.x}</button></li>`).join("") || `<li class="pnote">No folders yet.</li>`}</ul>
         <button class="btn" id="addP">${ICON.folder} Add a folder</button>
         <h3 style="font-size:16px;margin:16px 0 4px">Chats without a folder</h3>
-        <p class="lead" id="permChats">A chat you start without a folder works in a private folder of its own, inside meshpool's data folder${r.chats_folder ? ` (${esc(homePath(r.chats_folder))})` : ""}. Its files stay there until you delete the chat. You can also open them from Progress, at the top of the chat.</p>
-        <button class="btn" id="permChatsOpen">${ICON.folder} Browse chat files</button>
+        <p class="lead" id="permChats">A chat you start without a folder works in a private folder of its own, that stays on this computer. Files from your chats stay there until you delete the chat. You can also open them from Progress, at the top of the chat.</p>
+        <button class="btn" id="permChatsOpen">${ICON.folder} Show the folder</button>
         <div id="rulesBox"></div>`;
       done();
       $$("[data-perm]", b).forEach(x => x.onclick = () => draw({id: x.dataset.perm}));
@@ -3958,7 +3997,7 @@ async function renderSection(sec) {
       };
       $("#permSkipAll", b).onchange = async e => {
         const on = e.target.checked;
-        if (on && !await ask({title: "Skip all permissions?", text: "Agents will never ask before deleting, using the internet, installing software or working outside the folder. Use it only for work you can restore.", ok: "Skip all permissions"})) { e.target.checked = false; return; }
+        if (on && !await ask({title: "Stop asking before risky actions?", text: "Agents will never ask before deleting, using the internet, installing software or working outside the folder. Use it only for work you can restore.", ok: "Stop asking"})) { e.target.checked = false; return; }
         try { await post("/api/settings", {values: {MH_DANGEROUSLY_SKIP_PERMISSIONS: on ? "1" : "0"}}); await loadSettings(); toast(on ? "Agents no longer ask before anything." : "Agents ask again before risky actions."); }
         catch (err) { e.target.checked = !on; toast(err.message, 5000); }
       };
@@ -3975,13 +4014,14 @@ async function renderSection(sec) {
     // Cost: "$0.42" when every call was priced, "$0.42 + 3 unpriced calls" when some were not, "unpriced" when none were. Never $0.00 for unpriced.
     const usd = fmtCost;
     const money = r => !r.calls ? "-" : r.unpriced_calls >= r.calls ? "unpriced" : usd(r.cost || 0) + (r.unpriced_calls ? ` + ${r.unpriced_calls} unpriced call${r.unpriced_calls === 1 ? "" : "s"}` : "");
-    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Helpers", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
+    const SRC = [["Chat", /^chat$/], ["Engines", /^engine:/], ["Reviewers and grader", /^(review|grader)/], ["Checks and tools", /^helper:/], ["Sub-agents", /^subagent/], ["External agents", /^external:/], ["Background", /^background/]];
     const bySrc = {}; for (const [k, r] of Object.entries(u.by_source || {})) { const name = (SRC.find(([, re]) => re.test(k)) || ["Other"])[0]; const b = bySrc[name] || (bySrc[name] = {in: 0, cached: 0, out: 0, calls: 0, cost: 0, unpriced_calls: 0}); for (const f in b) b[f] += r[f] || 0; }
     const srcRows = [...SRC.map(x => x[0]), "Other"].filter(n => bySrc[n]);
     const gw = (u.gateway || []).filter(g => g.inflight || g.waiting);
     b.innerHTML = `${close}<h3>Usage</h3><p class="lead">Every model call meshpool's own agents made on this computer, including the ones its tools, checks and sub-agents made. A cost shows only where the model's price is known.</p>
-      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.saved > 0 ? `<div id="usSaved" title="What the same calls would cost at the labs' own list prices, less what they cost. Only calls whose list price is known count."><b>${esc(usd(t.saved))}</b><span>Saved vs provider list</span></div>` : ""}</div>
-      ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those are estimated.</p>` : ""}
+      <div class="statgrid"><div><b>${fmt(t.in)}</b><span>Input tokens</span></div><div><b>${t.in ? Math.round(100 * t.cached / t.in) : 0}%</b><span>Served from cache</span></div><div><b>${fmt(t.out)}</b><span>Output tokens</span></div><div><b>${fmt(t.calls)}</b><span>Model calls</span></div><div><b>${esc(money(t))}</b><span>Cost</span></div>${t.list_calls && Math.abs(t.saved) > 1e-9 ? `<div id="usSaved" class="${t.saved < 0 ? "bad" : ""}" title="The same calls priced at the lab's own list price (DeepSeek: the off-peak list), minus what they cost here. Only calls whose list price is known count. Cache tokens count only where both sides publish a cache price."><b>${esc(usd(Math.abs(t.saved)))}</b><span>${t.saved < 0 ? "More than provider list" : "Saved vs provider list"}</span></div>` : ""}</div>
+      ${t.unreported_calls ? `<p class="pnote">${fmt(t.unreported_calls)} call${t.unreported_calls === 1 ? "" : "s"} did not report their tokens, so those tokens and their dollars are estimated.</p>` : ""}
+      <p class="pnote">All amounts are in US dollars, the tokens each call reported times the model's published price. A cache price the model does not publish is counted at its input price.</p>
       ${gw.map(g => `<p class="pnote">Model calls running: ${g.inflight} of ${g.limit} on ${esc(g.endpoint)}${g.waiting ? `, ${g.waiting} waiting` : ""}</p>`).join("")}
       <h3 style="font-size:16px;margin:0 0 8px">By model</h3><table class="t"><tr><th>Model</th><th>Chats</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${Object.entries(u.by_model).map(([m, r]) => `<tr><td>${esc(modelName(m))}</td><td class="n">${r.threads}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`).join("")}</table>
       <h3 style="font-size:16px;margin:16px 0 8px">By source</h3><table class="t"><tr><th>Source</th><th>Calls</th><th>In</th><th>Cached</th><th>Out</th><th>Cost</th></tr>${srcRows.map(n => { const r = bySrc[n]; return `<tr><td>${esc(n)}</td><td class="n">${fmt(r.calls)}</td><td class="n">${fmt(r.in)}</td><td class="n">${fmt(r.cached)}</td><td class="n">${fmt(r.out)}</td><td class="n">${esc(money(r))}</td></tr>`; }).join("")}</table>`;
@@ -4017,7 +4057,7 @@ async function renderSection(sec) {
   } else if (sec === "advanced") {
     const CH = {MH_AGENT_PERMISSIONS: [["ask", "Ask"], ["edits", "Accept edits"], ["auto", "Full access"]], MH_AUTO_SUBSCRIPTIONS: [["0", "Off"], ["1", "On"]], MH_SUBAGENTS: [["1", "On"], ["0", "Off"]], MH_SUBAGENT_ACCESS: [["inherit", "Same as the chat"], ["edit", "Read and edit files, no commands"], ["read", "Read and research"]], MH_SUBAGENT_AUTO_APPROVE: [["0", "Off"], ["1", "On"]], MH_SUBAGENT_DEPTH: [["1", "1"], ["2", "2"], ["3", "3"]], MH_PRE_CI_REVIEW: [["1", "On"], ["0", "Off"]], MH_CI_WAIT: [["1", "On"], ["0", "Off"]]};
     // Search keys and the GitHub token have their own pages (Web search, Connectors).
-    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB"].includes(x.key));   // the last two live in Your data, where setting them asks first
+    const keys = F.filter(x => !["MESHPOOL_API_KEY", "MESHPOOL_BASE_URL", "MH_MODEL", "MH_PROVIDER", "GITHUB_TOKEN", "MH_ONBOARDED", "BRAVE_SEARCH_API_KEY", "TAVILY_API_KEY", "SERPER_API_KEY", "SEARXNG_URL", "INSTANTLY_API_KEY", "MH_KEEP_DAYS", "MH_CHECKPOINT_MAX_MB", "MH_BUDGET_USD"].includes(x.key));   // the spending limit is on Plan and billing   // the last two live in Your data, where setting them asks first
     b.innerHTML = `${close}<h3>Advanced</h3><p class="lead">Most people never need to change these.</p>
       ${keys.map(x => CH[x.key] ? `<label class="field"><span>${esc(x.label)}</span><select id="ad_${x.key}">${CH[x.key].map(([v, l]) => `<option value="${esc(v)}" ${(x.value || x.default) === v ? "selected" : ""}>${esc(l)}</option>`).join("")}</select><small>${esc(x.help)}</small></label>`
         : `<label class="field"><span>${esc(x.label)}</span><input id="ad_${x.key}" ${x.key === "GITHUB_TOKEN" ? `type="password" placeholder="${x.set ? "Saved, " + esc(x.hint) : "ghp_... or github_pat_..."}"` : `value="${esc(x.value)}" placeholder="${esc(x.default)}"`} spellcheck="false"><small>${esc(x.help)}</small></label>`).join("")}
@@ -4033,7 +4073,7 @@ async function renderSection(sec) {
 // apps is an optional link on the last step, not a step of its own (CXO U-OB9), so onboarding ends sooner.
 const onbSteps = n => { const t = store("onbFull") ? 2 : 1, k = n - 2 + t; if (t < 2) return ""; return `<div class="onb-steps" aria-label="Step ${k} of ${t}">${Array.from({length: t}, (_, i) => `<span class="${i < k ? "on" : ""}"></span>`).join("")}<small>Step ${k} of ${t}</small></div>`; };
 // Providers: what the models run on. Agents (harnesses) are picked separately.
-const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, below provider list prices.")],
+const PROVIDERS = () => [["meshpool", "meshpool API key", "Recommended. " + (S.settings?.pricing_note || "Every model on one key, at the prices on meshpool.ai/pricing.")],
   ["custom", T('onb.another_api_key'), T('onb.a_key_from_openai_or')],
   ["chatgpt", T('onb.chatgpt_subscription'), T('onb.your_chatgpt_plus_pro_or')]];
 const SIGNIN = {chatgpt: {name: "ChatGPT", harness: "codex"}};
@@ -4064,12 +4104,12 @@ function showOnboarding() {
   document.body.appendChild(o);
   let prov = "meshpool";
   const res = RES("oRes");
-  const sub = () => SIGNIN[prov] && (S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
+  const sub = () => SIGNIN[prov] && (S.allHarnesses || S.harnesses || []).find(h => h.id === SIGNIN[prov].harness);
   const drawSub = () => {
     const h = sub(); const name = SIGNIN[prov]?.name || "";
-    const what = " meshpool code, meshpool work, Pi, Hermes and Codex all run on it.";
+    const what = " meshpool runs on it.";
     $("#oSign").hidden = !h || h.signed_in || h.available === false;
-    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} needs Codex, which is not part of the meshpool app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
+    $("#oSubTxt").textContent = !h ? T('onb.loading') : h.available === false ? (h.unsupported ? `Signing in with ${name} is not available in this app. Use a meshpool API key or another API key.` : `Signing in to ${name} needs Node.js. The desktop app includes it; otherwise install it from nodejs.org.`)
       : (h.signed_in ? `You are signed in to ${name} on this computer. Usage comes out of your plan.` : `Sign in with your ${name} account. Usage comes out of your plan, not an API key.`) + what;
     $("#oGo").disabled = !(h && h.signed_in);
   };
@@ -4100,7 +4140,7 @@ function showOnboarding() {
     setTimeout(tick, 3000);
   };
   let spend = null, noCredit = false, warned = false;     // U4: what the key check's reply said the key has spent; no credit: the key works but the account is empty
-  const finish = async () => { stopSign(); await loadSettings(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o); keyNote(prov === "meshpool", spend, noCredit); };
+  const finish = async () => { stopSign(); await loadSettings(); await refreshAccount(); await loadHarnesses(); await loadModels(true); renderBar(); renderHero?.(); endOnboarding(o, {toFolders: true}); keyNote(prov === "meshpool", spend, noCredit); };   // step 2: where meshpool can work
   $("#oGo").onclick = async () => {
     if (SIGNIN[prov]) {
       if (!sub()?.signed_in) { res.className = "res bad"; res.textContent = T('onb.sign_in_first'); return; }
@@ -4376,9 +4416,9 @@ function permStep(host, opts = {}) {
   let chosen = mine().length ? "pick" : "later";
   const opt = (id, name, text, extra = "") => `<button class="scopeopt${id === "home" ? " quiet" : ""}" data-scope="${id}" role="radio" aria-checked="${id === chosen}"><b>${name}</b><small>${text}</small>${extra}</button>`;
   card.innerHTML = `<div class="onb-body"><img class="logo mlogo" src="${logoSrc()}" alt="meshpool">
-    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p>
+    ${onbSteps(2)}<h1>${T('onb.choose_where_meshpool_can_work')}</h1><p>meshpool only works in the places you allow. You can change this any time in Settings, Permissions.</p><p class="pnote" id="oCap">${esc(capLine())}</p>
     ${opts.keyOk && opts.noCredit ? `<p class="credit" id="oKeyOk">${T('onb.your_key_works_but_your')}<a href="${MP_SIGNIN}" target="_blank" rel="noopener">Add credit at meshpool.ai</a> before your first message.</p>` : opts.keyOk ? `<p class="credit" id="oKeyOk">${esc(keySpendLine(opts.spend))} <a href="${MP_SIGNIN}" target="_blank" rel="noopener">${keyEmpty(opts.spend) ? T('onb.add_credit_at_meshpoolai') : T('onb.add_credit_or_manage_your')}</a></p>` : ""}
-    <div class="scope rows" role="radiogroup" aria-label=T('onb.where_meshpool_can_work')>
+    <div class="scope rows" role="radiogroup" aria-label="${esc(T('onb.where_meshpool_can_work'))}">
       ${opt("later", T('onb.start_without_a_folder'), T('onb.each_chat_keeps_its_files'))}
       ${opt("pick", T('onb.folders_i_choose'), T('onb.add_one_or_more_folders'))}
       ${opt("home", T('onb.my_whole_home_folder'), T('onb.documents_desktop_downloads_and_everything'), `<small class="risk">${T('onb.agents_can_read_and_change')}</small>`)}
@@ -4431,7 +4471,8 @@ function keyNote(mine, spend, noCredit) {
 }
 
 /* The end of onboarding, from the last step or from the import page. */
-function endOnboarding(o) {
+function endOnboarding(o, next) {
+  if (next?.toFolders) { const kc = $("#onbKey", o); if (kc) kc.hidden = true; return permStep(o, next); }   // the key step hands over to step 2, where meshpool can work
   store("onbDone", 1); store("onbFull", 0); post("/api/settings", {values: {MH_ONBOARDED: "1"}}).catch(() => {});
   o.remove(); renderBar(); renderHero();
 }

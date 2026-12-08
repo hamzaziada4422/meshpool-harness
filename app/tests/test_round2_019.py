@@ -294,14 +294,14 @@ def test_chat_mode_shows_no_engine_names_but_code_mode_keeps_them(app, page):
         applyEv({type: 'status', using: true, text: 'Using Codex', back: {name: 'meshpool Code', harness: 'meshpool'}});
         applyEv({type: 'assistant', text: 'Done.', streamed: false}); applyEv({type: 'turn_end'});
         S.cur.lastFoot = document.querySelector('#col .msg-ai').insertAdjacentElement('afterend', Object.assign(document.createElement('div'), {className: 'foot'}));
-        ev010({type: 'task_receipt', text: '3 min 45 s · <$0.01 · Codex on DeepSeek V4.1 Flash, chosen for documents', secs: 225, cost: 0.004,
+        ev010({type: 'task_receipt', text: '3 min 45 s · $0.004 · Codex on DeepSeek V4.1 Flash, chosen for documents', secs: 225, cost: 0.004,
                harness_name: 'Codex', model: 'deepseek-v4.1-flash', reason: 'docs words (1)'});
         renderSel();
         return {col: document.querySelector('#col').textContent, pill: document.querySelector('#mPill .lbl').textContent,
                 foot: document.querySelector('.rcpt010 summary').textContent, fold: document.querySelector('.rcfold div').textContent}; }""")
     assert "Codex" not in got["col"] and "Use meshpool Code" not in got["col"] and "chosen for" not in got["col"], got
     assert got["pill"] not in ("", "Model") and "Codex" not in got["pill"], got     # 0.0.24: the model's name, not "Model"
-    assert got["foot"] == "3 min 45 s · <$0.01" and got["fold"] == "Model: DeepSeek V4.1 Flash", got
+    assert got["foot"] == "3 min 45 s · $0.004" and got["fold"] == "Model: DeepSeek V4.1 Flash", got
     page.evaluate("() => { S.cur.view.code_mode = true; S.cur.view.kind = 'code'; S.mode = 'code'; }")
     assert page.evaluate("() => { renderSel(); return document.querySelector('#mPill .lbl').textContent; }") != "Model"
     assert page.errors == [], page.errors

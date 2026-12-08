@@ -77,6 +77,11 @@ HELP = {
     "office": "Usage: meshpool office install | status | uninstall | manifest\nSet up the meshpool panel in Excel, "
               "PowerPoint and Word.",
     "completion": "Usage: meshpool completion bash|zsh|fish\nPrint a shell completion script.",
+    "shadow": "Usage: meshpool shadow [PATH] [--sample] [--json]\nPrice token usage offline: no key, no network, no model call. "
+              "PATH is a JSONL file of calls (model, in, out, cached, cache_write) or a usage ledger folder; with none "
+              "it reads your own ledger. --sample shows an example, labelled as one. Counts are never invented.",
+    "uninstall": "Usage: meshpool uninstall\nRemove the terminal install: the meshpool command, its private Python and "
+                 "packages. Your settings, key, chats and usage stay where they are.",
     "doctor": "Usage: meshpool doctor [FOLDER] | --failures [--days N] [--json]\nFind problems in settings, hooks, rules, "
               "MCP server lists, skills and sub-agents. --failures lists the failures meshpool recorded on this "
               "computer (LibreOffice, MCP servers, harnesses, engines, the app), grouped, most important first.",
@@ -417,14 +422,15 @@ def _models(a):
 # ------------------------------------------------------------------------------------------------ usage, settings
 def _usage(a):
     from meshpool_harness import usage_view as UV
+    from meshpool_harness.core.usage import fmt_usd
     pos, o = _split(a, ("--days",), ("--json",))
     r = UV.summary(days=int(o.get("--days") or 30))
     t = (r.get("usage") or {}).get("total") or {}
     lines = [f"{t.get('calls', 0):,} model calls, {t.get('in', 0):,} input tokens ({t.get('cached', 0):,} cached), "
-             f"{t.get('out', 0):,} output tokens, cost ${t.get('cost', 0):.4f}"
+             f"{t.get('out', 0):,} output tokens, cost {fmt_usd(t.get('cost', 0))} (USD)"
              + (f" ({t['unpriced_calls']} unpriced)" if t.get("unpriced_calls") else "")]
     for m, b in sorted(((r.get("usage") or {}).get("by_model") or {}).items(), key=lambda kv: -kv[1].get("calls", 0))[:8]:
-        lines.append(f"  {m}: {b.get('calls', 0)} calls, ${b.get('cost', 0):.4f}")
+        lines.append(f"  {m}: {b.get('calls', 0)} calls, {fmt_usd(b.get('cost', 0))}")
     k = r.get("key") or {}
     if k.get("spend") is not None:
         lines.append(f"key spend: {k.get('spend')}")

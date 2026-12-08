@@ -106,8 +106,10 @@ def _fmt_secs(s: float | None) -> str:
 
 
 def fmt_cost(usd: float) -> str:
-    """One cost format: "$0.42", and "<$0.01" for anything under a cent."""
-    return "<$0.01" if 0 < usd < 0.01 else f"${usd:.2f}"
+    """One cost format, the same on every screen and in `meshpool usage` (core/usage.py fmt_usd): "$0.42" from one
+    cent up, and under a cent enough digits to read the amount back ("$0.0021"), never "$0.00" for a real amount."""
+    from meshpool_harness.core.usage import fmt_usd
+    return fmt_usd(usd)
 
 
 _KNOWN = {"deepseek": "DeepSeek", "gpt": "GPT", "qwen": "Qwen", "glm": "GLM", "kimi": "Kimi", "llama": "Llama",

@@ -23,7 +23,7 @@ HERE = Path(__file__).resolve().parent
 MAX_LESSONS = 60
 
 
-SCOPES = {"slides": "harness:decks", "excel": "harness:workbooks", "analyst": "harness:analyst"}
+SCOPES = {"slides": "harness:decks", "excel": "harness:workbooks", "analyst": "harness:analyst", "docs": "harness:documents"}
 
 
 def _lessons_path(kind: str) -> Path:

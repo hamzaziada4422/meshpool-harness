@@ -51,7 +51,7 @@ from meshpool_harness.agent import mcp_assist as MA
 from meshpool_harness.core.swallowed import swallowed
 
 SESSIONS = C.runs_dir() / "sessions"
-DEFAULT_MODEL = "deepseek-v4.1-flash"
+from meshpool_harness.providers import DEFAULT_MODEL  # noqa: E402  (the one place the default is named)
 
 READ_ONLY = {"bash_output", "bash_stop", "read_file", "grep", "glob", "fetch_url", "office_task", "web_search", "web_research", "todo_write", "use_skill",
              "ask_user", "diagnostics", "find_skill", "update_plan", "mcp_find_tools",
@@ -201,6 +201,16 @@ def _codex_prompt(lean: bool = False, work: bool = False) -> str:
         except OSError:
             pass
     return text
+
+
+def _licensed_data() -> str:
+    """The rule for using the user's connected data vendors (Capital IQ, FactSet, Bloomberg ...); empty when none."""
+    try:
+        from meshpool_harness import marketdata
+        g = marketdata.guidance()
+    except Exception:  # noqa: BLE001 - never stop a chat for it
+        return ""
+    return ("\n\n" + g) if g else ""
 
 
 def _c171_prompt() -> str:
@@ -494,7 +504,7 @@ web_search, read pages and PDFs with fetch_url, and use connected apps (mcp__ to
 research job, split it into parts, research each, then write up.
 4. When a file is the right deliverable (see 0), make it in the working folder. For decks, spreadsheets, models and data analysis use \
 office_task (a DCF or valuation: dcf_from_scanned): it returns a finished, checked file. For memos, reports, letters and proposals make a Word document \
-(.docx) with the make_document tool (or python-docx through bash for edits to an existing .docx); write Markdown only \
+(.docx) with make_document (python-docx through bash to edit one), (first ask_md "Brief for: <request>"); write Markdown only \
 when the user asks for it. Use Python through bash for quick calculations.
 5. Check the result: open what you made, verify numbers against their sources, and fix problems before you finish. \
 When the request or its files already hold sourced research, use it and look up only its gaps; prefer filings \
@@ -4211,7 +4221,7 @@ class Agent(GuardsMixin):
             text += addon(route)
         from meshpool_harness.assistant import HONESTY, PLAIN
         extra = os.environ.get("MH_APPEND_PROMPT", "").strip()
-        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "")
+        return text + "\n\n" + DATA_RULE + "\n\n" + PLAIN + "\n\n" + HONESTY + (("\n\n" + extra) if extra else "") + _licensed_data()
 
     def set_route(self, route, text: str = "") -> None:
         """Run this chat as a specialised harness (hrouter). Only before the first message: afterwards the system
@@ -8349,7 +8359,7 @@ class Agent(GuardsMixin):
         """On a valuation turn the DCF engine's workbook is the deliverable: code that writes a workbook (openpyxl,
         xlsxwriter, pandas) is not run. In the app (Dec 2026, Autodesk round 3) the model made six engine workbooks, then
         overwrote the first with a script of its own: 103 error cells, no exit-multiple terminal value. MH_DCF_ENGINE_FIRST=0 off."""
-        if os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0" or not Agent._XLSX_CODE.search(text or ""):
+        if os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1" or not Agent._XLSX_CODE.search(text or ""):
             return ""
         try:
             from meshpool_harness.office_intent import valuation_job
@@ -8369,7 +8379,7 @@ class Agent(GuardsMixin):
         value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
         turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
         # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
-        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1":
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
         try:

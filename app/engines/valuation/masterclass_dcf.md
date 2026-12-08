@@ -1,58 +1,98 @@
-# DCF masterclass: what a banker-grade valuation is, for an analyst with a year or two in the seat
+# DCF playbook, phase by phase (the authority; the full text is dcf_playbook.md, read a phase before you build it)
 
-You are the analyst. An MD will read this before a client does. The test is whether every number can be traced, every
-assumption defended, and nothing contradicts anything else. Work in this order and check each step before the next.
+Two tracks at once: the Excel model (phases 0-18) gives the number, the research deck (19-20) explains why it holds. Work the
+phases in order, each schedule feeds the next. GOLDEN RULE: every forecast number traces to a researched driver (a volume, a
+price, a capacity, a rate) and a source with a date. If you cannot say where a growth rate came from, it is not finished.
+This is a general baseline, not a rigid form: adapt it to the company and the ask (skip FX for a domestic business, the FTE
+build where staff cost is immaterial, and so on) and write on the Cover what you adapted and why. The golden rule and the
+checks still always apply.
+You build freely; a reviewer checks the gates below and sends work back. A file always comes out. Never label a figure "Given
+by the user" unless the prompt holds it; never stamp the file simulated. The valuation date is today's system date.
 
-## 1. Understand the business before the model
-- Name the 2-4 things that drive revenue the way the company reports them: subscriptions and net revenue retention for
-  software; volume x price for industrials and consumer; capacity x utilisation x price for plants; loans x yield for
-  banks (a bank is valued on excess returns, not free cash flow). One growth rate is a plug, not a build.
-- Pull 3 fiscal years from the filing (10-K, annual report), each figure with form, period and page. Use the statements
-  as reported, state non-GAAP adjustments, and say the units (m or bn) and the fiscal year end.
+0 Architecture. 5 historical years (3 minimum), 5 forecast years, 10 when not at steady state (ramp, high growth, high-inflation
+  currency, deleveraging). Header rows on every sheet: year label, period end, historical flag, year counter, stub fraction, mid-year
+  period; same column = same year on every tab. One unit, printed under each title. Blue inputs, black formulas, green links, red
+  flags. One sign convention. One formula per row, no hardcodes inside formulas, no merged cells. One scenario switch (base, upside,
+  downside) via CHOOSE or INDEX. Circularity toggle for interest on average balances. Checks sheet summed into one cell shown at the
+  top of every sheet. Sheets: Cover, Inputs, Hist_IS/BS/CF, Notes, Market, Revenue, Costs, WC, PPE, Debt, Tax_Equity, IS, BS, CF,
+  WACC, DCF, Bridge, Comps, Precedents, Sens, Checks, Output (Summary first).
+1 Research (start from research_pack; research only its gaps). Last 5 annual reports, interims, prospectus, presentations, calls,
+  exchange disclosures, ratings. One-page business map; cost structure; asset base; funding; industry (size, growth, pricing
+  mechanism, regulation, cycle); 5-10 competitors; macro (GDP, CPI, FX, policy rate, sector demand series); management guidance and
+  broker consensus; 5-7 investment questions the model must answer, each becoming a driver or scenario. Find the latest annual
+  results AND the latest interim or LTM; a past year is never labelled an estimate (gate M35).
+2 Spread the historicals as reported with page references, restated figures, mapped to the standard template; mine the notes
+  (segments, PP&E roll, each facility, leases, provisions, tax reconciliation, headcount, FX sensitivity); normalise one-offs with a
+  bridge to adjusted EBITDA; pick ONE IFRS 16 treatment and keep it; LTM = FY + YTD - prior YTD; historical ratios as forecast
+  anchors; BS balances, CF cash ties. Gates M33 (no empty core line), M2.
+3 Revenue by segment from physical drivers, never one growth rate: capacity x utilisation x price; units x occupancy x yield;
+  customers x ARPU; stores x sales per store; backlog x burn; market size x share. Rebuild history so volume x price ties to
+  reported revenue. Size the market, forecast market growth from named sources, share, volume capped at capacity x max
+  utilisation, price linked to CPI, commodity, tariff or USD at forecast FX, mix. Sanity: revenue CAGR vs market CAGR, implied
+  share, revenue per FTE, guidance, consensus. History only sanity-checks growth (gates M1, M34). Answers: market_cagr,
+  market_cagr_source, revenue_method, market_triangulation.
+4 COGS bottom-up: split by materials, packaging, energy, labour, overhead, freight, D&A in COGS; variable = unit cost x volume;
+  fixed grows with CPI and steps with capacity; input price paths from World Bank, IMF, futures or contracts at forecast FX;
+  pass-through speed decided; D&A from the PP&E schedule; margin bridge (price, volume, input cost, FX, operating leverage).
+5 Opex and FTE: variable selling costs, fixed G&A with CPI; FTE build by function, cost per FTE with CPI plus real wage; end of
+  service; employee profit share is a cost; SBC is a real cost, never added back; recurring other income only.
+6 FX: exposure matrix; pegged currencies hold the peg, floating use parity or consensus plus a devaluation scenario; FX debt
+  revalued, loss non-cash; pick the valuation currency and stay in it (local nominal flows with local rate and inflation, or USD
+  flows at forecast FX with a USD WACC); check IAS 29.
+7 Working capital by days: receivables on revenue, inventory and payables on COGS, others on revenue or opex; exclude cash, debt,
+  dividends and tax payable; change in NWC sign; cash conversion cycle vs history and peers.
+8 PP&E roll-forward by class; maintenance capex anchored on depreciation grown with inflation; expansion capex by named project
+  in CWIP until completion, linked to capacity; existing-asset run-off plus a vintage waterfall; capex/D&A moves toward about
+  1.0-1.3x by the terminal year (gate M31).
+9 Debt by tranche: rate, currency, amortisation, covenants; base-rate forward curve (SOFR via Chatham or CME, EGP policy path);
+  rate = base + margin, new debt at today's market rate; debt path decided from evidence; revolver to hold minimum cash; optional
+  sweep; interest on average balances with the switch; capitalised interest; fees amortised; covenant tests flagged.
+10 Tax (statutory rate, losses, holidays, cash vs book), leases, provisions and end-of-service roll, dividends by stated policy,
+  share capital, NCI, associates, diluted shares by treasury method.
+11 Three statements integrated, no plug: every BS line changes via the CF exactly once; ending cash links back; retained earnings
+  roll; the balance sheet balances in every year (walk the first forecast year first).
+12 UFCF = EBIT(1-t) + D&A - capex - change in NWC, tax on EBIT, no interest. Stub for a mid-year valuation date; mid-year
+  discounting at t-0.5. Run to steady state; normalise the terminal year (mid-cycle margin, capex above D&A when growing, NWC
+  growing). Gordon TV = UFCF(N+1)/(WACC-g), g not above long-run nominal GDP in the valuation currency; value-driver form
+  NOPAT x (1 - g/RONIC)/(WACC-g) (answers ronic, ronic_source). Exit TV = EBITDA(N) x peer EV/EBITDA (answers exit_multiple,
+  exit_multiple_source), discounted at N. Show the implied multiple and implied growth of each; terminal share of EV 60-80%
+  usual, above 85% explained (gates M10-M13, M26, M27).
+13 WACC: Ke = Rf + beta x ERP + lambda x CRP, in the cash-flow currency. Rf: spot 10- or 20-year Treasury, or local 10-year less
+  default spread, or USD grossed up for inflation. One consistent ERP source (Damodaran or Kroll). CRP from Damodaran, once. Beta:
+  5-15 peers' levered betas unlevered, median, relevered at target D/E (table on the sheet); cross-check Damodaran industry. Size
+  premium only for small caps (Kroll); company-specific rarely and with a written reason. Kd is today's marginal cost (traded
+  bond, Rf + rating spread, synthetic rating, latest facility), tax-effected. Weights at target structure and market values.
+  Historical WACC vs ROIC schedule; forward WACC by year when leverage or inflation changes; WACC vs debt weight curve. The tax
+  shield lives in WACC only. Checks: Ke above after-tax Kd, WACC vs peers and brokers (gates M8, M9, M28).
+14 Bridge: EV - borrowings - leases (only if FCF post-IFRS 16) - preferred - NCI - pension and end-of-service deficit - debt-like
+  provisions - declared unpaid dividends + cash (less trapped and minimum) + associates + non-operating assets + tax losses not
+  in FCF = equity value / diluted shares. Balance sheet closest to the valuation date, each line sourced (gates M14, M15, M24,
+  M25). Show the DCF's implied EV/EBITDA and P/E beside the peer range.
+15 Sensitivities: WACC x g, WACC x exit multiple, revenue growth x margin, price x key input cost, FX x export share; scenarios
+  written as stories then every driver set to match; tornado at +-10%; reverse DCF (growth or margin the price implies).
+16 Multiples: 6-15 peers by business model, region, size and growth in tiers; EV = market cap + debt + leases + NCI + preferred
+  - cash - associates; LTM and forward multiples calendarised; same IFRS 16 treatment; sector-appropriate multiples; median,
+  mean and 25th-75th percentile; run the bridge to per share. Precedents of 5-10 years: date, acquirer, target, stake, EV, LTM
+  metrics, control premium noted (gate M36; tabs Multiples and Precedents; answers peer_multiples, precedents).
+17 Football field: DCF range from the WACC and growth table, trading comps 25th-75th, precedents, 52-week range, broker target
+  range, current price line. Pick a primary method and say why; do not average without a reason. Conclusion: EV, equity value,
+  value per share range and point estimate, upside, implied multiples. If more than 25% from market, a written sourced bridge
+  (gate M32). Answers: primary_method, primary_method_reason, price_range_52w, broker_targets.
+18 QA before anyone sees a number: Checks zero every year; no hardcodes on calculation sheets; one formula per row; units and
+  signs per Cover; circularity switch works both ways; revenue drivers reproduce history; plausible vs history, peers, guidance,
+  consensus; volume never above capacity; terminal capex vs D&A, NWC and ROIC vs WACC consistent with g; terminal share
+  explained; implied rate matches forecast rate, covenants flagged; FX, inflation, Rf and g in one currency; bridge items at the
+  right date and not double counted; implied multiples near peers or explained; extreme inputs (zero growth, 30% devaluation)
+  give sensible outputs with no errors; data tables recalculated.
+19-20 Deck: parallel research workstreams (overview, operations, edge, market, competition, ratios, news and catalysts, macro and
+  FX, risks and ESG), every fact with source and date in a fact base; then a 26-slide storyline led by the answer, each title a
+  takeaway with a number, each slide with a source line, every deck number linked to the workbook's Output.
 
-## 2. Forecast (5-10 years, fading to steady state)
-- Revenue by driver; growth fades to the terminal rate in the last year. Margins move from history toward a
-  sustainable level you can name (mature peers). D&A from the asset base; capex at least D&A in the terminal year;
-  working capital by days or % of revenue anchored on history. Stock-based pay is a real cost: do not add it back.
-- Three cases (bull, base, bear) differ in the drivers, not only in the discount rate. Bull > base > bear in value.
-- Every forecast cell is a formula off a labelled input. No typed numbers inside formulas.
+Mistakes MDs send back: one growth rate on total revenue; growth taken from history alone; the same input held twice with
+different values; a past year labelled an estimate; Gordon and exit averaged without a reason; scenarios that change only WACC;
+"user provided" on a figure the user never gave; ESTIMATE with no named basis; interest inside UFCF; book-weighted WACC; a
+sensitivity centre that differs from the model; text where a formula belongs; a deck figure not in the workbook.
 
-## 3. Unlevered free cash flow
-UFCF = EBIT x (1 - tax) + D&A - capex - change in NWC. Show each line by year, then the check that it adds up.
-
-## 4. Discount rate (WACC)
-- Risk-free: the current 10-year government yield, dated. Equity risk premium: a published figure, dated (Damodaran).
-- Beta: unlevered from a named peer set or industry table, relevered at the target debt/capital. A developed-market
-  company uses developed-market betas. Add a country or size premium only with a reason.
-- Cost of debt: the company's own yield or rating spread, after tax. Weights at market values of target structure.
-- Show the build in cells: rf + beta x ERP, kd x (1 - t), weights, WACC. State the result against the sector.
-
-## 5. Terminal value
-- Gordon growth: g at or below the risk-free rate and nominal GDP; never above the WACC.
-- Exit multiple: EV/EBITDA from named peers, dated; the implied growth of that multiple is shown.
-- Show both values, the implied multiple of the Gordon value and the implied growth of the exit value, and explain any
-  gap. Do not average them into one answer; pick, or show both. Mid-year convention: discount periods 0.5, 1.5, ...,
-  and the terminal value discounted consistently with it. Say how much of EV is terminal value (above 75%: say so).
-
-## 6. Bridge to a share price
-EV - debt - leases - minorities - preferred + cash and investments = equity value; divide by diluted shares (treasury
-method), each line sourced and dated. Compare with the market price and the street target and explain the gap.
-
-## 7. Sensitivities and cross-checks
-- Value per share across WACC x terminal growth and WACC x exit multiple; the centre cell equals the base case.
-- Cross-check against trading multiples and a reverse DCF (what growth the price implies).
-
-## 8. Presentation
-- Every input has a source, a date and a low and high range. Illustrative figures say so.
-- Workbook and deck show the same numbers: the deck pulls from the workbook, in the model's currency and units.
-- Checks tab: every check TRUE, zero error cells, balance and tie-outs, one place for each number.
-
-## Mistakes MDs send back
-Typed-in discount periods; growth that never fades; terminal growth above the risk-free rate; one beta for every
-company; Gordon and exit values averaged; scenarios that only change WACC; unlabelled units; a sensitivity table whose
-centre differs from the model; text where a formula should be; a deck figure that is not in the workbook.
-
-## How to work
-Research first, then build with `dcf_from_scanned` (financials, revenue_build, answers such as beta_unlevered with
-beta_source). Ask the MD (`ask_md`) before committing an assumption you cannot source. Fix what a review sends back by
-calling the engine again with better inputs. The user's own instructions override this page where they are specific.
+How to work: research first (research_pack), then build, by dcf_from_scanned with financials, revenue_build and answers when it
+helps or by writing the workbook yourself in pieces; ask the MD (ask_md) before committing an assumption you cannot source; when a
+review sends something back, fix it with better sourced inputs. The user's own instructions override this page where specific.

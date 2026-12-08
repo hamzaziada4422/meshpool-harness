@@ -770,6 +770,7 @@ def dcf_block(ws, row, years, drivers, revenue=None, margin="ebitda_margin", nam
 BRIDGE_ITEMS = [("other_claims", "Less: minorities and preferred ($m)", -1),
                 ("minorities", "Less: minority interest ($m)", -1), ("preferred", "Less: preferred equity ($m)", -1),
                 ("leases", "Less: lease liabilities ($m)", -1), ("pensions", "Less: unfunded pensions ($m)", -1),
+                ("other_ncl", "Less: other non-current liabilities ($m)", -1),
                 ("investments", "Plus: equity investments and other non-operating assets ($m)", 1)]
 
 
@@ -869,7 +870,7 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
     if VD:   # TVx (W - g) = N (1 + g)(1 - g / R): the smaller root of (N/R) g^2 - (TVx + N (1 - 1/R)) g + TVx W - N = 0
         qa_, qb_, qc_ = f"({nopn}/{ron})", f"(-({tvx}+{nopn}*(1-1/{ron})))", f"({tvx}*{TW}-{nopn})"
         single("impl_g", "Implied growth from exit-multiple value (%, at the same return on new capital)",
-               f'=IFERROR(IF(ABS({N["ronic_spread"]})<1E-9,{tvx}*{TW}/{nopn}-1,'
+               f'=IFERROR(IF({N["ronic_spread"]}=0,{tvx}*{TW}/{nopn}-1,'
                f'(-{qb_}-SQRT({qb_}^2-4*{qa_}*{qc_}))/(2*{qa_})),"NM")', "pct")
     else:
         single("impl_g", "Implied growth from exit-multiple value (%)",
@@ -889,6 +890,13 @@ def _dcf_tail(ws, r, hdr, rows, cols, N, prefix, width, title_text, extra_grid=F
                    f'"Exit multiple is "&TEXT(-{gap},"0%")&" below: the Gordon value implies "&'
                    f'IFERROR(TEXT({im_ref},"0.0")&"x","n/a")&" EBITDA against "&TEXT({em},"0.0")&'
                    f'"x; growth or returns in perpetuity are richer than peers trade at"))', "text")
+    r += 1
+    rows["tv_clock_read"] = r
+    ws.cell(row=r, column=1, value="Discount clocks of the two terminal values (text)")
+    _f(ws, f"B{r}", f'="The Gordon value is discounted "&TEXT({tng},"0.0")&" years (it continues the final-year cash '
+                   f'flow timing); the exit multiple is a price at the end of the forecast and is discounted "&'
+                   f'TEXT({tn},"0.0")&" years"&IF({tng}={tn},", so both use the same clock",'
+                   f'", so the two use different clocks and part of the gap between them is timing")', "text")
     r += 1
 
     r += 1
@@ -1331,9 +1339,10 @@ def three_statement(ws, row, years, segments, opex=None, capex_growth=None, name
         seg_rev.append(rk)
         ck = f"seg_cogs_{si}"
         if s.get("cogs"):
-            line(ck, f"Cost of revenue: {s['name']} ($m, negative)", f"=-({s['cogs']})")
+            line(ck, f"Cost of revenue: {s['name']} ($m, negative)", f"=-({s['cogs']})", f"=-({s['cogs']})")
         elif s.get("gross_margin"):
-            line(ck, f"Cost of revenue: {s['name']} ($m, negative)", f"=-{{{rk}}}*(1-{s['gross_margin']})")
+            line(ck, f"Cost of revenue: {s['name']} ($m, negative)", f"=-{{{rk}}}*(1-{s['gross_margin']})",
+                 f"=-{{{rk}}}*(1-{s['gross_margin']})")
         else:
             raise ValueError(f"segment {s['name']}: give cogs (driver expression) or gross_margin (name)")
         seg_cogs.append(ck)
@@ -1343,16 +1352,20 @@ def three_statement(ws, row, years, segments, opex=None, capex_growth=None, name
     sumrows = lambda ks: "=" + "+".join(f"{{{k}}}" for k in ks)  # noqa: E731
     line("revenue", "Revenue ($m)", sumrows(seg_rev), sumrows(seg_rev), total=True)
     line("growth", "Revenue growth (%)", "=IF({revenue@prev}=0,0,{revenue}/{revenue@prev}-1)", None, "pct")
-    line("cogs", "Cost of revenue ($m, negative)", sumrows(seg_cogs))
-    line("gross_profit", "Gross profit ($m)", "={revenue}+{cogs}", total=True)
-    line("gross_margin", "Gross margin (%)", "=IF({revenue}=0,0,{gross_profit}/{revenue})", None, "pct")
+    line("cogs", "Cost of revenue ($m, negative)", sumrows(seg_cogs), sumrows(seg_cogs))
+    line("gross_profit", "Gross profit ($m)", "={revenue}+{cogs}", "={revenue}+{cogs}", total=True)
+    line("gross_margin", "Gross margin (%)", "=IF({revenue}=0,0,{gross_profit}/{revenue})",
+         "=IF({revenue}=0,0,{gross_profit}/{revenue})", "pct")
     for o in opex:
         if "pct" in o:
-            line(o["key"], o["label"], f"=-{{revenue}}*{o['pct']}")
+            line(o["key"], o["label"], f"=-{{revenue}}*{o['pct']}", f"=-{{revenue}}*{o['pct']}")
         else:
-            line(o["key"], o["label"], "=" + o["formula"].lstrip("="))
-    line("ebitda", "EBITDA ($m)", "=" + "+".join(["{gross_profit}"] + [f"{{{o['key']}}}" for o in opex]), total=True)
-    line("ebitda_margin", "EBITDA margin (%)", "=IF({revenue}=0,0,{ebitda}/{revenue})", None, "pct")
+            fo = "=" + o["formula"].lstrip("=")
+            line(o["key"], o["label"], fo, None if "@prev" in fo else fo)
+    ebitda_f = "=" + "+".join(["{gross_profit}"] + [f"{{{o['key']}}}" for o in opex])
+    line("ebitda", "EBITDA ($m)", ebitda_f, ebitda_f, total=True)
+    line("ebitda_margin", "EBITDA margin (%)", "=IF({revenue}=0,0,{ebitda}/{revenue})",
+         "=IF({revenue}=0,0,{ebitda}/{revenue})", "pct")
     is_da = r
     r += 1                                                    # D&A, EBIT, interest, tax: written after schedules
     is_rows = ["ebit", "int_exp", "int_inc", "ebt", "tax", "net_income"]
@@ -1447,7 +1460,7 @@ def three_statement(ws, row, years, segments, opex=None, capex_growth=None, name
 
     # ---- cash flow statement
     band("Cash flow statement")
-    line("cf_ni", "Net income ($m)", "={net_income}")
+    line("cf_ni", "Net income ($m)", "={net_income}", "={net_income}")
     line("cf_da", "Add back: depreciation ($m)", "={dep}")
     if N.get("sbc"):
         line("cf_sbc", "Add back: share-based compensation ($m)", "=-{sbc}")
@@ -1474,16 +1487,23 @@ def three_statement(ws, row, years, segments, opex=None, capex_growth=None, name
     # ---- rows reserved above, defined now that the rows they read exist
     def put(at, key, label, fcst, actual=None, fmt="usd", total=False):
         line(key, label, fcst, actual, fmt, total, at=at)
-    put(is_da, "da", "Depreciation and amortisation ($m, negative)", "=-{dep}")
-    put(is_at["ebit"], "ebit", "EBIT ($m)", "={ebitda}+{da}", total=True)
-    put(is_at["int_exp"], "int_exp", "Interest expense ($m, negative)", "={term_int}+{rev_int}")
-    put(is_at["int_inc"], "int_inc", "Interest income on opening cash ($m)", f"={{bs_cash@prev}}*{nm('cash_rate')}")
-    put(is_at["ebt"], "ebt", "Pre-tax income ($m)", "={ebit}+{int_exp}+{int_inc}", total=True)
-    put(is_at["tax"], "tax", "Income tax ($m, negative; none on losses)", f"=-MAX(0,{{ebt}})*{nm('tax')}")
-    put(is_at["net_income"], "net_income", "Net income ($m)", "={ebt}+{tax}", total=True)
+    # Column B (last actual) is rebuilt from the same drivers and the opening balances so the statement reads
+    # top to bottom; replace it with reported figures when they are at hand.
+    put(is_da, "da", "Depreciation and amortisation ($m, negative)", "=-{dep}",
+        f"=IF({le}<=0,0,-{po}/{le})")
+    put(is_at["ebit"], "ebit", "EBIT ($m)", "={ebitda}+{da}", "={ebitda}+{da}", total=True)
+    put(is_at["int_exp"], "int_exp", "Interest expense ($m, negative)", "={term_int}+{rev_int}",
+        f"=-{nm('term_debt_open')}*{nm('term_rate')}-{nm('revolver_open')}*{nm('revolver_rate')}")
+    put(is_at["int_inc"], "int_inc", "Interest income on opening cash ($m)", f"={{bs_cash@prev}}*{nm('cash_rate')}",
+        f"={nm('cash_open')}*{nm('cash_rate')}")
+    put(is_at["ebt"], "ebt", "Pre-tax income ($m)", "={ebit}+{int_exp}+{int_inc}", "={ebit}+{int_exp}+{int_inc}",
+        total=True)
+    put(is_at["tax"], "tax", "Income tax ($m, negative; none on losses)", f"=-MAX(0,{{ebt}})*{nm('tax')}",
+        f"=-MAX(0,{{ebt}})*{nm('tax')}")
+    put(is_at["net_income"], "net_income", "Net income ($m)", "={ebt}+{tax}", "={ebt}+{tax}", total=True)
     put(cash_pre_row, "cash_pre", "Cash before revolver ($m)",
         "={bs_cash@prev}+{cfo}+{cfi}+{term_draw}+{term_repay}+{dividends}+{buybacks}")
-    put(eq_ni, "eq_ni", "Net income ($m)", "={net_income}")
+    put(eq_ni, "eq_ni", "Net income ($m)", "={net_income}", "={net_income}")
     put(rows["dividends"], "dividends", "Dividends paid ($m, negative)", f"=-MAX(0,{{net_income}})*{nm('payout')}")
     put(rows["eq_end"], "eq_end", "Equity at end of year ($m)", "={eq_beg}+{eq_ni}+{dividends}+{buybacks}"
         + ("+{eq_sbc}" if N.get("sbc") else ""), "=" + nm("equity_open"), total=True)
@@ -1559,6 +1579,8 @@ def dcf_from_statements(ws, row, model, names=None, prefix="dcf_", title_text="D
     N["tax"] = fix(M["tax"])
     N["debt"] = f"({fix(M['term_debt_open'])}+{fix(M['revolver_open'])})"
     N["cash"] = fix(M["cash_open"])
+    if not N.get("other_ncl") and M.get("other_ncl_open"):     # on the balance sheet, so a claim in the bridge
+        N["other_ncl"] = fix(M["other_ncl_open"])
     msh = model["sheet"]
     mrow = model["rows"]
     cols = model["cols"]

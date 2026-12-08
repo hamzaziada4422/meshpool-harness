@@ -136,6 +136,29 @@ def valuation_job(text: str) -> bool:
     return bool(_VALUE.search(t)) and not _VALUE_NOT.search(t)
 
 
+_TARGET = re.compile(
+    r"\b(?i:dcf(?:\s+valuation)?|valuation|value|valuing|worth)\s+(?i:model\s+)?(?i:of|for|on)?\s*"
+    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&|for|de|al|el|co\.?|plc|inc\.?|ltd\.?|sa|ag|nv)){0,5})"
+    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+_TICKER_COUNTRY = {".CA": "Egypt", ".SR": "Saudi Arabia", ".AD": "UAE", ".DU": "UAE", ".KW": "Kuwait", ".QA": "Qatar"}
+
+
+def valuation_target(text: str) -> tuple[str, str, str]:
+    """(company, ticker, country) named in a valuation request ("a DCF of Edita Food Industries (EFID.CA) in Excel"),
+    or ("", "", "") when no company is named. The ticker is the one in brackets; the country is read from its exchange
+    suffix. Used to start the DCF engine with no model call; a miss only means the model builds it."""
+    t = str(text or "").split(SEP)[0]
+    m = _TARGET.search(t)
+    if not m:
+        return "", "", ""
+    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
+    if len(name) < 3 or name.lower() in {"excel", "a dcf", "the", "dcf"}:
+        return "", "", ""
+    tick = (m.group(2) or "").upper()
+    country = next((c for suf, c in _TICKER_COUNTRY.items() if tick.endswith(suf)), "")
+    return name, tick, country
+
+
 def statements_job(text: str) -> bool:
     """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
     these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through

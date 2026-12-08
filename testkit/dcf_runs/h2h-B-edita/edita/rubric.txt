@@ -1,0 +1,37 @@
+DCF MD rubric: 3.3/10, 18 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 FAIL [blocking] revenue_build: no revenue row with a formula in every forecast year on a model tab
+- M2 ok [blocking] sources: 64 inputs sourced
+- M3 FAIL [blocking] margins: no margin row on a model tab
+- M4 FAIL [blocking] da: no D&A row on a model tab
+- M5 FAIL [blocking] capex: no capex row on a model tab
+- M6 FAIL [blocking] nwc: no working capital row on a model tab
+- M7 FAIL [blocking] ufcf: no unlevered free cash flow row
+- M8 FAIL [blocking] wacc_build: the WACC build lacks: risk-free rate, beta, equity risk premium, cost of equity, pre-tax cost of debt, after-tax cost of debt, capital structure weight, WACC
+- M9 ok [major] beta_source: Judgement - not sourced; no reliable published EFID beta was findable. Anchored to consumer-staples emerging-market peer (Assumptions!A57)
+- M10 FAIL [blocking] tv_gordon: no Gordon growth terminal value
+- M11 FAIL [blocking] tv_exit: no exit-multiple terminal value
+- M12 FAIL [blocking] tv_crosscheck: no cross-check between the two terminal values: show the implied exit multiple of the Gordon value and the implied growth of the exit value
+- M13 FAIL [blocking] mid_year: no mid-year convention (discount periods 0.5, 1.5, ...)
+- M14 FAIL [blocking] bridge: the EV to equity bridge lacks: enterprise value, debt, cash, equity value
+- M15 FAIL [blocking] per_share: no value per share
+- M16 FAIL [blocking] sens_wacc_g: no WACC x terminal growth sensitivity table
+- M17 FAIL [major] sens_wacc_exit: no WACC x exit multiple sensitivity table
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 REVIEW [major] sanity: no WACC value could be read
+- M20 FAIL [major] scenarios: no base / bull / bear cases
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given
+- M23 REVIEW [blocking] units: could not compare EV with revenue
+- M24 ok [blocking] bridge_ties: no balance-sheet lines to tie
+- M25 FAIL [blocking] shares_sourced: no share count on the inputs tab
+- M26 FAIL [blocking] terminal_reconcile: the Gordon value's implied multiple or the exit multiple is missing
+- M27 FAIL [blocking] exit_peers: no exit multiple input
+- M28 FAIL [blocking] rf_consistent: no risk-free rate on the inputs tab
+- M29 ok [blocking] research_sourced: every headline assumption carries a source on the research tab
+- M30 ok [blocking] own_gates: no open release-gate block
+- M31 ok [blocking] history_tie: D&A and capex tie to the historical base
+- M32 ok [blocking] gap_explained: within 25% of the market, or no market price given
+- M33 REVIEW [blocking] spread_filled: no Spread or Historicals tab: the DCF carries no history to check
+- M34 REVIEW [blocking] market_driven: no revenue growth input found to test
+- M35 REVIEW [blocking] stale_data: no valuation date or last actual year could be read
+- M36 FAIL [major] structure: the workbook lacks a historicals or spread tab; a reverse DCF; a multiples or comps tab; a weighted triangulation of DCF, multiples and precedents on the summary

@@ -315,13 +315,21 @@ def verify(key: str, value, record) -> bool:
         hmac.compare_digest(record["sig"], sign(key, value, record))
 
 
+def by_whom(key: str, answers: dict) -> str:
+    """"Given by the user" only for a figure the user's own words contain; every other input was researched by the agent
+    (the office tool records the keys the prompt holds in answers["_user_given"]; a caller that does not is the user's)."""
+    ug = (answers or {}).get("_user_given")
+    return "Given by the user" if ug is None or key in ug else "Researched by the agent"
+
+
 def label(key: str, answers: dict) -> str:
     """The source label for an input the user, or the model, answered."""
     bm = (answers or {}).get("_by_model") or {}
     b = bm.get(key)
     if not b:
         src = str((answers or {}).get(key + "_source") or "").strip()
-        return "Given by the user, sourced: " + src[:300] if len(src) >= 30 else "Given by the user"
+        who = by_whom(key, answers)
+        return who + ", sourced: " + src[:300] if len(src) >= 30 else who
     if b.get("how") == "found":
         host = re.sub(r"^https?://(www\.)?", "", str(b.get("source") or "")).split("/")[0]
         return f"Found by the model: {host}" + (f", {b['date']}" if b.get("date") else "")

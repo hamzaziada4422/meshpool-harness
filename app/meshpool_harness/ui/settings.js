@@ -23,12 +23,6 @@ const SET_ADV = [["agents", "Agents", "cpu", ["harnesses"]], ["caps", "Features"
 const SET_ALIAS = {privacy: "permissions", models: "account", billing: "account", usage: "account", notify: "appearance"};
 const SET_ABOUT = ["about", "About and updates", "help", ["about"]];
 const SET_GROUPS = [...SET_NAV.flat(), ...SET_ADV, SET_ABOUT].map(([k, lb, , subs]) => [k, lb, subs]);       // kept for company.js and old callers
-const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
-  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
-  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
-  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
-// company.js adds "Company and brand" to this list, as it did before.
-const SECTIONS = Object.entries(SET_NAMES);
 // What each page holds, in the words people search with: Search matched page names only, so "folder", "approval" or
 // "ask before" found nothing and "ask" found Scheduled tasks (UX audit 0.0.18). A query matches when each of its words
 // starts a word of a page's name or keywords.
@@ -50,15 +44,21 @@ const SET_WORDS = {permissions: "permission permissions folder folders allow ask
   mcp: "mcp tools server servers",
   office: "office word excel powerpoint add-in",
   terminal: "terminal shell command",
-  advanced: "advanced options",
+  advanced: "advanced options budget spend spending limit cap dollars stop task",
   scheduled: "schedule scheduled task tasks routine",
   about: "about update updates version",
   usage: "usage cost spend tokens",
-  billing: "billing plan budget",
+  billing: "billing plan budget spend spending limit cap dollars stop task per task maximum",
   web: "web search browse internet",
   suggest: "suggestion suggestions next steps",
   profile: "profile name account",
   privacy: "data delete export history incognito"};
+const SET_NAMES = {profile: "Profile", appearance: "Appearance", notify: "Notifications", suggest: "Suggestions", caps: "Features", personal: "Instructions and memory", styles: "Styles", web: "Web search",
+  connectors: "Directory", skills: "Skills", plugins: "Plugin bundles", mcp: "Custom tools", general: "Key and connection", models: "Models", harnesses: "Agents",
+  usage: "Usage", billing: "Plan and billing", permissions: "Permissions", data: "Your data", import: "Import chats",
+  about: "About and updates", library: "Slide library", scheduled: "Scheduled tasks", terminal: "Terminal command", advanced: "More options", office: "Office apps"};
+// company.js adds "Company and brand" to this list, as it did before.
+const SECTIONS = Object.entries(SET_NAMES);
 const setWords = k => (setName(k) + " " + (SET_WORDS[k] || "")).toLowerCase();
 const setMatch = (hay, q) => q.split(/\s+/).filter(Boolean).every(w => (" " + hay).includes(" " + w));
 const setName = k => SET_NAMES[k] || (SECTIONS.find(x => x[0] === k) || [])[1] || k;
@@ -153,14 +153,27 @@ function appearancePage(b, close) {
 /* ---------- Models and providers > Connection ---------- */
 // Plan and billing: what this computer runs on. The key field holds any provider's key, so "A Meshpool key is saved"
 // was shown to someone using another provider's key or a ChatGPT plan.
+// The spending limit per task (MH_BUDGET_USD): unset, blank, text or a negative number mean the default, 5. Only 0 means none.
+function spendCap() {
+  const f = (S.settings?.fields || []).find(x => x.key === "MH_BUDGET_USD") || {};
+  const raw = String(f.value != null && String(f.value).trim() !== "" ? f.value : (f.default != null ? f.default : "5")).trim();
+  const n = Number(raw);
+  return raw !== "" && Number.isFinite(n) && n >= 0 ? n : 5;
+}
+function capLine() {
+  const c = spendCap();
+  return c > 0 ? `meshpool stops each task at ${fmtCost(c)}, so a mistake cannot run up a bill. You can change this in Settings, Plan and billing.`
+    : "No spending limit is set. You can set one in Settings, Plan and billing.";
+}
+// The host the saved base URL points at ("" when it is the default, which is meshpool.ai).
+function baseHost() {
+  try { return new URL((S.settings?.fields || []).find(f => f.key === "MESHPOOL_BASE_URL")?.value || "").host; } catch (e) { return ""; }
+}
+const isMeshHost = h => !h || /(^|\.)meshpool\.ai(:\d+)?$/i.test(h);
 function billingText(key) {
-  const prov = S.settings?.provider || "meshpool";
+  const prov = S.settings?.provider || "meshpool", host = baseHost();
   if (prov === "chatgpt") return "meshpool runs on your ChatGPT subscription, so its usage is billed on your ChatGPT plan by OpenAI. A meshpool account is only needed for a meshpool key.";
-  if (prov === "custom") {
-    let host = "";
-    try { host = new URL((S.settings?.fields || []).find(f => f.key === "MESHPOOL_BASE_URL")?.value || "").host; } catch (e) { host = ""; }
-    return `meshpool runs on your own API key${host ? " for " + host : ""}, so its usage is billed by that provider, not by meshpool. A meshpool account is only needed for a meshpool key.`;
-  }
+  if (prov === "custom" || !isMeshHost(host)) return `meshpool runs on your own API key${host ? " for " + host : ""}, so its usage is billed by that provider, not by meshpool. A meshpool account is only needed for a meshpool key.`;
   return key.set ? "A meshpool key is saved on this computer. Open your account to add credit, see invoices or create another key." : "No meshpool key is saved yet. Open your account to get one.";
 }
 // What the key can still spend, in plain words, from /api/spend's "key". {line, empty, unknown}: the account page is
@@ -214,10 +227,10 @@ async function providerPage(b, close) {
   const dm = cur.default_model || S.models?.default || "";   // the model new chats use, set here or the endpoint's own default
   const keyHint = cur.key_hint ? "•••• " + String(cur.key_hint).replace(/[^A-Za-z0-9]/g, "").slice(-4) : "••••";
   b.innerHTML = `${close}<h3>Key and connection</h3><p class="lead">Connect meshpool to a model endpoint: yours, or a login you already have on this computer.</p>
-    <h4 class="sr-h first">meshpool API key</h4>
-    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${isMesh && cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}"><button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
-    <div class="pvact"><button class="btn primary" id="mpSave"${isMesh && cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${isMesh && cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
-    <p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>
+    <h4 class="sr-h first">${cur.key_set && !isMesh ? T('settings.key_saved_heading') : "meshpool API key"}</h4>
+    <div class="field"><span>${T('settings.your_key')}</span><span class="keyrow" id="mpKeyRow">${cur.key_set ? `<input id="mpMask" value="${esc(keyHint)}" readonly aria-label="${T('settings.saved_key')}">${isMesh ? `<button class="btn" id="mpChange" type="button">${T('settings.change')}</button>` : ""}` : `<input id="mpKey" type="password" autocomplete="off" spellcheck="false" placeholder="${T('settings.paste_your_meshpool_key')}"><button class="btn" id="mpShow" type="button">Show</button>`}</span></div>
+    <div class="pvact"><button class="btn primary" id="mpSave"${cur.key_set ? " hidden" : ""}>Save</button><span class="pvres" id="mpRes" role="status">${cur.key_set ? T('settings.your_key_is_saved') : ""}</span></div>
+    ${!cur.key_set ? `<p class="pnote">${T('onb.no_key_yet')}<a href="https://meshpool.ai/auth/signup" target="_blank" rel="noopener">${T('onb.sign_up_at_meshpoolai')}</a> · <a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : isMesh ? `<p class="pnote"><a href="https://meshpool.ai/auth/signin" target="_blank" rel="noopener">${T('settings.add_credit')}</a></p>` : `<p class="pnote">${T('settings.key_other_host').replace("{host}", esc(pvHost))}</p>`}
     ${cur.key_env ? `<div class="pnote" id="pvEnvKey" role="status">Using the key from your shell environment (${esc(cur.key_env)}).${cur.key_overrides_saved ? " It is used instead of the key saved here." : ""} To use a key saved in meshpool, remove ${esc(cur.key_env)} from your shell profile, then restart meshpool.</div>` : ""}
     ${found.length ? `<h4 class="sr-h">Use an existing login</h4><ul class="rows2">${found.join("")}</ul>` : ""}
     <h4 class="sr-h">Connection</h4>
@@ -298,7 +311,7 @@ async function providerPage(b, close) {
     const btn = $("#pvSave", b); btn.disabled = true; say("pvSaveRes", "", "Saving…");
     try {
       const sv = await post("/api/provider/save", {base_url: st.base, ...(key() ? {api_key: key()} : {}), wire: st.wire, default_model: model, allow_custom: !st.models?.length || st.models.length === 1 && st.models[0].id === st.dep, api_version: st.version, kind: st.kind || st.seen, ...adv(), ...(st.env ? {env: st.env, confirm_env} : {})});
-      await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
+      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
       if (sv && sv.refused) { say("pvSaveRes", "bad", "Saved, but the provider refused a test message: " + sv.refused); btn.disabled = false; return; }
       toast(sv && sv.verified ? "Saved. " + modelName(model) + " answered a test message; new chats use it."   // QA: never Connected before a chat went through
             : "Saved. New chats use " + modelName(model) + ". It has not answered a test message yet, so the first chat shows whether it works.", 7000); providerPage(b, close);
@@ -313,7 +326,7 @@ async function providerPage(b, close) {
     try {
       const r = await post("/api/onboard", {provider: "meshpool", key: k});
       if (!r.ok) { say("mpRes", "bad", connMsg(r.detail)); btn.disabled = false; return; }
-      await loadSettings(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
+      await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); S.draft.model = S.models.default; store("model", S.draft.model); renderBar(); renderHero?.();
       toast(r.no_credit ? "Key saved. It works, but your account has no credit left: add credit at meshpool.ai." : "Key saved. meshpool is connected.", 6000);
       providerPage(b, close);
     } catch (err) { say("mpRes", "bad", err.message); btn.disabled = false; }
@@ -324,7 +337,7 @@ async function providerPage(b, close) {
     if (e.target.closest("#mpShow")) { const i = $("#mpKey", b); i.type = i.type === "password" ? "text" : "password"; $("#mpShow", b).textContent = i.type === "password" ? "Show" : "Hide"; }
   });
   b.addEventListener("keydown", e => { if (e.target.id === "mpKey" && e.key === "Enter") mpSave(); });
-  const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
+  const useLogin = async kind => { try { const r = await post("/api/provider/use", {kind}); await loadSettings(); await refreshAccount(); await loadModels(true); await loadHarnesses(); renderBar(); toast(r.message || "Switched."); providerPage(b, close); } catch (err) { toast(err.message, 6000); } };
   $("#lgChatgpt", b)?.addEventListener("click", () => useLogin("chatgpt"));
   $("#lgCode", b)?.addEventListener("click", () => useLogin("claude_code"));
   $("#lgClaudeIn", b)?.addEventListener("click", async () => {
@@ -581,12 +594,22 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
       const sp = await api("/api/spend").catch(() => ({billing_url: ACCOUNT_URL}));
       const key = (S.settings?.fields || []).find(f => f.key === "MESHPOOL_API_KEY") || {};
       b.innerHTML = `${close}<h3>${T('settings.plan_and_billing')}</h3><p class="lead">Plans, payment methods, invoices and keys are managed on your meshpool account. meshpool does not handle payments in the app.</p>
-        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>meshpool account</h3></div>
+        <div class="card" style="max-width:480px"><div class="chd"><span class="ci">${ICON.globe}</span><h3>${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") !== "chatgpt" ? "meshpool account" : T('settings.billed_by_provider')}</h3></div>
           <p class="muted" id="bWhat">${esc(billingText(key))}</p>
-          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
-          <div class="row"><button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button><button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>`;
-      $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
+          ${key.set && (S.settings?.provider || "meshpool") === "meshpool" && isMeshHost(baseHost()) ? `<p id="bCredit" class="${creditLeft(sp.key).empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:4px 0 12px">${esc(creditLeft(sp.key).line)}</p>` : ""}
+          <div class="row">${isMeshHost(baseHost()) && (S.settings?.provider || "meshpool") === "meshpool" ? `<button class="btn primary" id="bOpen">${T('settings.open_my_account')}</button>` : ""}<button class="btn" id="bUsage">${T('settings.see_usage')}</button></div></div>
+        <div class="card" style="max-width:480px;margin-top:12px" id="bCapCard"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spending limit per task</h3></div>
+          <p class="muted">Each message you send is one task. meshpool stops it at this amount (US dollars), and does not send a call that could take it past the limit. Checks you run with /grade and helpers a task starts share its money. Type 0 only if you want no limit.</p>
+          <label class="field"><span>Stop each task at (USD)</span><input id="bCap" type="number" min="0" step="0.5" inputmode="decimal" value="${esc(String(spendCap()))}"></label>
+          <div class="pvact"><button class="btn primary" id="bCapSave">Save</button><span class="pvres" id="bCapRes" role="status"></span></div></div>`;
+      if ($("#bOpen")) $("#bOpen").onclick = () => openExternal(sp.billing_url || ACCOUNT_URL);
       $("#bUsage").onclick = () => renderSection("usage");
+      $("#bCapSave").onclick = async () => {
+        const raw = $("#bCap").value.trim(), n = Number(raw), res = $("#bCapRes");
+        if (raw === "" || !Number.isFinite(n) || n < 0) { res.className = "pvres bad"; res.textContent = "Type an amount in dollars, like 5. Type 0 for no limit."; return; }
+        try { await post("/api/settings", {values: {MH_BUDGET_USD: String(n)}}); await loadSettings(); res.className = "pvres ok"; res.textContent = n > 0 ? `Saved. Each task stops at ${fmtCost(n)}.` : "Saved. There is no spending limit."; }
+        catch (e) { res.className = "pvres bad"; res.textContent = e.message; }
+      };
     } else if (sec === "data") {
       const d = await api("/api/data");
       b.innerHTML = `${close}<h3>${T('settings.your_data')}</h3><p class="lead">Chats, memory, projects and settings are stored on this computer.</p>
@@ -655,15 +678,15 @@ const PV_host = u => { try { return new URL(u).host; } catch (e) { return String
         // said (it counts the key's use on every device). U6: what the same calls cost less than at list prices.
         const dayLine = d => [`${fmt(d.in + d.out)} tokens`, `${d.calls} call${d.calls === 1 ? "" : "s"}`,
           d.calls > (d.unpriced_calls || 0) ? money(d.cost) + (d.unpriced_calls ? ` + ${d.unpriced_calls} unpriced` : "") : "",
-          d.key_cost != null ? `${money(d.key_cost)} on the key` : ""].filter(Boolean).join(" · ");
-        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0);
+          d.key_cost != null ? `${money(d.key_cost)} on the key (gateway running total, not this call)` : ""].filter(Boolean).join(" · ");
+        const saved = days.reduce((a, d) => a + (Number(d.saved) || 0), 0), listed = days.reduce((a, d) => a + (Number(d.list_calls) || 0), 0);
         const cl = creditLeft(k);
         const card = `<div class="card" style="max-width:560px;margin:0 0 16px"><div class="chd"><span class="ci">${ICON.bolt}</span><h3>Spent on your meshpool key</h3></div>
           <p id="spCredit" class="${cl.empty ? "bad" : ""}" style="font-size:var(--fs-l);font-weight:600;margin:0 0 8px">${esc(cl.line)}${cl.unknown ? ` <button class="btn" id="spOpen" type="button">Open my account</button>` : ""}</p>
           ${k.available ? `<p style="font-size:var(--fs-xl);font-weight:600;margin:0 0 4px">${money(k.spent)}${k.budget ? ` <span class="muted" style="font-size:var(--fs-s);font-weight:400">of ${money(k.budget)}</span>` : ""}</p>${pct !== null ? `<div class="spbar ${pct >= 90 ? "bad" : pct >= 70 ? "warn" : ""}" role="progressbar" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100" aria-label="Budget used"><i style="width:${pct}%"></i></div>` : `<p class="muted">No spending limit is set on this key.</p>`}`
             : ""}
           ${days.length ? `<div class="spsub" style="margin-top:12px">By day, on this computer</div><ul class="spl">${days.slice(0, 7).map(d => `<li><span class="cn">${esc(d.day)}</span><span class="cs">${esc(dayLine(d))}</span></li>`).join("")}</ul>` : ""}
-          ${saved > 0 ? `<p class="muted" id="spSaved">Saved ${money(saved)} vs provider list prices in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known.</p>` : ""}</div>`;
+          ${listed > 0 && Math.abs(saved) > 1e-9 ? `<p class="${saved < 0 ? "bad" : "muted"}" id="spSaved">${saved < 0 ? `These calls cost ${money(-saved)} more than the labs' list prices` : `Saved ${money(saved)} vs provider list prices`} in the last ${days.length === 1 ? "day" : days.length + " days"}, on calls whose list price is known (USD, the lab's list price; DeepSeek's off-peak list).</p>` : ""}</div>`;
         const h3 = $("h3", b); if (h3) h3.insertAdjacentHTML("afterend", ""); b.querySelector(".lead")?.insertAdjacentHTML("afterend", card); $("#spOpen", b)?.addEventListener("click", () => openExternal(sp.billing_url || ACCOUNT_URL));
       } catch (e) { /* the page below still works */ }
     } else {

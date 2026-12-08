@@ -178,7 +178,7 @@ def _run_request(request: str, files: list[str], out: str, engine: str | None = 
 COMMANDS = {"run-due", "scheduler", "route", "run", "work", "ui", "check", "install-browser", "agent", "mcp", "app",
             "acp", "login", "setup", "import", "connect", "disconnect", "worktree", "permissions", "chats",
             "projects", "memory", "skills", "plugins", "schedule", "agents", "models", "usage", "settings", "help",
-            "trust", "office", "completion", "doctor", "library"}
+            "trust", "office", "completion", "doctor", "library", "shadow", "uninstall"}
 
 
 def _agent_parser():
@@ -190,6 +190,8 @@ def _agent_parser():
                "  setup            the first-run walkthrough: key, folder, permissions, your skills\n"
                "  import           bring your old chats and sessions (ChatGPT, Claude, Claude Code, Codex) and context\n"
                "  login            save your meshpool API key\n"
+               "  shadow           price token usage offline: no key, no model call (shadow --sample shows an example)\n"
+               "  uninstall        remove the terminal install (your data folder is kept)\n"
                "  check            show settings and installed tools (--live sends one tiny model call)\n"
                "  doctor           find problems in settings, hooks, rules, MCP servers, skills and sub-agents\n"
                "  completion       print a shell completion script (bash, zsh or fish)\n"
@@ -572,6 +574,11 @@ def _main(argv=None):
         if argv and argv[0] == "agent":
             argv = argv[1:]
         a = _agent_parser().parse_args(argv)
+        if (len(argv) == 1 and a.request and re.fullmatch(r"[a-z][a-z0-9-]{1,30}", a.request)
+                and not Path(a.request).exists()):         # one bare word that is no command: a typo, not a request
+            print(f"meshpool: unknown command \"{a.request}\". Run meshpool help for the commands, or put a request "
+                  f"in quotes: meshpool \"{a.request} ...\"", file=sys.stderr)
+            return 2
         if a.settings:                       # first, so the flags below still win
             try:
                 for k, v in _settings_file(a.settings).items():
@@ -706,6 +713,12 @@ def _main(argv=None):
             print("Usage: meshpool disconnect <name>")
             return 1
         return connect_cli.disconnect(argv[1])
+    if argv[0] == "shadow":                    # meshpool shadow [PATH]: price usage offline, no key and no model call
+        from meshpool_harness import shadow as SH
+        return SH.main(argv[1:])
+    if argv[0] == "uninstall":                # meshpool uninstall: remove the terminal install, keep the data
+        from meshpool_harness import uninstall as UN
+        return UN.main(argv[1:])
     if argv[0] == "doctor":                    # meshpool doctor [folder]: problems in meshpool's own files
         if "--failures" in argv[1:]:           # meshpool doctor --failures [--days N] [--json]: the incident log
             from meshpool_harness import incidents as IN
@@ -931,21 +944,24 @@ def ping(model: str | None = None, base: str = "", key: str = "", kind: str = ""
             led.base_url = base.rstrip("/")
         if key:
             led.api_key = key
-        m = (model or os.environ.get("MH_MODEL") or "deepseek-v4.1-flash").strip()
+        from meshpool_harness.providers import DEFAULT_MODEL as _DM
+        m = (model or os.environ.get("MH_MODEL") or _DM).strip()
         if m.partition(":")[0] == "chatgpt" and ":" in m:    # a ChatGPT model is not served by the key endpoint
             alt = (os.environ.get("MH_MODEL") or "").strip()
             from meshpool_harness import providers as PV
             if alt and not alt.startswith("chatgpt:"):
                 m = alt
             elif "meshpool" in PV.host(led.base_url):
-                m = "deepseek-v4.1-flash"
+                from meshpool_harness.providers import DEFAULT_MODEL as _DM
+                m = _DM
             else:
                 return {"ok": False, "detail": "Choose a model this endpoint serves first.", "model": "",
                         "seconds": 0.0, "endpoint": led.base_url}
         model = m
         led.kind, led.api_version = kind, api_version    # an Azure kind or api-version typed but not saved yet
         r = led.chat(model=model, messages=[{"role": "user", "content": "Reply with the single word: ok"}],
-                     max_tokens=16, retries=1, timeout=60, key_only=True)   # Responses endpoints need at least 16
+                     max_tokens=16, retries=1, timeout=60, key_only=True,   # Responses endpoints need at least 16
+                     side=True)   # a check is a probe: a dead endpoint fails at once, it never waits out the 30-minute recovery
         msg_ = ((r.get("choices") or [{}])[0].get("message"))
         if not isinstance(msg_, dict):
             raise RuntimeError("meshpool HTTP 200 but not a model reply: no message")
@@ -978,7 +994,8 @@ def _check(live: bool) -> int:
     usable = _safe(HR.ready)
     print(f"Settings file : {_config.config_path()}")
     print(f"Endpoint      : {base}")
-    print(f"Model         : {os.environ.get('MH_MODEL', 'deepseek-v4.1-flash')}")
+    from meshpool_harness.providers import DEFAULT_MODEL as _DM
+    print(f"Model         : {os.environ.get('MH_MODEL') or _DM}")
     kn = PV.key_name()
     for_ = "" if kn == "meshpool" else f" for {kn}"        # the key belongs to the endpoint above, not to meshpool
     print(f"API key       : {'set' + for_ + ' (ends ' + key[-4:] + ')' if key else 'not set' + for_}")

@@ -51,7 +51,6 @@ def _fix_text(text: str, vals: list[float], allowed: set[float], rewrite: bool) 
     """(text, dropped): rewrite a disagreeing growth percent (two-point series) or flag the text as unusable."""
     bad = False
     out = []
-    pos = 0
     for m in _PCT.finditer(text):
         p = float(m.group(1).replace(",", "."))
         # the growth word must sit in the same clause as the percent

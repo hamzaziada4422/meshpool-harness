@@ -37,7 +37,8 @@ def connect(cid: str):
     if not spec:
         raise RuntimeError(f"The {cid} connector is not connected in meshpool.")
     server = M.Server(cid, spec, C.runs_dir() / "mcp-logs", [])
-    server.start(timeout=60)
+    if not server.start_lazy():            # the saved tool list: no connection until the harness calls a tool
+        server.start(timeout=60)
     if server.status != "connected":
         raise RuntimeError(server.error or f"The {cid} connector did not start.")
     return server
