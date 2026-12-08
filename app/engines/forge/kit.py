@@ -11,6 +11,7 @@ from pptx.enum.chart import XL_CHART_TYPE, XL_LABEL_POSITION, XL_LEGEND_POSITION
 from pptx.enum.shapes import MSO_SHAPE
 from pptx.oxml.ns import qn
 from lxml import etree
+SKIPPED: list = []          # errors the kit carried on past, for a person reading a failed run
 import re
 
 NAVY=RGBColor(0x1B,0x2A,0x4A); GREY=RGBColor(0x5B,0x64,0x70); LG=RGBColor(0xF1,0xF3,0xF6)
@@ -378,8 +379,8 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
                 return row["id"]
             for sh in list(sl.shapes)[before:]:
                 sh._element.getparent().remove(sh._element)
-    except Exception:
-        pass
+    except Exception as _e:
+        SKIPPED.append(repr(_e)[:200])   # the kit runs in the deck script, outside the app: kept, not logged
     return None
 
 
@@ -625,8 +626,8 @@ def _dump_usage():
     if out:
         try:
             open(out + ".usage.json", "w").write(_json.dumps(USAGE))
-        except Exception:
-            pass
+        except Exception as _e:
+            SKIPPED.append(repr(_e)[:200])   # the kit runs in the deck script, outside the app: kept, not logged
 
 
 _atexit.register(_dump_usage)

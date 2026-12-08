@@ -7,6 +7,7 @@ never used to refuse the deck."""
 from __future__ import annotations
 
 import time
+from meshpool_harness.core.swallowed import swallowed
 import json
 import os
 import re
@@ -164,8 +165,8 @@ def slide_dicts(path: Path) -> list[dict]:
                     cats = [str(c) for c in ch.plots[0].categories]
                     ser = [{"name": s_.name, "values": list(s_.values)} for s_ in ch.plots[0].series]
                     d["parts"].append({"type": "chart", "chart": {"categories": cats, "series": ser, "title": ""}})
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "forge.codedeck.step167")
             elif getattr(sh, "has_table", False) and sh.has_table:
                 rows = [[c.text_frame.text for c in r.cells] for r in sh.table.rows]
                 if rows:
@@ -352,8 +353,8 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         usage = {}
         try:
             usage = json.loads(Path(str(pptx) + ".usage.json").read_text())
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.codedeck.step355")
         if not ok:
             log(f"code deck round {k}: script failed: {err[-200:]}")
             msgs = (user + f"\n\nYOUR PREVIOUS SCRIPT:\n```python\n{code}\n```\n\nIt failed:\n{err}\nReturn the full corrected script.")

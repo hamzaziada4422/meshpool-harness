@@ -5,6 +5,7 @@ text, so the playbook grows with use. Backend only; the customer never sees it. 
 from __future__ import annotations
 
 import json
+from meshpool_harness.core.swallowed import swallowed
 import os
 import re
 from pathlib import Path
@@ -58,6 +59,6 @@ def load(limit: int = 8) -> str:
         if top:
             text += "\nLearned from this installation's reviews (most frequent first):\n" + "\n".join(
                 f"- {e['text']}" + (f" Fix: {e['fix']}" if e.get("fix") else "") + f" (seen {e['n']} times)" for e in top)
-    except Exception:  # noqa: BLE001
-        pass
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.md_playbook")
     return text

@@ -437,7 +437,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_STEP_NOTE` | `0` | `agent/agent_guards.py` | Lean lane: tool steps before the agent is told where it stands, and at twice that to finish. 0 (default) is off. |
 | `MH_STEP_WRAP` | `0` | `agent/agent_guards.py` | Lean lane: tool steps before tools go off and the agent must answer. 0 (default) is off. |
 | `MH_STREAM` | `1` | `agent/core.py`, `cli.py`, `core/wire.py` | The benchmarked flag set for the code and browser engines of `meshpool run` (run C in docs/BENCHMARKS.md). |
-| `MH_STREAM_FIRST_S` | `120` | `core/wire.py` | longer wait for the first token |
+| `MH_STREAM_FIRST_S` | `300` | `core/wire.py` | longer wait for the first token |
 | `MH_STREAM_IDLE_S` | `120` | `core/wire.py` | Seconds a streamed reply may go quiet before it is stopped (default 60, 120 for ChatGPT). |
 | `MH_STRICT_MCP` |  | `agent/mcp.py`, `cli.py` | --strict-mcp-config: this run's servers and meshpool's own |
 | `MH_STUCK_NOTE` | `1` | `agent/core.py`, `agent/stuck.py` | 0: no note on a check that fails the same way after an edit. By default the tool result says the edit missed the cause. |

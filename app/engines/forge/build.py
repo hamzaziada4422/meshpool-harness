@@ -3506,8 +3506,8 @@ built by the engine: do not write them.""",
             try:                                  # the playbook counts every major objection, so frequency ranks the demands
                 from engines.forge import md_playbook as _MDP2
                 _MDP2.append(pn_.get("issues") or [])
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "forge.build.optional_step")
             try:                                  # self-learning: what the partner and MD objected to becomes a stored rule
                 from engines.review import memory as _MEM2
                 got_ = _MEM2.learn("slides", pn_.get("reviews") or [], client, (critics.text_models(cfg) or [MODEL])[0], f"{task_id}-memory")
