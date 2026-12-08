@@ -158,7 +158,7 @@ Not shown in Settings. The description is the code's own comment where the setti
 | `MH_CONTEXT_WINDOW` |  | `agent/tui_render.py`, `core/context.py` | Context window size in tokens, used instead of what the endpoint reports or the model name suggests. |
 | `MH_CORE_PROMPT_FILE` | empty | `agent/core.py` | A/B switch: a whole replacement lean prompt |
 | `MH_CYCLE_NOTE` | `0` | `agent/agent_guards.py` | After this many edits each followed by a failing check, the agent is told to find the root cause. 0 (default) is off. |
-| `MH_DCF_ENGINE_FIRST` | `1` | `agent/core.py` | 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned) |
+| `MH_DCF_ENGINE_FIRST` | `0` | `agent/core.py` | 1 turns on the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned) |
 | `MH_DCF_MASTERCLASS` | `1` | `agent/office_mcp_server.py` | 0 sends the short DCF brief instead of the MD's full masterclass on a builder's first DCF call |
 | `MH_DCF_MD_CONSULT` | `1` | `agent/office_mcp_server.py` | 0 turns off the MD's one-on-one on a DCF plan before it is built |
 | `MH_DCF_MD_REVIEW` | `1` | `agent/office_mcp_server.py` | 0 turns off the MD reviewer pass that reads each DCF workbook the engine builds |

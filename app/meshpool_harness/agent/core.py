@@ -8263,7 +8263,7 @@ class Agent(GuardsMixin):
         """On a valuation turn the DCF engine's workbook is the deliverable: code that writes a workbook (openpyxl,
         xlsxwriter, pandas) is not run. In the app (Dec 2026, Autodesk round 3) the model made six engine workbooks, then
         overwrote the first with a script of its own: 103 error cells, no exit-multiple terminal value. MH_DCF_ENGINE_FIRST=0 off."""
-        if os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0" or not Agent._XLSX_CODE.search(text or ""):
+        if os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1" or not Agent._XLSX_CODE.search(text or ""):
             return ""
         try:
             from meshpool_harness.office_intent import valuation_job
@@ -8283,7 +8283,7 @@ class Agent(GuardsMixin):
         value per share. The engine builds every tab with live formulas from researched, sourced inputs. Said once a
         turn: a second make_spreadsheet call (a blank DCF template, no company) goes ahead. MH_DCF_ENGINE_FIRST=0 off."""
         # 0 turns off the redirect of a DCF request from make_spreadsheet to the DCF engine (dcf_from_scanned)
-        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "1") == "0":
+        if not str(name).endswith("make_spreadsheet") or os.environ.get("MH_DCF_ENGINE_FIRST", "0") != "1":
             return ""
         asked = str(getattr(self, "_asked_text", "") or "")
         try:

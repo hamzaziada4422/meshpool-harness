@@ -324,7 +324,8 @@ def test_a_company_outside_the_filings_finder_gets_the_spec_format_not_a_search(
     assert failed and "financials=" in text and "revenue_build" in text and "make_spreadsheet" in text
 
 
-def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once():
+def test_a_valuation_turn_sends_make_spreadsheet_to_the_dcf_engine_once(monkeypatch):
+    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")      # opt-in since Dec 8: the model builds freely by default
     from types import SimpleNamespace
     from meshpool_harness.agent.core import Agent
     a = SimpleNamespace(_asked_text="Build a DCF valuation of Example Industrial Co in Excel")
@@ -467,7 +468,8 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     assert "Damodaran US Machinery unlevered beta" in xml and "Peer median EV/EBITDA" in xml
 
 
-def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn():
+def test_a_script_that_writes_the_workbook_is_not_run_on_a_valuation_turn(monkeypatch):
+    monkeypatch.setenv("MH_DCF_ENGINE_FIRST", "1")
     from types import SimpleNamespace
     from meshpool_harness.agent.core import Agent
     me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel, then a deck")
@@ -669,3 +671,14 @@ def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned,
         mp.undo()
     g = dcf_md.grade(out["path"])
     assert _status(g)["market_driven"] == "pass", dcf_md.report(g)
+
+
+def test_the_dcf_guards_are_off_by_default_so_the_model_can_always_write_a_file(monkeypatch):
+    """Dec 8: a raw model with a simple Excel write tool beat the guarded engine path, which often produced no file.
+    The engine stays a tool; make_spreadsheet and scripts are no longer refused on valuation turns."""
+    from types import SimpleNamespace
+    from meshpool_harness.agent.core import Agent
+    monkeypatch.delenv("MH_DCF_ENGINE_FIRST", raising=False)
+    me = SimpleNamespace(_asked_text="Build a proper DCF valuation of Autodesk (ADSK) in Excel")
+    assert Agent._dcf_engine_first(me, "mcp__meshpool-office__make_spreadsheet") == ""
+    assert Agent._dcf_by_hand(me, "import openpyxl\nwb = openpyxl.Workbook()\nwb.save('a.xlsx')") == ""
