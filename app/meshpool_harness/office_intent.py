@@ -159,6 +159,21 @@ def valuation_target(text: str) -> tuple[str, str, str]:
     return name, tick, country
 
 
+_TS_TARGET = re.compile(
+    r"\b(?i:three|3)[- ](?i:statement)(?:s)?\s+(?i:model|forecast|financial model)?\s*(?i:of|for|on)\s+"
+    r"((?:[A-Z][\w&'.-]*)(?:\s+(?:[A-Z][\w&'.-]*|of|and|&)){0,4})"
+    r"(?:\s*\(\s*([A-Za-z0-9]{1,8}(?:[.:-][A-Za-z]{1,4})?)\s*\))?")
+
+
+def three_statement_target(text: str) -> tuple[str, str]:
+    """(company, ticker) named in "build a three-statement model for Autodesk (ADSK)", else ("", "")."""
+    m = _TS_TARGET.search(str(text or "").split(SEP)[0])
+    if not m:
+        return "", ""
+    name = re.sub(r"\s+(?:in|the|a|an|for|using|with|and)$", "", m.group(1).strip(), flags=re.I).strip(" .,-")
+    return (name, (m.group(2) or "").upper()) if len(name) >= 3 else ("", "")
+
+
 def statements_job(text: str) -> bool:
     """A request to put a report's statements into Excel, or to build a DCF from a report or of a company ("spread
     these statements into Excel", "build a DCF from this report", "value Oriental Weavers"). Those go through
