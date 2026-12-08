@@ -112,11 +112,11 @@ FIELDS = [
      "this amount (a check you run with /grade and helpers it starts share the task's money). The default is 5. "
      "Blank, text or a negative number also mean 5. Type 0 only if you want no limit at all. A call that could take "
      "the task past the limit is not sent."),
-    ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "0", "On: email addresses, phone numbers, social "
-     "security numbers, card numbers and the user name in home folder paths are replaced with [email], [phone], "
-     "[SSN], [card] and ~ in every request before it leaves this computer, so the model never sees them (and cannot "
-     "use them: it cannot write to an address it was not given). Off (the default): the model reads what you send. "
-     "What the chat shows, incident logs and support reports always hide them."),
+    ("MH_SCRUB_PERSONAL", "Hide personal data from the model", "", "Empty (the default): social security numbers "
+     "and card numbers are replaced with [SSN] and [card] in every request before it leaves this computer, because no "
+     "task needs them. 1: email addresses, phone numbers and the user name in home folder paths are hidden too "
+     "([email], [phone], ~), so the model cannot write to an address it was not given. 0: nothing is hidden. What the "
+     "chat shows, incident logs and support reports always hide all of them."),
     ("MH_COMMAND_JUDGE", "Safety check for commands", "0", "On: a command that would ask first gets a short check on "
      "your model, and runs without a question when the check finds it plainly harmless (reads, counts, conversions, "
      "new files in the folder). It never clears deletes, installs, the network, secrets, paths outside the folder or "

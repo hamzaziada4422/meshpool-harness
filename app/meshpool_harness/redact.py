@@ -96,13 +96,22 @@ _STRUCTURAL = frozenset({"role", "id", "type", "name", "tool_call_id", "tool_use
                          "media_type", "mime_type", "finish_reason", "call_id"})
 
 
-def scrub_messages(messages):
+def scrub_sensitive(text: str) -> str:
+    """Only what no model needs to do a task: US social security numbers and card numbers. This is the default for
+    requests (MH_SCRUB_PERSONAL unset); ``scrub_personal`` is the full set (MH_SCRUB_PERSONAL=1)."""
+    s = str(text or "")
+    if not s:
+        return s
+    return _CARD.sub(_card, _SSN.sub("[SSN]", s))
+
+
+def scrub_messages(messages, level: str = "all"):
     """A copy of chat ``messages`` with personal data removed from every text a request carries (message text, text
     parts, tool results). Secrets stay as they are: an agent may need them to do the work, and they are not personal
     data. Used when MH_SCRUB_PERSONAL=1."""
     def one(v):
         if isinstance(v, str):
-            return scrub_personal(v)
+            return scrub_personal(v) if level == "all" else scrub_sensitive(v)
         if isinstance(v, list):
             return [one(x) for x in v]
         if isinstance(v, dict):

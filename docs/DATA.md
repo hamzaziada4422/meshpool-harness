@@ -45,7 +45,8 @@ security numbers, card numbers (13 to 19 digits that pass the Luhn check) and th
 detected. The model still reads what you send: an agent that has to write to an address needs it. Turn on
 "Hide personal data from the model" (`MH_SCRUB_PERSONAL=1`) to replace the same data with `[email]`, `[phone]`, `[SSN]`,
 `[card]` and `~` in every request before it leaves this computer (keys and passwords are left alone there, because an
-agent may need them to fix a broken file). This is a local scrub. It does not replace masking on the gateway (below).
+agent may need them to fix a broken file). By default (setting empty) only social security numbers and card numbers are
+replaced in requests, because no task needs them; `0` turns that off. This is a local scrub. It does not replace masking on the gateway (below).
 
 ## Gateway controls (to be confirmed)
 

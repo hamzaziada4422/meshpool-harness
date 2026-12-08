@@ -420,17 +420,30 @@ def test_the_request_body_has_no_personal_data_when_the_scrub_is_on(monkeypatch)
         assert needle not in body, needle
 
 
-def test_the_request_body_is_untouched_when_the_scrub_is_off(monkeypatch):
+def test_by_default_requests_lose_ssn_and_card_numbers_but_keep_addresses(monkeypatch):
     monkeypatch.setenv("MH_STREAM", "0")
     srv = _Echo()
     try:
-        _send(srv.base, "write to jane.doe@company.com")
+        _send(srv.base, "write to jane.doe@company.com, ssn 123-45-6789, card 4242424242424242, phone 415 555 1212")
     finally:
         srv.close()
-    assert "jane.doe@company.com" in b"".join(srv.bodies).decode()      # the model can still be asked to use an address
+    body = b"".join(srv.bodies).decode()
+    assert "jane.doe@company.com" in body and "415 555 1212" in body     # the model can still be asked to use an address
+    assert "123-45-6789" not in body and "4242424242424242" not in body and "[SSN]" in body and "[card]" in body
+
+
+def test_the_scrub_can_be_turned_off(monkeypatch):
+    monkeypatch.setenv("MH_STREAM", "0")
+    monkeypatch.setenv("MH_SCRUB_PERSONAL", "0")
+    srv = _Echo()
+    try:
+        _send(srv.base, "ssn 123-45-6789")
+    finally:
+        srv.close()
+    assert "123-45-6789" in b"".join(srv.bodies).decode()
 
 
 def test_the_scrub_setting_is_a_documented_field():
     from meshpool_harness import config as C
     row = next(r for r in C.FIELDS if r[0] == "MH_SCRUB_PERSONAL")
-    assert row[2] == "0" and "email" in row[3]
+    assert row[2] == "" and "email" in row[3] and "card numbers" in row[3]
