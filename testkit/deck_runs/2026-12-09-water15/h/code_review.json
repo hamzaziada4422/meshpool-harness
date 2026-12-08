@@ -1,0 +1,728 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 6.0,
+    "proof": 5.0,
+    "visuals": 5.5,
+    "craft": 5.5,
+    "language": 6.0
+   },
+   "overall": 5.55,
+   "calibrated": 5.55,
+   "verdict": "revise",
+   "headline": "The deck tells a clean story, but its thesis, that we draw water faster than it is available where people live, is never proved. Nothing sets withdrawals against supply, and slide 3's diagram has cut-off text.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "data",
+     "where": "slide 2 title and card row: \"Water is not running out; we are drawing it faster than it is available where people live\"",
+     "issue": "This is the deck's thesis and no page proves it. 6.5x withdrawals, 21% of rain on land and 4 billion short are three separate measures with different sources and periods. No page compares withdrawals with renewable supply, or with the land water people can reach. The deck never shows anywhere being drawn down faster than it refills.",
+     "fix": "Add one exhibit with a denominator, such as withdrawals as a % of renewable supply or a split into population and per-capita use, using only figures from the sources. If none exists, ask for it. Otherwise retitle slide 2 to the claim the numbers carry: 'Withdrawals grew 6.5x since 1900; separately, 4 billion people face scarcity at least a month a year'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 1 cover: \"Water is never lost, yet about 4 billion people face scarcity at least a month a year\"",
+     "issue": "The contrast word 'yet' joins two measures that differ in source, definition and period. It implies a link nobody has shown. The 4 billion figure carries no source, definition or year, and the 2.7 billion alternative (F31) appears nowhere.",
+     "fix": "Retitle: 'Water is never lost, but about 4 billion people face scarcity at least a month a year'. Drop 'yet'. Put the scarcity source, year and definition in a footnote. Show the 2.7 billion alternative on slide 2 or 7.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 3, box 2: \"2 Evaporation and transpiration / Oceans give 434,000 of 505,000 km3 a year\"",
+     "issue": "The text overflows the grey box. The heading sits on the top edge and 'year' is cut off at the bottom. This cannot go to a client.",
+     "fix": "Enlarge box 2, or cut it to '2 Evaporation' with '434,000 of 505,000 km3 a year from oceans' on two lines. Make all five boxes equal and evenly spaced.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 diagram colours and boxes; slide 4 bullet 3: \"Oceans also give 434,000 km3 of evapotranspiration\"",
+     "issue": "Boxes alternate navy and grey with no legend, so colour carries no claim. The ocean flow is called 'evapotranspiration' on slides 3 and 4, but transpiration cannot occur over the ocean. The infiltration branch is described but not drawn, so the diagram does not match the text.",
+     "fix": "Colour by driver (sun-driven vs gravity-driven) and add a legend, or use one colour. Write 'evaporation' for ocean flows on slides 3 and 4. Draw infiltration as a branch to a groundwater node with arrows to rivers and the ocean.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4 bullet 3 and so-what: \"so the largest flows never touch land\"; \"the 505,000 km3 global flow is not abundance for people\"",
+     "issue": "The 'so' does not follow: ocean evaporation says nothing about land supply. 107,000 km3 is not shown to be scarce without a denominator such as per person or against withdrawals. The last bullet, 'These are averages for one period and show no trend', is a defensive caveat, and its icon is a meaningless dot.",
+     "fix": "Delete bullet 3. Replace it with land rain against land withdrawals, or per person, if the sources give it. Move the 'averages, no trend' caveat to the footnote. Use one consistent icon style, or plain numbered markers.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 title and KPI cards: \"99% of freshwater sits in slow stores\"; \"96% of all water (not freshwater) is in the oceans\"",
+     "issue": "'Slow' is an absolute label for groundwater, but the page itself says groundwater residence runs 'from days to millennia'. The 96% card is not about freshwater and distracts from the 99% message. The 1% and 9 days cards repeat what the bars and bullets already say. The residence-time evidence, from 9 days to hundreds of thousands of years, sits in bullets with no chart.",
+     "fix": "Retitle: 'Frequent rain does not refill the stores people rely on: 99% of freshwater is ice or groundwater'. Cut the 96% card. Replace the cards with a sorted log-scale range chart of residence times (air, rivers, lakes, groundwater, ice sheets). Use the figure the sources give for ice sheets; the analysis says 'tens of thousands of years or more' while the page says 'hundreds of thousands'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6 title: \"Melting ice is moving stored water into the sea, and faster\"",
+     "issue": "The exhibits show sea-level rise and Greenland loss. They do not show that melt drives total sea-level rise. The page's own bullet admits 'the sources do not tie each rate to it'. The page never says why this matters to the reader. The closing lines, 'no supply loss is claimed' and 'does not cut the supply people draw on', are defensive and unsourced. The slide also pulls away from the scarcity argument.",
+     "fix": "Narrow the title to what the charts show: 'Greenland ice loss rose 53% and sea-level rise nearly tripled between 1901-71 and 2006-18'. Make the so-what state what the shift means for readers, using only sourced facts. Cut the defensive lines. If the slide cannot link to scarcity, cut it and keep one line on slide 3.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 6 title",
+     "issue": "The title is two lines long and breaks '2006-/2018'. It repeats numbers the chart already shows. The two '%' icons are identical.",
+     "fix": "Shorten the title to one line, as above. Use plain numbered markers instead of the repeated icon.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 table: 'Argument / What it means for the reader', rows 1-4",
+     "issue": "The summary table lists four arguments but the deck has five pages of argument. Ice moves are folded into row 3 ('ice is moving to the sea'). Row 4 ends in filler, 'use and protect water with care'. The four KPI cards and the table repeat each other.",
+     "fix": "Number the table to match slides 3-7. Make each row a claim with its key number. Drop 'with care'. Say what readers should do, for example 'value and conserve water', and add an owner or a next step on slide 7.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 3 bullet 4 and slides 3-6 footers: \"None of the sources describes water leaving the loop\"; \"as compiled in the research file\"",
+     "issue": "The bullet presents absence of evidence as a finding. The footers cite 'the research file', which a reader cannot check. The 'Branch, not exit' box repeats bullet 2 and leaves 'ocean' as an orphan word. Icons such as the footprints add nothing.",
+     "fix": "Write 'Water is conserved in the loop (USGS, NASA)'. Cite the actual source with its year on every footer. Delete the 'Branch, not exit' box or the bullet. Drop the decorative icons.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1 cover",
+     "issue": "'December 2026' appears twice, in the subtitle and again at bottom left. The lower half is empty.",
+     "fix": "Keep the date once. Put the source, or a one-line promise of the answer, in the lower area.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 7 title: \"Scarcity is a demand and distribution problem, so value and conserve water: withdrawals are 6.5 times 1900\"",
+     "issue": "The title makes the deck's central claim, but the page proves only half of it. Two bars show withdrawals rising. Nothing shows distribution: no region, no season, no share of supply used. The 4 billion figure comes from another source and period, and it is set beside the 6.5x with a 'so'. The reader is left to infer the link, which the house rules forbid.",
+     "fix": "Retitle to the claim the page can prove, for example 'Withdrawals grew 6.5 times from 1900 to 2017; separately, about 4 billion people face scarcity at least a month a year'. Cite source and period for each figure. If the deck keeps 'distribution', add one exhibit that shows it, such as scarcity by region or month. Otherwise drop the word.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 chart \"Global freshwater withdrawals, km3 a year\" (600 vs 3,880)",
+     "issue": "Two endpoints with no denominator. The reader cannot tell whether 3,880 km3 is large. The deck's own figures (107,000 km3 of rain on land) hint that the global ratio is small, which undercuts slide 2's 'drawing it faster than it is available'. The chart also mixes 'demand' in the title with 'withdrawals' on the chart.",
+     "fix": "Show withdrawals against renewable supply, or split the growth into population and use per person. Use 'withdrawals' in the title, the cards and the chart. If no supply denominator exists in the sources, request one and drop the 'faster than available' claim on slide 2.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 table, rows \"Use less where water is short\" / \"Protect the slow stores\"",
+     "issue": "The 'measure' column does not support the action. 'Use less where water is short' cites global withdrawals, which say nothing about where water is short. 'Protect the slow stores' cites ice 69% and groundwater 30%. Slide 6 says ice is melting, and the deck never shows people can protect ice or that groundwater is over-drawn. The column repeats numbers from earlier slides instead of giving a target or a test.",
+     "fix": "Rewrite the actions so each has a real metric. Examples: 'Cut withdrawals in regions where scarcity lasts a month or more' and 'Track groundwater drawn against refill'. If no source gives these, say 'not yet measured' and list what would be measured.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 note: \"Owners and dates are not set in the sources.\" and So-what bar \"track withdrawals against 3,880 km3 a year\"",
+     "issue": "The deck ends with no owner, no date and no threshold. 'Track against 3,880' is today's level, not a target. The close admits it has no next step.",
+     "fix": "Give three next steps with an owner type and a date, labelled as proposals, for example households, utilities and governments, each with a year. Replace 'track against 3,880' with a stated goal, or say a target has not been set and what sets it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "cover title: \"Water is never lost, yet about 4 billion people face scarcity at least a month a year\"",
+     "issue": "'yet' joins two measures that differ in source, definition and period. This is the pattern the house lessons name. 'Never lost' is also an absolute that the deck argues, not a figure.",
+     "fix": "Retitle: 'Water is never lost, but it is unevenly available: about 4 billion people face scarcity at least a month a year (UN, 2019)'. Or drop the contrast word and state the two facts separately.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6 title: \"Melting ice is moving stored water into the sea ... sea level rose 3.7 mm a year in 2006-2018 vs 1.3 in 1901-1971\"",
+     "issue": "Sea-level rise is a proxy for ice loss, so the evidence does not match the claim. The title is also overloaded. The page does not connect to the ask: slide 7 says 'protect the slow stores' without saying how ice melt matters to people. This is visible from the outline only.",
+     "fix": "Make the title one claim, such as 'Sea level rise has nearly tripled since 1901-1971 as stored ice moves to the ocean'. Use the ice-loss figures (Greenland 187 to 286 Gt a year) as the evidence. Say on slide 7 how this links to the action, or cut the link.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 left chart and the three cards",
+     "issue": "The chart is small and leaves empty space above the 1900 bar, and the 6.5x growth, the headline number, is not on the chart. In the cards the big figures are uneven in weight: '2050' is a year, not a quantity, and the text beneath each card is small and stacked on two lines. The bar chart, three cards, table, note and so-what bar all compete for attention.",
+     "fix": "Put a '6.5x' callout arrow between the bars and make the chart taller. Make the first card '4 billion people, at least a month a year' and fold 2050 into a line of text. Cut the note to one line or move it to the source line.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 source line: \"global withdrawal series in the research file\"",
+     "issue": "'Research file' is not a citation. The 2017 withdrawals figure has no named source.",
+     "fix": "Name the dataset, publisher and year for the 600 and 3,880 figures. Write units as km\u00b3.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 title ending \"6.5 times 1900\"",
+     "issue": "'6.5 times 1900' is a clipped phrase and leaves 'withdrawals' and the year to guesswork. The title also runs to two lines with a short second line.",
+     "fix": "Use 'withdrawals are 6.5 times the 1900 level' or restructure the title as above.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slide 2 title: \"Water is not running out; we are drawing it faster than it is available where people live\"",
+     "issue": "The title restates the cover and makes a claim, 'drawing faster than available', that no later page proves. The machine check asks for an executive summary. I would not add one. The cover and slide 2 already give the answer, and a seven-page read does not need a third summary. I do not confirm that check as blocking.",
+     "fix": "Narrow slide 2 to what slides 4, 5 and 7 prove, and add the one number that carries the 'now': 4 billion people.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is global freshwater withdrawal as a share of renewable freshwater supply, and how has withdrawal per person changed since 1900?",
+     "why": "The thesis that we draw water faster than it is available needs a denominator. 6.5x alone does not show pressure."
+    },
+    {
+     "question": "What are the source, year and definition behind the 4 billion (at least one month a year) and the 2.7 billion scarcity figures?",
+     "why": "The cover claim needs one defensible figure, and the conflict between them must be disclosed."
+    },
+    {
+     "question": "What fraction of observed sea-level rise comes from ice melt versus thermal expansion?",
+     "why": "Slide 6 attributes sea-level rise to melting ice, and the page itself says the sources do not tie each rate to it."
+    },
+    {
+     "question": "What are global withdrawals as a share of renewable freshwater supply, and which regions exceed a stress threshold?",
+     "why": "The deck says scarcity is about demand and distribution. It needs a denominator and a regional view to show that."
+    },
+    {
+     "question": "Which datasets and publishers give the 600 km\u00b3 (1900) and 3,880 km\u00b3 (2017) withdrawal figures?",
+     "why": "The source line says 'research file'. A named source is needed for the headline number."
+    },
+    {
+     "question": "Is there a sourced measure of groundwater drawn faster than it refills?",
+     "why": "It would support 'protect the slow stores' and slide 2's claim that we draw water faster than it is available."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.0,
+    "consistency": 5.0,
+    "sourcing": 5.0,
+    "rigour": 4.5,
+    "honesty": 6.0,
+    "polish": 6.5
+   },
+   "overall": 5.43,
+   "calibrated": 5.43,
+   "verdict": "revise",
+   "headline": "The close shows that withdrawals rose 6.5 times, but it never shows that this is what causes scarcity, and its three 'measures' do not measure the three actions.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 2 title: 'Water is not running out; we are drawing it faster than it is available where people live'; slide 7 title: 'withdrawals are 6.5 times 1900'",
+     "issue": "The thesis claims withdrawals outrun availability where people live. Nothing in the deck compares withdrawals with available or renewable supply. The KPI strip puts 3,880 km3 of withdrawals beside 107,000 km3 of land rain and 4 billion people short, and the reader is left to infer a link. Two endpoints (600 and 3,880 km3) with no denominator cannot show that this is large, or that it exceeds anything. The title also says 'not running out' while the cards show 4 billion short.",
+     "fix": "Add a withdrawals-as-share-of-renewable-supply measure (or population versus per-capita split) on slide 7 and cite it on slide 2. Until it is sourced, retitle slide 2 to the claim the numbers support: 'Water is not lost, but withdrawals are 6.5 times 1900 and about 4 billion people face scarcity for a month a year (separate measures)'.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 1 title: 'Water is never lost, yet about 4 billion people face scarcity at least a month a year'",
+     "issue": "'yet' joins two measures with different sources, definitions and periods as if one contrasts with the other. Neither the cover nor any page proves the link. 'Never lost' is also an absolute. The deck's own slide 3 only says that no source describes water leaving the loop. The date is printed twice (subtitle and footer).",
+     "fix": "Retitle: 'Water is not lost, but withdrawals are 6.5 times 1900 levels and about 4 billion people face scarcity for at least a month a year'. Give the 4 billion its source and year in the subtitle. Delete one of the two dates.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 5 title: 'Frequent rain is no guarantee of supply: 99% of freshwater sits in slow stores' vs bullet 3: 'Groundwater residence runs from days to millennia'",
+     "issue": "The title labels all 99% (69% ice, 30% groundwater) as 'slow'. The page's own bullet says groundwater turns over in days to millennia, so part of that store is not slow. The chart shows shares, not residence times, so it does not prove 'slow' at all. The 'only 1% is short-term storage' bullet also sits oddly beside rivers turning over in days and lakes in decades. The link from 'rain is frequent' to 'supply is not guaranteed' is asserted, not shown.",
+     "fix": "Replace the bullet list with a sorted, log-scale residence-time chart (air, rivers, lakes, groundwater range, ice sheets) beside the share bars. Retitle: 'Ice and groundwater hold 99% of freshwater and turn over in decades to millennia, while air water turns over in about 9 days'. Say 'deep groundwater' where only deep groundwater is slow.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 6 title: 'Melting ice is moving stored water into the sea, and faster' vs bullet 4: 'the sources do not tie each rate to it'",
+     "issue": "The headline asserts a causal chain (melt, then sea-level rise). The slide's own fourth bullet concedes the sources do not tie the rates to warming. The left chart is total sea-level rise, which includes more than ice melt. The right chart is Greenland only, with different periods (2000-10 and 2010-18). The evidence does not measure the claim 'melting ice is moving water'. Bullet 5 and the so-what ('does not cut the supply people draw on') make an unsupported claim in the opposite direction. The briefing conditions say not to claim ice melt cuts supply, and equally nothing is shown that it does not.",
+     "fix": "Retitle to what is measured: 'Sea level is rising faster (3.7 mm a year in 2006-18 vs 1.3 in 1901-71) and Greenland's ice loss rose 53% between 2000-10 and 2010-18'. Cut or soften the 'does not cut the supply' bullet and so-what to 'this deck does not size any effect on supply'. Ask research for the ice-melt share of sea-level rise.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4 bullet 3: 'Oceans also give 434,000 km3 of evapotranspiration, so the largest flows never touch land'",
+     "issue": "The conclusion contradicts slides 3 and 4. Ocean evaporation (434,000) exceeds ocean rain (398,000). The difference of about 36,000 km3 is vapour carried to land, and it feeds the 107,000 km3 of land rain. That figure is derived, not stated, and the deck does not reconcile it. 'Evapotranspiration' is also the wrong term for an ocean flow, where transpiration cannot occur. Slide 3 uses 'Evaporation and transpiration' for the same flow.",
+     "fix": "Use 'evaporation' for the ocean flow on slides 3 and 4. Replace the bullet with 'Oceans evaporate 434,000 km3 and receive 398,000; the balance moves over land'. Mark any 36,000 figure as derived (434,000 - 398,000) and reconcile it with a NASA/USGS source before use.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3 diagram, box 2 'Evaporation and transpiration / Oceans give 434,000 of 505,000 km3 a year'",
+     "issue": "The text overflows the box: the heading is clipped at the top and 'year' is cut off at the bottom. Boxes alternate navy and grey with no legend, which breaks the colour rule. The arrow from Precipitation to Runoff implies all 505,000 km3 becomes runoff, although 398,000 falls directly on the ocean. There is no land or groundwater node, although the text beside it discusses infiltration. Label '2' sits inside the box text in a way that breaks the ring's even spacing.",
+     "fix": "Resize the boxes. Colour by driver (for example sun-driven vs gravity-driven) with a legend, or use one colour. Draw precipitation splitting into 'on ocean (398,000)' and 'on land (107,000) then runoff and infiltration'. Add a land/groundwater node, or title the page as the ocean-centred simplification.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 chart note and card: '(lakes, rivers, air and biota hold the remaining 1%)'; '1% Of freshwater lakes, rivers, air, biota'",
+     "issue": "The 1% is a residual (100 - 69 - 30), presented as an itemised sum of named stores. Soil moisture and ground ice are not broken out. The 96% ocean card is not freshwater and sits in a freshwater exhibit. Ice sheets 'hundreds of thousands of years' is inconsistent with earlier analysis ('tens of thousands or more'). Pick the figure the source gives.",
+     "fix": "Relabel as 'other (remainder after ice and groundwater; sources do not itemise)'. Drop the 96% card, or move it to slide 3. State the ice-sheet residence figure exactly as the source gives it, with the source.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 2 vs slide 7 (titles)",
+     "issue": "Slide 2 says 'we are drawing it faster than it is available where people live', which is an overdraft claim against supply. Slide 7 says 'Scarcity is a demand and distribution problem'. The deck never shows withdrawals against renewable supply anywhere, so slide 2's claim has no evidence. Slide 7 also names a different cause. The two closing headlines disagree on what the problem is.",
+     "fix": "Pick one claim the evidence supports. Either add withdrawals as a share of renewable supply, with region and year, to slide 7 and keep the overdraft claim, or retitle slide 2 to match slide 7 (e.g. 'Most rain falls on the sea, so the 505,000 km3 global flow says little about water where people live') and drop 'faster than it is available'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, title",
+     "issue": "The title joins two measures with a causal 'so': 'Scarcity is a demand and distribution problem, so value and conserve water: withdrawals are 6.5 times 1900'. The page shows only global withdrawals at two endpoints (600 and 3,880). It shows nothing on distribution. The scarcity figure (4 billion, severe, at least a month, UN 2019) differs in source, definition and period from the withdrawal series (1900 vs 2017). 'Demand' in the title is also a proxy for 'withdrawals'. The title packs three claims into two lines.",
+     "fix": "Retitle: 'Withdrawals grew 6.5 times since 1900; separately, about 4 billion people face severe scarcity for at least a month a year (UN, 2019)'. Use 'withdrawals' throughout. Put the action on the so-what line, not in the title.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, bar chart (600 vs 3,880)",
+     "issue": "Two endpoints with no denominator. A reader cannot tell whether 3,880 km3 is large against renewable supply, or whether the increase is population or per-capita use. 3,880/600 = 6.47 does tie to '6.5x', but the 600 is 'about 600' in the analysis and is shown as an exact 600 here. The 1900 figure is sourced only to 'the research file'.",
+     "fix": "Label the bar 'about 600'. Add a denominator (withdrawals as a % of renewable supply, or a population/per-capita split) if the research can supply it. Otherwise say plainly that the page shows growth, not pressure. Cite the actual dataset and publisher for 1900 and 2017.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, table 'What to do / Measure from this deck'",
+     "issue": "The 'measures' do not measure the actions. 'Use less where water is short' is measured by global withdrawals, which says nothing about where water is short. 'Protect the slow stores' is measured by 'Ice holds 69% and groundwater 30%', which is a stock share, not a metric of protection. Ice cannot be protected by water conservation, and slide 6 itself says ice is melting into the sea. 'Plan for 2050' has no owner, metric or date, and the footnote admits 'Owners and dates are not set in the sources.' The recommendation is therefore generic and untestable.",
+     "fix": "Rewrite the actions as testable, scoped statements. Cut or reword 'protect the slow stores' to 'limit groundwater drawdown', and say groundwater reaches rivers slowly while ice is not a supply people draw on. Use the same 'slow stores' wording as slide 5. Show a metric that moves per action (e.g. withdrawals in water-stressed regions). Where owners are unknown, state 'owner not yet assigned' in the row rather than in a footnote.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, so-what bar",
+     "issue": "'the loop loses no water, so the action is to cut withdrawals and protect slow stores; track withdrawals against 3,880 km3 a year'. This is a non sequitur: conserved water does not imply a cut in withdrawals. 'Track against 3,880' is the 2017 level, not a target or threshold, so it is not a measurable action.",
+     "fix": "Make the so-what follow from the evidence: 'Water is conserved but unevenly available, so scarcity is managed by how much is drawn and where.' Either add a target and date or drop 'track against 3,880'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 7 card 1 vs cover title vs card 2",
+     "issue": "The cover says 'face scarcity at least a month a year'. Card 1 says 'Short a month a year' with no qualifier, yet card 2 says 'severe scarcity' for the all-year group, so the qualifier is applied inconsistently. The scarcity severity wording is therefore not one definition across the deck. 'Nearly two-thirds of people' is also not tied to a population base or year, and 4 billion against today's world population would be about half.",
+     "fix": "Use one phrase on the cover and slide 7: 'severe water scarcity for at least one month a year (UN WWDR 2019, based on 2012-era data)'. Check the 'two-thirds' denominator against the source and state its year, or delete it.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 7, footnote and source line",
+     "issue": "Source line: 'global withdrawal series in the research file; MIT water-stress projection'. 'Research file' is not a citable source. The 2.7 billion and 2025 caveats cite 'another estimate' and 'one source' with no name. The projection is attributed to MIT while the 4 billion is from the UN. The periods mix: 1900, 2017, the scarcity survey year and 2050 are not stated side by side.",
+     "fix": "Name each source with publisher and year: the withdrawal dataset, the origin of the 2.7 billion estimate, and the origin of the 2025 date. Mark 2050 as a projection in the source line and state the base year of the 4 billion.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, overall",
+     "issue": "A two-bar chart takes the left third, and the table's right-hand column repeats it ('Withdrawals 3,880 km3 a year in 2017, 6.5x 1900'). The caveat paragraph is small and grey, yet it carries the deck's main counter-argument. The 'Owners and dates' sentence reads as an apology.",
+     "fix": "Replace the duplicated table cell with a distinct measure. Give the caveat a visible 'Sources differ' box. Use the freed space for a denominator or a time series rather than two bars.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "machine checks on slides 2, 5, 6, 7",
+     "issue": "I do not confirm the 'no thesis' flag on slide 2 or the 'no recommendation' flag on slide 7 as blocking. The cover carries the governing thought, and slide 7 does have a 'What to do' table and a so-what. The weakness is that the recommendation is unsized, not that it is missing. I did not review slides 5 and 6 as pages.",
+     "fix": "Keep the thesis on the cover and make slide 2 its first proof point. Fix the slide 7 recommendation as above.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Global withdrawals as a share of renewable freshwater, and world population in 1900 and 2017 (or per-capita withdrawals).",
+     "why": "A denominator is needed to show that 6.5x is pressure on supply, and to split population growth from per-capita use."
+    },
+    {
+     "question": "Exact source, year and population base of the '4 billion, nearly two-thirds' and '0.5 billion all year' figures, and the origin of the 2.7 billion and 2025 estimates.",
+     "why": "The deck mixes scarcity definitions and years. The 'two-thirds' does not tie to a current population base."
+    },
+    {
+     "question": "Dataset name and publisher for the 600 (1900) and 3,880 km3 (2017) withdrawal series.",
+     "why": "'Research file' is not a citable source, and 'about 600' is an estimate."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "data",
+   "where": "slide 2 title and card row: \"Water is not running out; we are drawing it faster than it is available where people live\"",
+   "issue": "This is the deck's thesis and no page proves it. 6.5x withdrawals, 21% of rain on land and 4 billion short are three separate measures with different sources and periods. No page compares withdrawals with renewable supply, or with the land water people can reach. The deck never shows anywhere being drawn down faster than it refills.",
+   "fix": "Add one exhibit with a denominator, such as withdrawals as a % of renewable supply or a split into population and per-capita use, using only figures from the sources. If none exists, ask for it. Otherwise retitle slide 2 to the claim the numbers carry: 'Withdrawals grew 6.5x since 1900; separately, 4 billion people face scarcity at least a month a year'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 3, box 2: \"2 Evaporation and transpiration / Oceans give 434,000 of 505,000 km3 a year\"",
+   "issue": "The text overflows the grey box. The heading sits on the top edge and 'year' is cut off at the bottom. This cannot go to a client.",
+   "fix": "Enlarge box 2, or cut it to '2 Evaporation' with '434,000 of 505,000 km3 a year from oceans' on two lines. Make all five boxes equal and evenly spaced.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 7 title: \"Scarcity is a demand and distribution problem, so value and conserve water: withdrawals are 6.5 times 1900\"",
+   "issue": "The title makes the deck's central claim, but the page proves only half of it. Two bars show withdrawals rising. Nothing shows distribution: no region, no season, no share of supply used. The 4 billion figure comes from another source and period, and it is set beside the 6.5x with a 'so'. The reader is left to infer the link, which the house rules forbid.",
+   "fix": "Retitle to the claim the page can prove, for example 'Withdrawals grew 6.5 times from 1900 to 2017; separately, about 4 billion people face scarcity at least a month a year'. Cite source and period for each figure. If the deck keeps 'distribution', add one exhibit that shows it, such as scarcity by region or month. Otherwise drop the word.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2 title: 'Water is not running out; we are drawing it faster than it is available where people live'; slide 7 title: 'withdrawals are 6.5 times 1900'",
+   "issue": "The thesis claims withdrawals outrun availability where people live. Nothing in the deck compares withdrawals with available or renewable supply. The KPI strip puts 3,880 km3 of withdrawals beside 107,000 km3 of land rain and 4 billion people short, and the reader is left to infer a link. Two endpoints (600 and 3,880 km3) with no denominator cannot show that this is large, or that it exceeds anything. The title also says 'not running out' while the cards show 4 billion short.",
+   "fix": "Add a withdrawals-as-share-of-renewable-supply measure (or population versus per-capita split) on slide 7 and cite it on slide 2. Until it is sourced, retitle slide 2 to the claim the numbers support: 'Water is not lost, but withdrawals are 6.5 times 1900 and about 4 billion people face scarcity for a month a year (separate measures)'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 1 title: 'Water is never lost, yet about 4 billion people face scarcity at least a month a year'",
+   "issue": "'yet' joins two measures with different sources, definitions and periods as if one contrasts with the other. Neither the cover nor any page proves the link. 'Never lost' is also an absolute. The deck's own slide 3 only says that no source describes water leaving the loop. The date is printed twice (subtitle and footer).",
+   "fix": "Retitle: 'Water is not lost, but withdrawals are 6.5 times 1900 levels and about 4 billion people face scarcity for at least a month a year'. Give the 4 billion its source and year in the subtitle. Delete one of the two dates.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 5 title: 'Frequent rain is no guarantee of supply: 99% of freshwater sits in slow stores' vs bullet 3: 'Groundwater residence runs from days to millennia'",
+   "issue": "The title labels all 99% (69% ice, 30% groundwater) as 'slow'. The page's own bullet says groundwater turns over in days to millennia, so part of that store is not slow. The chart shows shares, not residence times, so it does not prove 'slow' at all. The 'only 1% is short-term storage' bullet also sits oddly beside rivers turning over in days and lakes in decades. The link from 'rain is frequent' to 'supply is not guaranteed' is asserted, not shown.",
+   "fix": "Replace the bullet list with a sorted, log-scale residence-time chart (air, rivers, lakes, groundwater range, ice sheets) beside the share bars. Retitle: 'Ice and groundwater hold 99% of freshwater and turn over in decades to millennia, while air water turns over in about 9 days'. Say 'deep groundwater' where only deep groundwater is slow.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6 title: 'Melting ice is moving stored water into the sea, and faster' vs bullet 4: 'the sources do not tie each rate to it'",
+   "issue": "The headline asserts a causal chain (melt, then sea-level rise). The slide's own fourth bullet concedes the sources do not tie the rates to warming. The left chart is total sea-level rise, which includes more than ice melt. The right chart is Greenland only, with different periods (2000-10 and 2010-18). The evidence does not measure the claim 'melting ice is moving water'. Bullet 5 and the so-what ('does not cut the supply people draw on') make an unsupported claim in the opposite direction. The briefing conditions say not to claim ice melt cuts supply, and equally nothing is shown that it does not.",
+   "fix": "Retitle to what is measured: 'Sea level is rising faster (3.7 mm a year in 2006-18 vs 1.3 in 1901-71) and Greenland's ice loss rose 53% between 2000-10 and 2010-18'. Cut or soften the 'does not cut the supply' bullet and so-what to 'this deck does not size any effect on supply'. Ask research for the ice-melt share of sea-level rise.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 vs slide 7 (titles)",
+   "issue": "Slide 2 says 'we are drawing it faster than it is available where people live', which is an overdraft claim against supply. Slide 7 says 'Scarcity is a demand and distribution problem'. The deck never shows withdrawals against renewable supply anywhere, so slide 2's claim has no evidence. Slide 7 also names a different cause. The two closing headlines disagree on what the problem is.",
+   "fix": "Pick one claim the evidence supports. Either add withdrawals as a share of renewable supply, with region and year, to slide 7 and keep the overdraft claim, or retitle slide 2 to match slide 7 (e.g. 'Most rain falls on the sea, so the 505,000 km3 global flow says little about water where people live') and drop 'faster than it is available'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 1 cover: \"Water is never lost, yet about 4 billion people face scarcity at least a month a year\"",
+   "issue": "The contrast word 'yet' joins two measures that differ in source, definition and period. It implies a link nobody has shown. The 4 billion figure carries no source, definition or year, and the 2.7 billion alternative (F31) appears nowhere.",
+   "fix": "Retitle: 'Water is never lost, but about 4 billion people face scarcity at least a month a year'. Drop 'yet'. Put the scarcity source, year and definition in a footnote. Show the 2.7 billion alternative on slide 2 or 7.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 diagram colours and boxes; slide 4 bullet 3: \"Oceans also give 434,000 km3 of evapotranspiration\"",
+   "issue": "Boxes alternate navy and grey with no legend, so colour carries no claim. The ocean flow is called 'evapotranspiration' on slides 3 and 4, but transpiration cannot occur over the ocean. The infiltration branch is described but not drawn, so the diagram does not match the text.",
+   "fix": "Colour by driver (sun-driven vs gravity-driven) and add a legend, or use one colour. Write 'evaporation' for ocean flows on slides 3 and 4. Draw infiltration as a branch to a groundwater node with arrows to rivers and the ocean.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4 bullet 3 and so-what: \"so the largest flows never touch land\"; \"the 505,000 km3 global flow is not abundance for people\"",
+   "issue": "The 'so' does not follow: ocean evaporation says nothing about land supply. 107,000 km3 is not shown to be scarce without a denominator such as per person or against withdrawals. The last bullet, 'These are averages for one period and show no trend', is a defensive caveat, and its icon is a meaningless dot.",
+   "fix": "Delete bullet 3. Replace it with land rain against land withdrawals, or per person, if the sources give it. Move the 'averages, no trend' caveat to the footnote. Use one consistent icon style, or plain numbered markers.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 title and KPI cards: \"99% of freshwater sits in slow stores\"; \"96% of all water (not freshwater) is in the oceans\"",
+   "issue": "'Slow' is an absolute label for groundwater, but the page itself says groundwater residence runs 'from days to millennia'. The 96% card is not about freshwater and distracts from the 99% message. The 1% and 9 days cards repeat what the bars and bullets already say. The residence-time evidence, from 9 days to hundreds of thousands of years, sits in bullets with no chart.",
+   "fix": "Retitle: 'Frequent rain does not refill the stores people rely on: 99% of freshwater is ice or groundwater'. Cut the 96% card. Replace the cards with a sorted log-scale range chart of residence times (air, rivers, lakes, groundwater, ice sheets). Use the figure the sources give for ice sheets; the analysis says 'tens of thousands of years or more' while the page says 'hundreds of thousands'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6 title: \"Melting ice is moving stored water into the sea, and faster\"",
+   "issue": "The exhibits show sea-level rise and Greenland loss. They do not show that melt drives total sea-level rise. The page's own bullet admits 'the sources do not tie each rate to it'. The page never says why this matters to the reader. The closing lines, 'no supply loss is claimed' and 'does not cut the supply people draw on', are defensive and unsourced. The slide also pulls away from the scarcity argument.",
+   "fix": "Narrow the title to what the charts show: 'Greenland ice loss rose 53% and sea-level rise nearly tripled between 1901-71 and 2006-18'. Make the so-what state what the shift means for readers, using only sourced facts. Cut the defensive lines. If the slide cannot link to scarcity, cut it and keep one line on slide 3.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 table: 'Argument / What it means for the reader', rows 1-4",
+   "issue": "The summary table lists four arguments but the deck has five pages of argument. Ice moves are folded into row 3 ('ice is moving to the sea'). Row 4 ends in filler, 'use and protect water with care'. The four KPI cards and the table repeat each other.",
+   "fix": "Number the table to match slides 3-7. Make each row a claim with its key number. Drop 'with care'. Say what readers should do, for example 'value and conserve water', and add an owner or a next step on slide 7.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 chart \"Global freshwater withdrawals, km3 a year\" (600 vs 3,880)",
+   "issue": "Two endpoints with no denominator. The reader cannot tell whether 3,880 km3 is large. The deck's own figures (107,000 km3 of rain on land) hint that the global ratio is small, which undercuts slide 2's 'drawing it faster than it is available'. The chart also mixes 'demand' in the title with 'withdrawals' on the chart.",
+   "fix": "Show withdrawals against renewable supply, or split the growth into population and use per person. Use 'withdrawals' in the title, the cards and the chart. If no supply denominator exists in the sources, request one and drop the 'faster than available' claim on slide 2.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 table, rows \"Use less where water is short\" / \"Protect the slow stores\"",
+   "issue": "The 'measure' column does not support the action. 'Use less where water is short' cites global withdrawals, which say nothing about where water is short. 'Protect the slow stores' cites ice 69% and groundwater 30%. Slide 6 says ice is melting, and the deck never shows people can protect ice or that groundwater is over-drawn. The column repeats numbers from earlier slides instead of giving a target or a test.",
+   "fix": "Rewrite the actions so each has a real metric. Examples: 'Cut withdrawals in regions where scarcity lasts a month or more' and 'Track groundwater drawn against refill'. If no source gives these, say 'not yet measured' and list what would be measured.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 note: \"Owners and dates are not set in the sources.\" and So-what bar \"track withdrawals against 3,880 km3 a year\"",
+   "issue": "The deck ends with no owner, no date and no threshold. 'Track against 3,880' is today's level, not a target. The close admits it has no next step.",
+   "fix": "Give three next steps with an owner type and a date, labelled as proposals, for example households, utilities and governments, each with a year. Replace 'track against 3,880' with a stated goal, or say a target has not been set and what sets it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "cover title: \"Water is never lost, yet about 4 billion people face scarcity at least a month a year\"",
+   "issue": "'yet' joins two measures that differ in source, definition and period. This is the pattern the house lessons name. 'Never lost' is also an absolute that the deck argues, not a figure.",
+   "fix": "Retitle: 'Water is never lost, but it is unevenly available: about 4 billion people face scarcity at least a month a year (UN, 2019)'. Or drop the contrast word and state the two facts separately.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6 title: \"Melting ice is moving stored water into the sea ... sea level rose 3.7 mm a year in 2006-2018 vs 1.3 in 1901-1971\"",
+   "issue": "Sea-level rise is a proxy for ice loss, so the evidence does not match the claim. The title is also overloaded. The page does not connect to the ask: slide 7 says 'protect the slow stores' without saying how ice melt matters to people. This is visible from the outline only.",
+   "fix": "Make the title one claim, such as 'Sea level rise has nearly tripled since 1901-1971 as stored ice moves to the ocean'. Use the ice-loss figures (Greenland 187 to 286 Gt a year) as the evidence. Say on slide 7 how this links to the action, or cut the link.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 left chart and the three cards",
+   "issue": "The chart is small and leaves empty space above the 1900 bar, and the 6.5x growth, the headline number, is not on the chart. In the cards the big figures are uneven in weight: '2050' is a year, not a quantity, and the text beneath each card is small and stacked on two lines. The bar chart, three cards, table, note and so-what bar all compete for attention.",
+   "fix": "Put a '6.5x' callout arrow between the bars and make the chart taller. Make the first card '4 billion people, at least a month a year' and fold 2050 into a line of text. Cut the note to one line or move it to the source line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4 bullet 3: 'Oceans also give 434,000 km3 of evapotranspiration, so the largest flows never touch land'",
+   "issue": "The conclusion contradicts slides 3 and 4. Ocean evaporation (434,000) exceeds ocean rain (398,000). The difference of about 36,000 km3 is vapour carried to land, and it feeds the 107,000 km3 of land rain. That figure is derived, not stated, and the deck does not reconcile it. 'Evapotranspiration' is also the wrong term for an ocean flow, where transpiration cannot occur. Slide 3 uses 'Evaporation and transpiration' for the same flow.",
+   "fix": "Use 'evaporation' for the ocean flow on slides 3 and 4. Replace the bullet with 'Oceans evaporate 434,000 km3 and receive 398,000; the balance moves over land'. Mark any 36,000 figure as derived (434,000 - 398,000) and reconcile it with a NASA/USGS source before use.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3 diagram, box 2 'Evaporation and transpiration / Oceans give 434,000 of 505,000 km3 a year'",
+   "issue": "The text overflows the box: the heading is clipped at the top and 'year' is cut off at the bottom. Boxes alternate navy and grey with no legend, which breaks the colour rule. The arrow from Precipitation to Runoff implies all 505,000 km3 becomes runoff, although 398,000 falls directly on the ocean. There is no land or groundwater node, although the text beside it discusses infiltration. Label '2' sits inside the box text in a way that breaks the ring's even spacing.",
+   "fix": "Resize the boxes. Colour by driver (for example sun-driven vs gravity-driven) with a legend, or use one colour. Draw precipitation splitting into 'on ocean (398,000)' and 'on land (107,000) then runoff and infiltration'. Add a land/groundwater node, or title the page as the ocean-centred simplification.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 chart note and card: '(lakes, rivers, air and biota hold the remaining 1%)'; '1% Of freshwater lakes, rivers, air, biota'",
+   "issue": "The 1% is a residual (100 - 69 - 30), presented as an itemised sum of named stores. Soil moisture and ground ice are not broken out. The 96% ocean card is not freshwater and sits in a freshwater exhibit. Ice sheets 'hundreds of thousands of years' is inconsistent with earlier analysis ('tens of thousands or more'). Pick the figure the source gives.",
+   "fix": "Relabel as 'other (remainder after ice and groundwater; sources do not itemise)'. Drop the 96% card, or move it to slide 3. State the ice-sheet residence figure exactly as the source gives it, with the source.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, title",
+   "issue": "The title joins two measures with a causal 'so': 'Scarcity is a demand and distribution problem, so value and conserve water: withdrawals are 6.5 times 1900'. The page shows only global withdrawals at two endpoints (600 and 3,880). It shows nothing on distribution. The scarcity figure (4 billion, severe, at least a month, UN 2019) differs in source, definition and period from the withdrawal series (1900 vs 2017). 'Demand' in the title is also a proxy for 'withdrawals'. The title packs three claims into two lines.",
+   "fix": "Retitle: 'Withdrawals grew 6.5 times since 1900; separately, about 4 billion people face severe scarcity for at least a month a year (UN, 2019)'. Use 'withdrawals' throughout. Put the action on the so-what line, not in the title.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, bar chart (600 vs 3,880)",
+   "issue": "Two endpoints with no denominator. A reader cannot tell whether 3,880 km3 is large against renewable supply, or whether the increase is population or per-capita use. 3,880/600 = 6.47 does tie to '6.5x', but the 600 is 'about 600' in the analysis and is shown as an exact 600 here. The 1900 figure is sourced only to 'the research file'.",
+   "fix": "Label the bar 'about 600'. Add a denominator (withdrawals as a % of renewable supply, or a population/per-capita split) if the research can supply it. Otherwise say plainly that the page shows growth, not pressure. Cite the actual dataset and publisher for 1900 and 2017.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, table 'What to do / Measure from this deck'",
+   "issue": "The 'measures' do not measure the actions. 'Use less where water is short' is measured by global withdrawals, which says nothing about where water is short. 'Protect the slow stores' is measured by 'Ice holds 69% and groundwater 30%', which is a stock share, not a metric of protection. Ice cannot be protected by water conservation, and slide 6 itself says ice is melting into the sea. 'Plan for 2050' has no owner, metric or date, and the footnote admits 'Owners and dates are not set in the sources.' The recommendation is therefore generic and untestable.",
+   "fix": "Rewrite the actions as testable, scoped statements. Cut or reword 'protect the slow stores' to 'limit groundwater drawdown', and say groundwater reaches rivers slowly while ice is not a supply people draw on. Use the same 'slow stores' wording as slide 5. Show a metric that moves per action (e.g. withdrawals in water-stressed regions). Where owners are unknown, state 'owner not yet assigned' in the row rather than in a footnote.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, so-what bar",
+   "issue": "'the loop loses no water, so the action is to cut withdrawals and protect slow stores; track withdrawals against 3,880 km3 a year'. This is a non sequitur: conserved water does not imply a cut in withdrawals. 'Track against 3,880' is the 2017 level, not a target or threshold, so it is not a measurable action.",
+   "fix": "Make the so-what follow from the evidence: 'Water is conserved but unevenly available, so scarcity is managed by how much is drawn and where.' Either add a target and date or drop 'track against 3,880'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 7 card 1 vs cover title vs card 2",
+   "issue": "The cover says 'face scarcity at least a month a year'. Card 1 says 'Short a month a year' with no qualifier, yet card 2 says 'severe scarcity' for the all-year group, so the qualifier is applied inconsistently. The scarcity severity wording is therefore not one definition across the deck. 'Nearly two-thirds of people' is also not tied to a population base or year, and 4 billion against today's world population would be about half.",
+   "fix": "Use one phrase on the cover and slide 7: 'severe water scarcity for at least one month a year (UN WWDR 2019, based on 2012-era data)'. Check the 'two-thirds' denominator against the source and state its year, or delete it.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 7, footnote and source line",
+   "issue": "Source line: 'global withdrawal series in the research file; MIT water-stress projection'. 'Research file' is not a citable source. The 2.7 billion and 2025 caveats cite 'another estimate' and 'one source' with no name. The projection is attributed to MIT while the 4 billion is from the UN. The periods mix: 1900, 2017, the scarcity survey year and 2050 are not stated side by side.",
+   "fix": "Name each source with publisher and year: the withdrawal dataset, the origin of the 2.7 billion estimate, and the origin of the 2025 date. Mark 2050 as a projection in the source line and state the base year of the 4 billion.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 6 title",
+   "issue": "The title is two lines long and breaks '2006-/2018'. It repeats numbers the chart already shows. The two '%' icons are identical.",
+   "fix": "Shorten the title to one line, as above. Use plain numbered markers instead of the repeated icon.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 3 bullet 4 and slides 3-6 footers: \"None of the sources describes water leaving the loop\"; \"as compiled in the research file\"",
+   "issue": "The bullet presents absence of evidence as a finding. The footers cite 'the research file', which a reader cannot check. The 'Branch, not exit' box repeats bullet 2 and leaves 'ocean' as an orphan word. Icons such as the footprints add nothing.",
+   "fix": "Write 'Water is conserved in the loop (USGS, NASA)'. Cite the actual source with its year on every footer. Delete the 'Branch, not exit' box or the bullet. Drop the decorative icons.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1 cover",
+   "issue": "'December 2026' appears twice, in the subtitle and again at bottom left. The lower half is empty.",
+   "fix": "Keep the date once. Put the source, or a one-line promise of the answer, in the lower area.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 source line: \"global withdrawal series in the research file\"",
+   "issue": "'Research file' is not a citation. The 2017 withdrawals figure has no named source.",
+   "fix": "Name the dataset, publisher and year for the 600 and 3,880 figures. Write units as km\u00b3.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 title ending \"6.5 times 1900\"",
+   "issue": "'6.5 times 1900' is a clipped phrase and leaves 'withdrawals' and the year to guesswork. The title also runs to two lines with a short second line.",
+   "fix": "Use 'withdrawals are 6.5 times the 1900 level' or restructure the title as above.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slide 2 title: \"Water is not running out; we are drawing it faster than it is available where people live\"",
+   "issue": "The title restates the cover and makes a claim, 'drawing faster than available', that no later page proves. The machine check asks for an executive summary. I would not add one. The cover and slide 2 already give the answer, and a seven-page read does not need a third summary. I do not confirm that check as blocking.",
+   "fix": "Narrow slide 2 to what slides 4, 5 and 7 prove, and add the one number that carries the 'now': 4 billion people.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, overall",
+   "issue": "A two-bar chart takes the left third, and the table's right-hand column repeats it ('Withdrawals 3,880 km3 a year in 2017, 6.5x 1900'). The caveat paragraph is small and grey, yet it carries the deck's main counter-argument. The 'Owners and dates' sentence reads as an apology.",
+   "fix": "Replace the duplicated table cell with a distinct measure. Give the caveat a visible 'Sources differ' box. Use the freed space for a denominator or a time series rather than two bars.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "machine checks on slides 2, 5, 6, 7",
+   "issue": "I do not confirm the 'no thesis' flag on slide 2 or the 'no recommendation' flag on slide 7 as blocking. The cover carries the governing thought, and slide 7 does have a 'What to do' table and a so-what. The weakness is that the recommendation is unsized, not that it is missing. I did not review slides 5 and 6 as pages.",
+   "fix": "Keep the thesis on the cover and make slide 2 its first proof point. Fix the slide 7 recommendation as above.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What is global freshwater withdrawal as a share of renewable freshwater supply, and how has withdrawal per person changed since 1900?",
+   "why": "The thesis that we draw water faster than it is available needs a denominator. 6.5x alone does not show pressure."
+  },
+  {
+   "question": "What are the source, year and definition behind the 4 billion (at least one month a year) and the 2.7 billion scarcity figures?",
+   "why": "The cover claim needs one defensible figure, and the conflict between them must be disclosed."
+  },
+  {
+   "question": "What fraction of observed sea-level rise comes from ice melt versus thermal expansion?",
+   "why": "Slide 6 attributes sea-level rise to melting ice, and the page itself says the sources do not tie each rate to it."
+  },
+  {
+   "question": "What are global withdrawals as a share of renewable freshwater supply, and which regions exceed a stress threshold?",
+   "why": "The deck says scarcity is about demand and distribution. It needs a denominator and a regional view to show that."
+  },
+  {
+   "question": "Which datasets and publishers give the 600 km\u00b3 (1900) and 3,880 km\u00b3 (2017) withdrawal figures?",
+   "why": "The source line says 'research file'. A named source is needed for the headline number."
+  },
+  {
+   "question": "Is there a sourced measure of groundwater drawn faster than it refills?",
+   "why": "It would support 'protect the slow stores' and slide 2's claim that we draw water faster than it is available."
+  },
+  {
+   "question": "Global withdrawals as a share of renewable freshwater, and world population in 1900 and 2017 (or per-capita withdrawals).",
+   "why": "A denominator is needed to show that 6.5x is pressure on supply, and to split population growth from per-capita use."
+  },
+  {
+   "question": "Exact source, year and population base of the '4 billion, nearly two-thirds' and '0.5 billion all year' figures, and the origin of the 2.7 billion and 2025 estimates.",
+   "why": "The deck mixes scarcity definitions and years. The 'two-thirds' does not tie to a current population base."
+  },
+  {
+   "question": "Dataset name and publisher for the 600 (1900) and 3,880 km3 (2017) withdrawal series.",
+   "why": "'Research file' is not a citable source, and 'about 600' is an estimate."
+  }
+ ],
+ "scores": {
+  "partner": 5.55,
+  "md": 5.43
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

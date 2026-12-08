@@ -1,0 +1,250 @@
+[
+ {
+  "node": "0",
+  "title": "Water is never lost, yet about 4 billion people face scarcity at least a month a year",
+  "intent": "argument",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "cover",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "cover",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "0.1",
+  "title": "No water is lost, but demand is 6.5 times its 1900 level and 4 billion face scarcity",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": null,
+  "pattern": "summary",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "executive_summary",
+  "confidence": 1.0,
+  "why": [
+   "fixed page"
+  ],
+  "alternatives": []
+ },
+ {
+  "node": "1.1",
+  "title": "Water circulates in one closed loop of five steps, so it is reused, not used up",
+  "intent": "process",
+  "intent_from": "storyline",
+  "form": "process",
+  "pattern": "process:steps",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "process steps",
+  "confidence": 0.7,
+  "why": [
+   "process fits process steps (0.90) (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "roadmap",
+    "kind": null,
+    "annotations": [],
+    "label": "Roadmap",
+    "visual": "roadmap",
+    "pattern": "timeline:roadmap",
+    "arch": "grid",
+    "why": "process fits roadmap (0.35) (the storyline's own choice)"
+   },
+   {
+    "form": "layout:process_flow",
+    "kind": null,
+    "annotations": [],
+    "label": "Process flow",
+    "visual": "layout:process_flow",
+    "pattern": "layout:process_flow",
+    "arch": "layout",
+    "why": "process fits built-in layout (process flow) (0.70)"
+   }
+  ]
+ },
+ {
+  "node": "1.2",
+  "title": "Only a fifth of the 505,000 km3 of yearly rain falls on land, where people live",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "chart_panel",
+  "pattern": "chart:2/3+panel",
+  "kind": "bar",
+  "annotations": [
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with its takeaway beside it",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with big figures beside it",
+    "visual": "chart_numbers/bar",
+    "pattern": "chart+big-numbers",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures"
+   },
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+   }
+  ]
+ },
+ {
+  "node": "2.1",
+  "title": "Air water turns over in about 9 days, yet 99% of freshwater sits in ice and groundwater",
+  "intent": "part_whole",
+  "intent_from": "storyline",
+  "form": "big_numbers",
+  "pattern": "numbers:hero",
+  "kind": null,
+  "annotations": [],
+  "layout": null,
+  "label": "big numbers page",
+  "confidence": 0.7,
+  "why": [
+   "part_whole fits big numbers page (0.30)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_full",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart across the full page",
+    "visual": "chart_full/bar",
+    "pattern": "chart:full-width",
+    "arch": "grid",
+    "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+   },
+   {
+    "form": "chart_cards",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "label": "Bar chart with the argument in cards",
+    "visual": "chart_cards/bar",
+    "pattern": "chart+cards",
+    "arch": "exhibit_argument",
+    "why": "part_whole fits a bar (0.60), shown as chart with an argument in cards (the storyline's own choice)"
+   }
+  ]
+ },
+ {
+  "node": "2.2",
+  "title": "Ice is shifting to the ocean: sea-level rise ran 2.8 times faster in 2006-2018 than 1901-1971",
+  "intent": "growth",
+  "intent_from": "storyline",
+  "form": "chart_numbers",
+  "pattern": "chart+big-numbers",
+  "kind": "column",
+  "annotations": [
+   "cagr",
+   "highlight"
+  ],
+  "layout": null,
+  "label": "chart with 2-3 big figures",
+  "confidence": 0.7,
+  "why": [
+   "growth fits a column (0.95), shown as chart with 2-3 big figures (the storyline's own choice)"
+  ],
+  "alternatives": [
+   {
+    "form": "chart_panel",
+    "kind": "column",
+    "annotations": [
+     "cagr",
+     "highlight"
+    ],
+    "label": "Column chart with a growth-rate arrow",
+    "visual": "chart_panel/column",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "growth fits a column (0.95), shown as chart with its takeaway beside it"
+   },
+   {
+    "form": "chart_panel",
+    "kind": "line",
+    "annotations": [
+     "cagr",
+     "value_line"
+    ],
+    "label": "Line chart with a growth-rate arrow",
+    "visual": "chart_panel/line",
+    "pattern": "chart:2/3+panel",
+    "arch": "line_trend",
+    "why": "growth fits a line (0.80), shown as chart with its takeaway beside it"
+   }
+  ]
+ },
+ {
+  "node": "3.1",
+  "title": "Withdrawals are about 6.5 times their 1900 level, leaving 4 billion people short for a month a year",
+  "intent": "headline_numbers",
+  "intent_from": "storyline",
+  "form": "layout:kpi_metrics",
+  "pattern": "layout:kpi_metrics",
+  "kind": null,
+  "annotations": [],
+  "layout": "544fe5",
+  "label": "built-in layout (kpi metrics)",
+  "confidence": 0.4,
+  "why": [
+   "headline_numbers fits built-in layout (kpi metrics) (0.80)",
+   "hero page opens the section"
+  ],
+  "alternatives": [
+   {
+    "form": "big_numbers",
+    "kind": null,
+    "annotations": [],
+    "label": "Big numbers page",
+    "visual": "big_numbers",
+    "pattern": "numbers:hero",
+    "arch": "grid",
+    "why": "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   },
+   {
+    "form": "chart_panel",
+    "kind": "column",
+    "annotations": [
+     "cagr",
+     "highlight"
+    ],
+    "label": "Column chart with a growth-rate arrow",
+    "visual": "chart_panel/column",
+    "pattern": "chart:2/3+panel",
+    "arch": "column_trend",
+    "why": "headline_numbers fits a column (0.30), shown as chart with its takeaway beside it"
+   }
+  ]
+ }
+]

@@ -1,0 +1,934 @@
+[
+ {
+  "slide": 1,
+  "title": "Water is never lost, yet about 4 billion people face scarcit",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "Water is never lost, yet about 4 billion people face scarcit"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "The water cycle explained: where water goes, why it matters "
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "December 2026"
+   }
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "No water is lost, but demand is 6.5 times its 1900 level and",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "No water is lost, but demand is 6.5 times its 1900 level and"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia (Water cycle, Precipitation, Groundwater, "
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "6.5x"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "Withdrawals, 1900 to 2017\n600 to 3,880 km3 a year"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "People short of water\nat least one month a year"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "21%"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "Of rain falls on land\n107,000 of 505,000 km3 a year"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "69%"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Of freshwater is ice\n30% is groundwater"
+   },
+   {
+    "id": 21,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "So what: scarcity is a demand and distribution problem, not "
+   }
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Water circulates in one closed loop of five steps, so it is ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Water circulates in one closed loop of five steps, so it is "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Water cycle (2003) and Water (2001); USGS"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "3"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "1  Evaporation and transpiration\nOceans supply 434,000 of 50"
+   },
+   {
+    "id": 11,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "2  Condensation\nVapour forms clouds"
+   },
+   {
+    "id": 13,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "3  Precipitation\nWater returns to the surface"
+   },
+   {
+    "id": 15,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "4  Runoff\nFlows to rivers, usually reaching the sea"
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "5  Infiltration\nPart sinks underground and later returns via"
+   },
+   {
+    "id": 19,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Water cycle"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": "What the loop shows"
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Five linked steps feed one another and usually end at the se"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": "Infiltration and recharge are a branch of the loop, not an e"
+   },
+   {
+    "id": 29,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 31,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "text",
+    "text": "Evaporation is the engine: oceans give 434,000 of about 505,"
+   },
+   {
+    "id": 33,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 35,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 36,
+    "kind": "text",
+    "text": "Nothing in the sources describes water leaving the loop"
+   },
+   {
+    "id": 37,
+    "kind": "text",
+    "text": "So what: water is moved and reused, never made new or used u"
+   }
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "Only a fifth of the 505,000 km3 of yearly rain falls on land",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Only a fifth of the 505,000 km3 of yearly rain falls on land"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Precipitation (2003) and Water cycle (200"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Annual precipitation, km3 a year (orange = land)"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "Average annual precipitation, mm (orange = land)"
+   },
+   {
+    "id": 8,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "Land gets 107,000 km3, or 21.2% of rain; the ocean gets 398,"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "Land rain averages 715 mm against 990 mm globally, 28% lower"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Oceans also give 434,000 km3 of evapotranspiration, so the b"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "These are averages for one period; they show no trend"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "So what: the 505,000 km3 global flow is not abundance for pe"
+   }
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "Air water turns over in about 9 days, yet 99% of freshwater ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Air water turns over in about 9 days, yet 99% of freshwater "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Water (2001, freshwater shares), Water cy"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Share of global freshwater by store, % (orange = quickly ren"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "9 days"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Time in the atmosphere\n9 to 10 days in the troposphere"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "1%"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Fast freshwater\nlakes, rivers, air, biota"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "96%"
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Of all water\nis in the oceans"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Rain is frequent because air water is replaced every 9 days "
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": "But 69% of freshwater is ice and 30% is groundwater, both sl"
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": "Only 1% sits in lakes, rivers, air and living things togethe"
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": "Groundwater can stay underground over 10,000 years before le"
+   },
+   {
+    "id": 35,
+    "kind": "text",
+    "text": "So what: frequent rain does not guarantee supply; the slow s"
+   }
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "Ice is shifting to the ocean: sea-level rise ran 2.8 times f",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Ice is shifting to the ocean: sea-level rise ran 2.8 times f"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: IPCC AR6 WG1 summary via ICCI (sea level); Wikipedia"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "6"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Sea-level rise, mm a year"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "Greenland ice loss, Gt a year"
+   },
+   {
+    "id": 8,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "1"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "Each period was faster: 1.3, 1.9, then 3.7 mm a year"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "Greenland's annual loss rate rose 53% between the two period"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Total sea-level rise is about 20 cm since 1901"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Temperature in 2011-2020 was 1.09 C above 1850-1900; the sou"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "So what: stored freshwater is moving into the sea; water is "
+   }
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Withdrawals are about 6.5 times their 1900 level, leaving 4 ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Withdrawals are about 6.5 times their 1900 level, leaving 4 "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: Wikipedia, Groundwater (withdrawals; 1900 is 'probab"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "7"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Global freshwater withdrawal, km3 a year"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": "4 billion"
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Short at least a month\nnearly two-thirds of people"
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "0.5 billion"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Short all year\nsevere scarcity"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "2050"
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Projection\nover half in water-stressed areas"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Demand grew 6.5x while the cycle's total water did not chang"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": "A lower estimate exists: 2.7 billion short at least a month;"
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": "The 2050 figure is a projection; another source says 2025, s"
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": "Value and conserve water: use less where it is scarce and pr"
+   },
+   {
+    "id": 35,
+    "kind": "text",
+    "text": "So what: the cycle loses no water; the pressure comes from d"
+   }
+  ]
+ }
+]
