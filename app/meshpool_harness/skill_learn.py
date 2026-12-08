@@ -47,6 +47,7 @@ _LOCK = threading.Lock()
 _STATE: dict[str, dict] = {}
 
 
+# 0 turns off the review of whole turns that saves facts and skills (MH_SELF_LEARN); memory off also stops it
 def _on() -> bool:
     return os.environ.get("MH_SELF_LEARN", "1") != "0" and os.environ.get("MH_LEARN", "1") != "0" \
         and A.settings()["memory_on"]
