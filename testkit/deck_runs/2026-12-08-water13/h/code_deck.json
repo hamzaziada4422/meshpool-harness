@@ -1,0 +1,214 @@
+{
+ "pptx": "~/mh-deckbench-ab/water13/out/2026-12-08-water13/h/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/water13/out/2026-12-08-water13/h/work/deck_best.py",
+ "issues": [
+  [
+   3,
+   "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"
+  ],
+  [
+   7,
+   "the body is only 34% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   1,
+   "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"
+  ],
+  [
+   2,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   3,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   4,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   5,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   6,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   7,
+   "a source line cites Wikipedia: use the primary source (the company's filing or release, the agency's dataset, the study itself)"
+  ],
+  [
+   3,
+   "the figure for 'earth water' is 100% here but 0.014% on page 1: one quantity, one value, on every page"
+  ],
+  [
+   6,
+   "\"Saturation vapor pressure rises 7% per 1 \u00b0C; total vapor is expected to follow (\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   2,
+   "[synthesis] the commentary repeats what the exhibit shows. Say why it is so and what it means for the decision (the cause, the consequence, the action), not the numbers again."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   4,
+   "[synthesis] the headline only describes the data (\"Water moves at very different speeds: about 9 days in the air, 3,200 years in the ocean\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   5,
+   "[synthesis] the headline only describes the data (\"8 processes move water, and the ocean supplies 86% of global evaporation\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   6,
+   "[synthesis] the headline only describes the data (\"Each 1 \u00b0C of warming adds about 7% more vapor, which brings heavier storms and, separately\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   7,
+   "[synthesis] the deck ends without a recommendation: close on what the audience should do, the conditions it depends on and the next steps (owner and timing where the facts allow)."
+  ],
+  [
+   6,
+   "this is a cycle page and the library has cycle layouts: draw it with K.library('cycle', items, box) and use K.cycle / K.chevrons only if it returns None"
+  ],
+  [
+   0,
+   "no icon was used although the skill allows icons on some pages: place K.icon(...) on every item of those pages"
+  ],
+  [
+   7,
+   "(partner, blocking) The deck ends on a fact page, 'Textbook diagrams leave out people, while glacier loss rose 36% and farming takes 69% of withdrawals'. It has no takeaway, no 'what to do' and no next step. The question asked why this matters 'now', and the close never answers it. The title also joins two unrelated facts with 'while'. I agree with the machine check. -> Retitle slide 7 with one claim, e.g. 'The textbook loop omits people: farming takes 69% of withdrawals and glacier loss is accelerating'. Add a closing takeaway block: replace the natural-only diagram with one that shows human use and a shrinking ice store, and say what the reader should watch. Use the four billion people facing severe scarcity at least one month a year (F50) as the 'why now' number. Name an owner and date for any next step, or drop the next-steps framing and say plainly that this is an explainer."
+  ],
+  [
+   4,
+   "(partner, blocking) The title 'Water moves at very different speeds: about 9 days in the air, 3,200 years in the ocean' only describes the table. I agree with the machine check. The insight sits in the so-what box and not in the title. -> Make the title 'Rain refills the fast stores in days, but ice and deep aquifers hold water for thousands of years, out of reach'. Keep the 9-day and 3,200-year figures on the page as proof."
+  ],
+  [
+   5,
+   "(partner, blocking) The title '8 processes move water, and the ocean supplies 86% of global evaporation' is two facts and no insight. The 86% is not on the chart. The chart shows 434,000 vs 71,000 'evapotranspiration', while the title says 'evaporation'. The 71,000 is our own subtraction, which breaks the 'quote figures as written' lesson. The 8-process table ('Processes 1-4 / Processes 5-8') is a list with arbitrary column headers. It shows no flow, so '8 processes' is not proven as anything. The 70 kWh bullet belongs to a different message. -> Retitle 'The ocean is the engine room: it supplies 86% of the water that evaporates, and sunlight pays for it'. Put the 86% on the chart, either as a single stacked bar or a label on the ocean bar, and quote F31 and F32 as written. Replace the table with a simple cycle diagram of the eight processes, with arrows, the ocean as the largest node, and colour by driver with a legend. Keep the 70 kWh point only if it supports the engine-room claim, and move it into the so-what."
+  ],
+  [
+   7,
+   "(partner, blocking) The deck ends without a recommendation for the audience. The so-what reads 'replace the textbook loop with one that shows human use and a shrinking ice store, and judge water policy by it.' That is advice to diagram-makers, not to a general reader. There is no 'what you can do', no condition, and no next step. The machine check on slide 7 is right. -> Rewrite the so-what as one action for the reader, using only figures already in the deck. For example: 'Farming takes 69% of withdrawals and the ice store is shrinking, so judge water news by how much reachable water is used, not by whether the cycle runs.' Add a one-line closing strip that ties back to 0.014% and 7% per 1 \u00b0C."
+  ],
+  [
+   7,
+   "(md, blocking) The deck closes on a facts slide and carries no recommendation, next steps or 'what should you do'. The analysis's own implication ('replace the textbook loop with a picture that includes human use and a shrinking ice store') is not turned into a closing action. The title also joins two unrelated claims (diagram omissions, glacier loss and farming share) and gives a description, not a conclusion. The machine check is correct. -> Retitle slide 7 as one insight, e.g. 'Supply is already under strain: glacier loss rose 36% and farming takes 69% of withdrawals, yet textbook loops leave people out'. Add a closing block of 3 concrete takeaways (what to picture, what to watch, what to do), each tied to a figure already in the deck, with the scope and year of each figure stated."
+  ],
+  [
+   4,
+   "(md, blocking) The headline only restates two table rows. The insight sits in the so-what box ('renewal is fast only where water is already in play; the slow stores cannot be counted on within a lifetime'). 'Speed' is also the wrong word: residence time is an average dwell time (the page's own footnote), not a speed. The machine check is correct. -> Make the title the conclusion: 'Only the fast stores, air and rivers at days, renew within a lifetime; ice and deep aquifers hold water for up to hundreds of thousands to millions of years'. Keep 9 days and 3,200 years in the body."
+  ],
+  [
+   5,
+   "(md, blocking) The title describes the data and joins two messages. The eight processes are only listed in a table with no data. The chart shows only the ocean/land split. The table headers 'Processes 1-4' and 'Processes 5-8' group the processes arbitrarily. The chart is titled 'Annual evapotranspiration' while the headline says 'evaporation', and the 505,000 km3 total includes land transpiration. The machine check is correct. -> Pick one message: 'The ocean is the engine room: 434,000 of 505,000 km3 evapotranspired each year, 86%, comes from it'. Align the term 'evapotranspiration' across title, chart and bullets. Replace the 1-4 / 5-8 table with a grouping that means something (e.g. into the air, back to land, underground) or a cycle diagram with arrowheads that includes the ocean."
+  ],
+  [
+   7,
+   "(md, blocking) The deck ends without a recommendation or next steps. The 'So what' reads 'replace the textbook loop with one that shows human use and a shrinking ice store, and judge water policy by it.' That is a call to redraw a diagram. It does not tell a general audience what to do about 0.014% accessible water or 7% more vapor per \u00b0C. 'Judge water policy by it' has no owner, action or condition. I agree with the machine check. -> Make slide 7 a closing slide. Restate the thesis in numbers (0.014% accessible; about 7% more vapor per 1 \u00b0C; glacier loss from 231 to 314 Gt a year). Then give 3 concrete actions the facts support, for example judging supply by accessible storage, tracking farming's 69% share of withdrawals, and watching ice loss. Add who acts and what to watch. Use only figures already in the facts."
+  ],
+  [
+   3,
+   "(partner, major) The page proves the wrong number. The title claims 0.014% of all water, but the chart shows shares of freshwater (69%, 30%, 1%). The 0.014% is never drawn. 1% of the 3% that is fresh is about 0.03%, so the reader cannot reconcile that with 0.014%. The first KPI card, '100% All water on Earth', is filler. The last bullet, 'The 2.5-2.75% range in another source does not change the picture', is a hedge in the body text. -> Replace the chart with the nested bar the analysis called for: all water 100%, freshwater 3%, fresh and easily accessible 0.014% (14,000 km3). Delete the '100%' card. Move the 2.5-2.75% range into the source note. Add one bullet that says what 0.014% covers (lakes, rivers, shallow groundwater, whichever F27/F28 specify) so it ties to the freshwater split."
+  ],
+  [
+   4,
+   "(partner, major) A six-row text table cannot show a gap from days to hundreds of thousands of years. The ranges are not drawn, although the chart subtitle says 'ranges, not points'. Bullets 3 and 4 repeat each other and the table. The text has a typo: 'turn over over very long times'. 'Antarctic ice or deep groundwater can hold water for ten thousand years' sits awkwardly beside 'Hundreds of thousands of years' for ice sheets in the same table. The right column is half empty below the bullets. -> Draw a horizontal log-scale range bar chart, from days to millions of years, with the ocean and the atmosphere highlighted. Sort it by duration. Keep F22 and F23 ranges as written. Drop the ten-thousand-year bullet, which clashes with the F22 ice-sheet figure in the table. Cut to two bullets and fix 'over over'."
+  ],
+  [
+   6,
+   "(partner, major) The title says 'drier land', but the source says increased evaporation 'contributes to drying over some land areas'. The title overstates it. The chart shows only the vapor capacity rise, so the storms and drying effects have no exhibit. It extends a 1 \u00b0C source figure to +2 \u00b0C and +3 \u00b0C by compounding, which is our own arithmetic, and the page does not say it is illustrative. The navy and orange bars carry no meaning. The bullet 'The regional pattern is not given in the sources' admits a gap on the face of the page. There is dead space between the two effect blocks. -> Retitle 'Each 1 \u00b0C of warming adds about 7% more vapor: heavier storms in some places, drier soils in others'. Use the chart label 'Illustrative: 7% compounded per \u00b0C'. Colour all bars one colour except the +1 \u00b0C bar, which is the sourced figure. Cut the regional-pattern bullet and put it in a footnote. Tighten the vertical spacing so the two effect blocks sit together or have an icon each."
+  ],
+  [
+   2,
+   "(partner, major) The summary repeats every number three times: the table, the KPI cards and the so-what. The 'Key number' column duplicates the cards. The title is a list of three facts ('Water is never used up, yet only 0.014% is reachable, warming adds 7% more vapor per 1 \u00b0C, and diagrams omit people'), not one answer. The machine check that the deck has no thesis up front is wrong, because this is the summary page. But the page is too busy to read as an answer. 'farming takes most withdrawals' has no year or scope on the page. The row order (reach, move, warming, diagrams) does not match slides 3-7. -> Retitle with the single answer: 'The water cycle keeps running, but only 0.014% of water is reachable and warming is shifting where it falls'. Delete the four KPI cards or the 'Key number' column, not both. Re-order the rows to match the slide order. Add 'global, 2007' to the 69% farming figure."
+  ],
+  [
+   7,
+   "(partner, major) The title joins two unrelated claims with 'while': 'Textbook diagrams leave out people, while glacier loss rose 36% and farming takes 69% of withdrawals'. Diagrams omitting people, glacier loss and farming's share are three separate points, and the title proves none of them. The title also wraps and leaves 'withdrawals' alone on line two. -> Pick one message: 'People already draw 69% of withdrawals for farming while the ice store shrinks, and no textbook loop shows it.' Shorten it so it fits on one line, or break it so line two has more than one word."
+  ],
+  [
+   7,
+   "(partner, major) The loop misstates how water moves. It runs evaporation to rain and snow to ice store to rivers and groundwater to human use and back to evaporation. Ice is shown as the only route from rain to rivers. The ocean is missing as a store, and human use feeds evaporation directly. This is the 'dominant node missing, flows drawn as they do not run' error the house lessons warn about. The page tells people to fix textbook diagrams and then draws a worse one. -> Redraw with the ocean as the largest store. Show precipitation splitting to ocean, ice and land. Show rivers and groundwater feeding human use and also the ocean. Draw human withdrawals as a branch off rivers and groundwater, not as a step before evaporation. Add 'ocean' and keep every arrow a real link."
+  ],
+  [
+   7,
+   "(partner, major) The boxes alternate navy and grey with no legend, so colour carries no claim. 'Water cycle with people' floats in the middle of the loop like a stray caption. The right column ends at about 60% of the page height, leaving a blank block above the so-what bar. Number boxes are different heights from the bullets, so the two halves do not align. -> Colour the human-use and shrinking-ice boxes in the accent colour and the natural flows in grey, and add a three-item key. Move the diagram label to a heading above the exhibit. Make the diagram the full page height, or add a small bar next to the bullets showing 69% farming versus other uses, so the right side is filled with evidence."
+  ],
+  [
+   7,
+   "(partner, major) The text repeats numbers already in the diagram: 'Loss 231 to 314 Gt a year' and 'Farming takes 69%' appear in both boxes and bullets, with no comment on what they mean. 'Glacier loss rose 36 \u00b1 10% to 314 Gt a year, a record 548 \u00b1 120 Gt in 2023; 14 of 19 regions lost more' is a data dump. The '14 of 19 regions' figure is not in the facts I was given. The 69% is a 2007 figure on a page about 'now', and the sources include Wikipedia. -> Keep one bullet per message and say what each means. Cut or source '14 of 19 regions'. Add 'in 2007' to the 69% wherever it appears. Replace Wikipedia with the primary sources behind the withdrawal and scarcity figures. Ask research for the primary source for the 69%."
+  ],
+  [
+   7,
+   "(partner, major) 'About 4 billion people face severe scarcity at least one month a year' is the strongest 'why now' fact in the deck. It is a trailing bullet with no visual and no link to the diagram or the thesis. -> Make it the lead number on the page, large, and tie it to the 0.014% accessible figure."
+  ],
+  [
+   0,
+   "(partner, major) The machine checks are largely right. Slide 4 is 'Water moves at very different speeds: about 9 days in the air, 3,200 years in the ocean'. Slide 5 is '8 processes move water, and the ocean supplies 86% of global evaporation'. Both describe the exhibit and neither says what it means for the reader. I treat them as major, not blocking, because the numbers are in the titles and the thesis is on the cover. -> Slide 4: 'Water leaves the air in 9 days but stays 3,200 years in the ocean, so most of it is out of play for people.' Slide 5: 'The ocean supplies 86% of evaporation, so the engine that refills supply starts at sea, not in our rivers.'"
+  ],
+  [
+   0,
+   "(md, major) The headline figure is never reconciled. 14,000 km3 equals 0.014% only if total water is about 100 million km3. A reader who knows total water is of the order of a billion km3 will not see these tie. The deck's own shares do not bridge either: 3% fresh x 1% in lakes, rivers, air and life is 0.03%, against 0.014% 'easily accessible', and the page gives no derivation. This is the number on the cover, so it must tie. -> Add a one-line bridge on slide 3 from total water to 14,000 km3 to 0.014%, naming the source and definition of 'easily accessible'. If the two figures come from different sources, say so and quote one consistently."
+  ],
+  [
+   3,
+   "(md, major) The title's claim, 0.014% of all water, is shown only as a card. The chart shows a different measure (split of freshwater, 69/30/1). The analysis asked for a nested bar (all water, freshwater, accessible). The 0.014% cannot be seen against 100% and 3%. The bullet 'The 2.5-2.75% range in another source does not change the picture' is asserted with no check. -> Replace the cards with a nested or stacked bar (100% / 3% / 0.014%, on a log scale or with a call-out) and keep the freshwater split as a secondary exhibit. Replace the last bullet with the actual comparison, e.g. 'at 2.5-2.75% the accessible share moves from X to Y'. Only use figures that are in the sources."
+  ],
+  [
+   4,
+   "(md, major) The residence times span days to millions of years and are shown in a text table, so the contrast is not visible. The table is not ordered: 'Deep aquifers: Up to millions of years' sits above 'Continental ice sheets: Hundreds of thousands of years'. The highlighted rows (atmosphere, ocean, ice sheets) have no stated meaning. The subtitle says 'ranges, not points' but half the rows are points. The bullet 'Antarctic ice or deep groundwater can hold water for ten thousand years' looks inconsistent with 'hundreds of thousands' and 'millions' in the same table. There is also a typo: 'turn over over very long times'. -> Draw a log-scale horizontal bar chart with ranges, sorted by time. Highlight only the contrasts the title needs. Reword the 10,000-year bullet as 'at least' or drop it. Fix the typo."
+  ],
+  [
+   2,
+   "(md, major) This is the executive summary, but its title is a list of three facts, not the answer. The thesis sits in the small 'So what' box. The machine check overstates the gap, since the cover and the so-what do carry a thesis, but the summary page should say it in its headline. The table's 'farming takes most withdrawals / 69% farming' has no year or scope on this page (the analysis shows 2007 data). -> Retitle as the answer: 'The cycle never stops, but only 0.014% of water is reachable and each 1 \u00b0C adds about 7% more vapor, so the strain is on supply and timing, not the loop'. Add the year and scope to the 69%."
+  ],
+  [
+   6,
+   "(md, major) The machine check calls this descriptive, but the title does carry a causal claim, so I do not call it blocking. There are three real problems. First, the title says 'drier land' while the body says 'drying over some land areas' and 'The regional pattern is not given in the sources'. The title overstates. Second, the chart is labelled 'Vapor capacity index' (saturation) while the title says '7% more vapor'. Total vapor is 'medium confidence', and the chart does not say so. Third, the +2 and +3 \u00b0C bars (114.5, 122.5) are compounded by us, not sourced. No warming scenario links 1-3 \u00b0C to anything the audience will face. -> Title: 'Each 1 \u00b0C adds about 7% more vapor capacity, so storms get heavier; drying over some land is a separate effect'. Rename the chart 'Saturation vapor capacity index' and add 'medium confidence' for total vapor. Label +2 and +3 \u00b0C as an illustration, or cite a scenario for them."
+  ],
+  [
+   0,
+   "(md, major) The evidence base is Wikipedia ('Wikipedia Water scarcity', 'IPCC AR6 via Wikipedia Water vapor', 'Wikipedia Residence time'). 'Nature 2025 glacier study' has no authors or title. No source line gives a year, apart from WMO (2022). A client or board would not accept a secondary encyclopedia for 0.014%, 69% or 3,200 years. The 69% farming figure comes from 2007, and the deck is dated December 2026. -> Cite the primary sources behind each figure (USGS, IPCC AR6, WMO, the named glacier paper with authors, journal and year) and give a year for every figure. Flag the 2007 withdrawal data as dated, or replace it with a newer figure."
+  ],
+  [
+   7,
+   "(md, major) The title joins three unrelated facts with 'while' and does not say what they mean together. 'Glacier loss rose 36%' is wrong as written: the fact is that the loss RATE rose 36 \u00b1 10% between 2000-2011 and 2012-2023. 'Farming takes 69%' carries no year, and the data is from 2007 in a deck dated December 2026. -> Retitle with one insight, for example 'People are now the missing term in the water cycle: farming takes 69% of withdrawals (2007) and ice loss accelerated 36% to 314 Gt a year'. Put the periods and the 2007 year in the title or a footnote."
+  ],
+  [
+   7,
+   "(md, major) The diagram breaks the house lessons on process diagrams. The ocean, the dominant store and source, is not a node, yet box 1 says '86% from the ocean'. Box 5 'Human use' links straight back to 'Evaporation', which no fact supports. Boxes alternate dark navy and grey with no legend, so the colour means nothing. 'Water cycle with people' is a label floating in the middle. The page criticises textbook loops and then offers another simple loop. It shows no human abstraction or return flow and no scale for the ice loss. -> Add an ocean node. Redraw only the links the facts support. Show human withdrawal as a branch off rivers/groundwater, not as a step in the loop. Colour natural versus human-driven boxes and add a key. Put the 69% and the 231-to-314 Gt figures on the relevant arrows or boxes."
+  ],
+  [
+   7,
+   "(md, major) '14 of 19 regions lost more' has no fact id in the analysis (F45 and F46 give only the rates and the 2023 record). The 2000-2011 and 2012-2023 baselines are not stated, and 231 in box 3 is not tied to a period. The 548 Gt record is a single year, shown next to a 12-year average, so the two are not comparable as shown. -> Cite the source for '14 of 19 regions' or delete it. State the periods ('2000-2011: 231 Gt/yr; 2012-2023: 314 Gt/yr'). Label 548 Gt as a single-year figure."
+  ],
+  [
+   7,
+   "(md, major) The sources for the 69% farming share and the '4 billion people' figure are Wikipedia pages, which a board would not accept. The 2007 withdrawal data is stale. '4 billion people face severe scarcity at least one month a year' has no date or definition on the page. -> Replace them with the primary source (the original water-footprint or scarcity study) or a current FAO/UN figure. If 2007 is the latest, flag it as dated on the page. Give the year and definition for the 4 billion."
+  ],
+  [
+   4,
+   "(md, major) The headline describes the data. The insight in the analysis, that water in slow stores is effectively out of play for people, is not in the title. I agree with the machine check. I have not seen the body, but the title does not prove an implication. -> Retitle, for example 'Water in the air is renewed in about 9 days, but ocean and ice stores take 3,200 years or more, so most water is out of play'. Show ice and aquifers as ranges from F22 and F23."
+  ],
+  [
+   5,
+   "(md, major) The headline is two facts joined by 'and' and says nothing about what they mean. I agree with the machine check. The 86% should be quoted as stated in F32. The 434,000 of 505,000 km3 working gives 85.9%. -> Retitle with the implication, for example 'The cycle is more than a loop: eight processes move water, and the ocean is the engine room at 86% of evaporation'. Quote F32 directly and show the eight processes on the page."
+  ]
+ ],
+ "calls": 2,
+ "score": 3.5599999999999996,
+ "usage": {
+  "library_layouts": [],
+  "icons": [],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 7
+ }
+}
