@@ -1,13 +1,13 @@
 ---
 name: anthropic-pptx
-description: "Reading or editing an EXISTING deck or template; a new deck goes to make_deck. Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx or .potx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates (.potx), layouts, speaker notes, or comments. Trigger whenever the user mentions \"deck,\" \"slides,\" \"presentation,\" or references a .pptx or .potx filename, regardless of what they plan to do with the content afterward. If a .pptx or .potx file needs to be opened, created, or touched, use this skill."
+description: "Creating, reading or editing decks with pptxgenjs or XML (dense action-title slides per Meshpool rules). Use this skill any time a .pptx or .potx file is involved in any way — as input, output, or both. This includes: creating slide decks, pitch decks, or presentations; reading, parsing, or extracting text from any .pptx or .potx file (even if the extracted content will be used elsewhere, like in an email or summary); editing, modifying, or updating existing presentations; combining or splitting slide files; working with templates (.potx), layouts, speaker notes, or comments. Trigger whenever the user mentions \"deck,\" \"slides,\" \"presentation,\" or references a .pptx or .potx filename, regardless of what they plan to do with the content afterward. If a .pptx or .potx file needs to be opened, created, or touched, use this skill."
 license: Complete terms in LICENSE.txt
 ---
 
 > **Meshpool overrides (read first; they win over everything below).**
-> 1. A NEW deck the user asks for goes to Meshpool's own engine (make_deck (the forge engine)); this skill is for reading and editing an existing .pptx or template. The user's own instructions win over this skill.
+> 1. Build the deck yourself with this skill's methods (pptxgenjs, thumbnails and render checks) or with make_deck; either way the deck rules below win. The user's own instructions win over this skill.
 > 2. LibreOffice: never start your own. `soffice` on your PATH is Meshpool's shared instance; `scripts/office/soffice.py` here only forwards to it. 
-> 3. Quality bar: the MD standard in `ask_md` ("Brief for: <request>") applies to every file: answer first, every figure sourced, totals tie, no placeholders.
+> 3. Quality bar: the MD standard applies to every file (answer first, every figure sourced, totals tie, no placeholders). Meshpool checks the file when you finish and the MD may send fixes back: fix them, but a file always comes out. If a check or the MD cannot run, finish and deliver anyway, and say what was not checked.
 > 4. Deck rules that WIN over the design advice below: slides are dense reading documents (text, data and charts, not sparse); every title is a full-sentence action title stating the conclusion, so the 36-44pt title size and "no plain text slides" advice do not apply to decks Meshpool builds; build the dot-dash outline first (dots = action titles, dashes = supporting facts). Keep the layout, font and chart-label consistency rules.
 
 # PPTX creation, editing, and analysis

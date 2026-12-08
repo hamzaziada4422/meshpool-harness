@@ -4,9 +4,9 @@ description: Guide users through a structured workflow for co-authoring document
 ---
 
 > **Meshpool overrides (read first; they win over everything below).**
-> 1. A NEW document the user asks for goes to Meshpool's own engine (make_document); this skill is for co-writing a long document with the user, draft by draft. The user's own instructions win over this skill.
+> 1. Use this skill's workflow directly. The user's own instructions win over this skill.
 > 2. LibreOffice: never start your own. `soffice` on your PATH is Meshpool's shared instance; `scripts/office/soffice.py` here only forwards to it. 
-> 3. Quality bar: the MD standard in `ask_md` ("Brief for: <request>") applies to every file: answer first, every figure sourced, totals tie, no placeholders.
+> 3. Quality bar: the MD standard applies to every file (answer first, every figure sourced, totals tie, no placeholders). Meshpool checks the file when you finish and the MD may send fixes back: fix them, but a file always comes out. If a check or the MD cannot run, finish and deliver anyway, and say what was not checked.
 
 
 # Doc Co-Authoring Workflow
