@@ -209,3 +209,25 @@ def test_tool_runs_and_saves(monkeypatch, tmp_path):
     msg, err = S.research_pack("Autodesk", ticker="ADSK", country="US", currency="USD")
     assert not err and "consensus_target" in msg and (tmp_path / "research" / "ADSK" / "research_pack.json").exists()
     assert "7150" in msg or "7,150" in msg or "revenue" in msg
+
+
+def test_market_view_blends_three_views_with_weights_and_sources():
+    txt = ("The global design software market is expected to grow at a CAGR of 8.5% from 2026 to 2031. "
+           "The industry was valued at $12 billion in 2025.")
+    ms = RP.read_market(txt, "https://r.example/m", "r.example", "2026-10-01", "Prepackaged Software")
+    assert {f.kind for f in ms} == {"cagr", "size"} and [f for f in ms if f.kind == "cagr"][0].value == 0.085
+    p = RP.build("Autodesk", ticker="ADSK", country="US", currency="USD", industry="Services-Prepackaged Software", sources=sources(), today=TODAY)
+    for f in ms:
+        p.add(f)
+    p.add(RP.Fact("financials", "Revenue", url="u", kind="revenue", value=7000.0, period="2026-01-31", unit="m", tier=1))
+    mv = p.market_view()
+    a = mv["answers"]
+    assert a and 0.0 < a["market_cagr"] < 0.12 and len(a["market_cagr_source"]) > 60
+    assert a["revenue_method"].startswith("SaaS") and "top-down" in a["market_triangulation"]
+    assert abs(sum(v["w"] for v in mv["views"]) - 1) < 1e-9 and len(mv["views"]) == 3
+
+
+def test_market_view_refuses_to_blend_fewer_than_two_views():
+    p = RP.Pack("X", built="2026-12-08")
+    mv = p.market_view()
+    assert mv["answers"] is None and mv["why"]
