@@ -155,7 +155,31 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
         if k.endswith("_source") and isinstance(v, str):      # where a figure came from: shown beside it on Inputs
             out[k] = v.strip()
             continue
-        if k in ("revenue_method", "market_triangulation") and isinstance(v, str):
+        if k in ("peer_multiples", "precedents") and isinstance(v, list):
+            good = []                    # researched peers or deals: each needs a name, a multiple and a source with a date
+            for d in v:
+                x = d if isinstance(d, dict) else {}
+                m = _num(x.get("ev_ebitda"))
+                nmx = str(x.get("name") or x.get("target") or "").strip()
+                if m is None or not 0.5 <= m <= 80 or not nmx or len(str(x.get("source") or "").strip()) < 12:
+                    drop(k, "each entry needs a name, ev_ebitda between 0.5 and 80, and a source with a date")
+                    continue
+                good.append({**x, "ev_ebitda": m})
+            if good:
+                out[k] = good
+            continue
+        if k in ("price_range_52w", "broker_targets") and isinstance(v, dict):
+            lo, hi = _num(v.get("low")), _num(v.get("high"))
+            if lo is None or hi is None or lo <= 0 or hi < lo or len(str(v.get("source") or "").strip()) < 12:
+                drop(k, "give low and high (low at most high) and a source with a date")
+            else:
+                med = _num(v.get("median"))
+                out[k] = {"low": lo, "high": hi, **({"median": med} if med else {}), "source": str(v["source"]).strip()}
+            continue
+        if k == "method_weights" and isinstance(v, dict):
+            out[k] = {a: float(b) for a, b in v.items() if a in ("dcf", "multiples", "precedents") and _num(b) is not None and 0 <= _num(b) <= 1}
+            continue
+        if k in ("revenue_method", "market_triangulation", "primary_method", "primary_method_reason") and isinstance(v, str):
             out[k] = v.strip()          # why this build for this business; top-down vs bottom-up vs consensus, in words
             continue
         if k == "market_cagr":

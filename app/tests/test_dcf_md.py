@@ -486,13 +486,13 @@ def test_the_builder_gets_the_masterclass_once_and_the_short_brief_after(monkeyp
     monkeypatch.setenv("MESHPOOL_PROJECT", str(tmp_path))
     O._MASTER_SEEN.clear()
     first = O._masterclass_once(dcf_md)
-    assert "DCF playbook" in first and "What MDs send back" in first and "House rules" in first
+    assert "DCF playbook" in first and "Mistakes MDs send back" in first and "House rules" in first
     again = O._masterclass_once(dcf_md)
-    assert "DCF playbook" not in again and "House rules" in again
+    assert "phase by phase" not in again and "House rules" in again
     monkeypatch.setenv("MH_DCF_MASTERCLASS", "0")
     O._MASTER_SEEN.clear()
     assert "DCF playbook" not in O._masterclass_once(dcf_md)
-    assert len(dcf_md.masterclass().split()) < 5000
+    assert len(dcf_md.masterclass().split()) < 8000
 
 
 def test_researched_statements_in_millions_are_scaled_once_and_a_wrong_scale_fails_m23(tmp_path, monkeypatch):
@@ -721,3 +721,42 @@ def test_the_router_gives_the_greenfield_spec_to_a_new_project_and_the_listed_sp
     assert not dcf_md.is_greenfield("Build a DCF valuation of Autodesk (ADSK)")
     assert "Sources and Uses" in dcf_md.masterclass("greenfield project finance model")
     assert "Summary (first tab)" in dcf_md.masterclass("DCF of Autodesk")
+
+
+@lo
+def test_researched_peers_and_deals_build_the_multiples_tabs_and_the_weighted_summary_so_m36_passes(scanned, tmp_path):
+    import copy
+    from engines.sheets import scanned as SN
+    from engines.sheets.qa import recalc_values
+    from engines.valuation import dcf_md
+    import test_valuation_engine as TV
+    assert _status(dcf_md.grade(scanned["vp"]["path"]))["structure"] == "fail"       # no peers given: the gap is named
+    mp = pytest.MonkeyPatch()
+    for k, v in OFFLINE.items():
+        mp.setenv(k, v)
+    try:
+        fin = copy.deepcopy(TV._report())
+        fin.currency = "USD"
+        ans = {"peer_multiples": [{"name": "Adobe", "ev_ebitda": 22.0, "source": "Bloomberg, EV/EBITDA LTM, 4 Dec 2026"},
+                                  {"name": "Intuit", "ev_ebitda": 21.0, "source": "Bloomberg, EV/EBITDA LTM, 4 Dec 2026"},
+                                  {"name": "Autodesk", "ev_ebitda": 19.0, "source": "Bloomberg, EV/EBITDA LTM, 4 Dec 2026"}],
+               "precedents": [{"target": "Figma", "date": "2022-09", "ev_ebitda": 30.0, "source": "Adobe press release, 15 Sep 2022"}],
+               "method_weights": {"dcf": 0.5, "multiples": 0.3, "precedents": 0.2},
+               "price_range_52w": {"low": 150.0, "high": 310.0, "source": "Exchange data, 52 weeks to 4 Dec 2026"},
+               "broker_targets": {"low": 215.0, "median": 310.0, "high": 370.0, "source": "Yahoo Finance analyst targets, 7 Dec 2026"},
+               "primary_method": "DCF", "primary_method_reason": "DCF primary because the company is mid-expansion and multiples miss it"}
+        peers = {"exit_multiple": 4.8, "_why": {"exit_multiple": "Given by the user, sourced: peer median EV/EBITDA, Adobe 22.0x "
+                 "Intuit 21.0x Autodesk 19.0x, Nov 2026, Bloomberg; haircut for a smaller peer"}}
+        out = SN.build_dcf(fin, tmp_path / "mult.xlsx", assumptions=peers, market={
+            "valuation_date": "2025-06-30", "country": "United States", "industry": "Software (System & Application)", "answers": ans})
+    finally:
+        mp.undo()
+    g = dcf_md.grade(out["path"])
+    assert _status(g)["structure"] == "pass", dcf_md.report(g)
+    assert _status(g)["football_complete"] == "pass" and _status(g)["primary_method"] == "pass", dcf_md.report(g)
+    v = recalc_values(out["path"])
+    assert "Multiples" in v.sheetnames and "Precedents" in v.sheetnames
+    nm = {k.lower(): d.attr_text for k, d in v.defined_names.items()}
+    assert {"mv_per_share", "pt_per_share", "weighted_value"} <= set(nm)
+    errs = [(ws.title, c.coordinate, c.value) for ws in v.worksheets for r in ws.iter_rows() for c in r if isinstance(c.value, str) and c.value.startswith("#")]
+    assert not errs, errs

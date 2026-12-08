@@ -1,5 +1,8 @@
 # Sheet-by-sheet content spec: valuation of a listed company
 
+The sheet list of the DCF playbook (dcf_playbook.md) wins over this page: Cover, Inputs, Hist_IS/BS/CF, Notes, Market, Revenue,
+Costs, WC, PPE, Debt, Tax_Equity, IS, BS, CF, WACC, DCF, Bridge, Comps, Precedents, Sens, Checks, Output. Adapt to the company.
+
 A guide to what each sheet holds and the checks that prove it is complete. Build freely to it; the reviewer checks against it.
 Names and order may differ; the contents may not.
 
