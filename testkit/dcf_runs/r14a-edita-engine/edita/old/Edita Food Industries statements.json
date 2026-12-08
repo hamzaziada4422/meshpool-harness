@@ -1,0 +1,51 @@
+{
+ "source": "Edita FY2025 Earnings Release, 11 Mar 2026 (https://irfiles.technologyverse.com/efid/Edita-4Q2025-Earnings-Release-E-FINAL.pdf); 3Q2026 Earnings Release, 15 Nov 2026 (https://irfiles.technologyverse.com/efid/Edita-3Q2026-Earnings-Release-E-v2.pdf); statements from stockanalysis.com/quote/egx/EFID/financials, EGP million, one consistent basis for 2023-2025",
+ "years": {
+  "2023": {
+   "revenue": 12126,
+   "gross_profit": 3915,
+   "operating_income": 1993,
+   "pretax_income": 2050,
+   "income_tax": 525,
+   "net_income": 1525,
+   "da": 283,
+   "capex": 572,
+   "inventory": 1867,
+   "receivables": 160,
+   "payables": 801,
+   "cash": 1356
+  },
+  "2024": {
+   "revenue": 16147,
+   "gross_profit": 4974,
+   "operating_income": 2238,
+   "pretax_income": 2164,
+   "income_tax": 641,
+   "net_income": 1523,
+   "da": 374,
+   "capex": 1201,
+   "inventory": 3034,
+   "receivables": 338,
+   "payables": 924,
+   "cash": 1324
+  },
+  "2025": {
+   "revenue": 20915,
+   "gross_profit": 7161,
+   "operating_income": 3679,
+   "pretax_income": 3704,
+   "income_tax": 1008.5,
+   "net_income": 2521,
+   "da": 478,
+   "capex": 1020,
+   "inventory": 2315,
+   "receivables": 358,
+   "payables": 1515,
+   "cash": 4741,
+   "short_debt": 1622,
+   "long_debt": 2887,
+   "lease_liab": 529,
+   "nci": 368
+  }
+ }
+}
