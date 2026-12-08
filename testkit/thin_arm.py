@@ -30,6 +30,11 @@ You have one tool, run_python(code): it runs python3 in the working folder and r
 files. python-pptx, openpyxl, python-docx, matplotlib and LibreOffice (soffice --headless) are installed. Our own
 libraries are importable from the repo (sys.path already has it): engines.forge (decks, charts, icons, slide library),
 engines.sheets (workbook checks), engines.valuation. Use them where they help; plain python-pptx/openpyxl is fine.
+Method (do not skip): (1) research first and write facts.json with `from testkit.arms.thinlib import Facts` (repo on the
+path): every number goes in with its source (document and page, or URL); (2) build the workbook from facts.json by one
+script, a tab from a spec each, then `check_workbook` (it raises on an empty tab or an error cell: fix it before you
+answer); (3) a deck or memo reads every number from facts.json or the workbook through facts.text(...), you never type a
+figure into slide text yourself, and `check_deck_numbers` must pass; (4) render and look at the result.
 Rules: every number has a source you name in the file; no placeholder text; Excel models use live formulas, recalculate
 with LibreOffice and have no error cells; decks use full-sentence action titles, dense slides, one idea per slide;
 open the result (render a deck to PDF/PNG, recalculate a workbook) and fix what is wrong before you answer. Say what the
