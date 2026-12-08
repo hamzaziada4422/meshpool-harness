@@ -59,7 +59,8 @@ def report() -> dict:
         d = by.setdefault(s["kind"], {"count": 0, "secs": 0.0})
         d["count"] += 1
         d["secs"] = round(d["secs"] + s.get("secs", 0), 2)
-    return {"total_s": round(elapsed(), 2), "budget_s": _T["budget"], "cut": list(_T["cut"]), "steps": steps,
+    return {"total_s": round(elapsed(), 2), "budget_s": _T["budget"], "cut": list(_T["cut"]),
+            "timeouts": list(_T.get("timeouts", [])), "steps": steps,
             "by_kind": by}
 
 
@@ -70,3 +71,53 @@ def write(out: Path) -> dict:
     except OSError:
         pass
     return rep
+
+
+# MH_DECK_CALL_S: seconds one model call inside a deck build may take (default 240) before it is abandoned, retried
+# once, and then fails with a clear message. The client alone may wait out rate limits for 30 minutes and retry 25 times.
+DEFAULT_CALL_S = 240
+
+
+class TimedOut(RuntimeError):
+    pass
+
+
+class GuardedClient:
+    """The build's client with a hard deadline on every chat call: one retry, then TimedOut (a RuntimeError, so every
+    caller's existing failure handling applies). Other attributes pass straight through."""
+
+    def __init__(self, inner, call_s: float | None = None):
+        self._inner = inner
+        self._call_s = call_s
+
+    def __getattr__(self, name):
+        return getattr(self._inner, name)
+
+    def chat(self, **kw):
+        import contextvars
+        import threading
+        limit = self._call_s if self._call_s is not None else float(os.environ.get("MH_DECK_CALL_S") or DEFAULT_CALL_S)
+        if not limit:
+            return self._inner.chat(**kw)
+        last = None
+        for attempt in (1, 2):
+            box: dict = {}
+            ctx = contextvars.copy_context()
+
+            def run():
+                try:
+                    box["r"] = ctx.run(self._inner.chat, **kw)
+                except BaseException as e:  # noqa: BLE001 - handed back to the caller's thread
+                    box["e"] = e
+            t = threading.Thread(target=run, daemon=True, name="deck-model-call")
+            t.start()
+            t.join(limit)
+            if "r" in box:
+                return box["r"]
+            if "e" in box:
+                raise box["e"]
+            last = f"{kw.get('model')} did not answer within {limit:.0f}s"
+            if _T is not None and _T:
+                _T.setdefault("timeouts", []).append({"model": str(kw.get("model")), "attempt": attempt,
+                                                      "task": str(kw.get("task_id") or ""), "at": round(elapsed(), 1)})
+        raise TimedOut(f"{last} (twice); the step was skipped, not waited for (MH_DECK_CALL_S)")

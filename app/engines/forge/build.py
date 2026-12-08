@@ -2799,6 +2799,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     out.mkdir(parents=True, exist_ok=True)
     from engines.forge import timeline as TLN
     TLN.begin()
+    client = TLN.GuardedClient(client)              # every model call has a deadline: one retry, then a clear failure
     facts = facts_from_brief(brief) + [dict(f) for f in extra_facts or []]
     start = Path(os.environ["FORGE_START_FROM"]) if os.environ.get("FORGE_START_FROM") else None
     if start:                     # build on a previous run: its facts, storyline and slides; only the review loop runs

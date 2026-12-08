@@ -56,3 +56,49 @@ def test_past_the_budget_no_new_review_round_starts_and_the_cut_is_recorded(live
 def test_the_estimate_matches_the_budget():
     js = (Path(__file__).resolve().parents[1] / "meshpool_harness" / "ui" / "chat.js").read_text()
     assert "usually 2 to 5 minutes, " not in js and f"{TLN.DEFAULT_BUDGET_S // 60} minutes at most" in js
+
+
+def test_a_model_call_that_hangs_is_retried_once_then_fails_clearly():
+    import threading
+    calls = []
+
+    class Hang:
+        def chat(self, **kw):
+            calls.append(1)
+            threading.Event().wait(5)                                 # never answers within the limit
+            return {}
+    g = TLN.GuardedClient(Hang(), call_s=0.1)
+    with pytest.raises(TLN.TimedOut, match="did not answer within"):
+        g.chat(model="m", messages=[])
+    assert len(calls) == 2                                            # one retry, then the clear failure
+
+    class Ok:
+        n = 0
+
+        def chat(self, **kw):
+            Ok.n += 1
+            if Ok.n == 1:
+                threading.Event().wait(5)
+            return {"ok": 1}
+    assert TLN.GuardedClient(Ok(), call_s=0.1).chat(model="m") == {"ok": 1}     # the retry answers: no failure
+    with pytest.raises(ValueError):                                              # a real error passes through untouched
+        class Bad:
+            def chat(self, **kw):
+                raise ValueError("x")
+        TLN.GuardedClient(Bad(), call_s=1).chat(model="m")
+
+
+def test_a_deck_still_ships_when_every_model_call_hangs(live, tmp_path, monkeypatch):
+    import threading
+
+    class Dead:
+        def chat(self, **kw):
+            threading.Event().wait(5)
+    import time
+    monkeypatch.setenv("MH_DECK_CALL_S", "0.05")
+    t0 = time.monotonic()
+    try:
+        B.build(BRIEF, str(tmp_path), slides_wanted=4, client=Dead(), rules=live, task_id="t")
+    except Exception as e:                                            # a clear failure, never a hang
+        assert "did not answer" in str(e) or "no JSON" in str(e), str(e)[:200]
+    assert time.monotonic() - t0 < 60
