@@ -2438,13 +2438,13 @@ PAPER = {"type": "string", "enum": ["A4", "Letter"], "description": "Only when t
 TOOLS = {
     "add_slides": (add_slides, "Add slides to an existing .pptx in its own look; saves them into that deck (Undo "
                    "keeps the earlier version). Put 'save as a copy' in the request for '<name> (updated).pptx' "
-                   "instead. Never hand-write slides with python-pptx. 2-5 min.",
+                   "instead. Never hand-write slides with python-pptx. 5-10 min, 15 at most (reviews stop at 15).",
                    {"deck": S, "request": S, "slides": {"type": "integer", "description": "1-12"},
                     "files": FILES}, ["deck", "request"]),
     "revise_slides": (revise_slides, "Change slides of a deck the slides engine built in this chat as the user "
                       "asks: the engine rebuilds them in the same layout family, reruns its checks and saves in "
                       "place. For any change beyond a typo; never patch shapes with python-pptx. slides: numbers "
-                      "(optional). 2 to 5 minutes.",
+                      "(optional). 5 to 10 minutes, 15 at most.",
                       {"deck": S, "request": S, "slides": {"type": "array", "items": {"type": "integer"}},
                        "files": FILES}, ["deck", "request"]),
     "make_deck": (make_deck, "Build a finished .pptx with the slides engine (storyline, charts, checks). An open brief answ"
