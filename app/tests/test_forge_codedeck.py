@@ -1,0 +1,94 @@
+"""Code-mode deck writer (engines/forge/codedeck.py + kit.py): the model's python-pptx script is run, a script error
+and the lint's findings go back for repair, and a file always comes out."""
+import json
+
+import pytest
+
+import test_forge_panel as FP
+from test_forge_panel import live  # noqa: F401  (the fixture)
+from engines.forge import build as B
+from engines.forge import codedeck as CD
+
+GOOD = '''
+import os, sys
+sys.path.insert(0, os.environ["KITDIR"])
+import kit as K
+fig = {"rev": 5.5, "growth": 12}
+prs = K.new_prs()
+K.cover(prs, "Autodesk: a buy on durable subscription growth", "Initiation", "Source: filings")
+sl = K.frame(prs, "Subscription revenue of $%.1fB growing %d%% a year funds the premium valuation the market pays today" % (fig["rev"], fig["growth"]), "Source: Autodesk 10-K FY25", 2, 2)
+K.chart(sl, 0.55, 1.5, 6, 3.6, ["FY23", "FY24", "FY25"], [("Revenue", [4.4, 5.0, 5.5])])
+K.bullets(sl, 6.9, 1.5, 5.8, 3.6, ["Revenue grew twelve percent a year across the three years shown in the chart on the left side",
+  "Free cash flow margin held above thirty percent in each of the three years reported in the filings",
+  "Net revenue retention stayed within the range the company discloses in its annual report each year",
+  "Operating margin expanded as the mix moved to subscription and away from the legacy perpetual licences"], size=13)
+K.sowhat(sl, "the growth is contracted, so the valuation rests on retention rather than new logos")
+#EXTRA
+prs.save(os.environ["DECK_OUT"])
+'''
+
+
+class CodeStub(FP.Stub):
+    def __init__(self, *a, replies=(), **k):
+        super().__init__(*a, **k)
+        self.replies, self.seen = list(replies), []
+
+    def chat(self, *, model, messages, **kw):
+        if kw.get("task_id", "").endswith("-code"):
+            self.seen.append(messages[-1]["content"])
+            return {"choices": [{"message": {"content": "```python\n" + self.replies.pop(0) + "\n```"}}]}
+        return super().chat(model=model, messages=messages, **kw)
+
+
+def test_the_kit_lints_what_an_md_objects_to():
+    from engines.forge import kit as K
+    prs = K.new_prs()
+    K.frame(prs, "Short", "no", 1, 1)
+    K.frame(prs, "A real action title that says what this page proves about the business today", "Source: x", 2, 2)
+    got = [t for _, t in K.lint(prs)]
+    assert any("only" in t for t in got) and all(n != 1 for n, _ in K.lint(prs))  # cover (slide 1) is exempt
+
+
+def test_a_script_runs_and_a_failed_one_is_sent_back(live, tmp_path, monkeypatch):
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+    stub = CodeStub(lambda who, target, text, n: FP._signoff(who, target, text, n),
+                    replies=["raise RuntimeError('boom')", GOOD.replace("#EXTRA", "")])
+    res = B.build(FP.BRIEF, str(tmp_path), slides_wanted=4, client=stub, rules=live, task_id="t", density="read")
+    assert res["mode"] == "code" and (tmp_path / "deck.pptx").exists()
+    assert len(stub.seen) == 2 and "boom" in stub.seen[1]
+    from pptx import Presentation
+    assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 2
+
+
+def test_lint_findings_go_back_and_the_deck_still_ships(tmp_path):
+    bad = GOOD.replace("#EXTRA", "K.frame(prs, 'Too short', 'x', 3, 3)")
+    seen = []
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + bad + "\n```"
+    res = CD.write(chat, "m", brief="b", analysis="", outline=[{"title": "t"}], facts=[{"id": "F1", "text": "x"}],
+                   out_dir=tmp_path, rounds=1)
+    assert res and res["issues"] and len(seen) == 2 and "reviewer found" in seen[1]
+    assert (tmp_path / "deck.pptx").exists()
+
+
+def test_no_working_script_returns_none(tmp_path):
+    assert CD.write(lambda s, u, m: "```python\nraise SystemExit(1)\n```", "m", brief="b", analysis="", outline=[],
+                    facts=[], out_dir=tmp_path, rounds=1) is None
+
+
+def test_a_follow_up_edits_the_script_and_keeps_the_other_pages(tmp_path):
+    run = tmp_path / "run"
+    run.mkdir()
+    (run / "deck_best.py").write_text(GOOD.replace("#EXTRA", ""))
+    seen = []
+
+    def chat(system, user, mt):
+        seen.append(user)
+        return "```python\n" + GOOD.replace("#EXTRA", "").replace("Initiation", "Initiation, revised") + "\n```"
+    out = tmp_path / "new.pptx"
+    res = CD.revise(chat, run, "change the cover subtitle", out)
+    assert res and out.exists() and "change the cover subtitle" in seen[0] and "CURRENT SCRIPT" in seen[0]
+    from pptx import Presentation
+    assert "revised" in " ".join(s.text_frame.text for s in Presentation(str(out)).slides[0].shapes if s.has_text_frame)

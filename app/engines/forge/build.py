@@ -3344,6 +3344,30 @@ built by the engine: do not write them.""",
             (out / "figures.json").write_text(json.dumps(got["figures"], indent=1))
         return out_
 
+    if not start and os.environ.get("MH_DECK_MODE") == "code":
+        # CODE MODE: the model writes a python-pptx script against engines/forge/kit.py (engines/forge/codedeck.py); a
+        # file always comes out, its lint findings go back for repair rounds and are reported, never block.
+        from engines.forge import codedeck as CDK
+        _stage("writing the deck as code")
+        def _cd_chat(system, user, mt):
+            r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=[
+                {"role": "system", "content": system}, {"role": "user", "content": user}], max_tokens=mt,
+                temperature=0.2, task_id=f"{task_id}-code", role="worker")
+            return r_["choices"][0]["message"].get("content") or ""
+        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out,
+                       theme=json.dumps(theme or brand or {}) if (theme or brand) else "")
+        if cd:
+            calls += cd["calls"]
+            (out / "code_deck.json").write_text(json.dumps({k: v for k, v in cd.items()}, indent=1, default=str))
+            (out / "facts.json").write_text(json.dumps(facts, indent=1))        # so a later "change slide 3" finds this run
+            (out / "storyline.json").write_text(json.dumps({"slides": plan}, indent=1))   # (engine.source_run) and edits
+            (out / "slides.json").write_text(json.dumps(plan, indent=1))                  # its script, not a rebuild
+            return {"pptx": cd["pptx"], "calls": calls, "rounds": 0, "rules": {}, "density": density, "not_checked": [],
+                    "unresolved": {f"slide {n}": t for n, t in cd["issues"]}, "review": None, "panel": None,
+                    "trace": None, "quality": None, "slides": len(plan), "design": None, "illustrative": [],
+                    "illustrative_some": [], "sizing": None, "source_files": bool(re.search(r"(?i)\.(xlsx?|pdf|docx?|csv)\b", brief)),
+                    "web_sources": any("http" in str(f.get("text") or "") for f in facts if isinstance(f, dict)),
+                    "content_failed": [], "mode": "code"}
     if start:
         content = {"slides": [dict(x) for x in start_slides]}
     else:

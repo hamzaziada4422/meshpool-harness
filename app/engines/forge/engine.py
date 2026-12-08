@@ -390,6 +390,22 @@ def revise_deck(task: str, deck: str, *, workdir: str, task_id: str, client=None
                 "answer": (f"{src.name} was not built by meshpool's slides engine in this chat, so it cannot be "
                            "rebuilt from its plan. Use add_slides with the same request to build the slide again in "
                            "the deck's look, then remove the old slide.")}
+    if (run / "deck_best.py").is_file() and client is not None:      # a code-mode deck: edit its script in place
+        from engines.forge import codedeck as CDK
+
+        def _chat(system, user, mt):
+            r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or model or os.environ.get("FORGE_MODEL") or "",
+                             messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
+                             max_tokens=mt, temperature=0.2, task_id=f"{task_id}-code-revise", role="worker")
+            return r_["choices"][0]["message"].get("content") or ""
+        out, _why = deck_target(user_deck, task, root)
+        part = out.with_name(f".{out.stem}.{os.getpid()}.part{out.suffix}")
+        got = CDK.revise(_chat, run, task, part)
+        if got:
+            os.replace(part, out)
+            return {"ok": True, "answer": f"Changed {out.name}: only what you asked, the other pages are untouched."
+                    + (f" {len(got['issues'])} layout notes remain." if got["issues"] else ""),
+                    "artifacts": [str(out)], "evidence": [], "turns": got["calls"], "reason": "done"}
     slides = _json.loads((run / "slides.json").read_text())
     slides = slides.get("slides", slides) if isinstance(slides, dict) else slides
     from engines.forge.notes import QA_KEY
