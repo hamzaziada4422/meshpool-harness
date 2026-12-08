@@ -419,13 +419,17 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         return False
 
 
-def cover(prs, title, subtitle, footer="", logo=None):
+def cover(prs, title, subtitle, footer="", logo=None, sections=None):
     sl = prs.slides.add_slide(prs.slide_layouts[6])
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
     tb(sl, 0.8, 1.2, 11.6, 1.8, title, size=34, bold=True, color=WHITE, anchor=MSO_ANCHOR.BOTTOM)
     tb(sl, 0.8, 3.3, 11.6, 1.2, subtitle, size=18, color=RGBColor(0xDD, 0xE3, 0xEC))
     if footer: tb(sl, 0.8, 6.6, 11.6, 0.4, footer, size=11, color=RGBColor(0xB8, 0xC2, 0xD0))
     picture(sl, logo, 11.3, 0.6, h=0.7)
+    if sections:                                  # "In this deck": the lower half carries the story, not empty navy
+        tb(sl, 0.8, 4.55, 5, 0.35, "In this deck", size=13, bold=True, color=RGBColor(0xB8, 0xC2, 0xD0))
+        rows = [str(x) for x in sections][:5]
+        tb(sl, 0.8, 4.95, 11.6, 1.5, [f"{i + 1}  {x}" for i, x in enumerate(rows)], size=14, color=WHITE, space=5)
     return sl
 
 
@@ -516,6 +520,51 @@ def lint(prs, min_words=45, max_title_words=30):
                     if x0 <= cx <= x1 and y0 <= cy <= y1: grid[r][c] = True
         fill = sum(map(sum, grid)) / 240.0
         if fill < 0.55: bad.append((i, f"the body is only {fill:.0%} filled: enlarge the exhibit or add evidence so no area sits empty"))
+    # --- checks that answer what MDs flagged, in the system (never as prompt text)
+    if len(prs.slides) >= 1:
+        c1 = prs.slides[0]
+        low = [sh for sh in c1.shapes if sh.has_text_frame and sh.text_frame.text.strip() and sh.top is not None and sh.top / 914400 > 4.3]
+        if len(prs.slides) > 2 and not low:
+            bad.append((1, "the cover's lower half is empty: pass sections=[...] to K.cover so it lists what the deck covers"))
+    words_of = {}
+    for i, sl in enumerate(prs.slides, 1):
+        if i == 1:
+            continue
+        w_ = set(re.findall(r"[a-z]{5,}", " ".join(sh.text_frame.text.lower() for sh in sl.shapes if sh.has_text_frame)))
+        words_of[i] = w_
+    for i in words_of:
+        for j in words_of:
+            if j < i and min(len(words_of[i]), len(words_of[j])) >= 12:
+                ov_ = len(words_of[i] & words_of[j]) / min(len(words_of[i]), len(words_of[j]))
+                if ov_ >= 0.7:
+                    bad.append((i, f"page {i} repeats the content of page {j} ({ov_:.0%} of its words): each page adds something new, so merge or cut one"))
+    for i, sl in enumerate(prs.slides, 1):
+        txt = " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+        if i > 1 and re.search(r"(?i)\b(confirm (the )?edition|before release|to be confirmed|tbc|todo|draft note|placeholder|lorem)\b", txt):
+            bad.append((i, "a draft note or placeholder is left on the page: resolve it or remove it"))
+        boxes = [(sh, sh.left / 914400, sh.top / 914400, sh.width / 914400, sh.height / 914400) for sh in sl.shapes
+                 if sh.has_text_frame and sh.text_frame.text.strip() and sh.width and not (sh.name or "").startswith("ov_")]
+        for a_ in range(len(boxes)):
+            for b_ in range(a_ + 1, len(boxes)):
+                A_, B_ = boxes[a_], boxes[b_]
+                ix = min(A_[1] + A_[3], B_[1] + B_[3]) - max(A_[1], B_[1])
+                iy = min(A_[2] + A_[4], B_[2] + B_[4]) - max(A_[2], B_[2])
+                if ix > 0.15 and iy > 0.15 and ix * iy > 0.25 * min(A_[3] * A_[4], B_[3] * B_[4]):
+                    bad.append((i, f"text overlaps text: '{A_[0].text_frame.text[:25]}' and '{B_[0].text_frame.text[:25]}'"))
+                    break
+            else:
+                continue
+            break
+        if i > 1:
+            iv = sorted((sh.top / 914400, (sh.top + sh.height) / 914400) for sh in sl.shapes
+                        if sh.width and sh.top is not None and 1.4 < sh.top / 914400 < 6.1 and
+                        (sh.has_chart or sh.has_table or (sh.has_text_frame and sh.text_frame.text.strip())))
+            reach, gap = 1.45, 0.0
+            for y0, y1 in iv:
+                gap = max(gap, y0 - reach); reach = max(reach, y1)
+            gap = max(gap, 6.1 - reach)
+            if iv and gap > 1.1:
+                bad.append((i, f"a dead band of {gap:.1f} in sits between blocks on the page: close it by sizing the exhibits up"))
     return bad
 
 

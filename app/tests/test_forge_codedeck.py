@@ -380,3 +380,25 @@ def test_unused_library_and_icons_come_back_as_findings(live, tmp_path):
     r = CD.write(chat, "m", brief="b", analysis="", outline=out, facts=[{"text": "f", "source": "s"}], out_dir=tmp_path, rounds=1)
     assert any("K.library" in u for u in seen[1:]) and any("K.icon" in u for u in seen[1:])
     assert r["usage"]["skill_asks"] >= 1
+
+
+def test_system_checks_for_the_md_findings_of_water1():
+    """Each defect the MD found in the first live deck is a lint finding now, with its own fix in the kit."""
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    K.cover(prs, "The water cycle", "Explainer")
+    body = "Evaporation condensation precipitation collection water vapour oceans rivers clouds rainfall groundwater"
+    for t in ("The Sun lifts water and gravity returns it in four stages, one closed circuit",
+              "The Sun lifts water and gravity returns it in four stages once more, a closed circuit"):
+        sl = K.frame(prs, t, "Source: x", 2, 3)
+        K.tb(sl, 0.6, 1.6, 6, 1.2, body)
+        K.tb(sl, 0.9, 1.7, 6, 1.2, "overlapping text here for the check, confirm edition before release")
+    msgs = " | ".join(t for _, t in K.lint(prs))
+    for want in ("cover's lower half", "repeats the content", "draft note", "text overlaps text", "dead band"):
+        assert want in msgs, want
+    ok = K.new_prs()
+    K.cover(ok, "The water cycle", "Explainer", sections=["Where water sits", "How it moves", "What changes it"])
+    assert "cover's lower half" not in " | ".join(t for _, t in K.lint(ok))
