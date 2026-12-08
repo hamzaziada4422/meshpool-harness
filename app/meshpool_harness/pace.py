@@ -62,6 +62,12 @@ def report_only(text: str) -> bool:
     return bool(_LOOK.search(t)) and not _CHANGE.search(t)
 
 
+_FOLLOW_UP = re.compile(r"^\s*(?:so\s+)?(?:where(?:'s| is| are)\s+(?:it|they|the \w+)|go|go ahead|do it|proceed|continue|"
+                        r"keep going|carry on|finish(?: it)?|status|any (?:update|news|progress)|is it (?:done|ready)|"
+                        r"did you (?:do|finish|make|write|build)\b.*|what happened|i (?:want|need) (?:the|a|it)\b.*)\W*$",
+                        re.I)
+
+
 def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
     """quick, normal or deep. A turn under goal mode (agent/goal.py) is always deep work: it never gets the quick
     budget or the quick wrap, whatever its words."""
@@ -72,6 +78,8 @@ def classify(text: str, has_files: bool = False, goal: bool = False) -> str:
         return "normal"
     if _DEEP.search(t):
         return "deep"
+    if _FOLLOW_UP.search(t):
+        return "normal"                       # "where is it", "go": about work already asked for, never a 30 s answer
     if has_files or len(t) > 400 or t.count("\n") > 4:
         return "normal"
     if _FILES.search(t) or _WORK.search(t):

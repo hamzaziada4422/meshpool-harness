@@ -31,6 +31,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from pathlib import Path
 
 from meshpool_harness.agent import office_jobs as OJ
@@ -886,6 +887,11 @@ def _local_filings(country, ticker) -> bool:
                           "qa", "qatar")
 
 
+_SAFE_RETRY: dict = {}
+_SAFE_KNOBS = ("MH_VALUATION_LIVE", "MH_VALUATION_ANALYST", "MH_VALUATION_AUTOPILOT", "MH_VALUATION_REVIEW",
+               "MH_VALUATION_GUIDANCE", "MH_VALUATION_TARGETS")
+
+
 def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, pages: str | None = None,
                           company: str | None = None, year: int | None = None, brief: str | None = None,
                           market_price: float | None = None, price_date: str | None = None,
@@ -909,7 +915,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                                                                "call dcf_from_scanned with financials and"), True)
         name = _safe_name(f"{company or 'company'} statements", "statements", ".json")
         p = _project() / name
-        fin_spec, probs = _SN.financials_from_spec(financials, p)
+        try:
+            fin_spec, probs = _SN.financials_from_spec(financials, p)
+        except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
+            return f"Not built: the financials could not be read ({type(e).__name__}: {e}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
             return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
@@ -991,7 +1000,37 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         else:
             res = _build(answers or {})
     except Exception as e:  # noqa: BLE001
-        return f"Could not build the DCF from {p.name}: {e}", True
+        # Edita, 0.0.29: "list index out of range" on a big call, with nothing to say where. The failure is recorded
+        # with its place, and the build runs once more with the live research steps off, so the user gets a
+        # workbook (its gate flags what could not be researched) instead of a crash.
+        try:
+            from meshpool_harness import incidents as _IN
+            _IN.record("valuation", "dcf_build_crash", "dcf_from_scanned", e)
+        except Exception:  # noqa: BLE001, S110
+            pass
+        tb = traceback.extract_tb(e.__traceback__)[-1:] if e.__traceback__ else []
+        where = f" (at {Path(tb[0].filename).name}:{tb[0].lineno} in {tb[0].name})" if tb else ""
+        if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
+            return f"Could not build the DCF from {p.name}: {type(e).__name__}: {e}{where}", True
+        _SAFE_RETRY["on"] = True
+        saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
+        try:
+            for k in _SAFE_KNOBS:
+                os.environ[k] = "0"
+            res = _build(answers or {})
+            note = (f"The live research step failed ({type(e).__name__}: {e}{where}), so this workbook was built "
+                    "from the statements and the engine's defaults with the research steps off: say so to the user "
+                    "and treat every assumption flagged on the Assumption research tab as unresearched.")
+            res["_retry_note"] = note
+        except Exception as e2:  # noqa: BLE001
+            return f"Could not build the DCF from {p.name}: {type(e2).__name__}: {e2} (first error: {e}{where})", True
+        finally:
+            _SAFE_RETRY["on"] = False
+            for k, v in saved.items():
+                if v is None:
+                    os.environ.pop(k, None)
+                else:
+                    os.environ[k] = v
     if okey[1]:
         _ENGINE_OUT[okey] = res["path"]
         try:
@@ -1057,6 +1096,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
             + (f" (A different file named {asked_name} was already there and is untouched.)"
                if asked_name and Path(res["path"]).name != asked_name else ""))
     out += _dcf_md_pass(res["path"])
+    if res.get("_retry_note"):
+        out += " " + res["_retry_note"]
     out += _DCF_REPLY.format(note=res["note"] or "Nothing needs checking.", market=res["market"]["text"])
     return out, False
 
