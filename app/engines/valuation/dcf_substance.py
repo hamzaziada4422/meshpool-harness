@@ -291,5 +291,43 @@ def _market_driven(bk):
                  "or build revenue from drivers")
 
 
+def _stale_data(bk):
+    """The valuation date is today; the last actual year must be recent, and no year already past may be labelled E.
+    Dec 2026: an Edita model showed 2025E because its sources stopped at FY2024."""
+    import datetime as dt
+    vd = None
+    for ws in bk.v.worksheets:
+        if ws.title.lower() != "cover":
+            continue
+        for row in ws.iter_rows(max_row=30, max_col=4, values_only=True):
+            cells = [c for c in row if c not in (None, "")]
+            if len(cells) >= 2 and isinstance(cells[0], str) and cells[0].strip().lower() in ("date", "valuation date"):
+                m = re.search(r"(\d{4})-(\d{2})-(\d{2})", str(cells[1]))
+                if m:
+                    vd = dt.date(int(m[1]), int(m[2]), int(m[3]))
+    last = None
+    for ws in bk.v.worksheets:
+        if not re.match(r"^(historicals?|spread)$", ws.title, re.I):
+            continue
+        for row in ws.iter_rows(max_row=8, values_only=True):
+            ys = [int(m[1]) for c in row if isinstance(c, str) and (m := re.match(r"^FY\s?(\d{4})A?$", c.strip()))]
+            if ys:
+                last = max(last or 0, max(ys))
+    if vd is None or last is None:
+        return _item("stale_data", "review", "no valuation date or last actual year could be read")
+    months = (vd.year - last) * 12 + vd.month - 12
+    past_e = []
+    for ws in bk.v.worksheets:
+        if ws.title.upper() != "DCF":
+            continue
+        for row in ws.iter_rows(max_row=6, values_only=True):
+            past_e += [c for c in row if isinstance(c, str) and (m := re.match(r"^(\d{4})E$", c.strip())) and int(m[1]) < vd.year]
+    if months > 15 or past_e:
+        return _item("stale_data", "fail", f"the last actual year is FY{last} and the valuation date is {vd}: "
+                     + (f"{', '.join(past_e)} is already past but labelled as an estimate. " if past_e else "")
+                     + "research the latest annual results and the latest interim or LTM results before building")
+    return _item("stale_data", "pass", f"last actual FY{last}, valuation date {vd}")
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data)

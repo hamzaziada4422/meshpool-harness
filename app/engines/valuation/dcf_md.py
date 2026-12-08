@@ -83,6 +83,8 @@ ITEMS = [
      "every historical year", "blocking"),
     ("M34", "market_driven", "Revenue growth starts from a sourced market view or a driver build, never from the company's "
      "own history alone", "blocking"),
+    ("M35", "stale_data", "The latest actual year is recent (within about 15 months of the valuation date, today) and no year "
+     "already past is labelled an estimate", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 
@@ -743,6 +745,9 @@ SCANNED_FIX = {
                      "market_cagr_source (blended, weights shown), revenue_method (why this build for this business: "
                      "customers x ARPU, population x penetration x ARPU, volume x price, loans x yield, stores x sales) "
                      "and market_triangulation (top-down vs bottom-up vs consensus); history only sanity-checks it.",
+    "stale_data": "the valuation date is today. Research the latest annual results and the latest interim or LTM results "
+                  "(company site, exchange filings, earnings releases), put them in the financials, and call again: the "
+                  "forecast starts from the current year with a stub.",
     "gap_explained": "a value more than 25% from the market price is wrong until explained: look first for the cause in "
                      "your inputs (margin below the company's own guidance, growth faded too fast for a compounder, "
                      "a terminal capex that is a plug, an unsourced exit multiple), fix it, and only then answer "

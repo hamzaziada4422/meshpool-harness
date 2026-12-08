@@ -50,12 +50,12 @@ def scanned(tmp_path_factory):
     try:
         fin = copy.deepcopy(TV._report())
         fin.currency = "USD"
-        one = SN.build_dcf(fin, d / "one_rate.xlsx", assumptions=dict(PEERS), market={"country": "United States",
+        one = SN.build_dcf(fin, d / "one_rate.xlsx", assumptions=dict(PEERS), market={"valuation_date": "2025-06-30", "country": "United States",
                                                               "industry": "Software (System & Application)"})
         vp = SN.build_dcf(copy.deepcopy(fin), d / "vol_price.xlsx", assumptions=dict(PEERS), market={
-            "country": "United States", "industry": "Software (System & Application)", "revenue_build": dict(BUILD)})
+            "valuation_date": "2025-06-30", "country": "United States", "industry": "Software (System & Application)", "revenue_build": dict(BUILD)})
         bad = SN.build_dcf(copy.deepcopy(fin), d / "bad_build.xlsx", market={
-            "country": "United States", "industry": "Software (System & Application)",
+            "valuation_date": "2025-06-30", "country": "United States", "industry": "Software (System & Application)",
             "revenue_build": {"volume": 120, "volume_growth": 0.07, "price_growth": 0.03}})   # no source
     finally:
         mp.undo()
@@ -665,7 +665,7 @@ def test_history_only_growth_fails_m34_and_a_sourced_market_cagr_passes(scanned,
                "revenue_method": "Software: customers x ARPU x retention", "market_triangulation": "Top-down 4.8%, bottom-up 5.2%, consensus 5.5%"}
         peers = {"exit_multiple": 4.8, "_why": {"exit_multiple": "Given by the user, sourced: peer median EV/EBITDA, Adobe 22.0x "
                  "Intuit 21.0x Autodesk 19.0x, Nov 2026, Bloomberg; haircut for a smaller peer"}}
-        out = SN.build_dcf(fin, tmp_path / "mkt.xlsx", assumptions=peers, market={"country": "United States", "answers": ans,
+        out = SN.build_dcf(fin, tmp_path / "mkt.xlsx", assumptions=peers, market={"valuation_date": "2025-06-30", "country": "United States", "answers": ans,
                                                                "industry": "Software (System & Application)"})
     finally:
         mp.undo()
@@ -692,3 +692,24 @@ def test_raw_arm_hides_the_valuation_engine_tools(monkeypatch):
     monkeypatch.setenv("MH_DCF_RAW", "1")
     t = O.tools()
     assert "dcf_from_scanned" not in t and "ask_md" not in t and "make_spreadsheet" in t
+
+
+@lo
+def test_a_model_whose_latest_actual_year_is_far_before_the_valuation_date_fails_m35(tmp_path):
+    """Dec 2026: Edita showed 2025E because its sources stopped at FY2024. The valuation date is today."""
+    import copy
+    from engines.valuation import dcf_md
+    from engines.sheets import scanned as SN
+    import test_valuation_engine as TV
+    mp = pytest.MonkeyPatch()
+    for k, v in OFFLINE.items():
+        mp.setenv(k, v)
+    try:
+        fin = copy.deepcopy(TV._report())
+        fin.currency = "USD"
+        out = SN.build_dcf(fin, tmp_path / "stale.xlsx", market={"valuation_date": "2026-12-08", "country": "United States",
+                                                                 "industry": "Software (System & Application)"})
+    finally:
+        mp.undo()
+    st = _status(dcf_md.grade(out["path"]))
+    assert st["stale_data"] == "fail"
