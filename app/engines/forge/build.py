@@ -511,11 +511,21 @@ def _enforce_bookends(plan: list, ends: dict) -> list:
     return plan
 
 
+def _planning_extra(model: str) -> dict:
+    """JSON planning calls on a Claude model run at low reasoning effort: a hidden-thinking Sonnet spent 24,000 tokens and
+    250 s per storyline attempt with no content (ferrari11a, 8 Dec 2026). MH_FORGE_EFFORT overrides; "" sends none."""
+    extra = {"response_format": {"type": "json_object"}}
+    eff = os.environ.get("MH_FORGE_EFFORT", "low")
+    if eff and str(model).lower().startswith(("claude", "anthropic")):
+        extra["reasoning_effort"] = eff
+    return extra
+
+
 def _call(client, model, system, user, task_id, max_tokens=12000) -> dict:
     user += f"\n<run id=\"{uuid.uuid4().hex[:8]}\"/>"
     r = client.chat(model=model, messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],
                     max_tokens=max_tokens, temperature=0.2, task_id=task_id, role="worker",
-                    extra={"response_format": {"type": "json_object"}})
+                    extra=_planning_extra(model))
     ch = r["choices"][0]
     txt = ch["message"].get("content") or ""
     if "{" not in txt:                  # a reasoning model can spend the whole budget thinking: say so, never "{}"
@@ -3529,7 +3539,9 @@ built by the engine: do not write them.""",
             got_ = ""
             for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away
                 r_ = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, messages=msgs_, max_tokens=mt,
-                                 temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker", **long_)
+                                 temperature=0.2, task_id=f"{task_id}-code" + (f"-cont{part_}" if part_ else ""), role="worker",
+                                 **({"extra": {"reasoning_effort": os.environ.get("MH_WRITER_EFFORT", "medium")}}
+                                    if os.environ.get("MH_WRITER_EFFORT", "medium") and str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else {}), **long_)
                 ch_ = r_["choices"][0]
                 got_ += ch_["message"].get("content") or ""
                 if ch_.get("finish_reason") != "length":

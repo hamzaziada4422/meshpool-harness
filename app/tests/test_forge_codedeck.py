@@ -571,3 +571,12 @@ def test_deep_questions_and_widened_rules():
 def test_a_short_deck_is_seven_slides():
     from engines.forge.brief import slide_count
     assert slide_count("Make a short explainer deck on the water cycle for a general audience.") == 7
+
+
+def test_planning_calls_on_claude_run_at_low_effort(monkeypatch):
+    from engines.forge import build as B
+    monkeypatch.delenv("MH_FORGE_EFFORT", raising=False)
+    assert B._planning_extra("claude-sonnet-5-5")["reasoning_effort"] == "low"
+    assert "reasoning_effort" not in B._planning_extra("deepseek-v4.1-flash")
+    monkeypatch.setenv("MH_FORGE_EFFORT", "")
+    assert "reasoning_effort" not in B._planning_extra("claude-sonnet-5-5")
