@@ -1,0 +1,204 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "ok",
+  "scores": {
+   "integrity": 5.0,
+   "assumptions": 3.0,
+   "valuation": 5.0,
+   "structure": 5.0,
+   "outputs": 4.0
+  },
+  "overall": 4.4,
+  "calibrated": 4.4,
+  "verdict": "revise",
+  "headline": "The arithmetic ties (Ke 32.7%, WACC 29.6%, bridge 20,146.89 to 19,641.99), but the value of 12.29 against a 20.8 price rests on one growth rate, a capex plug, a 40.8% perpetual RONIC, an unsourced share count and a master check that says OK over a FALSE and three REVIEWs. I would not send it.",
+  "issues": [
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "DCF!A6:F8; Inputs!B14; rubric M1 and M34",
+    "issue": "Revenue is FY2025 20,915.1 x (1 + 25.0%), fading geometrically to 8.6% (26,143.88 to 44,949.96). It is one rate with no volume, price or segment build. The 25.0% sits just below last year's 29.5% (Inputs!B14, range 8.6% to 29.5%) and is sourced to 'statements, 2025-12-31', so the history is the source. The bear case of 8.6% is simply the terminal growth rate and the bull case of 29.5% is last year's growth, so the range is mechanical. FY2025 growth was a price and FX year and the forecast extends it.",
+    "fix": "Rebuild revenue by product line or segment as volume x price, with inflation and volume split. Source each driver (filings, management guidance, a named market study). Set year-1 growth from a sourced market view (market CAGR, consensus, guidance, weights shown) and use FY2025's 29.5% only as a sanity check. Derive the bull and bear cases from driver ranges, not from the terminal rate and last year's print.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Historicals!B7, B22, B23; Spread; Historicals!B30 (shows 0.0%)",
+    "issue": "Operating profit, D&A and capex are filled for FY2025 only. FY2024 is blank, so the FY2024 EBITDA margin displays 0.0%. Two years is not a base for margin, D&A, capex or NWC trends. The source note 'Historicals, scanned page 0' is not a page citation. Payables are not in the spread, so the 9.0% NWC cannot be tied to the company.",
+    "fix": "Extend the spread to 3-5 years, with operating profit, D&A, capex, receivables, inventories and payables for every year, each with a filing and page reference. Show the NWC / revenue history beside the 9.0% forecast.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Inputs!B22 (capex_pct_end 4.0%); Inputs!ronic_spread; DCF!B42 (RONIC 40.8%)",
+    "issue": "Terminal capex of 4.0% of revenue is 'steady-state solve (capex in the last forecast year 3.6% -> 4.0%...)', which is a plug. It is 1.8x D&A (2.2%) and well below the last actual 6.7%. D&A is held flat at 2.2% of revenue while capex runs at 4-5%, so it is not driven by the asset base. The solve is anchored on RONIC = terminal WACC 21.3% + 19.5% = 40.8% in perpetuity. That spread comes from an ROIC on fixed assets plus trade working capital, 'faded halfway'. So the capex plug rests on an assumed return that is itself unsupported. The terminal value depends on a plug sitting on a plug.",
+    "fix": "Split capex into maintenance (tied to D&A and the asset base) and growth (tied to capacity added by volume growth), with the FY2025 6.7% shown as history. Build D&A from opening PP&E and useful lives. Remove the solve. Show terminal value at RONIC = WACC next to RONIC = 40.8% so the committee sees what the assumption is worth.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "assumptions",
+    "where": "Inputs!B31 (diluted_shares 2,084); Market check!B50",
+    "issue": "Diluted shares of 2,084.0m are 'Given by the user'. There is no filing, date, basic count or dilution (treasury stock method). Market cap 43,347.2 = 20.8 x 2,084, so the market side rests on the same unsourced count. The market EV, P/E (17.75x) and the whole gap analysis inherit it.",
+    "fix": "Source the basic share count from the latest filing with its date. Add an options and RSU table and apply the treasury stock method at the model's own value per share. Tie the result to the statements' share count.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "research",
+    "where": "Inputs!B51 (exit_multiple 6.27x); rubric M27, M36, M38",
+    "issue": "The exit multiple is 'industry multiple, risk-adjusted: A. Damodaran' with no peer named and no multiples shown. There is no comps tab. The market trades Edita at 10.93x FY2025A EBITDA (Market check!C62) and the exit multiple is 6.27x. That is a 43% de-rating that nothing explains. The football field has no trading comps, precedents, 52-week range or broker target (Market check!B14 target = n/a).",
+    "fix": "Add a Comps tab with a named peer set (regional and global packaged food), each peer's EV/EBITDA, the date and the median. Justify 6.27x against that set and against Edita's own 10.93x. Complete the football field with trading comps, precedents, 52-week range and consensus target, or state that none exist.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "logic",
+    "where": "Market check!B58 (REVIEW); mc_reading; rubric M32",
+    "issue": "The DCF is 12.29 against a 20.8 price (-40.9%), and the EV gap is -54.1%. The explanation is 'The DCF has not been changed to match', which is not a reason. The reverse DCF gives the market-implied inputs: revenue growth 58.6% (model 25.0%), EBITDA margin 28.0% (18.6%), WACC 24.3% (29.6%), terminal growth 16.3% (8.6%). The WACC lever is the plausible one, at 5.3 points off, yet WACC is not discussed. The exit-multiple value of 15.14 is also 27% below the price.",
+    "fix": "Write a quantified bridge from 12.29 to 20.8 covering WACC, growth, margin, terminal value and net debt. Defend 29.6% against 24.3%, with Egypt's 27.4% risk-free rate, the 9.7% country premium kept in perpetuity, and the 21.3% terminal WACC. If the analyst cannot defend the inputs, revise them. Do not leave a REVIEW flag as the answer.",
+    "persona": "md"
+   },
+   {
+    "severity": "blocking",
+    "scope": "consistency",
+    "where": "Checks!F3 (OK); Summary!B31 (FALSE); Checks rows on gap, implied exit multiple and revenue growth",
+    "issue": "MasterCheck reads OK while the Checks tab says '18 checks, 3 not OK' (value-gap, implied exit multiple, revenue growth are REVIEW). Summary!B31 '=ROUND(SUM(C29:C29),2)=1' is FALSE. The typed weight in C29 is about 0.6, since D29 = 7.37 against 12.29, so the weights do not add to 100%. weighted_value (Summary!B30) = SUM(D29)/SUM(C29) is only a rescaled DCF with no blend. The Summary check is not on the Checks tab at all.",
+    "fix": "Make MasterCheck fail on any non-OK check, and either show REVIEW explicitly or resolve it. Add Summary!B31 to the Checks tab. Fix the weights so they sum to 100%, or drop the weighted line and name the primary method with its reason (M37).",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "DCF!B54 (implied multiple 4.17x); DCF!B56 (22.6%); Checks 'Implied exit multiple against the sector' (REVIEW)",
+    "issue": "The Gordon TV is discounted at the mid-year final-year factor (4.5), but 4.17x is that TV divided by FY2030 EBITDA (8,405.64) without grossing it up to year-end. At the terminal WACC of 21.3% the half-year adjustment is about 1.10, giving about 4.6x. That is roughly 27% below 6.27x, not the 34% shown (M26), and it is over the 25% threshold the rubric says must be explained. Nothing is written. The 22.6% shown in DCF!B56 is an EV gap, a different measure from the 34%.",
+    "fix": "Compute the implied multiple as TV x (1 + WACC)^0.5 / EBITDA and the exit-implied growth on the same basis. Report one gap definition. Write a paragraph on why Gordon (value per share 12.29) and exit (15.14) differ by 23%, and name which is primary.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "logic",
+    "where": "DCF!B68 (roll 1.3); DCF!B67 (19,641.99) vs DCF!B70 (25,604.72); Market check!B54, B62",
+    "issue": "Value per share of 12.29 is not the equity value of 19,641.99 divided by 2,084 (9.43). It is 25,604.72, rolled forward at Ke (32.7%) for 0.9363 years, a 30% uplift (+5,963). That is a third of the value, and the Summary does not show it. Dividends since year end are 'not read: zero until answered', and the bridge uses 31-Dec-2025 net debt in a December 2026 valuation. The market-check EV (DCF!B53 20,146.89) is dated 31-Dec-2025 while the market EV is December 2026. So the -54.1% EV gap, 5.02x EV/EBITDA and 0.96x EV/sales are not like for like. Rolled to the valuation date, DCF EV is about 26,110 (25,604.72 + 5,246 - 4,741.1), roughly 6.5x FY2025A EBITDA.",
+    "fix": "Show a step on the Summary from EV (FYE) to equity (FYE) to equity rolled to the valuation date to per share. Put the dividends paid in 2026 in the roll-forward. Compare the market on a like-for-like valuation date. Preferably, update to the latest balance sheet and replace the stub with 9M or LTM results.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "research",
+    "where": "Inputs!B28:B30 (nci_claims, non_op_investments, lease_liabilities = 0); dividends_since_fye = 0",
+    "issue": "Every non-debt claim in the bridge is 'not read: zero until answered', including minorities, associates, IFRS 16 leases and dividends. Zero is an assumption, and it flatters equity. Cash of 4,741.1 (up from 1,324.2) is netted in full with no check on restricted or operating cash. Net debt of 504.9 depends on it.",
+    "fix": "Read each line from the notes to the balance sheet (NCI, leases, investments, pensions, dividends declared). Cite the note. Say whether the 4,741.1 cash is free. If a line is genuinely zero, write 'nil per note X'.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs: cost_of_debt 28.9%; Assumption research: cost of debt 24.46%; h_interest_expense_2025 139.4",
+    "issue": "The research tab shows pre-tax Kd of 24.46%, below the 27.4% risk-free rate used in the build. Inputs shows 28.9%, only 1.5 points above it. The two are not reconciled, and the source is a 'synthetic rating', not Edita's own debt. FY2025 finance costs of 139.4 on 5,246 borrowings imply about 2.7% gross. Presumably net of interest income or subsidised, but unexplained. The debt weight of 24.7% is Damodaran's industry figure, against Edita's own 5,246 / (5,246 + 43,347.2) = 10.8% at market. The target structure is neither argued nor ranged.",
+    "fix": "Use one cost of debt on both tabs and reconcile it to Edita's actual borrowing terms (facility rates, EGP bond yields). Explain the 139.4 finance cost. Justify the 24.7% target debt weight against the 10.8% actual and against peers. Show the WACC sensitivity to both.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs: ranges blank on risk_free, ERP, beta, cost_of_debt, debt_weight, terminal_growth, exit_multiple, da_pct, nwc_pct, tax_rate; Assumption research: 'source: MISSING' on every row",
+    "issue": "Low / high ranges exist only for four forecast drivers. The research tab, as read, shows no source against risk-free, ERP, CRP, beta, cost of debt, debt weight, tax, terminal growth, growth, margin, D&A, capex, NWC or exit multiple (M29 flags risk free only). Forecast drivers are sourced to 'statements, 2025-12-31', which is the analyst's own extrapolation. Margin range 17.2% to 19.2% has a ceiling at FY2025 and a floor with no stated basis. No peer anchor.",
+    "fix": "Fill the low / high and rationale for every input. Fill the research tab's source column for each headline assumption (document, page, date). Anchor the margin and capex on named mature peers as well as history.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "outputs",
+    "where": "Inputs!scenario block; Summary; DCF!A75:A88",
+    "issue": "The scenarios move only first-year growth and the two EBITDA margins (\u00b11-2 points). WACC, terminal growth, capex, NWC and the exit multiple do not change, though the gap analysis shows the answer turns on WACC. The Summary does not show bull or bear values per share. The grids step 0.5 points, so they cover about \u00b11 point of WACC around 29.6% and do not reach the market-implied 24.3% WACC or 16.3% terminal growth.",
+    "fix": "Add WACC, terminal growth and capex to the scenario set. Put a three-case table (base, bull, bear: value per share, EV, TV share) on the Summary. Widen the WACC grid to span 24-32% and the growth grid to span the reverse-DCF result, so the committee can see where the market sits.",
+    "persona": "md"
+   },
+   {
+    "severity": "major",
+    "scope": "assumptions",
+    "where": "Inputs!valuation_date 2026-12-08; fy_end 2025-12-31; stub_years 0.9363",
+    "issue": "The last actuals are FY2025 and the valuation date is December 2026, eleven months on. The first forecast year (FY2026) is 94% elapsed and 9M 2026 results would be public. The balance sheet, cash and debt are 11 months old, and Damodaran's beta is dated 2026-01-05 against an ERP dated 2026-12-01. The market price has no stated date.",
+    "fix": "Load the latest interim statements, anchor FY2026 on 9M actuals plus Q4, and use the latest net debt. Date the share price, the risk-free rate, the ERP and the beta consistently.",
+    "persona": "md"
+   },
+   {
+    "severity": "minor",
+    "scope": "presentation",
+    "where": "Summary!A15 ('Enterprise value ($m)'); Reverse DCF!B14 (=0), B26 (=0); Checks 'difference' column",
+    "issue": "The Summary labels EV in $m while the model is in EGP m (a unit label error). Two typed zeros sit inside formulas on Reverse DCF. The Checks 'difference' column shows levels (WACC 0.2962, tax 0.3025), not differences, so the tests are hard to read.",
+    "fix": "Change the label to 'EGP m'. Move the two zeros to Inputs as named assumptions. Show for each check the tested value, the threshold and the pass/fail basis.",
+    "persona": "md"
+   }
+  ],
+  "strengths": [
+   {
+    "where": "Inputs: beta_unlevered 0.9878, risk_free 27.4%, ERP 4.4%, cost_of_debt 28.9%, debt_weight 24.7%; DCF!B30, B33",
+    "what": "The WACC reproduces by hand. Relevered beta is about 1.21, Ke is 27.4% + 1.21 x 4.4% = 32.7%, after-tax Kd is 28.9% x (1 - 30.25%) = 20.2%, and the blend is 29.6%. A terminal WACC (21.3%) is built separately.",
+    "why": "The cost of capital is traceable, in EGP throughout, with the country premium visible (research tab: 17.69% + 9.71% = 27.40%). Keep this structure while the inputs are fixed."
+   },
+   {
+    "where": "Historicals!C5:C11, C26; DCF!B7, B17; DCF!B67:B72",
+    "what": "Historical arithmetic and the bridge tie. EBITDA is 3,542.1 + 469 = 4,011.1. Net income is 3,450.8 - 1,008.5 = 2,442.3. Revenue growth is 29.5%. Year-1 revenue is 20,915.1 x 1.25 = 26,143.88. EV of 20,146.89 less debt 5,246 plus cash 4,741.1 gives 19,641.99, and 25,604.72 / 2,084 = 12.29.",
+    "why": "The mechanics are right, so the problems are in assumptions and disclosure, not in the formulas, and the fixes are bounded."
+   },
+   {
+    "where": "DCF exit-multiple TV; DCF!B19 and B20",
+    "what": "Mid-year discounting is used for the cash flows (0.5 to 4.5), and the exit-multiple terminal value is discounted over the full five years. The WACC path fades from 29.6% to 21.3% using live, geometric formulas.",
+    "why": "This is the correct treatment of the timing of an exit value against a Gordon value, and the WACC path is formula-driven."
+   },
+   {
+    "where": "Market check and Reverse DCF tabs; Checks 'solved ... reproduces the market price'",
+    "what": "The reverse DCF solves what the market implies for growth (58.6%), margin (28.0%), WACC (24.3%) and terminal growth (16.3%), and each solve reproduces the price to about 1e-11. P/E (10.48x vs 17.75x) and EV/EBITDA (5.02x vs 10.93x) are shown.",
+    "why": "This is exactly the data needed to explain the gap to the market. It must now be turned into a written, quantified reconciliation."
+   },
+   {
+    "where": "DCF sensitivity grids; Inputs scenario switch; Errors list",
+    "what": "WACC x g and WACC x exit multiple grids have 25 live cells each, with centres checked against the base. A CHOOSE-driven base / bull / bear switch is in place. There are no error cells and no hard-coded constants inside forecast formulas.",
+    "why": "The model is live and auditable. It only needs wider ranges and more scenario drivers."
+   }
+  ],
+  "to_8": [
+   "Replace the single growth rate with a driver-based revenue build (volume x price by product line or segment), starting from a sourced market view with weights shown. Extend the spread to 3-5 years of operating profit, D&A, capex and full working capital, with page references. Anchor margins, D&A and NWC on that history and on named mature peers.",
+   "Remove the capex plug and the unexamined 40.8% perpetual RONIC. Show maintenance and growth capex, build D&A from the asset base, and show terminal value at RONIC = WACC next to the base. Then reconcile Gordon and exit on a like-for-like basis (the half-year gross-up gives about 4.6x against 6.27x), and name the primary method.",
+   "Close the sourcing gaps: filed, dated and TSM-diluted share count; named peer set and multiples for the exit; a source and range for every input and for each headline assumption on the research tab; one cost of debt on both tabs; NCI, leases, investments and dividends read from the notes. Update to the latest interim balance sheet and show the roll-forward (+5,963, 30% of the equity value) on the Summary.",
+   "Make the controls honest and write the answer: MasterCheck must fail on any REVIEW or on Summary!B31 FALSE. Replace 'has not been changed to match' with a quantified bridge from 12.29 to 20.8 (WACC, growth, margin, terminal, net debt). Add three-case values, wider sensitivity grids, and a football field with comps, precedents, 52-week range and consensus."
+  ],
+  "research_requests": [
+   {
+    "question": "What is Edita's filed basic share count at the latest date, and what options, RSUs or other dilutive instruments exist, with strike prices?",
+    "why": "The 2,084.0m is 'Given by the user'. It drives value per share, market cap, P/E and the whole gap to the market."
+   },
+   {
+    "question": "What are the latest 9M 2026 results (or LTM) and balance sheet, including debt, cash, leases, minorities, investments and dividends paid since 31-Dec-2025?",
+    "why": "The valuation date is eleven months after the last actuals, and the bridge items for leases, NCI, investments and dividends are zero by default."
+   },
+   {
+    "question": "What are the EV/EBITDA multiples, with dates, of listed regional and global packaged-food peers, plus any recent precedent transactions?",
+    "why": "The 6.27x exit multiple has no named peers and is 43% below Edita's own 10.93x. The football field also needs comps and precedents."
+   },
+   {
+    "question": "What are Edita's FY2022-FY2024 operating profit, D&A, capex, receivables, inventories and payables, and the segment or product-line revenue split with volume and price (or inflation) data?",
+    "why": "The spread has FY2025 only for several lines. NWC, margins and the driver-based revenue build need history."
+   },
+   {
+    "question": "What is the market view on growth for Egyptian packaged snacks and bakery (market size, CAGR, consensus revenue and EBITDA, management guidance)?",
+    "why": "Year-1 growth of 25.0% is extrapolated from history. A sourced market view is required."
+   },
+   {
+    "question": "What is the broker consensus target price and range, the 52-week range, and the date of the 20.8 price?",
+    "why": "The DCF is 41% below the price with no target, no 52-week range and no price date. The market comparison cannot be completed without them."
+   },
+   {
+    "question": "What is Edita's gross interest expense and the terms of its borrowings (facility rates, currency mix)?",
+    "why": "The 28.9% pre-tax cost of debt conflicts with the 24.46% on the research tab and with 139.4 finance costs on 5,246 of debt."
+   }
+  ]
+ }
+}

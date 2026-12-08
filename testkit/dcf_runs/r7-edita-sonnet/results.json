@@ -1,0 +1,52 @@
+{
+ "build_usd": 3.1,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1105,
+   "state": "working",
+   "error": null,
+   "build_usd": 3.101,
+   "workbook": "edita/Edita_DCF (2).xlsx",
+   "deck": null,
+   "rubric_score": 5.9,
+   "rubric_blocking": 8,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M25 shares_sourced",
+    "M27 exit_peers",
+    "M29 research_sourced",
+    "M31 history_tie",
+    "M32 gap_explained",
+    "M33 spread_filled",
+    "M34 market_driven",
+    "M36 structure",
+    "M37 primary_method",
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": 4.4,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Revenue is FY2025 20,915.1 x (1 + 25.0%), fading geometrically to 8.6% (26,143.88 to 44,949.96). It is one rate with no volume, price or segment build. The 25.0% sits just below last year's 29.5% (Inputs!B14, range 8.6% to 29.5%) and is sourced to 'statements, 2025-12-31', so the history is the source. The bear case of 8.6% is simply the terminal growth rate and the bull case of 29.5% is last year's growth, so the range is mechanical. FY2025 growth was a price and FX year and the forecast extends it.",
+     "Operating profit, D&A and capex are filled for FY2025 only. FY2024 is blank, so the FY2024 EBITDA margin displays 0.0%. Two years is not a base for margin, D&A, capex or NWC trends. The source note 'Historicals, scanned page 0' is not a page citation. Payables are not in the spread, so the 9.0% NWC cannot be tied to the company.",
+     "Terminal capex of 4.0% of revenue is 'steady-state solve (capex in the last forecast year 3.6% -> 4.0%...)', which is a plug. It is 1.8x D&A (2.2%) and well below the last actual 6.7%. D&A is held flat at 2.2% of revenue while capex runs at 4-5%, so it is not driven by the asset base. The solve is anchored on RONIC = terminal WACC 21.3% + 19.5% = 40.8% in perpetuity. That spread comes from an ROIC on fixed assets plus trade working capital, 'faded halfway'. So the capex plug rests on an assumed return that is itself unsupported. The terminal value depends on a plug sitting on a plug.",
+     "Diluted shares of 2,084.0m are 'Given by the user'. There is no filing, date, basic count or dilution (treasury stock method). Market cap 43,347.2 = 20.8 x 2,084, so the market side rests on the same unsourced count. The market EV, P/E (17.75x) and the whole gap analysis inherit it.",
+     "The exit multiple is 'industry multiple, risk-adjusted: A. Damodaran' with no peer named and no multiples shown. There is no comps tab. The market trades Edita at 10.93x FY2025A EBITDA (Market check!C62) and the exit multiple is 6.27x. That is a 43% de-rating that nothing explains. The football field has no trading comps, precedents, 52-week range or broker target (Market check!B14 target = n/a).",
+     "The DCF is 12.29 against a 20.8 price (-40.9%), and the EV gap is -54.1%. The explanation is 'The DCF has not been changed to match', which is not a reason. The reverse DCF gives the market-implied inputs: revenue growth 58.6% (model 25.0%), EBITDA margin 28.0% (18.6%), WACC 24.3% (29.6%), terminal growth 16.3% (8.6%). The WACC lever is the plausible one, at 5.3 points off, yet WACC is not discussed. The exit-multiple value of 15.14 is also 27% below the price."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
