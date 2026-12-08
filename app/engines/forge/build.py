@@ -2820,6 +2820,11 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     from meshpool_harness.core.client import LiveClient
     client = client or LiveClient("forge_build")
     rules = rules or load_rules()
+    if str(STORY_MODEL).lower().startswith(("claude", "anthropic")) or str(MODEL).lower().startswith(("claude", "anthropic")):
+        # a Claude model may think for minutes while the wire sends only keep-alives: every stage waits for the first token
+        # (the author's storyline call timed out at 120 s in both Ferrari runs, 8 Dec 2026)
+        os.environ.setdefault("MH_STREAM_FIRST_S", "300")
+        os.environ.setdefault("MH_STREAM_IDLE_S", "180")
     try:        # the decision the client actually asked ("should Ferrari acquire Pirelli?") leads the whole build (gates.py)
         from engines.forge import gates as _GT
         _fr = _GT.decision_frame(brief)
