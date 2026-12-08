@@ -1,0 +1,48 @@
+{
+ "build_usd": 3.5,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1422,
+   "state": "working",
+   "error": null,
+   "build_usd": 3.501,
+   "workbook": "edita/Edita_DCF.xlsx",
+   "deck": null,
+   "rubric_score": 3.0,
+   "rubric_blocking": 6,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M23 units",
+    "M25 shares_sourced",
+    "M27 exit_peers",
+    "M30 own_gates",
+    "M34 market_driven",
+    "M37 primary_method",
+    "M38 football_complete"
+   ],
+   "md_workbook": {
+    "overall": 2.7,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "The Spread header says 'amounts in EGP millions' and Historicals!C5 = 20,915.1. The model then multiplies by h_to_m = 1e-06, so revenue_base = 0.02092, EBITDA FY1 = 0.004727 and EV = 0.02201. The statements are already in millions, so this converts twice. Meanwhile nci_claims = 349.9 and total_debt are typed in millions, and Market check!B51 net debt = 349.9. The bridge subtracts a 349.9 claim from an EV of 0.022 and cash of 0.0047, which is why equity is -349.87 and value per share is -449.93. The value per share, the exit value (-449.91), weighted_value (-449.92), the Multiples tab (-449.91) and the P/E of -184,222x are all driven by this one error.",
+     "The master check reads OK on a model with a negative value per share, a failed unit test (M23) and a BLOCK from the engine's own gate (gate_market_extreme). The comparison checks do not test anything. The 'difference' column equals the input itself: WACC 0.278 = the WACC, terminal growth 0.085, tax rate 0.3025 = the tax rate, revenue growth 0.2953 = the growth rate. The EBITDA-margin check shows 0.1745 against a history of 19.2%, so it is not comparing to history. The five 'solved ... reproduces the market price' checks show difference 0 / OK while Market check!B58 says 'NOT GIVEN' and the reverse DCF says 'No market price given'. Two checks sit at REVIEW (TV share 76.8%, implied exit multiple 4.79x) and the master still says OK.",
+     "The share count is a placeholder of 1.0m with source 'not read'. The Multiples tab derives a different count, 0.7776, as dcf_equity / dcf_per_share, which divides the pre-adjustment equity (-349.87) by the post-adjustment per-share value (-449.93). The label also says 'the year's weighted average, not the period-end diluted count'. No treasury-stock-method dilution is shown. Market cap, upside and every per-share figure are meaningless, and mc_mcap and the market EV are n/a.",
+     "Revenue is last year's grown at one rate (M1 fail). That rate starts at FY2025's actual growth of 29.5% (Historicals!C28) and fades to 8.5%. It is not a market view, consensus or a driver build (M34 fail). The first forecast year simply repeats an inflation-boosted year. The research tab's final-year growth of 8.64% does not match DCF!F9 of 8.5%. The bull and bear cases are 'Base +/- 3% (no researched range)'.",
+     "The exit multiple is the median of four peers (Multiples!B11 = 9.39x), but Inputs names no peer set and no date (M27). The peer range is 7.36x to 30.37x, so the high end is an outlier that nobody has explained. A 9.4x exit sits against a Gordon-implied 4.8x (DCF!B55). TV gap = 60.8% (dcf_tv_gap), which M26 passes only because it is under 'half'. EV of 0.02201 against 0.0354 on the exit method is the same 61% gap. A 9.4x multiple is also inconsistent with a 27.8% WACC and 19.5% terminal WACC."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
