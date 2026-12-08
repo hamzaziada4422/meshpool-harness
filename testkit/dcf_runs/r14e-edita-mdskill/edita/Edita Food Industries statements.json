@@ -1,0 +1,37 @@
+{
+ "currency": "EGP",
+ "unit": "millions",
+ "years": {
+  "2024": {
+   "revenue": 16146.5,
+   "gross_profit": 4906.3,
+   "ebitda": 2537.5,
+   "operating_income": 2175.0,
+   "pretax_income": 2164.0,
+   "income_tax": 748.6,
+   "net_income": 1415.4,
+   "da": 362.5,
+   "capex": 1201,
+   "cash": 1324,
+   "receivables": 338.4,
+   "inventory": 3034,
+   "payables": 923.6
+  },
+  "2025": {
+   "revenue": 20915.1,
+   "gross_profit": 7085.6,
+   "ebitda": 4011.1,
+   "operating_income": 3542.1,
+   "pretax_income": 3450.8,
+   "income_tax": 1008.5,
+   "net_income": 2442.3,
+   "da": 469,
+   "capex": 1020,
+   "cash": 4741.1,
+   "receivables": 358.1,
+   "inventory": 2315,
+   "payables": 1515
+  }
+ },
+ "source": "Edita FY2025 earnings release (IFRS, 11 Mar 2026); stockanalysis.com for D&A, capex, balance sheet"
+}
