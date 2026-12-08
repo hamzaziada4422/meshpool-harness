@@ -3124,7 +3124,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             if _okd:
                 _stage("researching from primary sources")
                 _dq = _RSD.deep_questions(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-deepq", mt_),
-                                          brief, deck_kind, facts, int(os.environ.get("MH_DEEP_QUESTIONS") or 20))
+                                          brief, deck_kind, facts, int(os.environ.get("MH_DEEP_QUESTIONS") or 30))
                 calls += 1
                 if _dq:
                     _rd = _RSD.investigate(_dq, facts, client=client, models=_CRD.text_models(_CRD.settings(rules)) or [MODEL],

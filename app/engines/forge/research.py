@@ -800,8 +800,9 @@ DEEP_ASK = """You are the research lead for a deck that must score 10/10 with a 
 whose PRIMARY-SOURCE answers (figures with unit, date and source) the deck needs: for every requirement the request names,
 for every exhibit a strong page would carry (trend over time, size, split, benchmark or comparable, cause and effect,
 precedent, risk with a number), and for the subject's own mechanism (the quantities that explain how it works). Prefer
-agency datasets, filings, central banks, standards bodies and the studies themselves. One concrete question each, naming
-the quantity, the unit and the period; no yes/no questions; no duplicates. Return ONLY JSON
+agency datasets, filings, central banks, standards bodies and the studies themselves. ONE quantity per question, at most 20
+words, naming the entity, the quantity, the unit and the period (for example: Pirelli FY2025 net financial position, EUR m); never a
+list of several quantities, because a search finds one thing at a time; no yes/no questions; no duplicates. Return ONLY JSON
 {"questions": [{"question": "...", "why": "the page it feeds"}]}."""
 
 
