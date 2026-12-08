@@ -458,7 +458,10 @@ def _override(model: str) -> dict | None:
         return _mk("setting", v.get("in"), v.get("out"), v.get("cached"), v.get("cache_write"), v)
     pin, pout = _setting("MH_PRICE_IN"), _setting("MH_PRICE_OUT")
     if _num(pin) is not None and _num(pout) is not None:
-        return _mk("setting", pin, pout, _setting("MH_PRICE_CACHED") or None)
+        g = _mk("setting", pin, pout, _setting("MH_PRICE_CACHED") or None)
+        if g is not None:
+            g["global"] = True            # one price typed for every model: fine to show, never trusted for the cap
+        return g
     return None
 
 
@@ -617,10 +620,12 @@ def _tier(p: dict, norm: dict) -> dict:
     lg = p.get("long")
     if isinstance(lg, dict) and _n(norm.get("in")) > (_num(lg.get("over")) or 0):
         q = dict(p)
-        for k in ("in", "out", "cached", "cache_write", "cache_write_1h"):
+        for k in ("in", "out"):
             if _num(lg.get(k)) is not None:
                 q[k] = _num(lg.get(k))
-        return q
+        for k in ("cached", "cache_write", "cache_write_1h"):
+            q[k] = _num(lg.get(k))          # a long-prompt cache rate the lab did not publish is None: counted at the
+        return q                            # long input rate and flagged, never at the cheaper short-prompt rate
     return p
 
 
@@ -678,10 +683,29 @@ def _budget_from(cost: float | None, norm: dict) -> float:
     return cost if cost is not None else _formula(_top_prices(), norm)
 
 
-def budget_cost(model: str, norm: dict, base: str = "") -> float:
+def budget_cost(model: str, norm: dict, base: str = "", served: str = "", writes_unsplit: bool = False) -> float:
     """What a call counts against a budget: its cost, or at the most expensive table price when unknown
-    (MH_BUDGET_PRICES overrides both)."""
-    return _budget_from(cost_of(model, norm, base)[0], norm)
+    (MH_BUDGET_PRICES overrides both). The cap fails safe, never low: a price typed once for every model
+    (MH_PRICE_IN and MH_PRICE_OUT) is not trusted for a model that has its own list price, and a reply that names
+    another model than the one asked for is counted at the dearer of the two."""
+    p = price_for(model, base)
+    if writes_unsplit and p.get("cache_write_1h") is not None and _n(norm.get("cache_write")):
+        norm = dict(norm, cache_write_1h=_n(norm.get("cache_write")))     # the reply did not say how long the writes were held
+    cost = cost_of(model, norm, base)[0]
+    if p.get("global"):
+        lp = list_price(model)
+        if lp and lp.get("in") is not None and lp.get("out") is not None:
+            cost = max(cost if cost is not None else 0.0, _formula(lp, norm))
+    out = _budget_from(cost, norm)
+    sv = _bare(served) if served else ""
+    if sv and sv != _bare(model) and not _bp_set():
+        out = max(out, _budget_from(cost_of(served, norm, base)[0], norm))
+    return out
+
+
+def _bp_set() -> bool:
+    bp = [x.strip() for x in _setting("MH_BUDGET_PRICES").split(",")]
+    return len(bp) == 3 and all(_num(x) is not None for x in bp) and bool(_num(bp[0]) or _num(bp[2]))
 
 
 # ---------------------------------------------------------------- the key's own spend (N3)
@@ -748,7 +772,30 @@ def _safe(s: str, n: int = 60) -> str:
 
 def _empty_bucket() -> dict:
     return {"in": 0, "cached": 0, "cache_write": 0, "out": 0, "reasoning": 0, "calls": 0, "cost": 0.0,
-            "unpriced_calls": 0, "unreported_calls": 0, "saved": 0.0, "list_calls": 0}
+            "unpriced_calls": 0, "unreported_calls": 0, "saved": 0.0, "list_calls": 0,
+            "est_calls": 0, "est_cost": 0.0, "unpublished_cache_calls": 0, "peak_calls": 0}
+
+
+def basis_lines(t: dict) -> list[str]:
+    """What the dollars in a total are made of, in plain words, for every report (M15): the currency, how many calls
+    were measured (the provider's own token counts times a published rate) and how many estimated (tokens guessed
+    from text length), cache tokens counted at the input rate because no cache rate is published, and calls that
+    have no price at all."""
+    calls = int(t.get("calls") or 0)
+    est = int(t.get("est_calls") or 0)
+    lines = ["Amounts are in US dollars (USD)."]
+    if calls:
+        lines.append(f"{calls - est:,} of {calls:,} calls are measured (provider token counts at a published price)"
+                     + (f"; {est:,} are estimated (tokens guessed from text length"
+                        + (f", about {fmt_usd(t.get('est_cost', 0))} of the total" if t.get("est_cost") else "") + ")." if est else "."))
+    if t.get("unpublished_cache_calls"):
+        lines.append(f"{int(t['unpublished_cache_calls']):,} calls used cache tokens whose rate is not published: they are counted at "
+                     "the input rate.")
+    if t.get("peak_calls"):
+        lines.append(f"{int(t['peak_calls']):,} calls ran in DeepSeek peak hours: shown at the off-peak list price, peak is about double.")
+    if t.get("unpriced_calls"):
+        lines.append(f"{int(t['unpriced_calls']):,} calls have no known price and are not in the total.")
+    return lines
 
 
 def _add(b: dict, r: dict) -> None:
@@ -765,6 +812,14 @@ def _add(b: dict, r: dict) -> None:
         b["list_calls"] = b.get("list_calls", 0) + 1
     if not r.get("reported"):
         b["unreported_calls"] += 1
+    if r.get("est"):
+        b["est_calls"] = b.get("est_calls", 0) + 1
+        if r.get("cost") is not None:
+            b["est_cost"] = b.get("est_cost", 0.0) + float(r["cost"])
+    if r.get("cache_rate") == "unpublished":
+        b["unpublished_cache_calls"] = b.get("unpublished_cache_calls", 0) + 1
+    if r.get("peak_hour"):
+        b["peak_calls"] = b.get("peak_calls", 0) + 1
 
 
 def _summarize(records, groups: bool) -> dict:
@@ -1178,7 +1233,7 @@ def _month_file(home: Path, ts: float) -> str:
 
 def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | None = None, task=None,
            reservation: Reservation | None = None, request_chars: int = 0, reply_chars: int = 0,
-           extra: dict | None = None) -> dict:
+           extra: dict | None = None, served: str = "") -> dict:
     """Account one model call. Never raises and never touches the disk or the network: the record is added to the
     in-process totals and queued for the writer thread."""
     rec: dict = {}
@@ -1194,6 +1249,8 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
         if not norm["reported"] and not failed:
             norm, est = estimate(request_chars, reply_chars), True
         cost, src = (None, "unknown") if failed else cost_of(model, norm, base)
+        unsplit_now = bool(norm.get("cache_write")) and not isinstance((raw_usage or {}).get("cache_creation"), dict) \
+            and price_for(model, base).get("cache_write_1h") is not None
         ts = time.time()
         host = ""
         if base:
@@ -1204,9 +1261,11 @@ def record(model: str, raw_usage: dict | None, *, base: str = "", source: str | 
                "task": task.id if task else "", "source": source or cur_src, "model": _bare(model), "host": host,
                "in": norm["in"], "cached": norm["cached"], "cache_write": norm["cache_write"], "out": norm["out"],
                "reasoning": norm["reasoning"], "reported": bool(norm["reported"]), "est": est, "cost": cost,
-               "budget_cost": _budget_from(cost, norm), "price_src": src, "pid": os.getpid()}
+               "budget_cost": budget_cost(model, norm, base, served, unsplit_now), "price_src": src, "pid": os.getpid()}
         if norm.get("cache_write_1h"):
             rec["cache_write_1h"] = norm["cache_write_1h"]
+        if unsplit_now:
+            rec["cache_write_duration"] = "unspecified"     # shown at the short-write price; the cap counts the longer one
         if cost is not None:
             pr = price_for(model, base)
             if cache_basis(pr, norm):

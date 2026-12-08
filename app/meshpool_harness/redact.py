@@ -1,9 +1,9 @@
 """Hides keys, tokens and passwords, and personal data (email addresses, phone numbers, US social security numbers,
 card numbers, the name in a home folder path), in what the chat shows: tool output, tool cards (command, diff) and
 approval details, on screen and in the saved transcript the app shows, in incident logs and in support reports. What
-the model reads (and the agent's own session file, which holds it) is not changed unless MH_SCRUB_PERSONAL=1, which
-hides the personal data (not the secrets an agent may need to fix a broken .env) in every request before it leaves
-this computer (``scrub_messages``). The model's own words are not filtered. MH_REDACT=0 turns this off."""
+the model reads (and the agent's own session file, which holds it) is hidden too, on by default: every request has the
+personal data (not the secrets an agent may need to fix a broken .env) replaced before it leaves this computer
+(``scrub_messages``; MH_SCRUB_PERSONAL=2 hides only SSNs and card numbers, 0 turns it off). The model's own words are not filtered. MH_REDACT=0 turns this off."""
 from __future__ import annotations
 
 import os
@@ -98,7 +98,7 @@ _STRUCTURAL = frozenset({"role", "id", "type", "name", "tool_call_id", "tool_use
 
 def scrub_sensitive(text: str) -> str:
     """Only what no model needs to do a task: US social security numbers and card numbers. This is the default for
-    requests (MH_SCRUB_PERSONAL unset); ``scrub_personal`` is the full set (MH_SCRUB_PERSONAL=1)."""
+    requests when MH_SCRUB_PERSONAL=2; ``scrub_personal`` is the full set (the default)."""
     s = str(text or "")
     if not s:
         return s
@@ -108,7 +108,7 @@ def scrub_sensitive(text: str) -> str:
 def scrub_messages(messages, level: str = "all"):
     """A copy of chat ``messages`` with personal data removed from every text a request carries (message text, text
     parts, tool results). Secrets stay as they are: an agent may need them to do the work, and they are not personal
-    data. Used when MH_SCRUB_PERSONAL=1."""
+    data. Used by default (MH_SCRUB_PERSONAL empty or 1)."""
     def one(v):
         if isinstance(v, str):
             return scrub_personal(v) if level == "all" else scrub_sensitive(v)

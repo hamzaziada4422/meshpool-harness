@@ -431,9 +431,11 @@ def _usage(a):
              + (f" ({t['unpriced_calls']} unpriced)" if t.get("unpriced_calls") else "")]
     for m, b in sorted(((r.get("usage") or {}).get("by_model") or {}).items(), key=lambda kv: -kv[1].get("calls", 0))[:8]:
         lines.append(f"  {m}: {b.get('calls', 0)} calls, {fmt_usd(b.get('cost', 0))}")
+    from meshpool_harness.core.usage import basis_lines
+    lines += basis_lines(t)
     k = r.get("key") or {}
     if k.get("spend") is not None:
-        lines.append(f"key spend: {k.get('spend')}")
+        lines.append(f"key spend: {k.get('spend')} (the gateway's running total for the key, not the price of one call)")
     _out(r, bool(o.get("--json")), lines)
     return 0
 
