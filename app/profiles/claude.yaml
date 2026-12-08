@@ -7,5 +7,5 @@ tool_calling: {style: native, parallel: true, strict_schemas: true}
 edit_format: exact_replace
 reasoning: {planner: default, worker: default}
 sampling: {worker: {temperature: 0.0}}
-limits: {max_output_tokens: 8192}
+limits: {max_output_tokens: 32000}
 prompt_style: {numbered_method: true, examples: minimal}

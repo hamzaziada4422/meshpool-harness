@@ -71,8 +71,8 @@ def test_panel_needs_both_and_merges_duplicate_issues():
 
 def test_a_review_cut_off_mid_json_keeps_its_scores_and_complete_issues():
     """Seen live: the MD's long workbook review hit the token limit and was thrown away as unparsed."""
-    text = ('```json\n{"persona": "md", "target": "workbook", "scores": {"integrity": 1, "assumptions": 3, '
-            '"valuation": 1, "structure": 3, "outputs": 1}, "headline": "This file cannot leave the desk", '
+    text = ('```json\n{"persona": "md", "target": "workbook", "scores": {"correctness": 1, "content": 3, '
+            '"consistency": 1, "defensibility": 3, "storytelling": 1, "look_feel": 1}, "headline": "This file cannot leave the desk", '
             '"verdict": "revise", "issues": [{"severity": "blocking", "scope": "logic", "where": "Model!C5", '
             '"issue": "C5 references itself", "fix": "link C5 to Inputs"}, {"severity": "blocking", "scope": "valua')
     r = P.parse_review(text, "md", "workbook")

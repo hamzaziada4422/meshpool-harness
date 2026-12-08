@@ -453,12 +453,13 @@ def test_the_agent_can_give_a_sourced_us_beta_and_it_reaches_the_model(tmp_path,
     spec = json.loads(SPEC.read_text())
     kw = dict(company="Example Industrial Co", country="United States", industry="Machinery", filename="ex.xlsx",
               financials=spec, revenue_build=dict(SPEC_BUILD))
+    monkeypatch.setattr(O, "_STRIKES", {})          # a gap never refuses the build: the file is made with it flagged
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 1.1}, **kw)
-    assert failed and "beta_unlevered_source" in text
+    assert not failed and "OPEN ITEMS" in text and "beta_unlevered_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={"beta_unlevered": 9, "beta_unlevered_source": "x" * 40}, **kw)
-    assert failed and "between 0.2 and 3" in text
+    assert not failed and "between 0.2 and 3" in text
     text, failed = O._dcf_from_scanned_now(None, answers={"debt_m": 4703}, **kw)
-    assert failed and "debt_m_source" in text
+    assert not failed and "debt_m_source" in text
     text, failed = O._dcf_from_scanned_now(None, answers={
         "beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran US Machinery unlevered beta, January 2026 (betas.xls)",
         "exit_multiple": 11.0, "exit_multiple_source": "Peer median EV/EBITDA, Deere 12.1x Caterpillar 11.8x CNH 9.4x, Nov 2026"},

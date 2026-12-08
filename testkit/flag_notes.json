@@ -53,6 +53,7 @@
  "MH_CONTEXT_MODEL": "Model that reads an imported chat export. Default: MH_MODEL.",
  "MH_CONTEXT_WINDOW": "Context window size in tokens, used instead of what the endpoint reports or the model name suggests.",
  "MH_CYCLE_NOTE": "After this many edits each followed by a failing check, the agent is told to find the root cause. 0 (default) is off.",
+ "MH_DCF_PACK_HOLD": "0 stops dcf_from_scanned holding the first financials-only call once to ask for research_pack and the full answer set (peers, 52-week range, broker targets, sourced shares and yield).",
  "MH_DCF_SCAFFOLD": "0 turns off the valuation scaffold: make_spreadsheet no longer builds the DCF from filings first or adds the DCF build plan to the free build.",
  "MH_DEBUG": "1 keeps full tracebacks in the terminal and writes swallowed errors to the app log.",
  "MH_DECK_PREVIEW": "0 turns off the slide thumbnails shown for a deck a slides job made.",
@@ -298,5 +299,7 @@
  "MH_VERIFY_FINISH": "0: a code task that changed source may end without a check. By default it ends only after a check ran after the last edit and passed, or its failure was explained.",
  "MH_VISION": "0: the model is treated as unable to take images, so no pictures are sent.",
  "MH_WAIT_NOTE_S": "Seconds between notes to the terminal while the model says nothing (default 60).",
- "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks."
+ "MH_WIRE": "chat, responses or messages: the API format for model requests, over what meshpool picks.",
+ "MH_DCF_MD_AUTHOR": "0 stops the managing director writing the DCF blueprint (revenue drivers, peer set, scenarios, market-gap story) before the analyst researches and builds; the analyst then chooses the structure.",
+ "MH_DCF_STAGES": "0 lets a DCF build without the playbook's stages cleared first (revenue drivers per segment with a bridge to the forecast, steady-state margin, cost of capital, named peers); by default a missing stage is listed once and the next call builds with it flagged."
 }

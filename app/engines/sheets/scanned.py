@@ -336,6 +336,55 @@ def _key_for(role: str, kind: str):
     return None
 
 
+HISTORY_CORE = ("revenue", "operating_income", "da", "capex")
+_LINE_ALIASES = {"operating_profit": "operating_income", "ebit": "operating_income", "depreciation": "da",
+                 "depreciation_amortisation": "da", "depreciation_and_amortization": "da", "d&a": "da",
+                 "capital_expenditure": "capex", "capital_expenditures": "capex", "finance_cost": "interest_expense",
+                 "finance_costs": "interest_expense", "net_sales": "revenue", "sales": "revenue",
+                 "profit_before_tax": "pretax_income", "pbt": "pretax_income", "tax": "income_tax",
+                 "trade_receivables": "receivables", "inventories": "inventory", "trade_payables": "payables",
+                 "cash_and_equivalents": "cash", "net_profit": "net_income", "profit": "net_income",
+                 "shares_outstanding": "shares", "weighted_average_shares": "shares", "cogs": "cogs"}
+_DROPPED_LINES = {"ebitda", "ebitda_margin", "gross_margin", "net_debt", "total_debt", "tax_rate", "effective_tax_rate",
+                  "notes", "note", "comment", "comments", "ebit_margin", "net_margin", "margin", "growth"}
+
+
+def _tidy_spec(spec: dict) -> dict:
+    """The agent's statements in the shape the engine reads. Years may be a list ([{"year": 2025, ...}]) or keyed "FY2025"
+    / "2025A"; common line names map to ours; derived or free-text lines (EBITDA, net debt, notes) are dropped, not an
+    error: EBITDA is rebuilt from operating profit and D&A."""
+    import re as _re
+    out = dict(spec)
+    yrs = spec.get("years")
+    if isinstance(yrs, list):
+        yrs = {str(r.get("year") or r.get("fy") or r.get("fiscal_year")): {k: v for k, v in r.items()
+                                                                            if k not in ("year", "fy", "fiscal_year")}
+               for r in yrs if isinstance(r, dict)}
+    if isinstance(yrs, dict):
+        clean: dict = {}
+        for y, row in yrs.items():
+            m = _re.search(r"(19|20)\d\d", str(y))
+            if not m or not isinstance(row, dict):
+                clean[y] = row
+                continue
+            tidy: dict = {}
+            total_debt = None
+            for k, v in row.items():
+                kk = _re.sub(r"[^a-z&_]+", "_", str(k).lower()).strip("_")
+                kk = _LINE_ALIASES.get(kk, kk)
+                if kk in ("debt", "total_debt", "borrowings", "total_borrowings", "gross_debt"):
+                    total_debt = v if total_debt is None else total_debt      # one borrowings figure: kept as long-term debt
+                    continue
+                if kk in _DROPPED_LINES:
+                    continue
+                tidy.setdefault(kk, v)
+            if total_debt is not None and "short_debt" not in tidy and "long_debt" not in tidy:
+                tidy["long_debt"] = total_debt
+            clean[m.group(0)] = tidy
+        out["years"] = clean
+    return out
+
+
 SPEC_NEEDS = ("revenue", "operating_income", "da", "capex", "cash", "income_tax", "pretax_income")
 SPEC_FORMAT = ('financials={"currency": "USD", "unit": "m", "source": "<filing, date, link>", "years": {"2024": '
                '{"revenue": ..., "operating_income": ..., "pretax_income": ..., "income_tax": ..., "da": ..., '
@@ -351,6 +400,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     probs: list = []
     if not isinstance(spec, dict):
         return None, ["financials must be an object: " + SPEC_FORMAT]
+    spec = _tidy_spec(spec)
     years = spec.get("years") or {}
     src = str(spec.get("source") or "").strip()
     if not src:
@@ -369,10 +419,24 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
         miss = [k for k in SPEC_NEEDS if not isinstance(last.get(k), (int, float))]
         if miss:
             probs.append(f"FY{ys[-1]} lacks {miss}: the DCF needs them; research them from the filing")
+        keep = [ys[-1]]
+        dropped = []
+        for y in reversed(ys[:-1]):          # earlier years carry the same core lines (M33); one that does not is left out
+            row = years.get(str(y)) or {}
+            gap = [k for k in HISTORY_CORE if isinstance(last.get(k), (int, float)) and not isinstance(row.get(k), (int, float))]
+            if gap:
+                dropped.append((y, gap))
+            else:
+                keep.append(y)
+        if dropped and len(keep) >= 2:
+            ys = sorted(keep)            # build with the years that are complete; the notes below name the ones left out
+            spec["_dropped"] = dropped
+        elif dropped:
+            y, gap = dropped[0]
+            probs.append(f"FY{y} lacks {gap} that FY{ys[-1]} has (and no other complete earlier year is given): the filing "
+                         "or results release shows the prior year beside the current one; read them there")
         debt = sum(abs(last.get(k) or 0) for k in ("short_debt", "long_debt") if isinstance(last.get(k), (int, float)))
-        if debt and not isinstance(last.get("interest_expense"), (int, float)):
-            probs.append(f"FY{ys[-1]} has debt ({debt:,.0f}) but no interest_expense (the finance cost): the cost of debt "
-                         "is built from it; read it from the income statement or the debt note")
+        # no interest line: the cost of debt then comes from the researched rate (answers cost_of_debt), not an error
     if probs:
         return None, probs
     lsrc = spec.get("line_sources") or {}
@@ -387,6 +451,8 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    for y, gap in spec.get("_dropped", []):
+        fin.notes.append(f"FY{y} is left out: the statements give no {', '.join(gap)} for it.")
     return fin, []
 
 
@@ -784,7 +850,18 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                          "income statement page")
     market = dict(market or {})
     mix = market.pop("revenue_mix", None)                 # where revenue is earned: weights the country risk premium
-    rbuild, rbuild_why = _revenue_build_spec(market.pop("revenue_build", None))   # volume x price (MD rubric M1)
+    rb_in = market.pop("revenue_build", None)
+    segs_ = None
+    if isinstance(rb_in, dict) and rb_in.get("segments"):          # the reported segments, each with its own growth (M1)
+        from engines.sheets import revenue_segments as _RS
+        segs_, why_s = _RS.spec(rb_in["segments"])
+        if segs_ and not _RS.reconciles(segs_, abs(fin.value("revenue", fin.years[-1])) * fin.scale / 1e6):
+            segs_, why_s = None, ("the segments' revenue does not add up to the reported revenue within 3%: use the "
+                                  "segment note of the same year")
+        rb_in = _RS.aggregate(segs_) if segs_ else {"_segments_why": why_s}
+    rbuild, rbuild_why = _revenue_build_spec(rb_in)   # volume x price (MD rubric M1)
+    if segs_ is None and isinstance(rb_in, dict) and rb_in.get("_segments_why"):
+        rbuild, rbuild_why = None, rb_in["_segments_why"]
     answers = dict(market.pop("answers", None) or {})     # the user's answers to the questions a first build asked
     if market.get("shares_outstanding_m") is not None and answers.get("shares_outstanding_m") is not None:
         market.pop("shares_outstanding_m")      # one count: the answer, checked; the argument does not override it
@@ -1111,6 +1188,20 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
                        + "Reported history is a sanity check on this rate, not its source.")
         rg_a._source_label = _ans_label("market_cagr", answers)
         rg_a.status = _DV.Status.USER
+    y1_ = answers.get("year1_revenue_m")           # the current year's evidence: guidance midpoint or year-to-date run rate
+    rv0_ = fin.value("revenue", fin.years[-1]) if fin.years else None
+    if (isinstance(y1_, (int, float)) and rv0_ and aset.get("revenue_growth") is not None
+            and aset.get("terminal_growth") is not None and len(str(answers.get("year1_revenue_m_source") or "").strip()) >= 30):
+        g1_ = float(y1_) / (abs(rv0_) * fin.scale / 1e6) - 1
+        if -0.5 < g1_ < 2.0:
+            rg1 = aset["revenue_growth"]            # year 1 sits on the evidence for it; the fade to terminal growth follows
+            rg1.value = _DV._fade(g1_, aset["terminal_growth"].at(0), forecast_years)
+            rg1.low, rg1.high = min(rg1.value), max(rg1.value)
+            rg1.reason = (f"Year 1 revenue is anchored on {float(y1_):,.0f} m ({g1_:.1%} growth): "
+                          f"{str(answers['year1_revenue_m_source']).strip()[:300]}. It fades to terminal growth by year "
+                          f"{forecast_years}. " + (f"Market view for the years after: {mc_:.1%}. " if isinstance(mc_, float) else ""))
+            rg1._source_label = _ans_label("year1_revenue_m", answers)
+            rg1.status = _DV.Status.USER
     ronic_ = _ronic_for(fin, answers, aset)
     if ronic_ and "ronic_spread" not in A and "ronic_spread" not in (assumptions or {}):
         from engines.valuation import rules as _RU0
@@ -1264,6 +1355,12 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         fc.update(capex=cp[0], capex_end=cp[-1])
     else:
         link("Capital expenditure / revenue, last forecast year", "=capex_pct", "pct", "capex_pct_end", "Held flat")
+    if has_da:                                     # the terminal capex in two parts an MD can read (M31)
+        link("Terminal capex, maintenance part (equal to D&A, % of revenue)", "=MIN(capex_pct_end,da_pct)", "pct",
+             "capex_maint_end", "Computed", "Replaces the assets the business uses up: equal to depreciation.")
+        link("Terminal capex, growth part (% of revenue)", "=capex_pct_end-capex_maint_end", "pct", "capex_growth_end",
+             "Computed", "What funds terminal growth at the return on new capital (RONIC on this tab): reinvestment "
+             "rate = growth / RONIC. Growth beyond maintenance is why capex sits above D&A in the last year.")
     if has_nw:
         researched("nwc_pct_revenue", "Working capital / revenue (level; the cash flow is its change)", "nwc_pct")
         fc["nwc"] = R["nwc_pct_revenue"]
@@ -1454,6 +1551,10 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             rk = "terminal_risk_free" if name == "risk_free_terminal" else name
             a = aset.get(rk)
             src = _research_source(a) if a and rk in R and a.method != "same_as_today" else "assumption"
+            crp_ = aset.get("country_risk_premium")
+            if name == "risk_free_terminal" and a is not None and crp_ is not None and crp_.value and a.value is not None:
+                # the research tab shows the long-run rate alone; the input adds country risk, so say both (one rate, one story)
+                src += f" (long-run rate {a.value:.2%} plus country risk premium {crp_.value:.2%} = {A[name]:.2%})"
             book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
                      else "convention", srcs[name])
         elif name in ("wacc_step", "g_step", "exit_step"):
@@ -1580,6 +1681,13 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
         aset.checks["fcff_vs_excess_return"] = {"fcff": fcff, "excess_return": eva, "gap": abs(eva - fcff) / abs(fcff)}
     aset.checks["tv_share"] = MC.tv_share_of(p)
     write_research_tab(wb, aset)
+    if rbuild and rbuild.get("segments"):
+        try:
+            from engines.sheets import revenue_segments as _RS2
+            _RS2.write_sheet(wb, rbuild["segments"], last, forecast_years, fin.currency or "")
+        except Exception as _e:  # noqa: BLE001 - the tab is the evidence; the DCF stands on its chain without it
+            from meshpool_harness.core.swallowed import swallowed
+            swallowed(_e, "engines.sheets.scanned.revenue_segments")
     try:
         from engines.sheets import multiples as _MU
         _MU.write_multiples_tabs(wb, A.get("_answers") or {})
@@ -1659,7 +1767,8 @@ def _revenue_build_spec(spec) -> tuple[dict | None, str]:
     return {"volume": vol, "volume_growth": gv, "price_growth": gp,
             "volume_label": str(spec.get("volume_label") or "Volume (units)")[:60],
             "price_label": str(spec.get("price_label") or "Revenue per unit")[:60],
-            "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400]}, ""
+            "volume_source": vs, "price_source": ps, "rationale": str(spec.get("rationale") or "")[:400],
+            **({"segments": spec["segments"]} if spec.get("segments") else {})}, ""
 
 
 def _revenue_build_inputs(book, link, rb, last, cur, aset, fc) -> None:
@@ -3033,6 +3142,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.BLOCK, "Release gate: " + x["message"]))
     for x in g["review"]:
         aset.flags.append(Flag(f"gate_{x['code']}", Severity.REVIEW, "Release gate: " + x["message"]))
+    gaps_ = [str(t) for t in (ans_.get("_build_gaps") or [])]
+    for i_, t_ in enumerate(gaps_):                # inputs the call left without a source were not used: say so, never hide it
+        aset.flags.append(Flag(f"build_gap_{i_}", Severity.REVIEW, "Open item, left out of the build: " + t_))
     # the gate's verdict at the top of the Checks tab, beside "All checks" (which proves the arithmetic), and on the
     # Cover: the file cannot read as ready while the gate says no (owner's choice: a banner, not a check row)
     from openpyxl.styles import Font as _Font
@@ -3041,6 +3153,9 @@ def _release_gate(wb, aset, fin, hist, A, h, mkt, sh, forecast_years, questions=
         ck["A2"] = "Release gate (economics): " + GT.headline(g).upper()
         ck["A2"].font = _Font(name=B.FONT, bold=True, color={"ready": "1E7B34", "draft": "B54708"}.get(g["status"], "B42318"))
         ck["B2"] = f"{len(g['block'])} blocking, {len(g['review'])} to review: see the Cover and the Assumption research tab"
+        if gaps_:
+            ck["C2"] = "Open items (inputs left out of the build, built with the model's own estimate): " + " | ".join(gaps_)[:600]
+            ck["C2"].font = _Font(name=B.FONT, bold=True, color="B54708")
     if "Cover" in wb.sheetnames:
         from openpyxl.styles import Alignment, Font
         c = wb["Cover"]
@@ -3206,7 +3321,8 @@ def _research_source(a, end: bool = False) -> str:
         return getattr(a, "_source_label", None) or "Given by the user"
     ss = next((f for f in a.flags if f.code == "steady_state"), None)
     if ss is not None and end:                     # solved, not read: say so, and what it replaced
-        return "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")"
+        return ("maintenance capex (equal to D&A) plus growth capex for terminal growth at the return on new capital: "
+                "steady-state solve (" + ss.message.split(" so ")[0].replace("Last-year capex ", "capex in the last forecast year ") + ")")
     ev = [x for x in a.evidence if x.source.source_id != "derived"] or list(a.evidence)
     if not ev:
         return "research"

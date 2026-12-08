@@ -1242,6 +1242,8 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
     statements_url = src_url = ""
     from engines.sheets import scanned as _SN
     sec_auto = False
+    open_gaps_: list = []
+    path_given = bool((path or "").strip())
     if financials is None and not (path or "").strip() and (company or "").strip() and not _local_filings(country, ticker):
         got, ask_ = _sec_statements(company, ticker, country)     # a US filer: the SEC's own numbers, no model call
         if got is None:
@@ -1251,6 +1253,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         statements_url = "https://www.sec.gov/edgar/search/ (company facts)"
         src_url = ""
     if financials is not None:                   # statements the agent researched: the same engine, no scan to read
+        if (company or "").strip() and not sec_auto and len(answers or {}) < 3:   # a US filer builds at once: a file always comes out
+            hold_ = _pack_hold(company, ticker, country)
+            if hold_:
+                return hold_, True
         if not (revenue_build or revenue_mix) and not sec_auto:
             from engines.valuation import dcf_md as _MD
             return ("Not built: a DCF of a company needs its revenue built from drivers, not one growth rate. "
@@ -1263,7 +1269,15 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         except Exception as e:  # noqa: BLE001 - a malformed spec is the model's to fix, not a crash
             return f"Not built: the financials could not be read ({_err(e, 'financials_from_spec')}). Format: " + _SN.SPEC_FORMAT, True
         if fin_spec is None:
-            return "Not built: the financials need fixing first: " + "; ".join(probs) + ".", True
+            a_ = dict(answers or {})
+            for k_, v_ in (_pack_handoff(company, ticker).get("answers") or {}).items():
+                if a_.get(k_) in (None, ""):
+                    a_[k_] = v_
+            a_["_user_given"] = _user_given(a_, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
+            _strike(company, ticker)
+            return ("Not built: the financials need fixing first: " + "; ".join(probs)
+                    + (". Also in this call: " + "; ".join(m for _, m in _answer_gaps(a_)) if _answer_gaps(a_) else "")
+                    + ". Fix all of these together and call again."), True
         p.write_text(json.dumps(financials, indent=1), encoding="utf-8")
         hold = "" if sec_auto else _dcf_consult(company, financials, revenue_build or revenue_mix, answers)
         if hold:
@@ -1280,6 +1294,10 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         path = str(found)
         src_url = statements_url.split(" ")[0]
     if financials is None:
+        if path_given and (company or "").strip() and len(answers or {}) < 3 and not (revenue_build or revenue_mix):
+            hold_ = _pack_hold(company, ticker, country)          # a scanned report builds only after the research too
+            if hold_:
+                return hold_, True
         p = _resolve(path)
         if not p.exists():
             return f"File not found: {p}", True
@@ -1307,28 +1325,47 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         given_a, why_a = {}, {}
         ans0 = dict(answers or {})
         ans0["_user_given"] = _user_given(ans0, str(getattr(_CALL, "asked", "") or "") + " " + str(brief or ""))
+        ho_ = _pack_handoff(company, ticker)
+        for k_, v_ in (ho_.get("answers") or {}).items():           # the research feeds the build itself (M32, M34, M38)
+            if ans0.get(k_) in (None, ""):
+                ans0[k_] = v_
+        for k_, v_ in (ho_.get("args") or {}).items():
+            if given.get(k_) in (None, ""):
+                given[k_] = v_
+        pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
+               and x.get("name")]
+        if len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the named peer set's median
+            import statistics as _ST
+            ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)
+            ans0["exit_multiple_source"] = ("Peer median EV/EBITDA, " + ", ".join(f"{x['name']} {float(x['ev_ebitda']):.1f}x" for x in pm_[:8])
+                                            + " (each peer's source and date on the Multiples tab)")
+        if given.get("shares_outstanding_m") is not None and "shares_outstanding_m" not in ans0["_user_given"] \
+                and ans0.get("shares_outstanding_m") in (None, ""):
+            ans0["shares_outstanding_m"] = given.pop("shares_outstanding_m")      # the agent's count needs its source (M25)
+        gaps_ = _answer_gaps(ans0)
+        # 0 lets a DCF build without the playbook's stages (how revenue grows, margins, cost of capital, peers) being cleared first
+        if financials is not None and not sec_auto and os.environ.get("MH_NO_INTERNET") != "1" \
+                and os.environ.get("MH_DCF_STAGES", "1") != "0":
+            gaps_ = gaps_ + _stage_gaps(revenue_build, ans0)
+        if gaps_:                                  # every gap in one message; the third call builds with them flagged
+            if _strike(company, ticker) < _STRIKE_LIMIT:
+                return ("Not built: " + "; ".join(m for _, m in gaps_) + ". Fix all of these together and call again.", True)
+            for k_, _m in gaps_:
+                if k_:
+                    ans0.pop(k_, None)
+                    ans0.pop(k_ + "_source", None)
+            ans0["_build_gaps"] = [m for _, m in gaps_]
+            open_gaps_ = [m for _, m in gaps_]
         for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():     # a value the agent researched, with where it is from
             if ans0.get(key_) in (None, ""):
                 ans0.pop(key_ + "_source", None)
                 continue
-            try:
-                val_ = float(ans0.pop(key_))
-            except (TypeError, ValueError):
-                val_ = None
+            val_ = float(ans0.pop(key_))
             src_ = str(ans0.pop(key_ + "_source", "") or "").strip()
-            if val_ is None or not lo_ <= val_ <= hi_:
-                return f"Not built: {key_} must be a number between {lo_:g} and {hi_:g} ({what_}).", True
-            if len(src_) < 30:
-                return (f"Not built: give {key_}_source: where {key_} comes from, in a sentence (the named peer set or "
-                        "table, its date, and each peer's figure where there is one).", True)
             who_ = "Given by the user" if key_ in ans0["_user_given"] else "Researched by the agent"
             given_a[key_], why_a[key_] = val_, f"{who_}, sourced: {src_[:400]}"
         if why_a:
             given_a["_why"] = why_a
-        for key_ in _BRIDGE_ANSWERS:                  # a balance-sheet figure the agent gives replaces the statements: source it
-            if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
-                return (f"Not built: {key_} is a figure the statements do not give or you are replacing, so give {key_}_source: the filing "
-                        "note or page or study it comes from and its date (debt: which lines; shares: basic plus dilution and the date; ronic: the company's own ROIC history or the peer set's).", True)
         answers = ans0
 
         def _build(ans):
@@ -1356,7 +1393,7 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         short = where.strip(" ()")
         # 0 stops a crashed DCF build being retried once with the live research steps off
         if os.environ.get("MH_DCF_RETRY_OFFLINE", "1") == "0" or _SAFE_RETRY.get("on"):
-            return _err(e, "build_dcf", f"Could not build the DCF from {p.name}: "), True
+            return _no_years_or(p.name, e, short), True
         _SAFE_RETRY["on"] = True
         saved = {k: os.environ.get(k) for k in _SAFE_KNOBS}
         try:
@@ -1384,7 +1421,11 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
         except Exception:  # noqa: BLE001, S110
             pass
     try:
-        return _dcf_summary(res, p, statements_url, filename)
+        out_, err_ = _dcf_summary(res, p, statements_url, filename)
+        if open_gaps_ and not err_:
+            out_ += (" OPEN ITEMS, left out of this build and flagged on its Checks tab: " + "; ".join(open_gaps_)
+                     + ". Research them and call dcf_from_scanned again with them (the rebuild replaces this file).")
+        return out_, err_
     except Exception as e:  # noqa: BLE001 - the workbook is saved: say so, with what failed and where
         try:
             from meshpool_harness import incidents as _IN
@@ -1459,6 +1500,9 @@ def _dcf_summary(res: dict, p, statements_url: str, filename) -> tuple:
         note = _MD.tool_note(graded, _MD.SCANNED_FIX)
         if note:
             out += " " + note
+            if any(k in note for k in ("exit_peers", "football_complete", "primary_method", "shares_sourced", "structure",
+                                       "research_sourced", "market_driven")):
+                out += " Research the missing figures and pass them together as: " + ANSWER_PACK     # one call, not five
     except Exception as e:  # noqa: BLE001 - the workbook stands without the rubric line
         swallowed(e, "office_mcp_server.dcf_from_scanned.rubric")
     asked_name = _safe_name(filename or "", "dcf.xlsx", ".xlsx") if filename else ""
@@ -1498,8 +1542,171 @@ _SOURCED_INPUTS = {          # answers the agent may give with a source: key -> 
     "cost_of_debt": (0.01, 0.25, "the pre-tax cost of debt as a rate, e.g. 0.055"),
     "debt_weight": (0.0, 0.8, "the target debt share of capital at market values, e.g. 0.1"),
 }
+_STRIKE_LIMIT = 1                                # fixable gaps never refuse a build: it is made with them flagged, and the reply lists them
+_STRIKES: dict = {}
+
+
+def _answer_gaps(ans0: dict) -> list:
+    """Every problem with the researched answers in one pass: [(key, message)]. A key listed here is dropped from the build
+    (and flagged on the workbook) when the call is let through; nothing here stops at the first problem."""
+    out = []
+    for key_, (lo_, hi_, what_) in _SOURCED_INPUTS.items():
+        if ans0.get(key_) in (None, ""):
+            continue
+        try:
+            val_ = float(ans0.get(key_))
+        except (TypeError, ValueError):
+            val_ = None
+        if val_ is None or not lo_ <= val_ <= hi_:
+            out.append((key_, f"{key_} must be a number between {lo_:g} and {hi_:g} ({what_})"))
+        elif len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
+            out.append((key_, f"give {key_}_source: where {key_} comes from, in a sentence (the named peer set or table, its date, "
+                              "and each peer's figure where there is one)"))
+    ug = ans0.get("_user_given") or ()
+    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug \
+            and len(str(ans0.get("local_yield_source", "") or "").strip()) < 30:
+        out.append(("local_yield", "give local_yield_source: the page or table, its publisher and the date of the 10-year government yield"))
+    if ans0.get("local_yield") not in (None, "") and "local_yield" not in ug and re.search(
+            r"\bestimat|not (an )?observ|not retriev|could not|unavailable|assum|proxy|approximat", str(ans0.get("local_yield_source", "")), re.I):
+        out.append(("local_yield", "local_yield_source says the yield is an estimate, not an observed quote: take the latest auction "
+                    "result or the central bank's table (an estimate is not a risk-free rate); until then the engine uses its own researched rate"))
+    for key_ in _BRIDGE_ANSWERS:
+        if ans0.get(key_) not in (None, "") and len(str(ans0.get(key_ + "_source", "") or "").strip()) < 30:
+            out.append((key_, f"give {key_}_source: the filing note, page or study it comes from and its date"))
+    return out
+
+
+def _stage_gaps(revenue_build, ans0: dict, sec: bool = False) -> list:
+    """The playbook's stages as a checklist the build must clear, in order (a stage is a result the engine checks, not advice):
+    1 how revenue grows (per segment: volume and price drivers with sources, a bridge from the last actual year to the forecast,
+    a market view), 2 margins and reinvestment, 3 cost of capital, 4 peers. [(key or "", message)]; "" keys drop nothing."""
+    out = []
+    rb = revenue_build if isinstance(revenue_build, dict) else {}
+    segs = rb.get("segments") if isinstance(rb.get("segments"), list) and rb.get("segments") else [rb] if rb else []
+    if not segs:
+        out.append(("", "Stage 1, how revenue grows: give revenue_build, per reported segment its volume and price drivers (volume x price, "
+                        "capacity x utilisation, customers x ARPU), never one growth rate"))
+    for sg in segs:
+        nm = str(sg.get("name") or sg.get("volume_label") or "the business")
+        miss = [k for k in ("volume_growth", "price_growth") if not isinstance(sg.get(k), (int, float, str)) or sg.get(k) in ("", None)]
+        if miss or len(str(sg.get("source") or sg.get("volume_source") or "").strip()) < 20:
+            out.append(("", f"Stage 1, how revenue grows, {nm}: needs {', '.join(miss + (['a source (document, page, date)'] if len(str(sg.get('source') or sg.get('volume_source') or '').strip()) < 20 else []))}"))
+    bridged = (ans0.get("year1_revenue_m") not in (None, "") and len(str(ans0.get("year1_revenue_m_source", "")).strip()) >= 30) or \
+              (ans0.get("market_cagr") not in (None, "") and len(str(ans0.get("market_cagr_source", "")).strip()) >= 30)
+    if not bridged:
+        out.append(("", "Stage 1, bridge from the last actual year to the forecast: year1_revenue_m + year1_revenue_m_source (guidance or "
+                        "the current-year run-rate with its release) or market_cagr + market_cagr_source (market size and growth, consensus)"))
+    if len(str(ans0.get("revenue_method", "")).strip()) < 20:
+        out.append(("", "Stage 1, revenue_method: one or two sentences on why this build fits this business (and market_triangulation: "
+                        "top-down vs bottom-up vs consensus)"))
+    if ans0.get("ebitda_margin_end") in (None, "") or len(str(ans0.get("ebitda_margin_end_source", "")).strip()) < 30:
+        out.append(("", "Stage 2, margins and reinvestment: ebitda_margin_end + ebitda_margin_end_source (the steady-state margin: peers' "
+                        "or the company's own best years), and capex_end / nwc_long_run with sources where the history is not the answer"))
+    if ans0.get("beta_unlevered") in (None, "") or len(str(ans0.get("beta_unlevered_source", "")).strip()) < 30:
+        out.append(("", "Stage 3, cost of capital: beta_unlevered + beta_unlevered_source (named peer betas or Damodaran industry, date), "
+                        "cost_of_debt + cost_of_debt_source"))
+    pm = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and x.get("name")]
+    if len(pm) < 3 and ans0.get("exit_multiple") in (None, ""):
+        out.append(("", "Stage 4, peers: peer_multiples with 3 to 8 named listed comparables (EV/EBITDA, source, date) so the exit multiple, "
+                        "comps and football field have a basis"))
+    return out
+
+
+def _strike(company, ticker) -> int:
+    key = (str(_project()), str(ticker or company or "").lower().split(".")[0])
+    _STRIKES[key] = _STRIKES.get(key, 0) + 1
+    return _STRIKES[key]
+
+
 _CONSULTED: set = set()
 _MASTER_SEEN: set = set()
+
+
+_PACK_HELD: set = set()
+ANSWER_PACK = ("answers={\"local_yield\": 0.2406, \"local_yield_source\": \"<10-year government yield: publisher, page, date>\", "
+               "\"shares_outstanding_m\": 1400, \"shares_outstanding_m_source\": \"<filing, date, basic plus dilution>\", "
+               "\"year1_revenue_m\": 25800, \"year1_revenue_m_source\": \"<guidance midpoint or year-to-date run rate, document, date>\", "
+               "\"market_cagr\": 0.12, \"market_cagr_source\": \"<market studies, consensus, guidance, weights>\", "
+               "\"revenue_method\": \"<why this build>\", \"market_triangulation\": \"<top-down vs bottom-up vs consensus>\", "
+               "\"ebitda_margin_end\": 0.2, \"ebitda_margin_end_source\": \"<steady-state margin: peers or best years, date>\", "
+               "\"beta_unlevered\": 0.9, \"beta_unlevered_source\": \"<named peer betas or Damodaran industry, date>\", "
+               "\"cost_of_debt\": 0.06, \"cost_of_debt_source\": \"<loan notes or bond yield, date>\", "
+               "\"exit_multiple\": 8.5, \"exit_multiple_source\": \"<peers and their EV/EBITDA, date>\", "
+               "\"peer_multiples\": [{\"name\": \"Peer A\", \"ev_ebitda\": 9.1, \"pe\": 14, \"source\": \"<page, date>\"}], "
+               "\"precedents\": [{\"target\": \"Deal\", \"ev_ebitda\": 10.2, \"source\": \"<announcement, date>\"}], "
+               "\"price_range_52w\": {\"low\": 1, \"high\": 2, \"source\": \"<exchange page, date>\"}, "
+               "\"broker_targets\": {\"low\": 1, \"median\": 2, \"high\": 3, \"source\": \"<brokers, date>\"}, "
+               "\"primary_method\": \"DCF\", \"primary_method_reason\": \"<one sentence>\", "
+               "\"reason_market\": \"<why the value differs from the market price, in numbers: growth, margin, WACC, shares, net debt>\"}")
+
+
+def _no_years_or(name, e, short) -> str:
+    """A reader that found no statement years says what to do next, not a bare error: read the statements as text and pass them."""
+    if "no statement years were read" in str(e):
+        from engines.sheets import scanned as _SN
+        return (f"Not built: no statement years could be read from {name} (the pages are not a clean income statement, balance "
+                "sheet and cash flow). Do not build the model another way: open the statements with read_document (the pages "
+                "with the income statement, balance sheet and cash flow), then call dcf_from_scanned again with financials "
+                "in this shape: " + _SN.SPEC_FORMAT)
+    return _err(e, "build_dcf", f"Could not build the DCF from {name}: ")     # the failing line is named (core/toolerr)
+
+
+def _pack_handoff(company, ticker) -> dict:
+    """What research_pack found for this company, in the shape dcf_from_scanned takes: the broker target (consensus_*), the
+    market growth view and the broker range. The model's own figures always win; this fills what it left out."""
+    try:
+        f = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40] / "handoff.json"
+        d = json.loads(f.read_text(encoding="utf-8")) if f.exists() else {}
+    except (OSError, ValueError):
+        return {}
+    out = {"args": dict(d.get("dcf_args") or {}), "answers": dict(d.get("answers") or {})}
+    rows = d.get("football_rows") or []
+    if rows and isinstance(rows[0].get("low"), (int, float)) and isinstance(rows[0].get("high"), (int, float)):
+        r0 = rows[0]
+        out["answers"].setdefault("broker_targets", {"low": r0["low"], "median": r0.get("mid"), "high": r0["high"],
+                                                      "source": f"{r0['label']}; " + ", ".join(r0.get("sources") or [])[:300]})
+    return out
+
+
+def _md_blueprint(company, ticker, country) -> str:
+    """The MD writes the model plan first (engines/valuation/md_author.py); the analyst researches and fills it.
+    MH_DCF_MD_AUTHOR=0 leaves the structure to the analyst (the A/B baseline)."""
+    # 0 stops the managing director writing the DCF blueprint (drivers, peers, scenarios) before the analyst builds
+    if os.environ.get("MH_DCF_MD_AUTHOR", "1") == "0":
+        return ""
+    try:
+        from engines.sheets import scanned as _SN
+        from engines.valuation import md_author as _MA
+        from meshpool_harness.core.models import reviewer_models
+        d = _MA.load_or_author(_project(), _SN._review_client(), reviewer_models()[0], str(company or ""), str(ticker or ""),
+                               str(country or ""), "", str(getattr(_CALL, "asked", "") or ""))
+        t = _MA.render(d)
+        return t + "\n\n" if t else ""
+    except Exception:  # noqa: BLE001 - direction, never a reason to stop the build
+        return ""
+
+
+def _pack_hold(company, ticker, country, sec: bool = False) -> str:
+    """Once per company: a DCF is built after the research, so the first financials-only call is asked to run
+    research_pack and to bring the full answer set the MD's gates read. The next call builds whatever it holds."""
+    words = re.findall(r"[a-z0-9]+", str(ticker or company or "").lower().split(".")[0] if ticker else str(company or "").lower())
+    key = (str(_project()), words[0] if ticker else " ".join(words[:2]))
+    if key in _PACK_HELD or os.environ.get("MH_NO_INTERNET") == "1" or os.environ.get("MH_DCF_PACK_HOLD", "1") == "0":
+        return ""
+    if any(k[0] == key[0] and k[1] and (k[1].startswith(words[0]) if words else False) for k in _ENGINE_OUT):
+        return ""                                 # this company already has an engine build: rebuilds are not held
+    _PACK_HELD.add(key)
+    folder = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", str(ticker or company))[:40]
+    ran = folder.exists()
+    return (_md_blueprint(company, ticker, country) + "Not built yet: research first, then build once. "
+            + ("" if ran else f"Call research_pack(company={company!r}, ticker={str(ticker or '')!r}, country={str(country or '')!r}) "
+               "for the filings, guidance, broker targets and the market growth it finds. ")
+            + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
+               else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (the reported segments: {\"segments\": [{\"name\", \"revenue_m\" (last actual, adding up to total "
+            "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
+            "plus answers for what research_pack did not return (its findings are merged for you, so keep the call short and do not retype them), every figure with its source: " + ANSWER_PACK
+            + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
+            "operating_income, da and capex for every year, not only the last.")
 
 
 def _masterclass_once(MD, ask: str = "") -> str:
@@ -1698,6 +1905,11 @@ def research_pack(company: str, ticker: str = "", country: str = "", currency: s
         return "Research needs the internet and it is off; say so on the Summary and do not invent guidance, consensus or targets.", True
     out = _project() / "research" / re.sub(r"[^A-Za-z0-9._-]+", "_", ticker or company)[:40]
     r = RPK.run(company, ticker=ticker, country=country, currency=currency, industry=industry, out_dir=str(out), deadline_s=min(WAIT - 15, 85))
+    try:                                          # kept for dcf_from_scanned: what the research found reaches the build itself
+        (out / "handoff.json").write_text(json.dumps({"dcf_args": r["dcf_args"], "answers": r.get("answers") or {},
+                                                      "football_rows": r.get("football_rows") or []}), encoding="utf-8")
+    except OSError as e:
+        swallowed(e, "office_mcp_server.research_pack.handoff")
     msg = [r["gate"], r["brief"]]
     if r["dcf_args"]:
         msg.append("Pass to dcf_from_scanned: " + json.dumps(r["dcf_args"]))

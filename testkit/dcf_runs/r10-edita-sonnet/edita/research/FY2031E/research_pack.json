@@ -1,0 +1,267 @@
+{
+ "schema": 1,
+ "industry": "",
+ "company": "FY2031E",
+ "ticker": "",
+ "country": "",
+ "currency": "",
+ "built": "2026-12-08",
+ "gaps": [
+  {
+   "section": "filings",
+   "reason": "company website unknown (no profile page for the ticker); results-page discovery skipped"
+  },
+  {
+   "section": "filings",
+   "reason": "no investor-relations or exchange documents found by the locator"
+  },
+  {
+   "section": "news",
+   "reason": "Google News feed returned fewer than 3 recent headlines for this name"
+  },
+  {
+   "section": "price_targets",
+   "reason": "no dated broker target with a named broker found on free pages; a licensed connector would fill this"
+  },
+  {
+   "section": "consensus",
+   "reason": "no consensus estimate stated on a free page; do not invent one, say the street check was not possible"
+  },
+  {
+   "section": "transcripts",
+   "reason": "no transcript page readable on free sources (Seeking Alpha, Motley Fool, Investing.com often block scripts); read the company's own call webcast page or use a licensed connector"
+  },
+  {
+   "section": "market",
+   "reason": "industry unknown: pass industry, or the SEC industry description was not read"
+  },
+  {
+   "section": "guidance",
+   "reason": "no management guidance read from the latest releases, presentations or calls; the year-1 anchor is then history plus the stated drivers, and the Summary must say so"
+  },
+  {
+   "section": "earnings_releases",
+   "reason": "no earnings release found on SEC, the issuer's investor pages or the exchange"
+  }
+ ],
+ "tried": [
+  [
+   "vendor",
+   "",
+   "ok 0.0s"
+  ],
+  [
+   "ir_pages",
+   "",
+   "ok 0.0s"
+  ],
+  [
+   "locate",
+   "",
+   "ok 11.6s"
+  ],
+  [
+   "issuer:locate2025",
+   "",
+   "ok 4.8s"
+  ],
+  [
+   "issuer:locate2026",
+   "",
+   "ok 5.5s"
+  ],
+  [
+   "chase:FY2031E 9M 2026 results",
+   "",
+   "failed: WebError: search failed: You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is res"
+  ],
+  [
+   "chase:FY2031E Q3 2026 results",
+   "",
+   "failed: WebError: search failed: Context.dev: Context.dev is resting after a rate limit; You.com: You.com is resting after a rate limit; Tavily: Tavily is res"
+  ],
+  [
+   "chase:FY2031E 2025 annual results",
+   "",
+   "failed: WebError: search failed: You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is res"
+  ],
+  [
+   "chase:FY2031E 1H 2026 earnings release",
+   "",
+   "failed: WebError: search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "chase:FY2031E FY2025 earnings release",
+   "",
+   "failed: WebError: search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "chase:FY2031E FY2025 financial statement",
+   "",
+   "failed: WebError: search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.dev is res"
+  ],
+  [
+   "chase:FY2031E H1 2026 results",
+   "",
+   "failed: WebError: search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "issuer",
+   "",
+   "ok 29.7s"
+  ],
+  [
+   "news:\"FY2031E\"",
+   "",
+   "ok 0.6s"
+  ],
+  [
+   "news:FY2031E earnings guidance",
+   "",
+   "ok 0.5s"
+  ],
+  [
+   "news:FY2031E analyst price target",
+   "",
+   "ok 0.5s"
+  ],
+  [
+   "news:FY2031E lawsuit OR investigati",
+   "",
+   "ok 0.5s"
+  ],
+  [
+   "news",
+   "",
+   "ok 2.0s"
+  ],
+  [
+   "search:FY2031E price target analyst",
+   "",
+   "failed: WebError: search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "search:FY2031E analysts rating upgrad",
+   "",
+   "failed: WebError: search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "search:FY2031E consensus estimates re",
+   "",
+   "failed: WebError: search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is res"
+  ],
+  [
+   "analysts",
+   "",
+   "ok 6.9s"
+  ],
+  [
+   "search:FY2031E earnings call transcri",
+   "",
+   "failed: WebError: search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You.com: You.com is res"
+  ],
+  [
+   "search:FY2031E earnings call transcri",
+   "",
+   "failed: WebError: search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is res"
+  ],
+  [
+   "transcripts",
+   "",
+   "ok 4.1s"
+  ],
+  [
+   "market",
+   "",
+   "ok 0.0s"
+  ],
+  [
+   "model_guidance",
+   "",
+   "ok 0.0s"
+  ]
+ ],
+ "sections": {
+  "financials": [],
+  "market": [],
+  "filings": [],
+  "earnings_releases": [],
+  "transcripts": [],
+  "guidance": [],
+  "analyst_ratings": [],
+  "price_targets": [],
+  "consensus": [],
+  "news": [
+   {
+    "section": "news",
+    "text": "India’s solar market shifts toward $4.54 billion trackers - Multibagg AI",
+    "date": "2026-09-19",
+    "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxNX1dXSktWQmJIWGNVWWVINDB0aE5VYkhiZGdiUGVLamE1MjJCNGotNzd0OVhoNTVIdjlOdnJaUTZjWGc4RjMtclk0dkpNU2d1STkzTjhHdlZ2cF8za1BES3RKd3Y3dmZvSWpiUDNrNlFkTmFIdEFGcDV2UzNGMGZ5SDJFS2xkWDlLUEViWTZTT0FuUDFtY2NFZmFoaml0dmQzcXdQUXlMempIa2puTGdyeEtVOUp3UUszN0E?oc=5",
+    "publisher": "Multibagg AI",
+    "kind": "news",
+    "value": null,
+    "low": null,
+    "high": null,
+    "unit": "",
+    "currency": "",
+    "period": "",
+    "broker": "",
+    "quote": "",
+    "tier": 2,
+    "via": "news"
+   }
+  ],
+  "events": [],
+  "risks": []
+ },
+ "coverage": {
+  "counts": {
+   "financials": 0,
+   "market": 0,
+   "filings": 0,
+   "earnings_releases": 0,
+   "transcripts": 0,
+   "guidance": 0,
+   "analyst_ratings": 0,
+   "price_targets": 0,
+   "consensus": 0,
+   "news": 1,
+   "events": 0,
+   "risks": 0
+  },
+  "missing_required": {
+   "filings": 1,
+   "news": 3,
+   "price_targets": 1,
+   "guidance": 1
+  },
+  "undated": 0,
+  "unsourced": 0,
+  "stale": true,
+  "latest_actuals": {},
+  "passes": false
+ },
+ "freshness": {
+  "today": "2026-12-08",
+  "latest_annual": null,
+  "latest_interim": null,
+  "newest_actual": null,
+  "months_old": null,
+  "stale": true,
+  "annual_behind": true,
+  "labels": {},
+  "message": "No reported period could be dated from the filings found: treat every actual as unknown and do not label any year an estimate until the latest annual and interim results are found."
+ },
+ "guidance_anchors": [],
+ "analyst_targets": {
+  "n": 0,
+  "low": null,
+  "median": null,
+  "high": null,
+  "currency": "",
+  "rows": [],
+  "newest": ""
+ },
+ "ratings": {},
+ "consensus": []
+}

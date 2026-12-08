@@ -202,7 +202,9 @@ def _history_tie(bk):
         out.append(f"D&A {da[0]:.1%} of revenue against {dh[0]:.1%} last year, unexplained ({da[3]})")
     ce, dd = _inp(bk, r"^capital expenditure / revenue, last forecast"), _inp(bk, r"^depreciation and amortisation / revenue$")
     ch = _inp(bk, r"^capital expenditure / revenue, last hist")
-    if ce and dd and ce[0] and dd[0] and re.search(r"solve|plug|steady", ce[1], re.I) and (
+    split = _inp(bk, r"^terminal capex, growth part")
+    if ce and dd and ce[0] and dd[0] and re.search(r"solve|plug|steady", ce[1], re.I) and not (
+            split and re.search(r"maintenance", ce[1], re.I)) and (
             ce[0] > 1.75 * dd[0]):          # D&A plus what growth needs at the return on new capital; beyond it is a plug
         out.append(f"terminal capex {ce[0]:.1%} of revenue is {ce[0] / dd[0]:.1f}x D&A ({dd[0]:.1%})"
                    + (f" and {ce[0] / ch[0]:.0f}x the last actual {ch[0]:.1%}" if ch and ch[0] else "")
@@ -431,5 +433,15 @@ def _wacc_build(bk):
     return _item("wacc_build", "pass", "tax counted once, the cost of debt above the risk-free rate, the WACC between its parts", where)
 
 
+def _reference_depth(bk):
+    """Each sheet read against the closest reference sheet (reference_index): what a strong model's sheet carries and this
+    one does not. Advisory: a missing block is a REVIEW line for the builder and the MD, not a failed gate."""
+    from . import reference_index as RI
+    gaps = RI.gaps(bk.v)
+    if not gaps:
+        return _item("reference_depth", "pass", "every sheet carries the blocks of its closest reference sheet")
+    return _item("reference_depth", "review", "; ".join(f"{t} ({role}) lacks {', '.join(m)}" for t, role, m in gaps[:6]))
+
+
 CHECKS = (_bridge_ties, _shares_sourced, _terminal_reconcile, _exit_peers, _rf_consistent, _research_sourced, _own_gates,
-          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build)
+          _history_tie, _gap_explained, _spread_filled, _market_driven, _stale_data, _structure, _primary_method, _football_complete, _wacc_build, _reference_depth)

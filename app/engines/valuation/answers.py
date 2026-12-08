@@ -12,7 +12,7 @@ import datetime as dt
 import re
 
 RATES = ("local_yield", "nwc_long_run", "capex_end", "fixed_long_run", "ebitda_margin_end", "terminal_growth")
-AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m")
+AMOUNTS = ("debt_m", "cash_m", "nci_m", "investments_m", "leases_m", "dividends_since_m", "year1_revenue_m")
 DATES = ("valuation_date",)
 READ = set(RATES) | set(AMOUNTS) | set(DATES) | {"shares_outstanding_m", "other_income_operating", "listed",
                                                  "market_price", "revenue_mix", "reason_market", "reason_methods", "industry",
@@ -149,6 +149,9 @@ def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = Non
             continue
         if k == "_by_model" or k == "confirm":    # the model's record is checked by its signature; no other
             out[k] = v                            # underscore key is the caller's to set
+            continue
+        if k == "_build_gaps" and isinstance(v, list):     # the call's own record of inputs left out (the engine sets it)
+            out[k] = [str(x)[:300] for x in v][:12]
             continue
         if k.startswith("_"):
             continue

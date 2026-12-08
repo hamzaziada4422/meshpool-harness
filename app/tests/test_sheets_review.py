@@ -81,7 +81,7 @@ def test_digest_of_the_banker_example_reads_tab_purposes_from_the_cover():
 
 
 # ---------------------------------------------------------------- loop
-MD_DIMS = ("integrity", "assumptions", "valuation", "structure", "outputs")
+MD_DIMS = ("correctness", "consistency", "content", "defensibility", "storytelling", "look_feel")
 PARTNER_DIMS = ("relevance", "clarity", "scenarios")
 BLOCKER = {"severity": "blocking", "scope": "logic", "where": "DCF!C14",
            "issue": "Hard-coded growth: revenue formula multiplies by 1.07 instead of a sourced input",

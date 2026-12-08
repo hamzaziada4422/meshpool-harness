@@ -244,6 +244,8 @@ class LiveClient:
             raise RuntimeError(f"model {model} not allowed (MH_MODEL_ALLOW={','.join(allow)})")   # chain moves on
         from meshpool_harness.profiles import apply, for_model
         prof = for_model(model, os.environ.get("MH_PROFILE"))
+        if max_tokens == 8192:        # the default asked for no size: a model that writes more (Claude: 32,000) is not cut at 8,192
+            max_tokens = max(8192, int((prof.get("limits") or {}).get("max_output_tokens", 8192)))
         if prof["family"] != "deepseek":
             _b = {"max_tokens": max_tokens} if max_tokens else {}
             if temperature is not None:

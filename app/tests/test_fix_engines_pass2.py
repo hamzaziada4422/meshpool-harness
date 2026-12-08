@@ -88,8 +88,8 @@ def test_testcmd_other_languages(tmp_path):
 def test_scores_as_strings():
     from engines.review.personas import parse_review
     import json
-    r = parse_review(json.dumps({"scores": {"integrity": "9", "assumptions": "8.5"}, "issues": []}), "md", "workbook")
-    assert r["scores"] == {"integrity": 9.0, "assumptions": 8.5}
+    r = parse_review(json.dumps({"scores": {"correctness": "9", "content": "8.5"}, "issues": []}), "md", "workbook")
+    assert r["scores"] == {"correctness": 9.0, "content": 8.5}
 
 
 def test_treasury_null_tenor():
