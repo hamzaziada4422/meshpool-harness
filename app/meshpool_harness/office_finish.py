@@ -5,7 +5,8 @@ harnesses and Pi in harnesses/).
 - .pptx: the deck rules (forge validate_pptx, as check_deck runs them, with the engine-signed brief and sources)
 - .xlsx/.xlsm: the workbook rules (forge validate_xlsx, as check_workbook runs them) and, for a financial model, the
   sheets engine's own checks (engines/sheets/qa.check)
-- .docx: opens without a repair prompt (forge ooxml_check, as check_document runs it)
+- .docx: opens without a repair prompt (forge ooxml_check, as check_document runs it), then the MD's document gate
+  (engines/review/doc_md.py: answer first, sourced figures, totals, no placeholders; MH_DOC_MD=0 off)
 
 A failure the author can fix (fix_scope "content", severity "error": the same failures check_deck and check_workbook
 put first, and that goal.chat_gates checks) goes back to the agent as a fix instruction, for up to ROUNDS rounds. What
@@ -97,6 +98,13 @@ def check_file(root, rel: str, render: bool | None = None) -> dict:
             r = check(str(p))
             for x in r.get("problems") or []:
                 out["fails"].append(_fail(x.get("check") or "opens", _problem_words(x)))
+            if not out["fails"] and os.environ.get("MH_DOC_MD", "1") != "0":   # the MD's gate for any Word document
+                from engines.review import doc_md
+                g = doc_md.grade(str(p))
+                for x in g["fails"]:
+                    out["fails"].append(_fail(f"md:{x['rule']}", f"{x['message']} {x['fix']}"))
+                if g.get("unchecked"):
+                    out["unchecked"].append("the MD's document checks could not read the file")
     except Exception as e:  # noqa: BLE001 - a gate never breaks the turn; a check that could not run is said
         out["error"] = f"the check could not run ({type(e).__name__}: {str(e)[:120]})"
     if not out["unchecked"] and ext in (".xlsx", ".xlsm") and not out["error"]:
