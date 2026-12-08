@@ -312,3 +312,14 @@ def test_storyline_json_with_a_missing_comma_is_mended():
 def test_strict_mode_source_refuses_the_fallback():
     import inspect
     assert 'MH_DECK_STRICT' in inspect.getsource(B.build) or 'MH_DECK_STRICT' in inspect.getsource(B)
+
+
+def test_sowhat_does_not_repeat_its_label():
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(CD.__file__).parent))
+    import kit as K
+    prs = K.new_prs()
+    sl = K.frame(prs, "A title that is a full sentence about water and its cycle", "Source: x", 1, 1)
+    K.sowhat(sl, "So what: the loop never ends")
+    assert "So what: So what" not in " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)

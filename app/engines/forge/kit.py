@@ -64,6 +64,7 @@ def frame(prs,title,source,page,total):
     return sl
 
 def sowhat(sl,text,y=6.12,h=0.68):
+    text = re.sub(r"(?i)^\s*so what\s*[:\-]?\s*", "", str(text))      # the bar prints the label itself
     rect(sl,0.55,y,0.08,h,ACC)
     tb(sl,0.7,y,12.05,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
 
@@ -324,7 +325,7 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
     import math
     n = len(steps); cx, cy = x + w / 2, y + h / 2
     rx, ry = w / 2 - 1.55, h / 2 - 0.62
-    nw, nh = 2.7, 0.95
+    nw, nh = min(2.7, max(1.6, w / 2 - 1.5)), 0.95
     pts = []
     for i in range(n):
         a = -math.pi / 2 + 2 * math.pi * i / n
@@ -346,8 +347,8 @@ def cycle(sl, x, y, w, h, steps, center=None, size=12):
         _runs(tf.paragraphs[0], f"{i + 1}  {st[0]}", size + 1, WHITE, True); tf.paragraphs[0].alignment = PP_ALIGN.CENTER
         if len(st) > 1 and st[1]:
             p = tf.add_paragraph(); _runs(p, st[1], size - 1, WHITE, False); p.alignment = PP_ALIGN.CENTER
-    if center:
-        tb(sl, cx - 1.3, cy - 0.5, 2.6, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
+    if center and (2 * rx - nw) > 2.0:        # a centre label only when it clears the side nodes
+        tb(sl, cx - 1.0, cy - 0.5, 2.0, 1.0, center, size=size + 2, bold=True, color=NAVY, align=PP_ALIGN.CENTER, anchor=MSO_ANCHOR.MIDDLE)
 
 
 def icon(sl, meaning, x, y, d=0.5, color=None):
