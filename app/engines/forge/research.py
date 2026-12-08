@@ -770,13 +770,13 @@ def figures(facts: list[dict]) -> int:
 
 
 def min_figures(kind: str = "", slides: int = 0) -> int:
-    """Sourced figures a deck needs: the kind's floor, or about 12 per 5 pages when that is more (the deck that scored 8.0
+    """Sourced figures a deck needs: the kind's floor, or about 8.5 per page (60 for 7 pages) when that is more (the deck that scored 8.0
     stood on 205 facts, the 4-5 runs on 9 to 18)."""
     try:
         return int(os.environ["MH_DECK_MIN_FIGURES"])
     except (KeyError, ValueError):
         base = 8 if kind in ("decision", "diagnosis", "update", "results") else 5
-        return max(base, int(round(slides * 2.4)))
+        return max(base, int(round(slides * 8.5)))
 
 
 def require(facts: list[dict], kind: str = "", slides: int = 0) -> tuple[bool, int, int]:
