@@ -5270,6 +5270,15 @@ class Agent(GuardsMixin):
                         self.messages.append({"role": "assistant", "content": done})
                         self.emit({"type": "assistant", "text": done, "streamed": False, "has_tools": False})
                         return done
+                if not calls and not content.strip() and not said and g.get("empty_retry", 0) < 2 and \
+                        any(m_.get("role") == "tool" for m_ in self.messages[self._last_user_index():]):
+                    # Edita on Sonnet, Dec 2026: one empty reply after 8 minutes of research ended the chat with no file.
+                    # Mid-task an empty reply is a hiccup: ask again, twice at most, before the turn is called over.
+                    g["empty_retry"] = g.get("empty_retry", 0) + 1
+                    self.messages.append({"role": "user", "content": (
+                        "[meshpool] Your last reply was empty. Carry on with the task from where you were: call the next tool, "
+                        "or say in a sentence what is done and what is not.")})
+                    continue
                 if not calls and not content.strip() and not said:
                     # nothing said and nothing asked for: not a reply to keep in the history
                     self.emit({"type": "assistant", "text": "", "streamed": streamed, "has_tools": False})
@@ -5976,6 +5985,14 @@ class Agent(GuardsMixin):
             return (f"\n[meshpool] {c['n']} lookups this turn is far more than this request needs. Stop researching. "
                     "Write the answer or file now with what you already have, and say what you could not confirm.")
         return ""
+
+    def _last_user_index(self) -> int:
+        """Where the person's latest message sits: notes the harness added as user messages do not count."""
+        for i in range(len(self.messages) - 1, -1, -1):
+            m = self.messages[i]
+            if m.get("role") == "user" and not str(m.get("content") or "").lstrip().startswith("[meshpool]"):
+                return i
+        return 0
 
     def _tool_msgs_since(self, start: int) -> int:
         return sum(1 for m in self.messages[start:] if m.get("role") == "tool")

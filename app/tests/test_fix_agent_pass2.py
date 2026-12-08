@@ -123,3 +123,18 @@ def test_approvals_are_serialised():
     [x.start() for x in ths]
     [x.join() for x in ths]
     assert peak[0] == 1
+
+
+def test_an_empty_reply_after_tool_work_is_asked_again_before_the_turn_ends(tmp_path, monkeypatch):
+    a = A.Agent(str(tmp_path), approve=lambda *x: ("yes", ""), mode="auto", sessions_dir=str(tmp_path / "s"))
+    events = []
+    a.emit = events.append
+    call = {"id": "c1", "type": "function", "function": {"name": "exec_command", "arguments": "{\"cmd\": \"echo hi\"}"}}
+    import itertools
+    replies = itertools.chain([({"content": "", "tool_calls": [call]}, False), ({"content": ""}, False)],
+                              itertools.repeat(({"content": "All done."}, False)))
+    monkeypatch.setattr(a, "_chat", lambda turn: next(replies))
+    a.send("work")
+    assert not [e for e in events if e["type"] == "error"], [e for e in events if e["type"] == "error"]
+    assert any("reply was empty" in str(m.get("content")) for m in a.messages if m.get("role") == "user")
+    assert a.messages[-1].get("content") == "All done."
