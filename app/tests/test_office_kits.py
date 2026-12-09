@@ -353,3 +353,18 @@ def test_run_retries_a_machine_failure_once(tmp_path, monkeypatch):
     calls.clear()
     monkeypatch.setattr(KT, "_run_once", lambda *a: (calls.append(1) or ("bad input", 1)))
     assert KT._run(tmp_path / "x.py", []) == ("bad input", 1) and len(calls) == 1      # an input problem is not retried
+
+
+def test_normalize_spec_text_as_a_list_of_shapes():
+    spec = {"slides": [{"slide": 3, "text": [{"id": 4, "text": "A"}, {"id": 5, "text": "B"}]}]}
+    assert KT.normalize_spec(spec) == {"slides": [{"slide": 3, "text": {"4": "A", "5": "B"}}]}
+
+
+@needs_packages
+def test_idmap_and_profile_make_their_output_folder(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "x"
+    prs.save(tmp_path / "t.pptx")
+    text, failed = KT.deck_profile(str(tmp_path / "t.pptx"), output=str(tmp_path / "new" / "dir" / "p.json"))
+    assert not failed and (tmp_path / "new" / "dir" / "p.json").is_file() and "deck-template-fill" in text

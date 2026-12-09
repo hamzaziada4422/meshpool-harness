@@ -103,6 +103,11 @@ def _exists(*paths: str | None) -> str | None:
     return None
 
 
+def _ensure_parent(path: str) -> str:
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def _out_path(src: str, output: str | None, suffix: str) -> str:
     """Where a made file goes: `output`, else next to the source as <stem>_<suffix>.<ext>. Never the source."""
     s = Path(src)
@@ -148,15 +153,19 @@ def _result(text: str, rc: int, ok_codes=(0,)) -> tuple[str, bool]:
 def deck_profile(path: str, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = output or str(Path(path).with_name(Path(path).stem + "_profile.json"))
+    out = _ensure_parent(output or str(Path(path).with_name(Path(path).stem + "_profile.json")))
     text, rc = _run(DECKKIT, ["profile", path, "-o", out])
-    return _result(f"{text}\nProfile written to {out}" if rc == 0 else text, rc)
+    if rc == 0:
+        text += (f"\nProfile written to {out}\nNext: this is a supplied template, so the procedure is deck-template-fill. "
+                 "Call office_find with 'fill the attached client template' and follow what it returns (it lists the "
+                 "steps and the checks that must pass). Fill the template's own slides; do not build a new deck.")
+    return _result(text, rc)
 
 
 def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, bool]:
     if (e := _exists(path)):
         return e, True
-    out = output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png"))
+    out = _ensure_parent(output or str(Path(path).with_name(f"{Path(path).stem}_s{slide}_ids.png")))
     text, rc = _run(DECKKIT, ["idmap", path, "--slide", slide, "-o", out], timeout=180)
     return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
 
@@ -175,6 +184,8 @@ def normalize_spec(spec):
         sl = dict(sl)
         if "slide" not in sl:
             sl["slide"] = sl.pop("index", sl.pop("number", sl.pop("n", 1)))
+        if isinstance(sl.get("text"), list):                    # "text": [{"id": 5, "text": "..."}]
+            sl["shapes"] = list(sl.pop("text")) + list(sl.get("shapes") or [])
         shapes = sl.pop("shapes", None)
         if isinstance(shapes, list):
             text = dict(sl.get("text") or {})
@@ -186,10 +197,17 @@ def normalize_spec(spec):
     return {"slides": out}
 
 
+def _safe_type(sh):
+    try:
+        return sh.shape_type
+    except NotImplementedError:
+        return None
+
+
 def _shape_ids(shapes):
     for sh in shapes:
         yield sh.shape_id
-        if getattr(sh, "shapes", None) is not None and sh.shape_type == 6:      # a group
+        if getattr(sh, "shapes", None) is not None and _safe_type(sh) == 6:      # a group
             yield from _shape_ids(sh.shapes)
 
 
