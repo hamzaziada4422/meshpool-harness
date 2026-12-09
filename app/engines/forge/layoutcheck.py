@@ -68,24 +68,49 @@ def _lum_hex(h: str) -> float:
 
 
 def contrast_findings(prs) -> list[tuple[int, str]]:
-    """Text whose explicit colour is unreadable on the solid fill of its own shape (white on light green, dark on navy)."""
+    """Text unreadable on the fill behind it (ratio under 3:1): the shape's own solid fill, or else the topmost solid-filled shape under
+    its centre; a run without a colour is read as black (what the template's default text draws as on a light fill)."""
     out = []
     for n, sl in enumerate(prs.slides, 1):
-        for sh in sl.shapes:
+        shapes = [s for s in sl.shapes]
+        fills = []
+        for s in shapes:
+            try:
+                if not s.is_placeholder and s.fill.type == 1:
+                    fills.append((s, str(s.fill.fore_color.rgb)))
+            except Exception:  # noqa: BLE001
+                continue
+        for sh in shapes:
             try:
                 if not (sh.has_text_frame and sh.text_frame.text.strip()):
                     continue
-                if sh.fill.type != 1:
+                bg = None
+                own = False
+                try:
+                    if sh.fill.type == 1:
+                        bg = str(sh.fill.fore_color.rgb); own = True
+                except Exception:  # noqa: BLE001
+                    pass
+                if bg is None:
+                    cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
+                    for f, c in fills:
+                        if f is not sh and f.left <= cx <= f.left + f.width and f.top <= cy <= f.top + f.height and f.width * f.height > sh.width * sh.height * 0.9:
+                            bg = c
+                if bg is None:
                     continue
-                bg = str(sh.fill.fore_color.rgb)
                 for p in sh.text_frame.paragraphs:
                     for r in p.runs:
-                        if r.text.strip() and r.font.color and r.font.color.type is not None and r.font.color.rgb is not None:
+                        if not r.text.strip():
+                            continue
+                        fg = "000000"
+                        if r.font.color and r.font.color.type is not None and r.font.color.rgb is not None:
                             fg = str(r.font.color.rgb)
-                            a, b = sorted((_lum_hex(fg), _lum_hex(bg)), reverse=True)
-                            if (a + 0.05) / (b + 0.05) < 3.0:
-                                out.append((n, f"the text '{r.text.strip()[:30]}' is unreadable on its fill ({fg} on {bg}): use white on dark fills and dark text on light fills"))
-                                raise StopIteration
+                        elif not own and not sh.is_placeholder:
+                            pass
+                        a, b = sorted((_lum_hex(fg), _lum_hex(bg)), reverse=True)
+                        if (a + 0.05) / (b + 0.05) < 3.0:
+                            out.append((n, f"the text '{r.text.strip()[:30]}' is unreadable on its fill ({fg} on {bg}): use white on dark fills and dark text on light fills"))
+                            raise StopIteration
             except StopIteration:
                 continue
             except Exception:  # noqa: BLE001

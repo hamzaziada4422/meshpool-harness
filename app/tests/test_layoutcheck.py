@@ -225,3 +225,19 @@ def test_overlapping_texts_and_an_empty_filled_box_are_findings(tmp_path):
     p.save(str(f))
     got = " | ".join(t for _, t in LC.findings(f))
     assert "overlap" in got and "empty filled box" in got
+
+
+def test_text_on_a_filled_shape_behind_it_is_checked_for_contrast(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    bg = sl.shapes.add_shape(1, Inches(1), Inches(1), Inches(4), Inches(2))
+    bg.fill.solid(); bg.fill.fore_color.rgb = RGBColor(0x1B, 0x2A, 0x4A)
+    t = sl.shapes.add_textbox(Inches(1.2), Inches(1.2), Inches(3), Inches(1))
+    t.text_frame.text = "dark default text on navy"
+    f = tmp_path / "c.pptx"
+    p.save(str(f))
+    assert any("unreadable" in x for _, x in LC.findings(f))
