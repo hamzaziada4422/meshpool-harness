@@ -1561,7 +1561,8 @@ def build_dcf(fin: Financials, out_path: str | Path, assumptions: dict | None = 
             crp_ = aset.get("country_risk_premium")
             if name == "risk_free_terminal" and a is not None and crp_ is not None and crp_.value and a.value is not None:
                 # the research tab shows the long-run rate alone; the input adds country risk, so say both (one rate, one story)
-                src += f" (long-run rate {a.value:.2%} plus country risk premium {crp_.value:.2%} = {A[name]:.2%})"
+                src += (f" (long-run rate {a.value:.2%} plus half of the {crp_.value:.2%} country risk premium, which converges toward a "
+                        f"mature market over a perpetuity = {A[name]:.2%})")
             book.add(lab, A[name], fmt, name, src if name != "risk_free_terminal" or src != "assumption"
                      else "convention", srcs[name])
         elif name in ("wacc_step", "g_step", "exit_step"):

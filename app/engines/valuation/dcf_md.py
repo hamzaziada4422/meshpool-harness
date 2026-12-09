@@ -95,8 +95,8 @@ ITEMS = [
      "cost of equity", "blocking"),
     ("M40", "reference_depth", "Each sheet carries the blocks of its closest reference sheet (historicals, revenue build, DCF "
      "lines, WACC build, comps, precedents, summary), not a thinner version of it", "major"),
-    ("M41", "real_rates", "Rates and growth are consistent with inflation: the terminal WACC is under 12% real and terminal growth "
-     "under 5% real against the country's long-run inflation (no nominal cash flows discounted at a crisis-level nominal rate)", "major"),
+    ("M41", "real_rates", "Rates and growth are consistent with inflation: the terminal WACC is under 8.5% real and terminal growth "
+     "under 5% real against the country's long-run inflation (no nominal cash flows discounted at a crisis-level nominal rate)", "blocking"),
 ]
 WEIGHT = {"blocking": 1.0, "major": 0.6}
 

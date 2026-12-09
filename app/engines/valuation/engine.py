@@ -62,6 +62,10 @@ ASSUMPTION_KEYS = {          # in the order the derivers run: the discount rate 
 
 # Which keys each valuation path needs. A bank or insurer is valued on equity (excess return): no capital structure,
 # margins or reinvestment rates; a company valued on its operating cash flow needs no ROE or payout path.
+# Country risk converges toward a mature market over a perpetuity (Damodaran's convergence view): half of today's premium stays in the
+# terminal rate. Without it Egypt's terminal WACC was a 12.7% real rate on 8.6% nominal growth (r11: EGP 12.29 against a price of 21.41).
+TERMINAL_CRP_KEEP = 0.5
+HIGH_CRP = 0.08          # only a very high-risk market (Egypt 8.9%) converges: a premium under 8% is left as researched
 FINANCIAL_KEYS = ("risk_free", "equity_risk_premium", "country_risk_premium", "beta_levered", "tax_rate",
                   "terminal_growth", "return_on_equity", "payout_ratio")
 PATH_KEYS = {"financial": FINANCIAL_KEYS,
@@ -289,6 +293,8 @@ def to_dcf_inputs(aset: AssumptionSet) -> dict:
     out = {DCF_NAMES[k]: v[k] for k in DCF_NAMES if k in v and not isinstance(v[k], list)}
     if "risk_free" in v:
         out["risk_free"] = v["risk_free"] + (v.get("country_risk_premium") or 0.0)
-        if "terminal_risk_free" in v:          # the country risk stays in perpetuity; only inflation steps down
-            out["risk_free_terminal"] = min(v["terminal_risk_free"], v["risk_free"]) + (v.get("country_risk_premium") or 0.0)
+        if "terminal_risk_free" in v:          # inflation steps down and half the country risk converges away (TERMINAL_CRP_KEEP)
+            crp_ = v.get("country_risk_premium") or 0.0
+            out["risk_free_terminal"] = (min(v["terminal_risk_free"], v["risk_free"])
+                                         + (TERMINAL_CRP_KEEP if crp_ >= HIGH_CRP else 1.0) * crp_)
     return out

@@ -308,4 +308,18 @@ def test_a_nominal_real_mismatch_in_the_terminal_rate_is_reviewed():
     if not p.exists():
         return
     item = next(i for i in dcf_md.grade(str(p))["items"] if i["key"] == "real_rates")
-    assert item["status"] == "review" and "12.7%" in item["detail"]
+    assert item["status"] == "fail" and "12.7%" in item["detail"]
+
+
+def test_a_high_risk_market_keeps_half_its_country_risk_in_the_terminal_rate():
+    """r11 (Egypt): 8.64% long-run rate plus the full 8.88% premium gave a 12.7% real terminal WACC; half the premium converges away."""
+    from engines.valuation import engine
+    assert engine.TERMINAL_CRP_KEEP == 0.5 and engine.HIGH_CRP <= 0.0888
+    class A:  # a minimal assumption set: values() only
+        def __init__(s, v): s.v = v
+        def values(s): return s.v
+    v = {"risk_free": 0.1513, "terminal_risk_free": 0.0864, "country_risk_premium": 0.0888}
+    got = engine.to_dcf_inputs(A(v))
+    assert abs(got["risk_free_terminal"] - (0.0864 + 0.5 * 0.0888)) < 1e-9
+    low = engine.to_dcf_inputs(A({"risk_free": 0.05, "terminal_risk_free": 0.04, "country_risk_premium": 0.02}))
+    assert abs(low["risk_free_terminal"] - 0.06) < 1e-9

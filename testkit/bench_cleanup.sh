@@ -20,4 +20,10 @@ for d in "$ROOT"/dcf-bench-* "$ROOT"/deck-bench-* "$ROOT"/h2h-* "$ROOT"/soak-*; 
   fi
   rm -rf "$d"
 done
-rm -rf "${TMPDIR:-/tmp}"/meshpool-bench-* 2>/dev/null || true
+# a temp home goes only when it is older than 4 hours and nothing has it open (a running bench keeps its config and slots there)
+for h in "${TMPDIR:-/tmp}"/meshpool-bench-*; do
+  [ -d "$h" ] || continue
+  [ -n "$(find "$h" -maxdepth 0 -mmin -240 2>/dev/null)" ] && continue
+  lsof +D "$h" >/dev/null 2>&1 && continue
+  rm -rf "$h"
+done
