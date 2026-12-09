@@ -60,6 +60,39 @@ import re as _re_mod
 _re_w = _re_mod.compile(r"[a-z0-9]+")
 
 
+def _lum_hex(h: str) -> float:
+    def ch(v):
+        v = int(v, 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(h[0:2]) + 0.7152 * ch(h[2:4]) + 0.0722 * ch(h[4:6])
+
+
+def contrast_findings(prs) -> list[tuple[int, str]]:
+    """Text whose explicit colour is unreadable on the solid fill of its own shape (white on light green, dark on navy)."""
+    out = []
+    for n, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:
+            try:
+                if not (sh.has_text_frame and sh.text_frame.text.strip()):
+                    continue
+                if sh.fill.type != 1:
+                    continue
+                bg = str(sh.fill.fore_color.rgb)
+                for p in sh.text_frame.paragraphs:
+                    for r in p.runs:
+                        if r.text.strip() and r.font.color and r.font.color.type is not None and r.font.color.rgb is not None:
+                            fg = str(r.font.color.rgb)
+                            a, b = sorted((_lum_hex(fg), _lum_hex(bg)), reverse=True)
+                            if (a + 0.05) / (b + 0.05) < 3.0:
+                                out.append((n, f"the text '{r.text.strip()[:30]}' is unreadable on its fill ({fg} on {bg}): use white on dark fills and dark text on light fills"))
+                                raise StopIteration
+            except StopIteration:
+                continue
+            except Exception:  # noqa: BLE001
+                continue
+    return out
+
+
 def findings(path) -> list[tuple[int, str]]:
     from pptx import Presentation
     out: list[tuple[int, str]] = []
@@ -67,6 +100,7 @@ def findings(path) -> list[tuple[int, str]]:
         prs = Presentation(str(path))
     except Exception:  # noqa: BLE001
         return out
+    out += contrast_findings(prs)
     mixes: list = []
     icon_last: dict = {}
     seen_charts: dict = {}

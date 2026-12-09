@@ -170,3 +170,19 @@ def test_a_stacked_chart_shows_no_zero_labels(tmp_path):
     sl = K.frame(prs, "Stacked bars carry no label for an empty segment on this page today", "Source: x", 1, 1)
     ch = K.chart(sl, 0.6, 1.5, 7, 4, ["A", "B"], [("x", [0, 3]), ("y", [2, 0])], stacked=True, legend=True)
     assert all(";;" in s.data_labels.number_format for s in ch.plots[0].series)
+
+
+def test_unreadable_text_on_its_own_fill_is_a_finding(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    sh = sl.shapes.add_shape(1, Inches(1), Inches(1), Inches(3), Inches(1))
+    sh.fill.solid(); sh.fill.fore_color.rgb = RGBColor(0xC8, 0xE6, 0xC9)
+    sh.text_frame.text = "white on light green"
+    sh.text_frame.paragraphs[0].runs[0].font.color.rgb = RGBColor(255, 255, 255)
+    f = tmp_path / "c.pptx"
+    p.save(str(f))
+    assert any("unreadable" in t for _, t in LC.findings(f))

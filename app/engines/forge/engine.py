@@ -123,7 +123,7 @@ def verify_deck(pptx: str, template: str | None) -> dict:
                     body += len(sh.text_frame.text.split())
                 elif sh.shape_type == 6:
                     body += 10
-            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact", sl.slide_layout.name or ""):
+            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or ""):
                 out["empty"].append(i)
         if template:
             tp = Presentation(str(template))
@@ -133,7 +133,7 @@ def verify_deck(pptx: str, template: str | None) -> dict:
             slides = list(prs.slides)
             if slides:
                 out["cover_on_template"] = slides[0].slide_layout.name in want
-                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
+                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
     except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
         swallowed(e, "forge.engine.verify_deck")
     return out
@@ -148,7 +148,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         from pptx import Presentation
         prs = Presentation(str(pptx))
         sl = list(prs.slides)
-        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover")
+        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
         if not sl or pat.search(sl[-1].slide_layout.name or ""):
             return False
         want = {l.name for l in Presentation(str(template)).slide_layouts}
@@ -1407,6 +1407,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     try:
         ensure_closing(pptx, (look or {}).get("template"))
         answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
+        from engines.forge import layoutcheck as _LC
+        _lf = _LC.findings(pptx)
+        if _lf:
+            answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
+                       + (f" (and {len(_lf) - 4} more)" if len(_lf) > 4 else "") + ".")
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.verified")
     answer += figures_sentence(res)

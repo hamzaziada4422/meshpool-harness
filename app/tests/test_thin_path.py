@@ -271,3 +271,25 @@ def test_page_writer_is_told_the_real_figure_keys_or_that_f_is_empty():
     C.write_pages_parallel(chat, "SYS", "FACTS:\nF1 x", out, {"quantities": []})
     C.write_pages_parallel(chat, "SYS", "FACTS:\nF1 x", out, {"quantities": [{"key": "ph avg", "value": "5"}]})
     assert "F IS EMPTY" in seen[0] and "ph_avg" in seen[1]
+
+
+def test_body_pages_use_a_real_content_layout_never_a_hidden_one(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import kit
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    names = ["HRC_Cover", "HRC_Title_Text", "HRC_Disclaimer", "HRC_Hidden_Draft", "HRC_Title_Only", "HRC_Agenda", "HRC_KPI_Strip"]
+    for l, n in zip(p.slide_layouts, names):
+        l.name = n
+    t = tmp_path / "m.pptx"
+    p.save(str(t))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    q = kit.new_prs()
+    assert kit._pick_layout(q).name not in ("HRC_Hidden_Draft", "HRC_Disclaimer", "HRC_Agenda", "HRC_KPI_Strip")
+
+
+def test_a_model_call_cannot_outlast_the_build_budget():
+    from engines.forge import timeline as T
+    T.begin(100.0)
+    assert 60.0 <= T.call_cap(600) <= 100.0

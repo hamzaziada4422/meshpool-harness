@@ -3657,7 +3657,7 @@ built by the engine: do not write them.""",
             # keep-alives (ferrari3: the 184 s Sonnet call was cut at 90 s twice and the build fell back, 8 Dec 2026)
             os.environ.setdefault("MH_STREAM_FIRST_S", "300" if str(os.environ.get("MH_DECK_WRITER_MODEL") or MODEL).lower().startswith(("claude", "anthropic")) else "90")
             os.environ.setdefault("MH_STREAM_IDLE_S", "120")
-            long_ = {"_call_s": 600} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
+            long_ = {"_call_s": TLN.call_cap(600)} if isinstance(client, TLN.GuardedClient) else {}      # the guard's 240 s is for short calls
             msgs_ = [{"role": "system", "content": system}, {"role": "user", "content": user}]
             got_ = ""
             for part_ in range(3):             # a script cut off at the output cap is continued, never thrown away

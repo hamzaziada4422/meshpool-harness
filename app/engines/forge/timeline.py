@@ -52,6 +52,14 @@ def cap_fallback(seconds: float | None = None) -> None:
         _T["budget"] = min(_T.get("budget") or 1e12, elapsed() + sec)
 
 
+def call_cap(default: float = 600.0) -> float:
+    """A model call may wait no longer than the time left in the build's budget (never less than 60 s): a call queued behind another
+    run on the same gateway slot cannot hold the build for 10 minutes (B8, 9 Dec: 30+ minutes with the fast path 'running')."""
+    if not _T or not _T.get("budget"):
+        return default
+    return max(60.0, min(default, _T["budget"] - elapsed()))
+
+
 def elapsed() -> float:
     return time.monotonic() - _T["t0"] if _T else 0.0
 

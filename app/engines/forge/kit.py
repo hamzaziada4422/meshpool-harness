@@ -128,9 +128,15 @@ def _pick_layout(prs, want_cover=False):
     if want_cover:
         c=[l for l in ls if any(k in ("CENTER_TITLE",) for k in kinds(l))] or [l for l in ls if re.search(r"(?i)cover|title slide|^title$", l.name or "")]
         if c: return c[0]
-    t=[l for l in ls if any(k in ("TITLE","CENTER_TITLE") for k in kinds(l)) and not re.search(r"(?i)cover|section|divider|closing|thank", l.name or "")]
+    skip=r"(?i)cover|section|divider|closing|thank|hidden|draft|disclaimer|agenda|quote|picture|kpi|legal"
+    t=[l for l in ls if any(k in ("TITLE","CENTER_TITLE") for k in kinds(l)) and not re.search(skip, l.name or "")]
+    # a real content layout: title plus a body or object placeholder, named like title+text/content; never a hidden/draft one
+    good=[l for l in t if any(k in ("OBJECT","BODY") for k in kinds(l))]
+    named=[l for l in good if re.search(r"(?i)title.{0,3}(and|\+|_)?.{0,3}(text|content|body)", l.name or "")]
+    if named: return named[0]
     only=[l for l in t if re.search(r"(?i)title only", l.name or "")]
     if only: return only[0]
+    if good: return min(good, key=lambda l: len(l.placeholders))
     if t: return min(t, key=lambda l: len(l.placeholders))
     return _blank(prs)
 
@@ -140,6 +146,14 @@ def _fill_master_slide(prs, layout, title, subtitle=None):
         k=_ph_kind(ph)
         if k in ("TITLE","CENTER_TITLE"):
             ph.text_frame.text=str(title)
+            try:                                              # a long title shrinks to fit its box, never runs off the page
+                from pptx.enum.text import MSO_AUTO_SIZE
+                ph.text_frame.word_wrap=True
+                ph.text_frame.auto_size=MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+                n_=len(str(title))
+                if n_>70 and k=="TITLE":
+                    for r_ in ph.text_frame.paragraphs[0].runs: r_.font.size=Pt(22 if n_<=110 else 18 if n_<=150 else 15)
+            except Exception as _e: SKIPPED.append(repr(_e)[:200])
         elif k=="SUBTITLE" and subtitle is not None:
             ph.text_frame.text=str(subtitle)
         else:
@@ -396,7 +410,7 @@ def kpi_cards(sl, x, y, w, items, h=1.15, gap=0.15):
            size=11, color=GREY, space=0)
 
 
-def badge(sl, x, y, d, text, fill=None, color=None, size=12):
+def badge(sl, x, y, d, text="", fill=None, color=None, size=12):
     """A round marker with a short glyph or initials (a step number, a company monogram when no logo file exists)."""
     s = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
     s.fill.solid(); s.fill.fore_color.rgb = fill or NAVY; s.line.fill.background(); s.shadow.inherit = False

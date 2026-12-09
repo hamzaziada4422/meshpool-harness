@@ -11,7 +11,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value")
+BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value|sits on top of|is unreadable on its fill")
 
 
 def template_ok(template) -> bool:
@@ -46,7 +46,8 @@ def outline_from(plan: dict, brief: str) -> list[dict]:
 
 def make_chat(client, model: str, task_id: str):
     def chat(system, user, mt):
-        long_ = {"_call_s": 600} if client.__class__.__name__ == "GuardedClient" else {}
+        from engines.forge import timeline as _TLN
+        long_ = {"_call_s": _TLN.call_cap(600)} if client.__class__.__name__ == "GuardedClient" else {}
         msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
         got = ""
         for part in range(3):
