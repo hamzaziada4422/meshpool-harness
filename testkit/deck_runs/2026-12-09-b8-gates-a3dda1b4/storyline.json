@@ -1,0 +1,152 @@
+{
+ "governing_thought": "MADS should move the social-event budget to interdisciplinary seminars and industry talks, cap the research competition at one semester, and test one paired social, because academic events drew 60-93 attendees while social events drew 15-35, and the research competition lost 53% of sign-ups before the final.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "1",
+   "section": "Academic events fill rooms while social events draw a quarter of the crowd",
+   "section_no": "1",
+   "section_icon": "theatre",
+   "title": "MADS 2026: What Worked and What We Change in 2027",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F2"
+   ],
+   "needs": "Cover slide with title, subtitle, date December 2026",
+   "dashes": [
+    "Department of Mathematics and Actuarial Science (F1)",
+    "December 2026 (F2)"
+   ]
+  },
+  {
+   "node": "2",
+   "section": "Academic events fill rooms while social events draw a quarter of the crowd",
+   "section_no": "1",
+   "section_icon": "theatre",
+   "title": "MADS should move social-event budget to interdisciplinary seminars and industry talks, cap the research competition at one semester, and test one paired social",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F254",
+    "F252",
+    "F268",
+    "F265"
+   ],
+   "needs": "The answer and the decision asked for, with the numbers that size it",
+   "dashes": [
+    "Math & Music seminar drew 93, slightly over capacity (F258)",
+    "Industry talks drew 60 and 70 (F261, F263)",
+    "Board Game Nights fell from ~35 to 15 (F247, F249)",
+    "Research competition: 85 signed up, 40 attended finals (F254, F252)",
+    "MADS ushering supported over 3,500 students at the Beltone AI Hackathon (F268)"
+   ]
+  },
+  {
+   "node": "3",
+   "section": "Academic events fill rooms while social events draw a quarter of the crowd",
+   "section_no": "1",
+   "section_icon": "theatre",
+   "title": "Academic events drew 60-93 attendees while social events drew 15-35, a 3x gap",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F255",
+    "F256",
+    "F259"
+   ],
+   "needs": "One bar chart ranking every event by attendance, with the academic-social gap drawn on it",
+   "dashes": [
+    "Math & Music seminar 93, slightly over capacity (F258)",
+    "Industry Talk #2 70 and Industry Talk #1 60 (F263, F261)",
+    "Two events filled their rooms at 50 and 40 (F255, F256)",
+    "Board Game Night #1 ~35, #2 15, another social 20 (F247, F249, F255)",
+    "Academic events average 68 against social events at 23 (F258, F261, F263, F259, F247, F249, F255)"
+   ]
+  },
+  {
+   "node": "4",
+   "section": "The research competition loses half its sign-ups before the final",
+   "section_no": "2",
+   "section_icon": "trophy",
+   "title": "The research competition converted 40 of 85 sign-ups to the finals, a 53% drop, and submissions are still unrecorded",
+   "archetype": "grid",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F252",
+    "F254",
+    "F253"
+   ],
+   "needs": "A funnel from 85 sign-ups to 40 final attendees with the drop-off labelled, plus the fix",
+   "dashes": [
+    "85 students signed up for the research competition (F254)",
+    "Only 40 attended the final presentations (F252)",
+    "Submissions are not yet recorded (F254)",
+    "A 53% drop-off from sign-up to final (F254, F252)"
+   ]
+  },
+  {
+   "node": "5",
+   "section": "External partnerships reach 3,500 students, 38 times any internal event",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Beltone's AI Hackathon gave MADS visibility to 3,500+ students, 38 times our best internal event",
+   "archetype": "grid",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F265",
+    "F268",
+    "F258"
+   ],
+   "needs": "Two big numbers side by side: external reach against internal reach, with the multiple drawn",
+   "dashes": [
+    "MADS ushering supported over 3,500 students at the Beltone AI Hackathon (F268)",
+    "MADS ushered over 200 at another external event (F265)",
+    "The best internal event drew 93 (F258)",
+    "External reach is 38 times the best internal event (F268, F258)"
+   ]
+  },
+  {
+   "node": "6",
+   "section": "The plan: bigger venues, shorter competition, redesigned socials",
+   "section_no": "4",
+   "section_icon": "calendar",
+   "title": "MADS should move social-event budget to interdisciplinary seminars and industry talks, and cap the competition at a single-semester format",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F252",
+    "F254",
+    "F247",
+    "F249",
+    "F268"
+   ],
+   "needs": "A roadmap with three workstreams and their milestones, each saying what happens",
+   "dashes": [
+    "Two events filled their rooms at 50 and 40 (F255, F256) and one exceeded capacity at 93 (F258)",
+    "The competition lost 53% of sign-ups before the final (F254, F252)",
+    "Board Game Nights fell from ~35 to 15 (F247, F249)",
+    "External partnerships reached over 3,500 students (F268)"
+   ]
+  }
+ ]
+}

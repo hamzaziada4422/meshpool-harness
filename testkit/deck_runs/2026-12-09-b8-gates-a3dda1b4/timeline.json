@@ -1,0 +1,257 @@
+{
+ "total_s": 661.77,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [],
+ "steps": [
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 83.05,
+   "secs": 27.95
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 111.0,
+   "secs": 6.12
+  },
+  {
+   "stage": "reviewers read the storyline (round 1)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 117.12,
+   "secs": 173.75
+  },
+  {
+   "stage": "reviewers read the storyline (round 2)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 290.87,
+   "secs": 17.22
+  },
+  {
+   "stage": "writing 6 slides",
+   "kind": "writing N slides",
+   "at": 308.09,
+   "secs": 4.9
+  },
+  {
+   "stage": "checking that every line reads clearly",
+   "kind": "checking that every line reads clearly",
+   "at": 312.98,
+   "secs": 1.52
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 314.51,
+   "secs": 8.93
+  },
+  {
+   "stage": "fixing 5 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 323.44,
+   "secs": 7.05
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 330.49,
+   "secs": 9.2
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 339.69,
+   "secs": 7.76
+  },
+  {
+   "stage": "fixing 5 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 347.44,
+   "secs": 6.89
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 354.33,
+   "secs": 12.42
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 366.74,
+   "secs": 9.37
+  },
+  {
+   "stage": "moving labels and lines that overlap",
+   "kind": "moving labels and lines that overlap",
+   "at": 376.12,
+   "secs": 0.0
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 376.12,
+   "secs": 0.72
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 376.84,
+   "secs": 0.79
+  },
+  {
+   "stage": "reviewers read the deck (round 1)",
+   "kind": "reviewers read the deck (round N)",
+   "at": 377.63,
+   "secs": 182.84
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 560.47,
+   "secs": 7.2
+  },
+  {
+   "stage": "fixing 4 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 567.67,
+   "secs": 7.97
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 575.65,
+   "secs": 11.59
+  },
+  {
+   "stage": "reviewers read the deck (round 2)",
+   "kind": "reviewers read the deck (round N)",
+   "at": 587.23,
+   "secs": 8.99
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 596.23,
+   "secs": 3.3
+  },
+  {
+   "stage": "looking at how the slides are laid out",
+   "kind": "looking at how the slides are laid out",
+   "at": 599.52,
+   "secs": 4.27
+  },
+  {
+   "stage": "fixing 2 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 603.8,
+   "secs": 7.56
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 611.35,
+   "secs": 8.36
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 619.72,
+   "secs": 3.46
+  },
+  {
+   "stage": "fixing 1 flagged slide",
+   "kind": "fixing N flagged slide",
+   "at": 623.18,
+   "secs": 7.38
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 630.56,
+   "secs": 5.15
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 635.7,
+   "secs": 4.88
+  },
+  {
+   "stage": "fixing 5 flagged slides",
+   "kind": "fixing N flagged slides",
+   "at": 640.58,
+   "secs": 8.08
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 648.66,
+   "secs": 6.31
+  },
+  {
+   "stage": "drawing and checking the slides",
+   "kind": "drawing and checking the slides",
+   "at": 654.97,
+   "secs": 6.05
+  },
+  {
+   "stage": "fitting the text to the slides",
+   "kind": "fitting the text to the slides",
+   "at": 661.02,
+   "secs": 0.76
+  }
+ ],
+ "by_kind": {
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 27.95
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 6.12
+  },
+  "reviewers read the storyline (round N)": {
+   "count": 2,
+   "secs": 190.97
+  },
+  "writing N slides": {
+   "count": 1,
+   "secs": 4.9
+  },
+  "checking that every line reads clearly": {
+   "count": 1,
+   "secs": 1.52
+  },
+  "drawing and checking the slides": {
+   "count": 16,
+   "secs": 105.49
+  },
+  "fixing N flagged slides": {
+   "count": 5,
+   "secs": 37.55
+  },
+  "moving labels and lines that overlap": {
+   "count": 1,
+   "secs": 0.0
+  },
+  "reviewers read the deck (round N)": {
+   "count": 2,
+   "secs": 191.83
+  },
+  "looking at how the slides are laid out": {
+   "count": 1,
+   "secs": 4.27
+  },
+  "fixing N flagged slide": {
+   "count": 1,
+   "secs": 7.38
+  },
+  "fitting the text to the slides": {
+   "count": 1,
+   "secs": 0.76
+  }
+ }
+}

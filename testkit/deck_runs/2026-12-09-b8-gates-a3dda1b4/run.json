@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering. Checks that did not fully pass: every number has a source; slides are consistent with each other; no single word left on a line of its own (3 items; the details are in qa.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout, the closing slide is on its closing layout. Open in the file (8): slide 3: about half of the page body is empty: fill it with the exhibit it is meant to hold or resize the other content to use the space; slide 7: the speaker note cites 'the 53', which appears nowhere on the slides: state what it counts, with its source, or remove it; slide 3: an icon repeats one used on page 2: no icon twice on a slide or on neighbouring slides; slide 4: an icon repeats one used on page 3: no icon twice on a slide or on neighbouring slides; slide 5: an icon repeats one used on page 4: no icon twice on a slide or on neighbouring slides; slide 6: an icon repeats one used on page 5: no icon twice on a slide or on neighbouring slides; slide 7: an icon repeats one used on page 6: no icon twice on a slide or on neighbouring slides; slide 8: an icon repeats one used on page 7: no icon twice on a slide or on neighbouring slides. Storyboard: 2 review rounds before any slide was written, not signed off; research answered 2 of 14 reviewer questions with 65 sourced facts. Review panel after 2 rounds: Senior partner 5.0/10: revise, top issue: The title asserts 'so format decides turnout' \u2014 a causal claim the evidence cannot support. You have attendance counts by event, not a frequency analysis; 'form (slide 3 title and the same claim on slides 1 and 2); MD 5.5/10: revise, top issue: Category error: 'One ushering slot reached 3,500 students, 38 times our best internal event' compares MADS's own attendance to Beltone's total footfall. The foo (slide 5, headline and panel). Not signed off: 17 open issues (8 blocking), among them slide 3 title and the same claim on slides 1 and 2: The title asserts 'so format decides turnout' \u2014 a causal claim the evidence cannot support. You have attendance counts by event, not a frequency analysis; 'format' vs 'frequency' is precisely the inference the MD already sent back. It is also contradicted by your own exhibit: the 50-attendee research-competition final was an academic event that did NOT reach 60, so 'every academic and industry event drew 60 or more' is false as written; slide 5 title and the '3,500+' / '38x' figures: Category error the MD already flagged. 3,500 is Beltone's hackathon footfall that MADS ushered, not MADS attendance. 'One ushering slot reached 3,500 students, 38 times our best internal event' implies MADS drew 3,500 and sets it against our 93 as though they were the same quantity. This is misleading and would not survive an investment-committee read; slide 2: The page is broken: rows 01\u201304 of the left column overlap into each other ('draw a quarter of the crowd' sits on top of 'The research competition' and 'before the final' on top of 'External partnerships'). The title is also cut off mid-sentence \u2014 'test one' with no object \u2014 so the agenda's fourth item is not readable; slide 1 title and headline: The governing thought names a direction but no number. The question is 'which events to keep, change or cut to maximise attendance and engagement', and the answer should quantify the prize \u2014 how many seats or attendees reallocating the social budget recovers \u2014 otherwise this is a direction, not an answer. The rest are in qa.json. Not ready to send: 3 slides not ready: slide 3 (a figure is given differently on another slide); slide 5 (a figure is given differently on another slide); slide 6 (a figure is given differently on another slide).",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-b8-gates-a3dda1b4/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 664,
+ "spend_usd": 0.1261,
+ "calls": 56,
+ "cost_reported_usd": 0.1261
+}
