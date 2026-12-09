@@ -1721,7 +1721,7 @@ def _save_ledger(question: str, state: dict) -> str:
     memory and on disk (cache/evidence). The number check below reads it, so a figure can be traced to its page."""
     import hashlib
     lid = hashlib.sha1((question + _utc() + str(len(_LEDGERS))).encode()).hexdigest()[:10]
-    led = {"id": lid, "question": question, "at": _utc(),
+    led = {"id": lid, "question": question, "at": _utc(), "ts": time.time(),
            "sources": [dict(f, sub=st["q"]) for st in state.values() for f in st["found"]]}
     _LEDGERS[lid] = led
     if len(_LEDGERS) > 20:
@@ -1760,12 +1760,12 @@ def _numbers(text: str):
     return out
 
 
-def verify_numbers(answer: str, ledger: str = "") -> str:
+def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None) -> str:
     """Check the figures of a draft answer against the passages a deep-research run collected (ledger id; the newest runs when
     none is named). A figure is supported when the same value appears in a passage, in any unit (21.4 billion = 21,400 million),
     to the precision the answer gives. Unsupported figures are listed; they must be removed or sourced before the answer is
     sent. This checks that numbers trace to a source, not that the source is right or the sentence says what it says."""
-    leds = [_LEDGERS[ledger]] if ledger in _LEDGERS else list(_LEDGERS.values())[-5:]
+    leds = _leds or ([_LEDGERS[ledger]] if ledger in _LEDGERS else list(_LEDGERS.values())[-5:])
     if not leds:
         return "No evidence ledger: run web_research with deep=true first, then check the draft against it."
     ev = []
@@ -1791,6 +1791,29 @@ def verify_numbers(answer: str, ledger: str = "") -> str:
         return f"All {ok} figures in the draft appear in the collected passages."
     return (f"{ok} figures are supported; {len(bad)} are NOT found in any collected passage. Remove them, search for a source, "
             "or say they are your own estimate:\n- " + "\n- ".join(bad[:15]))
+
+
+def unsourced_figures(texts: list[str], since: float = 0.0) -> str:
+    """The automatic check behind every final answer: when a deep-research run happened since `since` (an epoch time), every
+    figure of the answer and of the documents written this turn (deck, report, memo text) must appear in what it collected.
+    Returns the message to send back to the model, or '' when there is no ledger or every figure traces. The numbers the
+    user gave, the model's own arithmetic and any figure it labels as an estimate are the model's to mark, hence one
+    round back to it rather than a block."""
+    leds = [l for l in _LEDGERS.values() if l.get("ts", 0) >= since]
+    if not leds or not any(t and t.strip() for t in texts):
+        return ""
+    bad = []
+    for t in texts:
+        if not t or not t.strip():
+            continue
+        r = verify_numbers(t, "", leds)
+        if "NOT found" in r:
+            bad.append(r.split(":\n", 1)[1] if ":\n" in r else r)
+    if not bad:
+        return ""
+    return ("These figures are not in any source collected this turn:\n" + "\n".join(bad)[:2500]
+            + "\nFor each: find a source and cite it, remove it, or mark it plainly as your own estimate or the user's input. "
+            "Do not present an unsourced figure as sourced.")
 
 
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
