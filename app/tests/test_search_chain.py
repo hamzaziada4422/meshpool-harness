@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from meshpool_harness import open_data  # noqa: E402
 from meshpool_harness import web as W  # noqa: E402
 
-NAMES = ("_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
+NAMES = ("_parallel", "_exa", "_mwmbl", "_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
 
 
 def rows(tag, n=4, q="nvidia data center revenue"):

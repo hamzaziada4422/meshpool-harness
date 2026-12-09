@@ -612,6 +612,77 @@ def _context(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
              "date": ""} for r in j.get("results", []) if r.get("url")][:n]
 
 
+def _mcp_call(url: str, name: str, tool: str, args: dict) -> dict:
+    """One JSON-RPC tools/call to a hosted keyless MCP search server; the reply is JSON or server-sent events."""
+    if not _hosted_on():
+        raise WebError(f"{name} is switched off (MH_HOSTED_SEARCH)")
+    body = {"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": {"name": tool, "arguments": args}}
+    h = {"User-Agent": HOSTED_UA, "Accept": "application/json, text/event-stream", "Content-Type": "application/json",
+         "Accept-Encoding": "identity"}
+    st, hdr, raw, _ = _get(url, data=json.dumps(body).encode(), headers=h, timeout=20)
+    if st in (429, 402):
+        raise WebError(f"{name} answered 429: its free allowance for this network is used up for now")
+    if st != 200:
+        raise WebError(f"{name} answered {st}")
+    txt = (raw or b"").decode("utf-8", "replace").strip()
+    if "data:" in txt and not txt.startswith("{"):
+        datas = [ln[5:].strip() for ln in txt.splitlines() if ln.startswith("data:") and ln[5:].strip().startswith("{")]
+        txt = datas[-1] if datas else "{}"
+    try:
+        j = json.loads(txt or "{}")
+    except ValueError as e:
+        raise WebError(f"{name} did not answer with JSON") from e
+    if j.get("error"):
+        raise WebError(f"{name} answered an error: {str(j['error'])[:120]}")
+    return j
+
+
+def _mcp_text(j: dict) -> str:
+    return "\n".join(c.get("text", "") for c in ((j.get("result") or {}).get("content") or []) if isinstance(c, dict))
+
+
+def _parallel(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Parallel's hosted search MCP, no key: ranked pages with excerpts (tried first: it was not throttled in 60 queries)."""
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    j = _mcp_call("https://search.parallel.ai/mcp", "Parallel", "web_search", {"objective": q, "search_queries": [q]})
+    text = _mcp_text(j)
+    try:
+        data = json.loads(text)
+    except ValueError:
+        data = {}
+    rows = data.get("results") if isinstance(data, dict) else None
+    return [{"title": r.get("title", ""), "url": r.get("url", ""), "snippet": _strip(" ".join(r.get("excerpts") or [])[:400]),
+             "date": (r.get("publish_date") or "")[:10]} for r in rows or [] if r.get("url")][:n]
+
+
+def _exa(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Exa's hosted search MCP, no key: plain-text blocks 'Title / URL / Highlights'."""
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    j = _mcp_call("https://mcp.exa.ai/mcp", "Exa", "web_search_exa", {"query": q, "numResults": min(n, 10)})
+    out = []
+    for blk in re.split(r"\n\s*\n(?=Title:)", _mcp_text(j)):
+        t = re.search(r"Title:\s*(.+)", blk)
+        u = re.search(r"URL:\s*(\S+)", blk)
+        if u:
+            hl = re.search(r"(?:Highlights?|Text):\s*(.+)", blk, re.S)
+            d = re.search(r"(?:Published(?: Date)?|Date):\s*([\d-]{4,10})", blk)
+            out.append({"title": t.group(1).strip() if t else u.group(1), "url": u.group(1),
+                        "snippet": _strip((hl.group(1) if hl else "")[:400]), "date": d.group(1) if d else ""})
+    return out[:n]
+
+
+def _mwmbl(q: str, n: int, recency: str = "", region: str = "") -> list[dict]:
+    """Mwmbl's open index: weak on finance, useful as filler when everything else limits us."""
+    q = re.sub(r"\bsite:\S+", " ", q).strip()
+    st, hdr, body, _ = _get("https://api.mwmbl.org/api/v1/search/?" + urllib.parse.urlencode({"s": q}), headers={"Accept": "application/json"}, timeout=12)
+    if st != 200:
+        raise WebError(f"Mwmbl answered {st}")
+    j = json.loads(body or b"[]")
+    rows = j if isinstance(j, list) else j.get("results", [])
+    return [{"title": _strip("".join(x.get("text", "") for x in (r.get("title") or []) if isinstance(x, dict))) if isinstance(r.get("title"), list) else str(r.get("title", "")),
+             "url": r.get("url", ""), "snippet": "", "date": ""} for r in rows if isinstance(r, dict) and r.get("url")][:n]
+
+
 def _relevant(rows: list[dict], q: str) -> list[dict]:
     """Drop a result set that does not match the query (some engines serve unrelated results to automated clients)."""
     q = re.sub(r"\bsite:\S+", " ", q.lower())
@@ -706,11 +777,12 @@ def _norm(u: str) -> str:
     return (p.netloc.lower().removeprefix("www.") + p.path.rstrip("/")).lower()
 
 
-ENGINES = {"You.com": "_you", "Tavily": "_tavily_keyless", "Context.dev": "_context",
+ENGINES = {"Parallel": "_parallel", "Exa": "_exa", "Mwmbl": "_mwmbl", "You.com": "_you", "Tavily": "_tavily_keyless", "Context.dev": "_context",
            "metasearch": "_ddgs", "Bing": "_bing", "Yahoo": "_yahoo", "Brave": "_brave_html", "DuckDuckGo": "_ddg",
            "Mojeek": "_mojeek", "Wikipedia": "_wikipedia"}            # names, looked up per call (tests replace the functions)
-HOSTED = ("You.com", "Tavily", "Context.dev")
-KEYLESS_TIERS = (HOSTED, ("metasearch", "Bing", "Yahoo"), ("Brave", "DuckDuckGo", "Mojeek"), ("Wikipedia",))
+HOSTED = ("Parallel", "Exa", "You.com", "Tavily", "Context.dev")
+KEYLESS_TIERS = (("Parallel",), ("Exa",), ("You.com", "Tavily", "Context.dev"), ("metasearch", "Bing", "Yahoo"),
+                 ("Brave", "DuckDuckGo", "Mojeek"), ("Mwmbl",), ("Wikipedia",))   # one hosted MCP at a time: the next only when short
 
 
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:

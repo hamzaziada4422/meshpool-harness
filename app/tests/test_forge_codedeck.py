@@ -865,3 +865,23 @@ def test_required_figures_are_computed_or_flagged_missing():
     b = C.required_block(req)
     assert "walk-away price per share = F12*1.2" in b and "synergy value" in b and "COMPUTE" in b
     assert C.required(lambda *a: 1 / 0, [], []) == {}
+
+
+def test_parallel_and_exa_mcp_rows_are_parsed(monkeypatch):
+    import json as _j
+    from meshpool_harness import web
+    par = {"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text": _j.dumps({"results": [
+        {"url": "https://www.usgs.gov/a", "title": "Water", "publish_date": "2025-03-01", "excerpts": ["Oceans hold 96.5 percent."]}]})}]}}
+    exa = {"jsonrpc": "2.0", "id": 1, "result": {"content": [{"type": "text", "text":
+        "Title: IEA EV outlook\nURL: https://www.iea.org/reports/ev\nPublished: 2025-05-14\nHighlights: sales 17 million\n\nTitle: Other\nURL: https://x.org/b\nHighlights: y"}]}}
+    sse = "event: message\ndata: " + _j.dumps(exa) + "\n\n"
+    seen = {}
+
+    def fake(url, data=None, headers=None, timeout=20, **k):
+        seen[url] = headers["Accept"]
+        return 200, {}, (_j.dumps(par) if "parallel" in url else sse).encode(), url
+    monkeypatch.setattr(web, "_get", fake)
+    p = web._parallel("water cycle share of oceans", 5)
+    e = web._exa("global ev sales", 5)
+    assert p[0]["url"].endswith("/a") and p[0]["date"] == "2025-03-01" and "event-stream" in seen["https://search.parallel.ai/mcp"]
+    assert [r["url"] for r in e] == ["https://www.iea.org/reports/ev", "https://x.org/b"] and e[0]["date"] == "2025-05-14"
