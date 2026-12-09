@@ -176,11 +176,11 @@ def test_long_chat_history_is_folded_into_blocks(longchats):
     # 2400 items directly in #col: every frame of a streaming reply laid out, hit-tested and paint-walked all of them
     # (a whole core in a 3000-event chat). Older items now sit in blocks the browser skips as a unit.
     page = longchats
+    ms = min(page.evaluate(H.LAYOUT_PER_CHANGE) for _ in range(3))
     r = page.evaluate("""() => { unparkAll(); const col = document.querySelector('#col');      // far blocks wait without their elements
       const qs = [...col.querySelectorAll('.msg-user .b')].map(b => +(/number (\\d+)/.exec(b.textContent) || [0, 0])[1]);
       return {kids: col.children.length, outer: col.querySelectorAll(':scope > .hist').length, blocks: col.querySelectorAll('.hist > .hist').length,
               users: qs.length, ordered: qs.every((x, i) => !i || x === qs[i - 1] + 1), enter: col.querySelectorAll('.hist.enter').length}; }""")
-    ms = min(page.evaluate(H.LAYOUT_PER_CHANGE) for _ in range(3))
     print("FOLD:", r, "layout per change ms", round(ms, 3))
     assert r["kids"] < 300, r                     # was 2400
     assert r["outer"] == 1 and r["blocks"] >= 10, r

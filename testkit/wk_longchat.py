@@ -53,10 +53,17 @@ INSTR = """(function(){const M=window.__m={frames:[]};let last=performance.now()
 COUNTS = """(function(){const q=s=>document.querySelectorAll(s).length;const c=document.querySelector('#conv');
 return JSON.stringify({nodes:document.getElementsByTagName('*').length,imgs:q('img'),iframes:q('iframe'),canvas:q('canvas'),
 tools:q('details.tool'),msgs:q('.msg-ai,.msg-user'),convH:c?c.scrollHeight:0,heapless:1})})()"""
-SCROLL = """(async function(){window.__res=null;const c=document.querySelector('#conv');window.__m.frames=[];const H=c.scrollHeight;
-for(let y=H;y>0;y-=120){c.scrollTop=y;await new Promise(r=>requestAnimationFrame(r))}
-for(let y=0;y<H;y+=120){c.scrollTop=y;await new Promise(r=>requestAnimationFrame(r))}
-const f=window.__m.frames.slice(1).sort((a,b)=>a-b);window.__res=JSON.stringify({frames:f.length,worst:Math.round(f[f.length-1]||0),p95:Math.round(f[Math.floor(f.length*.95)]||0),over50:f.filter(d=>d>50).length})})(); 1"""
+SCROLL = """(async function(){window.__res=null;const c=document.querySelector('#conv');window.__m.frames=[];let H=c.scrollHeight;
+// a reader's eye stays on one message: jump = how far it moves on screen beyond what the scroll itself explains
+let big=0,jumps=0,worst=0;const ys=[];for(let y=H;y>0;y-=120)ys.push(y);for(let y=0;y<H;y+=120)ys.push(y);
+const pick=()=>{const cr=c.getBoundingClientRect(),mid=cr.top+cr.height/2;let best=null,bd=1e9;for(const e of c.querySelectorAll('.msg-user,.msg-ai')){const r=e.getBoundingClientRect();const d=Math.abs(r.top-mid);if(r.height>0&&d<bd){bd=d;best=e}}return best};
+let a=null,at=0,st=0;
+for(const y of ys){ if(a&&!a.isConnected)a=null; if(!a){a=pick();if(a){at=a.getBoundingClientRect().top;st=c.scrollTop}}
+ const before=c.scrollTop;c.scrollTop=y;await new Promise(r=>requestAnimationFrame(r));
+ if(a&&a.isConnected){const t=a.getBoundingClientRect().top;const un=(t-at)+(c.scrollTop-st);if(Math.abs(un)>30){jumps++;worst=Math.max(worst,Math.abs(un))}at=t;st=c.scrollTop;
+  if(Math.abs(a.getBoundingClientRect().top-c.getBoundingClientRect().top-c.clientHeight/2)>c.clientHeight){a=null}}}
+const f=window.__m.frames.slice(1).sort((a,b)=>a-b);
+window.__res=JSON.stringify({frames:f.length,worst:Math.round(f[f.length-1]||0),p95:Math.round(f[Math.floor(f.length*.95)]||0),over50:f.filter(d=>d>50).length,content_jumps_over_30px:jumps,worst_jump_px:Math.round(worst)})})(); 1"""
 
 
 def footprint():
