@@ -1,0 +1,78 @@
+{
+ "total_s": 518.75,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [
+  {
+   "what": "thin deck path",
+   "why": "no deck came out; the full pipeline took over",
+   "at": 174.5
+  },
+  {
+   "what": "research gate",
+   "why": "only 54 sourced figures, 68 wanted: built with what was found",
+   "at": 481.9
+  }
+ ],
+ "steps": [
+  {
+   "stage": "writing the deck (thin path)",
+   "kind": "writing the deck (thin path)",
+   "at": 137.38,
+   "secs": 37.12
+  },
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 174.5,
+   "secs": 29.3
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 203.8,
+   "secs": 6.01
+  },
+  {
+   "stage": "reviewers read the storyline (round 1)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 209.81,
+   "secs": 170.26
+  },
+  {
+   "stage": "reviewers read the storyline (round 2)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 380.07,
+   "secs": 101.87
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 481.94,
+   "secs": 36.82
+  }
+ ],
+ "by_kind": {
+  "writing the deck (thin path)": {
+   "count": 1,
+   "secs": 37.12
+  },
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 29.3
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 6.01
+  },
+  "reviewers read the storyline (round N)": {
+   "count": 2,
+   "secs": 272.13
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 36.82
+  }
+ }
+}

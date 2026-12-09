@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering.json next to the deck). Checked in the file: the template's layouts are in the file, the closing slide is on its closing layout. Not found in the file: a cover on the template's cover layout. Layout problems still open in the file: slide 6: the text '40, 50, 93' is unreadable on its fill (F58550 on F1F3F6): use white on dark fills and dark text on light fills; slide 6: the text '50, 60, 70' is unreadable on its fill (F58550 on F1F3F6): use white on dark fills and dark text on light fills; slide 6: the text '14 / 85 = 16%' is unreadable on its fill (F58550 on F1F3F6): use white on dark fills and dark text on light fills; slide 6: the text '15-35' is unreadable on its fill (F58550 on F1F3F6): use white on dark fills and dark text on light fills (and 6 more).",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-mads-template-ds12/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 520,
+ "spend_usd": 0.063,
+ "calls": 38,
+ "cost_reported_usd": 0.063
+}
