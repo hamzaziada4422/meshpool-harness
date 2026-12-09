@@ -71,3 +71,11 @@ def test_onboarding_logo_stays_put_when_the_fields_scroll(page):
     before = page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top")
     page.evaluate("document.querySelector('#onb .onb-body').scrollTop = 80")
     assert page.evaluate("document.querySelector('#onb img.logo').getBoundingClientRect().top") == before
+
+
+def test_mode_switch_is_one_labelled_control(page):
+    page.wait_for_selector("#input")
+    assert page.inner_text("#modeChat").strip() == "Chat" and page.inner_text("#modeCode").strip() == "Code"
+    page.click("#modeCode")
+    assert page.get_attribute("#modeCode", "aria-selected") == "true"
+    page.click("#modeChat")
