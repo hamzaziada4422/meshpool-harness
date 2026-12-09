@@ -143,15 +143,53 @@ def deck_idmap(path: str, slide: int, output: str | None = None) -> tuple[str, b
     return _result(f"{text}\nShape-id picture written to {out}" if rc == 0 else text, rc)
 
 
+SPEC_HELP = ('{"slides": [{"slide": 2, "text": {"<shape id>": "new text"}, "table": {"<id>": [["a","b"]]}, '
+             '"chart": {"<id>": {"categories": [...], "series": {"name": [...]}}}, "delete": [<shape id>]}]}. '
+             "Shape ids come from deck_profile or deck_idmap.")
+
+
+def normalize_spec(spec):
+    """Accept the shapes a model writes for a fill spec: a list of slides, "index" for "slide", and "shapes":
+    [{"id": 5, "text": "..."}] for "text": {"5": "..."}."""
+    slides = spec if isinstance(spec, list) else spec.get("slides", [])
+    out = []
+    for sl in slides:
+        sl = dict(sl)
+        if "slide" not in sl:
+            sl["slide"] = sl.pop("index", sl.pop("number", sl.pop("n", 1)))
+        shapes = sl.pop("shapes", None)
+        if isinstance(shapes, list):
+            text = dict(sl.get("text") or {})
+            for sh in shapes:
+                if isinstance(sh, dict) and "id" in sh and "text" in sh:
+                    text[str(sh["id"])] = sh["text"]
+            sl["text"] = text
+        out.append(sl)
+    return {"slides": out}
+
+
 def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, bool]:
     """Fill shapes by id from a JSON spec into a copy of `path` (the template or the structure deck)."""
-    if (e := _exists(path, spec)):
+    inline = spec.lstrip().startswith(("{", "["))
+    if (e := _exists(path)):
         return e, True
+    if not inline and not Path(spec).is_file():
+        return f"{spec} is not a file. `spec` is a JSON file or the JSON itself: " + SPEC_HELP, True
     try:
         out = _out_path(path, output, "filled")
     except ValueError as e:
         return str(e), True
-    text, rc = _run(DECKKIT, ["fill", path, spec, "-o", out])
+    with _Copy() as scratch:
+        sp = spec
+        if spec.lstrip().startswith(("{", "[")):          # the spec given inline: write it where the kit can read it
+            try:
+                sp = str(Path(scratch.dir, "spec.json"))
+                Path(sp).write_text(json.dumps(normalize_spec(json.loads(spec))), encoding="utf8")
+            except ValueError as e:
+                return f"`spec` is not valid JSON: {e}", True
+        text, rc = _run(DECKKIT, ["fill", path, sp, "-o", out])
+    if rc != 0 and "KeyError" in text:
+        text += "\n" + SPEC_HELP
     return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)
 
 

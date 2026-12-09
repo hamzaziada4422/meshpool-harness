@@ -299,3 +299,30 @@ def test_restyle_survives_a_template_that_colours_from_the_theme(tmp_path):
     (tmp_path / "old.json").write_text(json.dumps({"font": {"name": "Arial", "size": 10}, "input_color": "theme"}))
     text, failed = KT.excel_restyle(str(tmp_path / "t.xlsx"), str(tmp_path / "old.json"), output=str(tmp_path / "o2.xlsx"))
     assert not failed, text                            # a style file written before the fix still works
+
+
+def test_office_find_carries_the_procedure():
+    from engines.office_kits import route
+    text, failed = route.office_find("fill the attached client template with this report")
+    assert not failed and "The procedure (deck-template-fill)" in text and "deck_structure" in text
+
+
+def test_deck_fill_accepts_the_spec_inline_in_the_shapes_models_write():
+    spec = {"slides": [{"index": 2, "shapes": [{"id": 5, "text": "New"}]}]}
+    assert KT.normalize_spec(spec) == {"slides": [{"slide": 2, "text": {"5": "New"}}]}
+    assert KT.normalize_spec([{"slide": 1, "text": {"3": "x"}}]) == {"slides": [{"slide": 1, "text": {"3": "x"}}]}
+
+
+@needs_packages
+def test_deck_fill_inline_spec_end_to_end(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Old title"
+    tid = s.shapes.title.shape_id
+    prs.save(tmp_path / "t.pptx")
+    text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), json.dumps({"slides": [{"index": 1, "shapes": [{"id": tid, "text": "New title"}]}]}))
+    assert not failed, text
+    assert Presentation(str(tmp_path / "t_filled.pptx")).slides[0].shapes.title.text_frame.text == "New title"
+    text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), "nope.json")
+    assert failed and "JSON file or the JSON itself" in text

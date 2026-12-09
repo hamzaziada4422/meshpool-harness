@@ -3365,6 +3365,8 @@ def _kit_tool(name):
             v = kw.get(k)
             if not isinstance(v, str) or not v:
                 continue
+            if v.lstrip().startswith(("{", "[")):          # a spec given inline as JSON, not a path
+                continue
             p = _resolve(v)
             if k != "output" and not _readable(p):
                 return (f"{v} is outside the project. Ask the user to attach it (or open the folder it is in as "
