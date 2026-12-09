@@ -220,3 +220,4 @@ Score from 1 to 10: 9-10 is board-ready top-firm work, 7-8 ships with minor poli
 
 When the same flaw could be fixed either way (text overflowing a box), prefer the **content** fix (shorten it),
 because the writer acts on it in the next round.
+- Text on any filled shape must reach 4.5:1 contrast against its fill (white on dark fills, dark navy on light fills); unreadable text is a blocker.

@@ -604,7 +604,7 @@ BAR_SYSTEM = (
     "their words or numbers). Judge the slide against them for: a body that fills the page edge to edge, content in "
     "framed panels with header bands, figures in tiles rather than floating, a real exhibit (annotated chart, matrix, "
     "process band) instead of bullets under icons, every exhibit paired with its argument (a chart alone with no "
-    "so-what beside it rarely meets the bar), each figure said at most twice, nothing cut off or overlapping, and "
+    "so-what beside it rarely meets the bar), each figure said at most twice, nothing cut off or overlapping, text on any filled shape readable (4.5:1 contrast against its fill: white on dark, dark on light), and "
     "evidence on the page. A slide that only shows two numbers on an empty page is useless. Name the one biggest gap in plain banker words, one sentence, concrete (name the element "
     "and what it should be). Never invent figures. Return ONLY JSON: {\"score\": <1-10, 7 or more means it meets "
     "the bar>, \"gap\": \"<one sentence, empty when it meets the bar>\"}")
