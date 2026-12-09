@@ -96,6 +96,15 @@ def test_formats_the_app_asks_for(lo, tmp_path):
     assert LS.stats()[lo]["starts"] == 1
 
 
+def _still_there(p) -> bool:
+    """A process that is running and not a zombie; one that exits while it is looked at counts as gone."""
+    import psutil
+    try:
+        return p.is_running() and p.status() != "zombie"
+    except (psutil.Error, OSError):
+        return False
+
+
 def test_it_closes_when_idle_and_starts_again_on_the_next_call(lo, tmp_path, monkeypatch):
     monkeypatch.setenv("MH_LO_IDLE_S", "5")
     assert LS.convert(lo, str(_docx(tmp_path / "a.docx", "a")), "pdf", str(tmp_path / "o")) is not None
@@ -111,9 +120,9 @@ def test_it_closes_when_idle_and_starts_again_on_the_next_call(lo, tmp_path, mon
     # only this session's processes are looked at: under xdist another test on the worker may have a LibreOffice of
     # its own running (a soffice.bin started by another test was seen here)
     deadline = time.time() + 5
-    while time.time() < deadline and [p for p in mine if p.is_running() and p.status() != "zombie"]:
+    while time.time() < deadline and [p for p in mine if _still_there(p)]:
         time.sleep(0.1)
-    assert not [p for p in mine if p.is_running() and p.status() != "zombie"]
+    assert not [p for p in mine if _still_there(p)]
     assert LS.convert(lo, str(_docx(tmp_path / "b.docx", "b")), "pdf", str(tmp_path / "o")) is not None
     assert s.starts == 2
 
@@ -220,9 +229,9 @@ def test_closing_the_app_stops_the_kept_libreoffice_without_waiting(lo, tmp_path
     # the kept LibreOffice is gone. Only its own processes are looked at: under xdist another test on this worker may
     # start a LibreOffice of its own just after the kill (a soffice.bin started a second later was seen)
     deadline = time.time() + 5
-    while time.time() < deadline and [p for p in mine if p.is_running() and p.status() != "zombie"]:
+    while time.time() < deadline and [p for p in mine if _still_there(p)]:
         time.sleep(0.1)
-    assert not [p for p in mine if p.is_running() and p.status() != "zombie"]
+    assert not [p for p in mine if _still_there(p)]
 
 
 def test_libreoffice_ends_when_the_app_goes_away_without_closing_it(lo, tmp_path):
