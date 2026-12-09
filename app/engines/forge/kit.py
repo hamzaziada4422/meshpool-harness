@@ -146,6 +146,14 @@ def _fill_master_slide(prs, layout, title, subtitle=None):
         k=_ph_kind(ph)
         if k in ("TITLE","CENTER_TITLE"):
             ph.text_frame.text=str(title)
+            try:                                              # a long title shrinks to fit its box, never runs off the page
+                from pptx.enum.text import MSO_AUTO_SIZE
+                ph.text_frame.word_wrap=True
+                ph.text_frame.auto_size=MSO_AUTO_SIZE.TEXT_TO_FIT_SHAPE
+                n_=len(str(title))
+                if n_>70 and k=="TITLE":
+                    for r_ in ph.text_frame.paragraphs[0].runs: r_.font.size=Pt(22 if n_<=110 else 18 if n_<=150 else 15)
+            except Exception as _e: SKIPPED.append(repr(_e)[:200])
         elif k=="SUBTITLE" and subtitle is not None:
             ph.text_frame.text=str(subtitle)
         else:
