@@ -11,6 +11,10 @@ Every number the model computes is a live Excel formula. Inputs are blue, formul
 another sheet green. After building, run the xlsx skill's recalc.py, then modelaudit.py.
 """
 import argparse, json, re, sys
+import kitenv
+kitenv.need("openpyxl")
+kitenv.use_soffice()
+
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter as L

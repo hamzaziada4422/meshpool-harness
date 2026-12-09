@@ -1,0 +1,5 @@
+openpyxl>=3.1
+lxml
+numpy
+defusedxml
+# system: LibreOffice (soffice); set SOFFICE if it is not in a usual place

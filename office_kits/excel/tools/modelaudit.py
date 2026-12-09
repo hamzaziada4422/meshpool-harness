@@ -17,6 +17,10 @@ Exit code 1 with --strict when anything above (except FORMAT and VOLATILE) is fo
 """
 import argparse, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict
+import kitenv
+kitenv.need("openpyxl")
+kitenv.use_soffice()
+
 from openpyxl import load_workbook
 from openpyxl.utils import column_index_from_string, get_column_letter
 

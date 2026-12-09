@@ -9,7 +9,10 @@ R="${XLSX_RECALC:-$KIT/third_party/xlsx/recalc.py}"
 [ -f "$R" ] || R="${XLSX_SKILL_DIR:-/mnt/skills/public/xlsx}/scripts/recalc.py"
 if [ ! -f "$R" ]; then R="$(find / -path /proc -prune -o -name recalc.py -path '*xlsx*' -print 2>/dev/null | head -1)"; fi
 [ -f "$R" ] || { echo "FAIL: xlsx skill recalc.py not found; set XLSX_SKILL_DIR"; exit 1; }
-W="$(mktemp -d)"; cd "$W"
+# LibreOffice: SOFFICE, the meshpool app's bundled copy, /Applications/LibreOffice.app, then PATH (tools/kitenv.py)
+eval "$(python3 "$KIT/tools/kitenv.py" --shell)"
+PYTHONDONTWRITEBYTECODE=1 python3 "$KIT/tools/kitenv.py" >/dev/null || { echo "FAIL: LibreOffice not found; install it or set SOFFICE"; exit 1; }
+W="$(mktemp -d "${TMPDIR:-/tmp}/kit.XXXXXX")"; cd "$W"
 echo "== work dir $W, recalc $R"
 python3 "$T/modelkit.py" dcf "$KIT/examples/dcf_inputs.json" -o dcf.xlsx >/dev/null
 python3 "$T/modelkit.py" lbo "$KIT/examples/lbo_inputs.json" -o lbo.xlsx >/dev/null

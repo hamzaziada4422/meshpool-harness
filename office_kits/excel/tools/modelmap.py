@@ -28,6 +28,10 @@ XLSX_RECALC environment variable, the kit's third_party folder, or /mnt/skills/p
 """
 import argparse, copy, json, os, re, shutil, subprocess, sys, tempfile
 from collections import Counter, defaultdict, deque
+import kitenv
+kitenv.need("openpyxl")
+kitenv.use_soffice()
+
 from openpyxl import load_workbook
 from openpyxl.formula.tokenizer import Tokenizer
 from openpyxl.utils import column_index_from_string, get_column_letter, range_boundaries

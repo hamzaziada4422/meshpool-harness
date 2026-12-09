@@ -20,6 +20,10 @@ The result is treated exactly like a client template (playbook path A): profile,
 """
 import argparse, copy, os, re, shutil, subprocess, sys, tempfile, zipfile, json
 
+import kitenv
+kitenv.need("lxml", "pptx", "PIL", "numpy")
+kitenv.use_soffice()
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 _HERE = os.path.dirname(os.path.abspath(__file__))
 SKILL = os.environ.get("PPTX_SKILL_DIR") or next((p for p in (os.path.join(_HERE, "..", "third_party", "pptx"), "/mnt/skills/public/pptx")
