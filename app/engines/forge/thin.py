@@ -18,7 +18,6 @@ def template_ok(template) -> bool:
     """A client master the kit can build on: a file, 13.333 x 7.5 in (the kit's coordinates), at least one layout."""
     try:
         from pptx import Presentation
-        from pptx.util import Inches
         p = Presentation(str(template))
         ratio = p.slide_width / max(p.slide_height, 1)
         return abs(ratio - 13.333 / 7.5) < 0.03 * (13.333 / 7.5) and len(p.slide_layouts) > 0      # any 16:9 size: the kit scales it

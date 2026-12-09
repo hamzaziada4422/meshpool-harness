@@ -28,9 +28,7 @@ def scale_to_kit(p):
     if abs(w-Inches(13.333))<Inches(0.05): return False
     f=Inches(13.333)/w
     if abs((w/h)-(13.333/7.5))>0.03*(13.333/7.5): return False
-    from lxml import etree as _et
     A="{http://schemas.openxmlformats.org/drawingml/2006/main}"
-    P="{http://schemas.openxmlformats.org/presentationml/2006/main}"
     def scale_el(root):
         for el in root.iter():
             tag=el.tag
