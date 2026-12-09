@@ -278,30 +278,48 @@ def _norm_num(t: str) -> str:
 
 
 def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
-    """Headline figures (a page's title) that no fact holds and whose page shows no arithmetic: the writer derived them
-    itself (the 400,000x headline on a residence time that conflicted with NOAA's). Each is a finding on its page."""
+    """Every figure in a page's text (title, bodies, table cells) must be in a fact (within rounding) or shown as arithmetic on the
+    page: the writer deriving a number in prose is the commonest correctness failure ("7x" where the facts give 5x, a 86% title
+    whose bullet says 86% of something else). Each is a finding on its page, so that page's writer regenerates it."""
     try:
         from pptx import Presentation
-        have = set()
+        vals = []
         for f in facts:
             for m in _NUM.finditer(str(f.get("text") or "")):
-                have.add(_norm_num(m.group(1)))
+                try:
+                    vals.append(float(m.group(1).replace(",", "")))
+                except ValueError:
+                    pass
+
+        def known(x: float, raw: str) -> bool:
+            dec = len(raw.split(".")[1]) if "." in raw else 0
+            return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
         for i, sl in enumerate(Presentation(str(path)).slides, 1):
             if i == 1:
                 continue
             texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
-            if not texts:
+            for sh in sl.shapes:
+                if getattr(sh, "has_table", False) and sh.has_table:
+                    texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
+            if not texts or _SHOWN.search(" ".join(texts)):
                 continue
-            title, body = texts[0], " ".join(texts[1:])
-            if _SHOWN.search(title + " " + body):
-                continue
-            bad = sorted({m.group(1) for m in _NUM.finditer(title)
-                          if len(re.sub(r"\D", "", m.group(1))) >= 2 and _norm_num(m.group(1)) not in have
-                          and not re.fullmatch(r"(19|20)\d\d", m.group(1))})
+            bad = set()
+            for t in texts:
+                for m in _NUM.finditer(t):
+                    raw, unit = m.group(1), (m.group(2) or "").lower()
+                    digits = len(re.sub(r"\D", "", raw))
+                    if re.fullmatch(r"(19|20)\d\d", raw) or (digits < 2 and unit not in ("x", "×", "%")):
+                        continue
+                    try:
+                        x = float(raw.replace(",", ""))
+                    except ValueError:
+                        continue
+                    if not known(x, raw):
+                        bad.add(raw + (unit if unit in ("x", "×", "%") else ""))
             if bad:
-                out.append((i, "the title's figure " + ", ".join(bad) + " is in no fact and the page shows no arithmetic: take it from "
-                               "a fact id, or compute it in the script from fact values and show the sum in the Source line"))
+                out.append((i, "figures " + ", ".join(sorted(bad)[:8]) + " are in no fact and the page shows no arithmetic: use the fact's own "
+                               "value, or compute it in the script from fact values and show the sum in the Source line"))
         return out
     except Exception:  # noqa: BLE001
         return []
@@ -546,7 +564,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             pass
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
-        if want_slides and n_made != want_slides:
+        if want_slides and not (want_slides <= n_made <= want_slides + 2):
             issues.append((0, f"the deck has {n_made} slides; the brief and outline call for {want_slides}: one page per outline entry, plus the cover"))
         want = [m for m in re.findall(r"type (cycle|process|pyramid_funnel|venn_overlap|timeline_roadmap|matrix_framework)", skill)]
         if want and not usage.get("library") and not usage.get("cycle_used"):

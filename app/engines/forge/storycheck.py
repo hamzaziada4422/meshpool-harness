@@ -18,7 +18,7 @@ def bookends(story: dict, want: int = 0) -> list[str]:
         return []
     added = []
     titles = [str(s.get("title") or "") for s in body]
-    room = (want - len(sl)) if want else 1
+    room = 2                         # the summary and the closing page are mandatory: they may take the deck up to two pages over the asked count
     last = body[-1]
     if not _CLOSE.search(str(last.get("title") or "") + " " + str(last.get("archetype") or "")) and room > 0:
         sl.append({"archetype": "closing", "title": "What this means: the conclusion to act on and the next step",

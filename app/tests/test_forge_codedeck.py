@@ -811,7 +811,7 @@ def test_bookends_add_the_missing_summary_and_conclusion():
     assert SC.bookends(story, 9) == ["closing", "summary"]
     assert story["slides"][-1]["archetype"] == "closing" and story["slides"][1]["archetype"] == "exec_summary"
     full = {"slides": [{"archetype": "content", "title": f"Point {i}"} for i in range(5)]}
-    assert SC.bookends(full, 5) == []
+    assert SC.bookends(full, 5) == ["closing", "summary"]          # mandatory: the deck may run two pages over the asked count
 
 
 def test_football_field_labels_keep_decimals_for_small_prices():
@@ -928,3 +928,17 @@ def test_page_writer_gets_only_its_facts():
     user = "BRIEF\n\nFACTS:\n" + facts + "\n\nCLIENT LOOK: x"
     got = C._facts_for_page(user, {"title": "topic3 value", "dashes": []}, 20)
     assert got.count("\n- fact") + 1 <= 21 and "topic3" in got and got.endswith("CLIENT LOOK: x")
+
+
+def test_number_lint_covers_body_text_and_tolerates_rounding(tmp_path):
+    from pptx import Presentation
+    from engines.forge import codedeck as C
+    prs = Presentation()
+    for body in ("cover", "Soil water lasts about 7x longer", "Share is 86.4% of rain", "Peak 2024: 3 steps"):
+        sl = prs.slides.add_slide(prs.slide_layouts[6])
+        sl.shapes.add_textbox(0, 0, 100, 100).text_frame.text = "Title"
+        sl.shapes.add_textbox(0, 0, 100, 100).text_frame.text = body
+    p = tmp_path / "d.pptx"; prs.save(p)
+    got = C.numbers_unsupported(p, [{"text": "Soil water residence is 5.1 times; ocean evaporation is 86% of the total"}])
+    flagged = {n for n, _ in got}
+    assert any("7x" in m for _, m in got) and not any("86" in m for _, m in got)
