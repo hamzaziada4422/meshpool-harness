@@ -37,6 +37,14 @@ PLACEHOLDER_RE = re.compile(r"\bx{3,}\b|^(?:Logo|Flag)$|lorem|ipsum|\bTODO\b|\[i
 
 
 # ---------- helpers ----------
+
+def _stype(shape):
+    """python-pptx raises NotImplementedError for shapes it does not know (some SmartArt, ink, 3D models)."""
+    try:
+        return shape.shape_type
+    except NotImplementedError:
+        return None
+
 def inches(v):
     return round(Emu(v or 0).inches, 3)
 
@@ -201,7 +209,7 @@ def insets(shape):
 def iter_shapes(shapes, depth=0):
     for s in shapes:
         yield s, depth
-        if s.shape_type == MSO_SHAPE_TYPE.GROUP:
+        if _stype(s) == MSO_SHAPE_TYPE.GROUP:
             yield from iter_shapes(s.shapes, depth + 1)
 
 
@@ -244,7 +252,7 @@ def cmd_profile(a):
         entry = {"slide": i, "hidden": hidden, "layout": slide.slide_layout.name, "shapes": []}
         for s, depth in iter_shapes(slide.shapes):
             bx, by, bw, bh = abs_box(s)  # slide coordinates, group transforms applied
-            d = {"id": s.shape_id, "name": s.name, "depth": depth, "kind": str(s.shape_type).split(".")[-1].split(" ")[0],
+            d = {"id": s.shape_id, "name": s.name, "depth": depth, "kind": str(_stype(s)).split(".")[-1].split(" ")[0],
                  "x": inches(int(bx)), "y": inches(int(by)), "w": inches(int(bw)), "h": inches(int(bh))}
             if s.is_placeholder:
                 d["ph_idx"] = s.placeholder_format.idx
@@ -897,7 +905,7 @@ def overlap_pairs(slide, W, H):
     out = {}
     boxes = []
     for s in slide.shapes:  # top level only: groups are designed units
-        if s.width is None or s.shape_type == MSO_SHAPE_TYPE.LINE or "Connector" in s.name:
+        if s.width is None or _stype(s) == MSO_SHAPE_TYPE.LINE or "Connector" in s.name:
             continue
         boxes.append((s, s.left, s.top, s.left + s.width, s.top + s.height))
         if s.left < -9525 or s.top < -9525 or s.left + s.width > W + 9525 or s.top + s.height > H + 9525:
@@ -906,7 +914,7 @@ def overlap_pairs(slide, W, H):
     def kind(sh):
         if sh.has_text_frame and sh.text_frame.text.strip():
             return "text"
-        if sh.shape_type in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.TABLE) or (getattr(sh, "has_chart", False) and sh.has_chart):
+        if _stype(sh) in (MSO_SHAPE_TYPE.PICTURE, MSO_SHAPE_TYPE.TABLE) or (getattr(sh, "has_chart", False) and sh.has_chart):
             return "object"
         return "panel"  # plain fills and outlines are backgrounds by design
     for k, (s1, l1, t1, r1, b1) in enumerate(boxes):
