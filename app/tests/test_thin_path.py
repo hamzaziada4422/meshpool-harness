@@ -101,7 +101,7 @@ def test_the_thin_path_builds_on_the_clients_master(tmp_path, monkeypatch):
     import kit as K
     out = K.new_prs()
     sl = K.frame(out, "A page built on the client's own master carries its layout names and colours", "Source: x", 2, 2)
-    assert len(out.slides) == 1 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
+    assert len(out.slides) == 2 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
     assert str(K.NAVY) == "112233" and str(K.ACC) == "FF8800"
     K.set_theme("1B2A4A", "C8A24A")
 
@@ -224,7 +224,7 @@ def test_a_frame_on_the_clients_master_fills_its_title_placeholder(tmp_path, mon
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
     import kit as K
     out = K.new_prs()
-    assert K.MASTER and len(out.slides) == 0                                  # every slide of the template is gone
+    assert K.MASTER and len(out.slides) == 1                                  # only the template cover stays (its first slide)
     K.cover(out, "MADS review 2026", "What worked")
     K.frame(out, "A conclusion that fits the title placeholder of the client's master today", "Source: x", 2, 2)
     o = tmp_path / "o.pptx"
@@ -293,3 +293,36 @@ def test_a_model_call_cannot_outlast_the_build_budget():
     from engines.forge import timeline as T
     T.begin(100.0)
     assert 60.0 <= T.call_cap(600) <= 100.0
+
+
+def test_the_templates_own_cover_and_closing_slides_are_kept_with_new_text(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import kit
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    for i, name in enumerate(["Cover", "Body", "Closing"]):
+        s = p.slides.add_slide(p.slide_layouts[0 if i != 1 else 5])
+        s.shapes.title.text = f"Template {name} words here"
+        if i == 0:
+            s.shapes.add_shape(1, Inches(1), Inches(5), Inches(2), Inches(1))      # a decorative shape that must survive
+    t = tmp_path / "m.pptx"
+    p.save(str(t))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    prs = kit.new_prs()
+    assert len(prs.slides) == 2                                  # cover and closing kept, the body template slide dropped
+    kit.cover(prs, "MADS review", "December 2026")
+    sl = kit.frame(prs, "A body title", "Source: x", 2, 3)
+    kit.finalize(prs)
+    out = tmp_path / "o.pptx"
+    import warnings, zipfile
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                              # a duplicate zip name would corrupt the file
+        prs.save(str(out))
+    names = zipfile.ZipFile(str(out)).namelist()
+    assert len(names) == len(set(names))
+    q = Presentation(str(out))
+    titles = [s.shapes.title.text for s in q.slides]
+    assert titles[0] == "MADS review" and titles[1] == "A body title" and titles[-1] == "Thank you"
+    assert any(sh.shape_type == 1 for sh in q.slides[0].shapes)
+    assert not any("Template" in x for x in titles)
