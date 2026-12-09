@@ -963,6 +963,36 @@ def page_questions(call, pages: list[dict], brief: str, per_page: int = 4) -> li
         return []
 
 
+ANSWER_ASK = ("You are the managing director who will sign this deck. BEFORE any research, write the answer you expect and what it must rest on. "
+              "Reply JSON {\"governing_thought\":\"the one-sentence answer you expect\",\"conclusions\":[{\"claim\":\"a conclusion a slide "
+              "will state\",\"numbers\":[\"ONE research question per number the claim needs, at most 20 words, naming entity, quantity, unit "
+              "and period\"]}]}. 3 to 5 conclusions, 2 to 4 numbers each. Every claim must be provable by a specific number, never a vague "
+              "statement. If the answer depends on a figure nobody publishes (a walk-away price, a value), name the inputs it is computed from.")
+
+
+def answer_plan(call, brief: str, kind: str = "") -> dict:
+    """The answer first: the governing thought and the numbers each conclusion needs, written before any research so that the
+    research fetches exactly those numbers. call(system, user, max_tokens) -> dict. {} when it cannot be planned."""
+    try:
+        got = call(ANSWER_ASK, f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}", 2500) or {}
+        cs = [c for c in got.get("conclusions") or [] if isinstance(c, dict) and c.get("claim")]
+        return {"governing_thought": str(got.get("governing_thought") or "")[:300], "conclusions": [
+            {"claim": str(c["claim"])[:200], "numbers": [str(n)[:200] for n in (c.get("numbers") or [])][:4]} for c in cs[:5]]}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def answer_questions(plan: dict) -> list:
+    return [{"question": n, "why": c["claim"][:160]} for c in (plan or {}).get("conclusions") or [] for n in c["numbers"] if n.strip()]
+
+
+def answer_text(plan: dict) -> str:
+    if not plan or not plan.get("conclusions"):
+        return ""
+    return ("EXPECTED ANSWER (written before the research: a hypothesis to test against the facts, then refine or reverse):\n"
+            f"Governing thought: {plan.get('governing_thought')}\n" + "\n".join(f"- {c['claim']}" for c in plan["conclusions"]))
+
+
 def deep_rules(rules: dict | None, n: int = 24) -> dict:
     """The rules with research widened for a deep pass: more questions, more facts and sources each, more time."""
     r = dict(rules or {})

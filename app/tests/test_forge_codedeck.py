@@ -911,3 +911,12 @@ def test_pages_are_written_in_parallel_and_assembled(tmp_path, monkeypatch):
     assert res and sorted(seen) == [1, 2, 3]
     from pptx import Presentation
     assert len(Presentation(str(tmp_path / "deck.pptx")).slides) == 3
+
+
+def test_answer_first_plan_turns_conclusions_into_atomic_research_questions():
+    from engines.forge import research as R
+    plan = R.answer_plan(lambda sy, us, mt: {"governing_thought": "Walk away above 7 dollars", "conclusions": [
+        {"claim": "Pirelli is worth less than the bid", "numbers": ["Pirelli FY2025 EBITDA, EUR m", "Pirelli net debt, EUR m"]}]}, "Ferrari and Pirelli")
+    qs = R.answer_questions(plan)
+    assert [q["question"] for q in qs] == ["Pirelli FY2025 EBITDA, EUR m", "Pirelli net debt, EUR m"] and qs[0]["why"].startswith("Pirelli is worth")
+    assert "Governing thought: Walk away" in R.answer_text(plan) and R.answer_plan(lambda *a: 1 / 0, "x") == {}

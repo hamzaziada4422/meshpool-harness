@@ -3117,15 +3117,21 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
     # ---- stage 1b+: DEEP RESEARCH (MH_DECK_AUTHOR=md|vp). First principles: the deck that scored 8.0 stood on 205 sourced
     # facts, ours on 9 to 18. The model lists what a 10 needs (from the request and the MD playbook), and every question is
     # researched from primary sources in parallel, widened caps, before any plan is made.
+    answer_hyp = ""
     if os.environ.get("MH_DECK_AUTHOR", "") in ("md", "vp") and not start and not insert:
         try:
             from engines.forge import research as _RSD, critics as _CRD
             _okd, _whyd = _RSD.allowed(client, rules, brief, research)
             if _okd:
                 _stage("researching from primary sources")
+                _ap = _RSD.answer_plan(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-answer", mt_), brief, deck_kind)
+                calls += 1 if _ap else 0
+                answer_hyp = _RSD.answer_text(_ap)                    # the answer first; research then fetches exactly its numbers
+                (out / "answer_plan.json").write_text(json.dumps(_ap, indent=1))
                 _dq = _RSD.deep_questions(lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-deepq", mt_),
                                           brief, deck_kind, facts, int(os.environ.get("MH_DEEP_QUESTIONS") or 30))
                 calls += 1
+                _dq = (_RSD.answer_questions(_ap) + (_dq or []))[:int(os.environ.get("MH_DEEP_QUESTIONS") or 30) + 8]
                 if _dq:
                     _rd = _RSD.investigate(_dq, facts, client=client, models=_CRD.text_models(_CRD.settings(rules)) or [MODEL],
                                            out_dir=str(out), rules=_RSD.deep_rules(rules, len(_dq)), task_id=f"{task_id}-research-deep",
@@ -3228,7 +3234,8 @@ supports it (never "The effect of X on Y": "X raises Y by 12% because ..."). Sli
         _stage("planning the storyline")
     for budget in (() if start else (min(32000, 10000 + 2000 * narrative_n),) * 2 if author_md else (8000, 16000)):   # once more with room when a reasoning model ran out of tokens (the author gets one call with room: thinking counts against the cap)
         try:
-            story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}"
+            fact_txt = "\n".join(f"{f['id']}: {f['text']}" for f in facts)       # the facts as they are NOW: the deep research came after the first list
+            story = _call(client, STORY_MODEL, story_sys, f"{frame_txt}\n\nBrief:\n{brief[:14000]}\n\nFacts (cite by id):\n{fact_txt}\n\n{answer_hyp}"
                           + (f"\n\n{findings}" if findings else "")
                           + (f"\n\nTHE ANALYSIS:\n{syn_txt}" if syn_txt else ""), task_id + "-story", budget)
         except (RuntimeError, ValueError) as e:
