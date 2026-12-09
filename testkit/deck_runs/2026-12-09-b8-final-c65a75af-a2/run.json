@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering. Checks that did not fully pass: titles state the takeaway; no single word left on a line of its own (2 items; the details are in qa.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout, the closing slide is on its closing layout. Open in the file (8): slide 5: the texts 'Talks and the seminar are' and 'Repeat the seminar in a l' overlap: move one clear of the other; slide 3: an icon repeats one used on page 2: no icon twice on a slide or on neighbouring slides; slide 4: an icon repeats one used on page 3: no icon twice on a slide or on neighbouring slides; slide 5: this chart shows the same data as the chart on page 4: show a different exhibit here (another cut of the data, a table or a library visual); slide 5: an icon repeats one used on page 4: no icon twice on a slide or on neighbouring slides; slide 6: an icon repeats one used on page 5: no icon twice on a slide or on neighbouring slides; slide 7: an icon repeats one used on page 6: no icon twice on a slide or on neighbouring slides; slide 8: an icon repeats one used on page 7: no icon twice on a slide or on neighbouring slides. Storyboard: 2 review rounds before any slide was written, not signed off; research answered 2 of 14 reviewer questions with 4 sourced facts. Review panel after 1 round: Senior partner 5.8/10: revise, top issue: The same nine-event bar chart appears twice with different names and different highlights. Slide 3 says 'Full event A', 'Full event B' and 'Board Game Night #1' (slides 3 and 4); MD 5.4/10: revise, top issue: The same nine bars are classified inconsistently. Slide 3 highlights the seminar (93), Full event A (50) and Full event B (40) as the 'three full events' and sh (Slide 3 vs slide 4). Not signed off: 14 open issues (3 blocking), among them Slide 3 vs slide 4: The same nine bars are classified inconsistently. Slide 3 highlights the seminar (93), Full event A (50) and Full event B (40) as the 'three full events' and shows 'Board Game Night #1' as the only game night. Slide 4 highlights the seminar and both talks (93, 70, 60) as the fillers, labels 50 and 40 'full capacity' in grey, and relabels the 15 bar as 'Game night #2'. Slide 3 calls the 15 bar 'Unnamed event C'. The deck gives the 15 bar two identities; Slide 3 title: 'Full rooms capped three events at 40 to 93, so true demand is higher than counts show': The title asserts unseen demand, but the slide itself says 'The report gives no room sizes' and gives no waitlist or turn-away evidence. The seminar is 'slightly over capacity' (slide 1), so it was not capped by a full room. 'Capped' and 'turn people away' are inferences presented as fact. Slide 1's own fact sheet also says only 'Two events were full at 50 and 40'; Slide 4 title: 'Talks and the seminar fill rooms at 60 to 93, while game nights draw only 15 to 35': The title says the talks 'fill rooms', but no capacity is given for them, and slide 3 says the only events reported full were the 50 and 40 unnamed ones. The title also treats game nights as one low-draw format, based on a 15 that is not confirmed as Night #2 and on a 'fell from about 35 to 15' bullet stated as fact. Slide 1 and the agenda say 'game night holds' / 'about 35'. This contradicts slide 3's 'floors' logic: the events reported full are in grey here as if they were weaker; slides 3 and 4: The same nine-event bar chart appears twice with different names and different highlights. Slide 3 says 'Full event A', 'Full event B' and 'Board Game Night #1'. Slide 4 says 'Unnamed event (full capacity)' and 'Game night #2'. Slide 3 shows 15 as 'Unnamed event C'. Slide 4 shows 15 as 'Game night #2'. The analysis says it is not certain 15 is Night #2. The reader cannot tell what the 15 is. The rest are in qa.json. Not ready to send: 1 slide not ready: slide 4 (text sits on text, a body is half empty or a point is said twice on the drawn page).",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-b8-final-c65a75af-a2/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 1169,
+ "spend_usd": 2.1504,
+ "calls": 60,
+ "cost_reported_usd": 2.1504
+}

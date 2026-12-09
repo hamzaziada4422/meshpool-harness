@@ -1,0 +1,157 @@
+{
+ "governing_thought": "Keep the two industry talks (60 and 70) and repeat the 93-person seminar in a larger room, fix the competition where 85 sign-ups became 14 recorded participants, and test the 15 to 25 person events before cutting any.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Three events filled their rooms and the rest need data before any cut",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "Repeat the 93-person seminar in a bigger room, keep the talks, fix the competition, test small events before cutting",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F255",
+    "F256",
+    "F254",
+    "F251",
+    "F249",
+    "F250",
+    "F264"
+   ],
+   "needs": "Answer first, one point per section in order. 1 Own events drew 15 to 93; the seminar was slightly over capacity and two others were full (50, 40). 2 Grouped by type: talks 60 and 70, seminar 93, game night #1 about 35, four unnamed events 20 to 50; partner events are a separate reach count. 3 Competition: 85 signed up and 14 participants are recorded; submissions are not in the report, so the drop-off point is unknown. 4 Plan: keep, change, test, with a proposed review rule and a data list. Metrics: 93 seminar attendance (slightly over capacity), 85 sign-ups against 14 recorded participants, 15 to 25 smallest events (the 15 may be Game Night #2). Sizing note: attendance only; the report holds no cost, date, capacity figure or topic. Decision today: back the keep, change and test plan and the collection of cost, date and capacity data for every event. One governing thought, repeated on the closing slide.",
+   "dashes": [
+    "Seminar drew 93, slightly over capacity; industry talks drew 60 and 70 (F258, F261, F263)",
+    "Competition: 85 signed up, 14 participants recorded, submissions not in the report (F254, F251)",
+    "Smaller events drew 15, 20 and 25; the 15 may be Game Night #2 (F249, F250, F264, F248)"
+   ],
+   "insight": "The data supports directional calls on the top events and on the competition, but not cuts at the bottom.",
+   "implication": "Approve the keep, change and test plan and the data collection that lets the department judge cuts next year.",
+   "why_it_matters": "The department wants to know whether effort is going into events nobody attends; the answer is only partly visible yet."
+  },
+  {
+   "node": "2.1",
+   "section": "Turnout ran from 15 to 93, and three events reported full or over capacity",
+   "section_no": "1",
+   "section_icon": "chart",
+   "title": "Turnout ranges from 15 to 93, and the three events flagged full or over capacity drew 40, 50 and 93",
+   "archetype": "bar_takeaway",
+   "visual": "bar chart",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F263",
+    "F261",
+    "F255",
+    "F256",
+    "F247",
+    "F264",
+    "F250",
+    "F249"
+   ],
+   "needs": "Bar chart sorted by attendance of MADS-run events with a reported count: 93, 70, 60, 50, 40, about 35, 25, 20, 15. Highlight only the three flagged bars: 93 (slightly over capacity, the same wording on every slide), 50 and 40 (full capacity). Do not imply 70 and 60 were capacity-bound. The 50 without a flag (F259) is treated as the same event as the full-capacity 50 and plotted once. Descriptors: Math and Music seminar, Industry Talk #2, Industry Talk #1, Board Game Night #1; the rest are unnamed events, said once in the notes. The 15 is unlabelled and possibly Game Night #2. Delta arrow 15 to 93. No capacity line: the report gives no room sizes, so a full room says little about demand beyond a floor. Each event ran once, so this is one observation per event and the evidence is directional. Callout: record room size and waitlists next year.",
+   "dashes": [
+    "Math and Music seminar 93, slightly over capacity (F258)",
+    "Industry talks 70 and 60 (F263, F261)",
+    "Two events at full capacity, 50 and 40 (F255, F256)",
+    "Game Night #1 about 35; smaller events 25, 20 and 15 (F247, F264, F250, F249)"
+   ],
+   "insight": "Where space ran out, demand was at least that size; the small events show nothing about demand yet.",
+   "implication": "Use the top events as the template and decide on each small event only once its data is in.",
+   "why_it_matters": "Spreading effort evenly spends organiser time on the weakest turnouts."
+  },
+  {
+   "node": "3.1",
+   "section": "Grouped by type, talks and the seminar lead and game night holds",
+   "section_no": "2",
+   "section_icon": "layers",
+   "title": "Talks and the seminar drew 60 to 93 and game night about 35, while four unnamed events drew 20 to 50",
+   "archetype": "grid",
+   "visual": "options vs criteria: event group x attendance x call, with a small partner panel",
+   "intent": "structure",
+   "evidence": [
+    "F261",
+    "F263",
+    "F258",
+    "F247",
+    "F248",
+    "F249",
+    "F255",
+    "F256",
+    "F264",
+    "F250"
+   ],
+   "needs": "Main_side grid. Main: label_rows with the same fields on every row (attendance, capacity flag, call). 1) Talks and seminar: 60, 70, 93; seminar slightly over capacity; repeat in a larger room. 2) Board game nights: Night #1 about 35; Night #2 not separately reported, the unlabelled 15 may be it; keep, confirm Night #2. 3) Unnamed events: 50 and 40 full capacity, 25 and 20 no flag; name them, then diagnose. One takeaway per group. Side panel, labelled 'Partner reach, not MADS attendance': 200+ and 3,500 students at events MADS ushered; MADS was not officially involved in organising Beltone's AI Hackathon 2nd Edition (F267); the report does not say which count belongs to it. Data needed: Night #2 attendance and member sign-ups from partner events. The pattern is a hypothesis: the report names no topic, date or cost, so why the top events fill is untested.",
+   "dashes": [
+    "Industry talks 60 and 70, seminar 93 (F261, F263, F258)",
+    "Game Night #1 about 35; Night #2 not separately labelled (F247, F248, F249)",
+    "Unnamed events 50, 40, 25 and 20 (F255, F256, F264, F250)",
+    "Partner events 200+ and 3,500 students, ushered by MADS, not MADS attendance (F265, F268, F267)"
+   ],
+   "insight": "Format groups the own events into a clear top, a middle and an unknown tail, while partner crowds are a different measure.",
+   "implication": "Repeat the talks and seminar, keep game nights pending data, and treat partner events as reach to measure, not to count.",
+   "why_it_matters": "It stops the department reading 3,500 partner attendees as MADS turnout."
+  },
+  {
+   "node": "4.1",
+   "section": "The competition lost most sign-ups but the report cannot say where",
+   "section_no": "3",
+   "section_icon": "funnel",
+   "title": "85 signed up and 14 participants are recorded, but without a submission count the drop-off point is unknown",
+   "archetype": "grid",
+   "visual": "column chart with three labelled counts plus points",
+   "intent": "flow",
+   "evidence": [
+    "F254",
+    "F251",
+    "F252",
+    "F253"
+   ],
+   "needs": "Column chart of three counts, each labelled with what it is, no arrow and no rate: 85 signed up; 14 participants; 40 attended the final presentations (an audience count that may include non-participants). State that the counts measure different things and are not stages of one funnel. The submission count is missing; research needed: submissions, withdrawals, deadlines. Three short points: demand shows at sign-up; 14 of 85 is a risk signal, not a proven completion rate; the 14 and 85 may describe different stages. Callout: add milestones and check-ins and report the true completion rate. Leave out the competition's date and status.",
+   "dashes": [
+    "85 signed up (F254)",
+    "14 participants recorded (F251)",
+    "40 attended the final presentations, an audience count (F252)"
+   ],
+   "insight": "Interest was strong at sign-up, but the evidence cannot yet say whether the problem is follow-through, scope or timing.",
+   "implication": "Keep the competition, add check-ins between sign-up and submission, and report the real completion rate.",
+   "why_it_matters": "It is the cheapest fix on the list and gives the department a measurable improvement."
+  },
+  {
+   "node": "5.1",
+   "section": "Next year's plan keeps, changes and tests events and collects the missing data",
+   "section_no": "4",
+   "section_icon": "road",
+   "title": "Keep the talks, enlarge the seminar room, fix the competition, and test each event under 25 before cutting",
+   "archetype": "closing",
+   "visual": "process steps",
+   "intent": "plan",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F254",
+    "F251",
+    "F249",
+    "F250",
+    "F264",
+    "F248",
+    "F255",
+    "F256"
+   ],
+   "needs": "Five one-line steps, no invented owners or dates (none are in the brief or facts). 1) Keep and repeat both talks (60, 70). 2) Book a larger room for the seminar (93, slightly over). 3) Add check-ins to the competition (85 to 14). 4) Test the events at 15, 20 and 25 against the proposed rule, a judgment to be agreed: an event still under 20 after one redesign goes to the drop list. 5) Collect missing data per event: date, cost, hours, room size, waitlist, exam calendar, Night #2 attendance, competition submissions, partner-event member sign-ups. Keep and change lines name the events with their counts: 50 and 40 full-capacity events and game night #1 (about 35) are kept pending data. Condition: the plan changes if cost or repeat data show the top events cost disproportionately more, or the small events serve a committed niche. Say once that cuts wait for the data because the report holds none of it.",
+   "dashes": [
+    "Seminar at 93 already slightly exceeded capacity (F258)",
+    "Competition: 14 participants recorded against 85 sign-ups (F251, F254)",
+    "Events at 25, 20 and 15 await testing; the 15 may be Night #2 (F264, F250, F249, F248)"
+   ],
+   "insight": "Directional calls are safe now, while cuts need cost, date and repeat-attendance data the report does not hold.",
+   "implication": "Act on the clear cases now and collect the data this year, so the next review can drop events with evidence.",
+   "why_it_matters": "The department gets a plan it can fund without risking effort on unproven events."
+  }
+ ]
+}
