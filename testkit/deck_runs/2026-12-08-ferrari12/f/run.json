@@ -1,0 +1,75 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari12/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "RuntimeError: storyline came back empty from claude-sonnet-5-5: Expecting ',' delimiter: line 234 column 6 (char 19361)",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/ferrari12/code/testkit/deck_bench/run_deck.py\", line 69, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari12/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari12/code/app/engines/forge/engine.py\", line 1259, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari12/code/app/engines/forge/build.py\", line 3177, in build\n    raise RuntimeError(f\"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}\")\nRuntimeError: storyline came back empty from claude-sonnet-5-5: Expecting ',' delimiter: line 234 column 6 (char 19361)\n",
+ "seconds": 1206,
+ "spend_usd": 2.7955,
+ "calls": 47,
+ "tokens": {
+  "in": 403824,
+  "cached": 262629,
+  "cache_write": 140853,
+  "out": 145832,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 2.7955,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 47,
+   "cost": 2.7955,
+   "in": 403824,
+   "out": 145832
+  }
+ },
+ "totals_raw": {
+  "in": 403824,
+  "cached": 262629,
+  "cache_write": 140853,
+  "out": 145832,
+  "reasoning": 0,
+  "calls": 47,
+  "cost": 2.7954934500000004,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.95809405,
+  "list_calls": 47,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 2.7954934500000004
+ },
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ],
+   [
+    "Sinochem Holdings Corporation Ltd.",
+    "",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 4,
+  "facts": 16,
+  "failures": [
+   "{'what': 'https://www.presentationnation.com/company/ferrari/ferrari-2023-annual-report-april-17-2024', 'why': 'too little text'}",
+   "{'what': 'search: \"Ferrari\" capex expansion plan', 'why': \"search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; You.com: You.com is rest",
+   "{'what': 'search: \"Ferrari\" Italian Pirelli Sinochem Ferrari Rome have', 'why': 'search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.de"
+  ]
+ }
+}

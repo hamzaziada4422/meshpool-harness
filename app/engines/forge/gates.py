@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 
-WEAK = r"bingx|binance|bybit|okx|kucoin|coinbase|coinmarketcap|crypto|reddit|quora|medium\.com|stocktwits|investopedia|wikipedia|blogspot|substack"
+WEAK = r"bingx|binance|bybit|okx|kucoin|coinbase|coinmarketcap|crypto|reddit|quora|medium\.com|stocktwits|investopedia|wikipedia|wikiwand|safekipedia|openwiki|open wiki|everybodywiki|britannica|blogspot|substack"
 WRONG_FRAME = r"watch-?list|\bBUY\b|position size|size (?:the )?position|upside to (?:blended )?value|price target|buy rating|entry point|stock tip"
 DECISION = re.compile(r"(?i)\bshould\s+([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)?)\s+(acquire|buy|purchase|merge with|take over|sell|invest in|"
                       r"divest|partner with)\s+([A-Z][\w&.-]*(?:\s+[A-Z][\w&.-]*)?)")

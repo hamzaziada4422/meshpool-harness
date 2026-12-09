@@ -1,0 +1,74 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-ab/water14/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, checked after rendering. Checks that did not fully pass: none (4371 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/water14/out/2026-12-08-water14/h/work/deck.pptx"
+ ],
+ "seconds": 487,
+ "spend_usd": 1.6142,
+ "calls": 56,
+ "tokens": {
+  "in": 242626,
+  "cached": 4829,
+  "cache_write": 235832,
+  "out": 48167,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.6142,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 56,
+   "cost": 1.6142,
+   "in": 242626,
+   "out": 48167
+  }
+ },
+ "totals_raw": {
+  "in": 242626,
+  "cached": 4829,
+  "cache_write": 235832,
+  "out": 48167,
+  "reasoning": 0,
+  "calls": 56,
+  "cost": 1.6142187,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.5385557999999999,
+  "list_calls": 56,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.6142187
+ },
+ "deck_path": "~/mh-deckbench-ab/water14/out/2026-12-08-water14/h/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 5,
+  "facts": 12,
+  "failures": [
+   "{'what': 'https://www.britannica.com/science/residence-time-hydrologic-cycle', 'why': 'HTTP 403 from https://www.britannica.com/science/residence-time-hydrologic-cycle (the site blocks automated readi",
+   "{'what': 'https://water.usgs.gov/vizlab/water-availability/07-water-use', 'why': 'too little text'}",
+   "{'what': 'https://earth.google.com/web', 'why': 'too little text'}",
+   "{'what': 'https://water.usgs.gov/vizlab/pools-and-fluxes/', 'why': 'too little text'}",
+   "{'what': 'https://www.sciencedirect.com/science/article/pii/S0304380005002760', 'why': 'HTTP 403 from https://www.sciencedirect.com/science/article/pii/S0304380005002760 (the site blocks automated rea",
+   "{'what': 'https://www.britannica.com/science/How-is-water-residence-time-calculated-for-a-reservoir-in-the-water-cycle', 'why': 'HTTP 403 from https://www.britannica.com/science/How-is-water-residence"
+  ]
+ }
+}

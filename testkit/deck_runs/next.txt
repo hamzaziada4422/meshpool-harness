@@ -1,0 +1,3 @@
+# run_id|kind|arm|cap_usd|brief   (kind water or ferrari reuses the water14/ferrari14 brief; processed once per run_id)
+water16|water|vp|3|
+ferrari15|ferrari|vp|5|

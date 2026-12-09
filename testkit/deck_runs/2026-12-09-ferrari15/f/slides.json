@@ -1,0 +1,975 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "cover",
+  "title": "Ferrari should partner with Pirelli, not buy it: a supply and development agreement keeps the 39.2% margin and the balance sheet intact",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F1",
+   "F2",
+   "F12"
+  ],
+  "needs": "Board paper for Ferrari's CEO, December 2026, with the answer in the title.",
+  "dashes": [
+   "Cover date December 2026 (F2)",
+   "Guided 2026 adjusted EBITDA margin of at least 39.2% (F12)"
+  ],
+  "insight": "The answer is partner, not acquire.",
+  "implication": "The board sees the verdict before any evidence.",
+  "why_it_matters": "The CEO decides whether to open a Pirelli approach.",
+  "exhibit": {
+   "kind": "text",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Cover"
+  },
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "Executive summary",
+  "section_no": "0",
+  "section_icon": "answer",
+  "title": "Partner with Pirelli through a supply and development agreement; do not acquire, because control adds little to a 39.2%-margin franchise",
+  "archetype": "executive_summary",
+  "visual": "SCR executive summary with three big numbers",
+  "intent": "argument",
+  "evidence": [
+   "F12",
+   "F13",
+   "F14",
+   "F3",
+   "F19",
+   "F20",
+   "F38",
+   "F39",
+   "F44",
+   "F45",
+   "F46"
+  ],
+  "needs": "Four points, one per section in order, each a conclusion with its figure. Metrics: 39.2% guided EBITDA margin, EUR 219m net industrial cash at 30 Sep 2026, Pirelli quoted at $6.26. Decision today: authorise management to open agreement talks and to rule out a control bid until the three gates on slide 13 clear.",
+  "dashes": [
+   "1. Ferrari's premium rests on scarcity: 2026 guided EBITDA of at least EUR 3.00bn at 39.2% and EPS of at least EUR 9.85 (F12, F13)",
+   "2. Pirelli's ownership is in play, but Rome sets the timetable (F39, F41) and the equity price is unset: net industrial cash is only EUR 219m (F44)",
+   "3. Control costs cash, margin and customers for little gain: Pirelli is sole F1 supplier to 2027 (F45, F46)",
+   "4. The agreement is signed before the 2027 F1 tender window; control is revisited only if three numeric gates pass (F46)"
+  ],
+  "insight": "Every route to control carries cost, delay or customer risk that an agreement avoids.",
+  "implication": "Approve talks on an agreement, not a bid.",
+  "why_it_matters": "It protects the exclusivity, margin and multiple the board guards.",
+  "exhibit": {
+   "kind": "kpi",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Answer first with sizing numbers"
+  },
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "0.1",
+  "section": "",
+  "title": "Agenda",
+  "archetype": "agenda",
+  "evidence": [],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "default",
+   "form": null,
+   "pattern": "agenda",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "agenda",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "Ferrari's premium rests on scarcity and a 39.2% margin, not on component control",
+  "section_no": "1",
+  "section_icon": "shield",
+  "title": "Ferrari keeps raising guidance on restrained volume: 39.2% EBITDA margin and EUR 9.85 EPS leave a tyre maker little to add",
+  "archetype": "grid",
+  "visual": "from-to rows with the size of the shift",
+  "intent": "from_to",
+  "evidence": [
+   "F12",
+   "F13",
+   "F14",
+   "F8"
+  ],
+  "needs": "Prior against new 2026 guidance with the size of each step, so the board sees the bar any acquired asset must not dilute.",
+  "dashes": [
+   "Adjusted EBITDA: at least EUR 2.97bn to at least EUR 3.00bn (F12)",
+   "EBITDA margin: at least 39.0% to at least 39.2% (F12)",
+   "EPS: at least EUR 9.68 to at least EUR 9.85, a touch below the EUR 9.86 consensus (F13)",
+   "Industrial free cash flow: at least EUR 1.55bn to up to EUR 1.65bn (F14)"
+  ],
+  "insight": "Ferrari already earns top-tier margin without owning its component suppliers.",
+  "implication": "The 39.2% margin is the hurdle: any deal must be shown not to dilute it.",
+  "why_it_matters": "Margin and multiple are what shareholders pay for.",
+  "exhibit": {
+   "kind": "kpi",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Shows size of each guidance step"
+  },
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "shift",
+    "callout"
+   ]
+  }
+ },
+ {
+  "node": "1.2",
+  "section": "Ferrari's premium rests on scarcity and a 39.2% margin, not on component control",
+  "section_no": "1",
+  "section_icon": "gauge",
+  "title": "Profit comes from mix, pricing and personalisation on restrained volume, so owning a tyre supplier does not touch the drivers",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [
+   "F10",
+   "F18",
+   "F16",
+   "F24",
+   "F23"
+  ],
+  "needs": "Drivers of Ferrari's profit as rows, with evidence under each and what a tyre acquisition would change (nothing) in the second lens.",
+  "dashes": [
+   "Deliveries rose only 3.3% in 2023 against 2022 (F10)",
+   "Target is mid-single-digit volume growth through 2026, with revenue growth from mix and pricing (F18)",
+   "The CEO says deliveries remain below the cap set to preserve exclusivity (F24, F23)",
+   "Fewer cars than mass-market rivals, with higher profitability (F16)"
+  ],
+  "insight": "Scarcity and pricing power drive profit; component cost control is not a driver.",
+  "implication": "The strategic case for owning Pirelli has to rest on something other than margin.",
+  "why_it_matters": "It tells the board what the deal must add to be worth doing.",
+  "exhibit": {
+   "kind": "text",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Drivers with evidence, two lenses"
+  },
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Pirelli's ownership is in play, but Rome sets the timetable and no price is yet set",
+  "section_no": "2",
+  "section_icon": "landmark",
+  "title": "Italy has reviewed Pirelli's Chinese shareholder three times since November 2024, so golden power, not Ferrari, sets the timetable",
+  "archetype": "grid",
+  "visual": "roadmap",
+  "intent": "plan",
+  "evidence": [
+   "F38",
+   "F39",
+   "F40",
+   "F41",
+   "F42"
+  ],
+  "needs": "Dated sequence of state action: November 2024 investigation of Sinochem, April 2025 Sinochem control declared ended, January 2026 review as the Sinochem-Camfin pact was prepared to end; Rome wants Sinochem passive. Who sells and the lock-up and pre-emption terms are not yet sourced: state once that the shareholder agreement is to be read in the filings.",
+  "dashes": [
+   "November 2024: Italy investigated Sinochem (F39)",
+   "April 2025: Sinochem's control declared ended (F38)",
+   "January 2026: Pirelli reviewed again as Sinochem and Camfin prepared to end their governance pact (F41, F42)",
+   "Italy wants Sinochem passive, with US sales as the cited risk (F40)"
+  ],
+  "insight": "A state with an interest in the outcome controls timing and terms of any sale.",
+  "implication": "Do not commit capital on a government-set timetable; keep a relationship with the stakeholders.",
+  "why_it_matters": "Waiting costs little: Ferrari cannot accelerate the process.",
+  "exhibit": {
+   "kind": "timeline",
+   "library_kind": "timeline",
+   "chart_kind": "",
+   "why": "True dated sequence"
+  },
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": "roadmap",
+   "pattern": "timeline:roadmap",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "roadmap",
+   "confidence": 0.7,
+   "why": [
+    "plan fits roadmap (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "gantt",
+     "kind": null,
+     "annotations": [],
+     "label": "Gantt",
+     "visual": "gantt",
+     "pattern": "diagram:gantt",
+     "arch": "gantt",
+     "why": "plan fits gantt (0.75)"
+    },
+    {
+     "form": "process",
+     "kind": null,
+     "annotations": [],
+     "label": "Process steps",
+     "visual": "process",
+     "pattern": "process:steps",
+     "arch": "grid",
+     "why": "plan fits process steps (0.50) (the storyline's own choice)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "timeline"
+   ]
+  }
+ },
+ {
+  "node": "2.2",
+  "section": "Pirelli's ownership is in play, but Rome sets the timetable and no price is yet set",
+  "section_no": "2",
+  "section_icon": "coins",
+  "title": "Ferrari's EUR 219m of net industrial cash cannot fund a control bid: any full purchase needs new debt or shares",
+  "archetype": "grid",
+  "visual": "big numbers page",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F44",
+   "F14",
+   "F19",
+   "F20",
+   "F3",
+   "F4",
+   "F15"
+  ],
+  "needs": "Net industrial cash EUR 219m at 30 Sep 2026 against net debt of EUR 131m in June; guided industrial FCF up to EUR 1.65bn; Pirelli quoted at $6.26 on 2026-12-07 in a $5.55 to $6.98 range, about 50% of the way up (6.26 minus 5.55, over 1.43). Pirelli's euro close, FX rate, share count, net debt and EBITDA are the inputs still to be taken from Pirelli's filings and Borsa Italiana before any price is set.",
+  "dashes": [
+   "Net industrial cash EUR 219m at 30 Sep 2026, up from net debt of EUR 131m in June (F44)",
+   "Industrial FCF guided up to EUR 1.65bn for 2026 (F14)",
+   "Pirelli $6.26 at the 2026-12-07 close against a 52-week closing range of $5.55 to $6.98 (F19, F20)",
+   "Dividends depend on distributable reserves and legal and contractual limits (F15)"
+  ],
+  "insight": "Ferrari can afford a small stake or an agreement but not a control premium from internal cash.",
+  "implication": "Ruling in a bid requires a financing plan that does not yet exist.",
+  "why_it_matters": "The cash swing shows how little flexibility a full purchase would leave.",
+  "exhibit": {
+   "kind": "kpi",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Sizes capacity; lists missing inputs"
+  },
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "halves",
+   "parts": [
+    "stats",
+    "text"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "scale",
+  "title": "An expanded supply and development agreement scores highest of four routes: it alone adds no capital, rival-customer or political exposure",
+  "archetype": "grid",
+  "visual": "options against criteria",
+  "intent": "options",
+  "evidence": [
+   "F44",
+   "F12",
+   "F45",
+   "F46",
+   "F40",
+   "F41"
+  ],
+  "needs": "Four rows on the same five criteria: full acquisition, minority stake, joint venture, supply and development agreement. Criteria: control gained, capital needed, effect on 39.2% margin, customer neutrality, exposure to golden power. Scores 0-4 follow from the evidence on slides 3 to 5 and 9 to 11.",
+  "dashes": [
+   "Full acquisition: highest control, highest capital, margin dilution untested, customer and political exposure highest (F12, F44, F41)",
+   "Minority stake: adds cost without control, keeps the political exposure",
+   "Joint venture: simpler than a purchase but still exposed to Rome's review (F41)",
+   "Agreement: no capital, margin unchanged, neutral to the F1 grid (F12, F45)"
+  ],
+  "insight": "Each route to ownership adds a cost that the agreement avoids while capturing the performance benefit.",
+  "implication": "Pursue the agreement; take a small stake or board seat only if the agreement requires it.",
+  "why_it_matters": "It is the choice the CEO is asked to make.",
+  "exhibit": {
+   "kind": "matrix",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Options against criteria"
+  },
+  "_viz": {
+   "intent": "options",
+   "intent_from": "storyline",
+   "form": "harvey",
+   "pattern": "grid:harvey",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "options against criteria",
+   "confidence": 0.7,
+   "why": [
+    "options fits options against criteria (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "options fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "options fits built-in layout (comparison) (0.60)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "harvey",
+    "callout"
+   ]
+  }
+ },
+ {
+  "node": "3.2",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "calculator",
+  "title": "The walk-away price is standalone value plus a share of proven synergies, and synergy has not yet been sized, so no premium is authorised",
+  "archetype": "football_field",
+  "visual": "football field",
+  "intent": "valuation_range",
+  "evidence": [
+   "F19",
+   "F20",
+   "F48",
+   "F49",
+   "F50",
+   "F12"
+  ],
+  "needs": "Methods the price will rest on, with inputs and status: DCF from Pirelli's filed accounts; trading comps against Michelin, Continental and Bridgestone (not loss-making Goodyear or Titan); precedents, with the Goodyear Dunlop brand sale at $735m gross cash, a $105m transition fee and inventory purchase as a loose brand-carve-out reference, not a control multiple. Walk-away = standalone equity value plus the share of synergy per share Ferrari is willing to pay away, measured against the undisturbed price. Pirelli at $6.26 (52-week closing range $5.55 to $6.98) is a quote, not a valuation; the euro close and FX rate are to be dated.",
+  "dashes": [
+   "Quote only: $6.26 on 2026-12-07 within $5.55 to $6.98 (F19, F20)",
+   "Precedent: Goodyear Dunlop brand sale, $735m gross cash plus $105m transition fee, a carve-out and not a control deal (F48, F49, F50)",
+   "Margin hurdle for any pro forma blend: 39.2% (F12)",
+   "Not yet sized: Pirelli share count, net debt, EBITDA, tyre-peer multiples and synergy per share, all to come from filings"
+  ],
+  "insight": "A price needs three sourced inputs the board does not have yet; trading ranges are not valuations.",
+  "implication": "No premium is authorised until synergy per share is shown to exceed it.",
+  "why_it_matters": "It stops the board anchoring on a 52-week high.",
+  "exhibit": {
+   "kind": "table",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Method, input, source, status in one table"
+  },
+  "_viz": {
+   "intent": "valuation_range",
+   "intent_from": "storyline",
+   "form": "football",
+   "pattern": "range:football",
+   "kind": "range",
+   "annotations": [
+    "marker"
+   ],
+   "layout": null,
+   "label": "football field",
+   "confidence": 0.7,
+   "why": [
+    "valuation_range fits a range (0.98), shown as football field"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "valuation_range fits a bar (0.20), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "valuation_range fits a bar (0.20), shown as chart with 2-3 big figures"
+    }
+   ]
+  },
+  "chart_kind": "range"
+ },
+ {
+  "node": "3.3",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "alert",
+  "title": "A bid carries four risks the agreement avoids; the agreement's own main risk is Pirelli refusing exclusive terms",
+  "archetype": "table_focus",
+  "visual": "table with one row in focus",
+  "intent": "risk",
+  "evidence": [
+   "F41",
+   "F42",
+   "F36",
+   "F22",
+   "F3",
+   "F4"
+  ],
+  "needs": "Risks ranked by likelihood and impact on a stated 1-3 scale (analyst judgement, criteria shown): counterbid or state shaping the outcome; golden power and antitrust delay; margin and multiple dilution; F1 neutrality; stock-price volatility in a share-funded deal; for the agreement, counterparty refuses terms, with mitigation for each. Sentiment: a September 2026 Seeking Alpha downgrade (F36).",
+  "dashes": [
+   "Rome's review of Pirelli ownership recurs as of January 2026 (F41, F42)",
+   "Ferrari trades at $410.25, within $314.63 to $436.54 (F3, F4)",
+   "September 2026 downgrade and a launch colour error show 2026 scrutiny (F36, F22)",
+   "Agreement risk: Pirelli declines exclusivity, mitigated by contract length and the 2027 tender timing (F46)"
+  ],
+  "insight": "Risk concentrates in the control routes; the agreement's risk is smaller and mitigable.",
+  "implication": "Plan the fallback now: a non-exclusive agreement still beats a bid.",
+  "why_it_matters": "The committee will ask what goes wrong first.",
+  "exhibit": {
+   "kind": "matrix",
+   "library_kind": "matrix",
+   "chart_kind": "",
+   "why": "Risks ranked by likelihood and impact"
+  },
+  "_viz": {
+   "intent": "risk",
+   "intent_from": "storyline",
+   "form": "table_panel",
+   "pattern": "table:panel",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "table with one row in focus",
+   "confidence": 0.7,
+   "why": [
+    "risk fits table with one row in focus (0.30)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "risk fits rows of issues with evidence (0.30)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "3.5",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "route",
+  "title": "Control would run through three gatekeepers, Sinochem, Camfin and Rome, none of whom Ferrari can time",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [
+   "F38",
+   "F39",
+   "F41",
+   "F42"
+  ],
+  "needs": "Path to control in order: who sells (Sinochem, Camfin or the market), terms and any lock-up or pre-emption rights, Italian golden power review, antitrust clearance, close. State the status of each step: sourced facts on state review; the shareholder-agreement terms, antitrust filings and timing are to be read from Pirelli's and Consob filings and are not yet sourced.",
+  "dashes": [
+   "Sellers: Sinochem's control declared ended April 2025; the pact with Camfin was being ended in January 2026 (F38, F41)",
+   "Approval: Italy has investigated and reviewed the stake since November 2024 (F39, F42)",
+   "Lock-up, pre-emption and antitrust timing: filings to be read before any approach"
+  ],
+  "insight": "The sale process depends on three parties and two approvals outside Ferrari's control.",
+  "implication": "A bid cannot be dated; an agreement can.",
+  "why_it_matters": "Timing risk falls on Ferrari, not on the seller.",
+  "exhibit": {
+   "kind": "process",
+   "library_kind": "process_flow",
+   "chart_kind": "",
+   "why": "True sequence of steps"
+  },
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "3.6",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "chart",
+  "title": "A share-funded bid would price Ferrari stock inside a 39% trading range, so shareholder dilution swings with the day",
+  "archetype": "bar_takeaway",
+  "visual": "chart with its takeaway beside it",
+  "intent": "deviation",
+  "evidence": [
+   "F3",
+   "F4",
+   "F5",
+   "F13"
+  ],
+  "needs": "Ferrari $314.63 low, $410.25 current (2026-12-08), $436.54 high; high over low is 38.7%; current sits 78% of the way up the range. Beta 0.82 on 2 years of weekly returns to 2026-12-07. 2026 EPS guidance at least EUR 9.85. Dilution and EPS effect of a deal cannot be computed until Pirelli's equity value is set.",
+  "dashes": [
+   "Ferrari at $410.25 on 2026-12-08, 52-week closing range $314.63 to $436.54 (F3, F4)",
+   "Beta 0.82 against the S&P 500 (F5)",
+   "2026 EPS guided at least EUR 9.85 (F13): any share issue is measured against this"
+  ],
+  "insight": "Issuing shares near the top of the range gives away more of the company per euro raised than at the low.",
+  "implication": "Prefer cash or an agreement; a share-funded bid hands timing risk to Ferrari's holders.",
+  "why_it_matters": "It sizes how the stock price shapes shareholder cost.",
+  "exhibit": {
+   "kind": "chart",
+   "library_kind": "",
+   "chart_kind": "column",
+   "why": "Three price points with a range arrow"
+  },
+  "_viz": {
+   "intent": "deviation",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "deviation fits a bar (0.60), shown as chart with its takeaway beside it (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "value_line",
+      "deltas"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+    }
+   ]
+  },
+  "chart_kind": "bar"
+ },
+ {
+  "node": "3.7",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "handshake",
+  "title": "The agreement can lock in tyre performance and product exclusivity without touching the margin or the balance sheet",
+  "archetype": "issue_tree",
+  "visual": "driver tree",
+  "intent": "structure",
+  "evidence": [
+   "F45",
+   "F46",
+   "F44",
+   "F12"
+  ],
+  "needs": "Proposed terms, labelled as proposals: multi-year term across the 2027 tender, exclusivity on specified products, co-development rights for road and racing programmes, a stake or board seat only if the agreement needs it. Costs are not yet sized and will be quoted by Pirelli. Balance sheet unchanged at EUR 219m net industrial cash (F44); margin profile unchanged (F12).",
+  "dashes": [
+   "No acquisition debt: net industrial cash stays at EUR 219m (F44)",
+   "Margin hurdle of at least 39.2% is unaffected (F12)",
+   "Pirelli's F1 contract ends after 2027, so terms can be agreed in the tender window (F46)"
+  ],
+  "insight": "Most of the performance benefit comes from contract rights, not ownership.",
+  "implication": "Negotiate exclusivity on named products and joint development first.",
+  "why_it_matters": "It shows the recommended route delivers what Ferrari wants.",
+  "exhibit": {
+   "kind": "table",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Terms with their effect"
+  },
+  "_viz": {
+   "intent": "structure",
+   "intent_from": "storyline",
+   "form": "issue_tree",
+   "pattern": "diagram:tree",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "driver tree",
+   "confidence": 0.7,
+   "why": [
+    "structure fits driver tree (0.80)"
+   ],
+   "alternatives": [
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "structure fits rows of issues with evidence (0.40)"
+    },
+    {
+     "form": "layout:hub_spoke",
+     "kind": null,
+     "annotations": [],
+     "label": "Hub and spokes",
+     "visual": "layout:hub_spoke",
+     "pattern": "layout:hub_spoke",
+     "arch": "layout",
+     "why": "structure fits built-in layout (hub spoke) (0.50)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "3.8",
+  "section": "Partnering beats buying: control costs cash, customers and margin for little gain",
+  "section_no": "3",
+  "section_icon": "flag",
+  "title": "Control is worth revisiting only if three tests pass: no margin dilution below 39.2%, priced synergy above the premium, neutral customers",
+  "archetype": "grid",
+  "visual": "chart with 2-3 big figures",
+  "intent": "driver_sensitivity",
+  "evidence": [
+   "F12",
+   "F19",
+   "F45",
+   "F46"
+  ],
+  "needs": "The strongest counter-argument (a controlled supplier secures performance and supply) and why it does not change the answer today. Three gates, each with signal and source: (1) pro forma EBITDA margin from Pirelli's filed accounts against Ferrari's 39.2%; (2) synergy per share exceeds premium per share over the undisturbed price; (3) written position of F1 and key automaker customers on a Ferrari-owned supplier. Current values: none yet sized.",
+  "dashes": [
+   "Hurdle: Ferrari's guided margin of at least 39.2% (F12)",
+   "Undisturbed price reference: Pirelli $6.26 on 2026-12-07 (F19)",
+   "Customer test tied to the sole-supplier contract through 2027 (F45, F46)"
+  ],
+  "insight": "The recommendation is conditional and testable, not a permanent no.",
+  "implication": "One gate list governs the decision here and on the final page.",
+  "why_it_matters": "It tells the board exactly what would change the call.",
+  "exhibit": {
+   "kind": "matrix",
+   "library_kind": "",
+   "chart_kind": "",
+   "why": "Claims with tests"
+  },
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_numbers",
+   "pattern": "chart+big-numbers",
+   "kind": "bar",
+   "annotations": [
+    "highlight"
+   ],
+   "layout": null,
+   "label": "chart with 2-3 big figures",
+   "confidence": 0.7,
+   "why": [
+    "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "tornado",
+     "annotations": [],
+     "label": "Tornado chart with its takeaway beside it",
+     "visual": "chart_panel/tornado",
+     "pattern": "chart:2/3+panel",
+     "arch": "column_trend",
+     "why": "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with its takeaway beside it"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "chart",
+    "stats"
+   ]
+  }
+ },
+ {
+  "node": "4.1",
+  "section": "Open agreement talks now and revisit control only if three numeric gates pass",
+  "section_no": "4",
+  "section_icon": "calendar",
+  "title": "Open agreement talks before the 2027 F1 tender, with a default of no bid unless all three gates pass",
+  "archetype": "closing",
+  "visual": "roadmap with gates",
+  "intent": "plan",
+  "evidence": [
+   "F46",
+   "F12",
+   "F19",
+   "F44"
+  ],
+  "needs": "Steps in order, each with detail and milestone, no invented owners or dates: (1) authorise management to open talks on a multi-year supply and development agreement ahead of the 2027 tender; (2) read Pirelli's filings and the Sinochem-Camfin agreement to size standalone value, net debt and synergy; (3) test the three gates on slide 13; (4) default if no gate passes: no approach for control, agreement continues. Dates are set by the board; the only fixed date is the end of the 2027 F1 season (F46).",
+  "dashes": [
+   "Fixed date: current F1 supply deal ends after the 2027 season (F46)",
+   "Gate values set against 39.2% margin (F12), net industrial cash EUR 219m (F44) and Pirelli's $6.26 undisturbed quote (F19)",
+   "Default if no gate passes: walk away from control, keep the agreement"
+  ],
+  "insight": "The decision is sequenced so that the cheap, reversible step comes first.",
+  "implication": "The board approves talks now and a bid only on evidence.",
+  "why_it_matters": "It gives the CEO one motion and one default.",
+  "exhibit": {
+   "kind": "timeline",
+   "library_kind": "timeline",
+   "chart_kind": "",
+   "why": "Roadmap with decision gates"
+  },
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ }
+]

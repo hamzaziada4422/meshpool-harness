@@ -1,0 +1,688 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 5.0,
+    "proof": 5.5,
+    "visuals": 5.5,
+    "craft": 6.0,
+    "language": 6.0
+   },
+   "overall": 5.53,
+   "calibrated": 5.53,
+   "verdict": "revise",
+   "headline": "The answer is buried: the first action, confirm FEOC exposure, appears only in a footer on page 7, and no page proves it or says who does what by when.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / storyline",
+     "issue": "The deck ends on 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW'. There is no closing page with the ask, the conditions it rests on, next steps, owners or dates. The title also joins two unrelated facts (a tax rule and a storage pipeline) with 'the year', and the reader will infer a cause.",
+     "fix": "Add a closing page, 'Confirm FEOC exposure by [date], then move graphite, LFP cathode and lithium sourcing before the 2027 transition ends'. Give 3 actions in order, each with an owner and a trigger or date. Use only dates and owners that already exist in the material, or mark them 'to be set'. Split slide 7 into a storage page (26 GW in 2027, 14 GW in 2028) and keep the 2027 rule for the FEOC page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 2 and 7",
+     "issue": "The governing thought says 'confirm our FEOC exposure first'. No page shows what FEOC is, how a company tests its exposure, or what is at stake. Slide 2 says only 'FEOC gates credits'. The first action has no proof page, and the only policy evidence sits in the title of slide 7.",
+     "fix": "Add one compliance page before the close. Define FEOC in plain words once. Show the 2027 end of the 50% roll-up transition, the credit tiers and the $7,500 transferable credit. Add a test the board can run: 'what share of our credit-linked revenue depends on Chinese-sourced components?'. Say plainly that the company's own exposure is not in the facts.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 title",
+     "issue": "The title 'China holds 86% of cells, yet cells are slack while graphite, LFP cathode, lithium and 2027 US rules are tight' is a fair finding, but it is long and carries no action. The action sits only in the so-what box. I do not agree with the machine check that the deck has no thesis. Slide 2 is a proper executive summary.",
+     "fix": "Retitle: 'Cells are not the scarce link: confirm FEOC exposure, then secure graphite, LFP cathode and lithium before 2027'. Keep the so-what box. Drop 'the visible concentration' from the 86% card.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 and slide 3 (typos)",
+     "issue": "Slide 2 card reads '50%% roll-up rule ends'. Slide 3 reads 'over 60%% of refined lithium' and 'about 80%% of graphite'. A board spots these at once.",
+     "fix": "Replace '%%' with '%' in all three places. Run a find on '%%' across the whole deck.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 title and chart",
+     "issue": "Title: 'China's share of world supply climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode'. The bars mix mining, supply and production-location bases. LFP cathode is a product within cathode, not a later stage. Cathode and anode (75) sit below cells (86). The ladder implies a step-up the data does not show. The 2035 persistence in the right panel is not on the chart. The title also only describes the data.",
+     "fix": "Retitle: 'China's grip runs the whole chain, not just cells: about 60% of lithium, 86% of cells, about 99% of LFP cathode'. Drop 'climbs'. Mark LFP cathode as a sub-segment, for example with a gap or a hatch and a one-line key. Add the 2035 shares (over 60% lithium and cobalt, about 80% graphite and rare earths) as a second marker on the bars, or delete the claim.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, fourth bullet",
+     "issue": "'Pack assembly is unmeasured: the facts give no sourced share' is an admission of a gap, not an insight. It does not serve the title.",
+     "fix": "Delete it. Put the 2035 persistence figures or the natural graphite 67% on the chart instead.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slides 3-6, icon badges",
+     "issue": "Every right-hand bullet carries a different icon in a peach circle: a clock, a cart, a trophy, a lightbulb, a ruler. None has a meaning and several do not fit the text. This is the decoration you told us to delete.",
+     "fix": "Remove the icons. Use the first few words of each bullet in bold, or one large figure per bullet, such as '35-40%' or '46%'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 chart",
+     "issue": "Title: 'Where cells are slack, minerals are not: 2035 supply outside China covers only 35-40% of graphite and rare-earth demand'. Lithium and cobalt show identical low and high bars of 65, so the legend 'Low end / High end' adds nothing for two of the three groups. 'N-1' is never defined. The cell slack (4.8 vs 2.2 TWh) is in cards, not in the exhibit, so the page carries two messages. Slide 5 also ends with 'put hedging effort into LFP cathode', but no page shows LFP cathode supply cover.",
+     "fix": "Plot lithium and cobalt as one bar each. Define N-1 in the subtitle in plain words. Make the exhibit carry both halves: a capacity-vs-output bar at 46% beside the cover bars, or split the page. Either show LFP cathode supply cover or remove it from the so-what.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, bullets 1 and 4",
+     "issue": "'a duopoly that keeps growing' hides that BYD grew 27.7% against a market that grew 31.7%, so BYD also lost share. 'Demand is set to grow 20% a year for a decade, so the Chinese lead compounds' is a non sequitur. Nothing on the page shows that share follows demand growth.",
+     "fix": "Rewrite bullet 1: 'CATL gained share, BYD grew slower than the market (+27.7% vs +31.7%)'. Cut bullet 4 or replace it with the number of non-Chinese options: 'LGES is the only one in the top five'. Show the 10.9% starting share for LGES on the chart as a ghost bar.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6 title and chart",
+     "issue": "Title: 'At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t'. It repeats the chart, with no so-what. The latest price, about $9,400/t, appears only as a bullet and is not on the chart. The lithium shares (13%, 35%) are in axis labels, not visible. The 2022 cost is attributed wholly to lithium. The bullet 'LFP cathode materials are cheaper but need more passive elements' does not support the title.",
+     "fix": "Retitle: 'A lithium spike to $70,000/t lifts cell cost about 40%: budget on a range, not a point'. Add a third marker for $9,400/t, labelled 'cost not sized' if the facts give none. Print lithium's 13% and 35% as segments or callouts inside the bars. Cut the passive-elements bullet.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 6, last bullet",
+     "issue": "'Assumption: ... we treat them as independent' is honest, but it sits as an icon bullet beside evidence, so it reads as filler. The cost of insurance and the joint probability are never sized.",
+     "fix": "Move the independence assumption to a footnote on the close page. State 'cost of hedging not sized: needs non-China quotes' as a named next step with an owner.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 5 chart colours",
+     "issue": "Orange means 'low end' on slide 5, 'LFP cathode' on slide 3, 'LGES' on slide 4 and '2022' on slide 6. One colour is carrying four meanings.",
+     "fix": "Use orange only for the one bar that carries the title's number on each page. On slide 5 make the low end navy and the high end light grey.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1",
+     "issue": "The cover is a dark field with a two-line title in the upper half and nothing in the lower half. The orange rule starts left of the title edge and sits under 'graphite,'.",
+     "fix": "Align the rule's left edge to the title text. Move the title block down, or add the date and audience as a clean footer line.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / deck close",
+     "issue": "The deck ends on a storage chart with no recommendation page. The governing thought is 'confirm our FEOC exposure first and then diversify upstream before the 2027 transition ends'. That reaches the reader only as a one-line 'So what' footer. There are no owners, no dates, no conditions and no ask. The machine check 'the deck ends without a recommendation' is right.",
+     "fix": "Add an eighth page titled 'Confirm FEOC exposure first, then move sourcing effort upstream to graphite, LFP cathode and lithium'. Use a table with three rows: (1) confirm FEOC exposure, (2) index-link lithium and put hedging effort into graphite and LFP cathode, (3) model storage from the pipeline. Give each row an owner, a date and a trigger, and mark any date or owner the facts lack as 'to be set by [role]'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 2 / deck opening",
+     "issue": "The deck has no executive summary. Slide 2's title restates the cover and lists the tight links. It carries no recommendation and no one-point-per-argument summary. The machine check 'no thesis up front' is right.",
+     "fix": "Make slide 2 an answer page. Title: 'Cells are not the scarce link: confirm FEOC exposure first, then diversify upstream before the 2027 transition ends'. Add five lines below it, one per argument, each ending in its so-what.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 title: 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW'",
+     "issue": "The title joins two unrelated facts, FEOC policy and the storage pipeline. The reader will infer a link that no page proves. The chart shows only storage. The FEOC half has no exhibit, so the page does not prove its own title. The machine check that the title describes data and gives no insight is right.",
+     "fix": "Split the page. Slide 7 becomes 'US storage additions peak at 26 GW in 2027 and halve to 14 GW in 2028, so storage will not absorb surplus cell capacity for long'. FEOC gets its own page, with a timeline of the final rule, the 2027 transition end and the credit tiers.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 chart: bars 'H1 2026', 'H2 2026', '2027', '2028'",
+     "issue": "The chart puts half-year bars (8.3 and 14.0) next to full-year bars (26.0 and 14.0) on one axis with no flag. 'Halving' to 14 GW reads as a like-for-like fall, but H2 2026's 14.0 sits beside a full-year 14.0. Navy, grey and orange carry meaning (actual, plan, peak), but only the subtitle hints at it and there is no key.",
+     "fix": "Mark the H1 and H2 bars as half-years, for example with a bracket labelled '2026: 8.3 actual + 14.0 planned'. Add a one-line legend: navy = actual, grey = operator plan, orange = peak year. Callout on the 2027 bar: '26 GW peak, then 14 GW in 2028'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 right panel: 'What it means'",
+     "issue": "'What it means' is a topic label. The four items repeat the facts: 'Credit tiers depend on battery-component and critical-minerals percentages; up to $7,500 is transferable at sale (100,000+ transferred, $700M+ upfront)'. None says what the figure means for us. Credit-transfer volumes are unrelated to the storage chart beside them. The panel mixes FEOC and storage again.",
+     "fix": "Keep only storage points on this page and state the meaning: 'Planned additions fall 46% from 2027 to 2028, so do not assume storage lifts cell utilisation. Model demand from the pipeline.' Move the credit tiers and the $7,500 and $700M figures to the FEOC page.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 icons",
+     "issue": "The four icons are decorative and do not match their rows. The first is a tiny dot, then a battery, a checklist and a diagonal box. None carries a meaning, so they break the house rule of no decoration.",
+     "fix": "Delete the icon badges. Use numbered rows, or no marker at all, and use the space for larger text.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 last row: 'Our FEOC exposure is not in the facts: it is the first gate'",
+     "issue": "The page admits the key input is missing and calls it a gate, but gives no threshold, no current value, no owner and no test date. The first action in the deck therefore has no substance.",
+     "fix": "On the FEOC page, build a gate table: criterion (battery-component % and critical-minerals % needed for the credit tier), our current value (from our bill of materials, owner: procurement), and a test date before the 2027 transition end. Mark any value we do not have as 'to be set by [role]'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 3 and slide 6 titles",
+     "issue": "Both titles describe the data. Slide 3 reads 'climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode'. Slide 6 reads 'At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t'. Neither says what to do. Slide 3 also fits badly with Argument 1, since 86% in cells is below 99% in LFP cathode, so concentration does not 'climb' in a clean series.",
+     "fix": "Slide 3: 'China's share is 60% or more at every stage, so diversifying cells alone leaves the dependency upstream'. Slide 6: 'Lithium swings move cell cost by about $40/kWh, so index-link contracts and budget on a range'. Both $/kWh figures are already in the deck.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 / cover / slide 3",
+     "issue": "The house lesson on cell share is not visible: 78% (older commentary) against 86% (2025 production). The cover and slide 2 headline 86% with no basis stated and no footnote for the 78%.",
+     "fix": "Add a footnote on slides 2 and 3: '86% = share of 2025 cell production (F8 source). An older commentary gives about 78% of cell supply.'",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 title",
+     "issue": "The title wraps with 'GW' alone at the start of line two, an orphan word.",
+     "fix": "Shorten the title so it fits on two balanced lines, for example 'US storage additions peak at 26 GW in 2027, then halve to 14 GW in 2028'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 'So what' bar",
+     "issue": "'confirm FEOC exposure first, scenario-test credit-linked revenue at the 2027 end, and model storage from the pipeline' is three actions in one line with no owner or date.",
+     "fix": "Move it to the closing page as three rows. On slide 7 keep only the storage action.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What does a non-China source of graphite, LFP cathode or lithium cost per unit against the China price?",
+     "why": "The deck says 'diversify' but never sizes the cost of the hedge, so the counter-argument that diversification may cost more than it saves is not answered with a number."
+    },
+    {
+     "question": "What share of the company's credit-linked US revenue and components depend on Chinese-sourced material at the 2027 transition end?",
+     "why": "The recommendation is 'confirm FEOC exposure first', but no page shows how large that exposure could be."
+    },
+    {
+     "question": "What is the supply-cover figure for LFP cathode outside China?",
+     "why": "LFP cathode is named as a tight link in the title and recommendation but has no supply-cover evidence."
+    },
+    {
+     "question": "What is the company's current battery-component and critical-minerals percentage against the credit-tier thresholds, and who owns that number?",
+     "why": "The first action, confirming FEOC exposure, cannot be sized or dated without it. It is the gate for the whole recommendation."
+    },
+    {
+     "question": "What do non-China cells or LFP cathode cost today compared with the China price?",
+     "why": "The deck currently has no cost of diversifying. The global-versus-China gap is not that cost, so the 'diversification costs more than it saves' counter-argument cannot be answered with a number."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.0,
+    "consistency": 5.0,
+    "sourcing": 5.5,
+    "rigour": 5.0,
+    "honesty": 5.0,
+    "polish": 6.0
+   },
+   "overall": 5.42,
+   "calibrated": 5.42,
+   "verdict": "revise",
+   "headline": "Slide 7 joins a Treasury rule date to a storage pipeline with no stated link, plots a half-year bar beside full-year bars, and leaves the deck without a recommendation page: send it back.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / close of deck (outline: 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW')",
+     "issue": "The deck ends on a data page. There is no closing recommendation with conditions, owners, timing or next steps. 'Confirm our FEOC exposure first' is the governing action, yet it never gets its own page: no definition of FEOC, no test, no owner, no date. The slide 7 title also joins two unrelated facts ('the year...') so the reader infers a causal link that nobody has proven. I confirm the machine check on the missing recommendation and on slide 7's headline.",
+     "fix": "Split slide 7 into (a) a storage page titled e.g. 'US storage will not absorb surplus cells for long: planned additions peak at 26 GW in 2027 and halve to 14 GW in 2028' and (b) a FEOC page. Add a closing page 'Recommendation and next steps' with three actions in order: confirm FEOC exposure; shift sourcing and hedging upstream; negotiate cells on utilisation. Each needs an owner, a test date before the 2027 transition end, and the condition that would change it.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 title: \"The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW\"",
+     "issue": "Two unrelated facts are joined by \"the year\", so the reader infers a causal link that no page proves. The chart shows only storage additions. Nothing on the page shows a FEOC effect on storage. The headline describes data and says nothing about what it means for our decision (machine check confirmed).",
+     "fix": "Split into one claim per page. Storage page, e.g. 'Planned US storage additions fall from 26 GW in 2027 to 14 GW in 2028, so storage will not keep cell utilisation up for long'. Put the FEOC 2027 transition end on its own page with its own exhibit (tier thresholds, credit value, date).",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / close of deck",
+     "issue": "The deck ends on a data page with a one-line \"So what: confirm FEOC exposure first, scenario-test credit-linked revenue at the 2027 end, and model storage from the pipeline.\" There is no recommendation page. It has no owners, dates, triggers, conditions or cost of acting, and the thesis's \"diversify upstream\" action is absent (machine check confirmed).",
+     "fix": "Add a closing page: (1) confirm FEOC exposure, owner and date; (2) scenario-test credit-linked revenue at the 2027 end; (3) index-link lithium contracts and prioritise graphite and LFP cathode sourcing; (4) use cell utilisation in price negotiation. Give each a trigger, an owner and a decision date, and each must be argued on an earlier page.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 7 chart: H1 2026 8.3, H2 2026 14.0, 2027 26.0, 2028 14.0",
+     "issue": "Half-year and full-year bars share one axis. H2 2026 at 14.0 GW in six months annualises to about 28 GW, above 2027's 26 GW, so the chart does not support \"peak in 2027\". The H2 2026 value also appears to be a plug (54 total less 26 less 14), and the source line shows only \"14 + 26 + 14 = 54\". The analysis cites only 26 GW for 2027 and 14 GW for 2028 (F74).",
+     "fix": "Plot calendar years 2026 (8.3 actual + planned remainder, stacked and labelled), 2027 and 2028, or label H2 2026 as a half-year and show the annualised rate. Source the H2 2026 figure to a filing or mark it 'derived: 54 GW total less 2027 and 2028'. Re-test the word 'peak' against the corrected chart.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 bullet 3: \"plans total 54 GW over about 2.5 years, then fall in 2028\"; chart bar 2028 = 14.0",
+     "issue": "The fall in 2028 is read as falling demand. Operator pipelines thin out at long horizons, so a short 2028 pipeline may reflect planning visibility rather than a real decline. The deck's own evidence says projects slip (new lithium projects slip 2-3 years). The plan is shown as fact with no slippage case, and the 'Our FEOC exposure is not in the facts' point shows the analysis is incomplete.",
+     "fix": "Caveat that 2028 plans are likely incomplete. Add a slippage case, or the vintage of the plans and the historical plan-to-actual ratio. Label the page 'planned additions, as reported at [date]'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 vs thesis (Argument 5: \"will not absorb surplus cell capacity for long\")",
+     "issue": "The chart is in GW (power). Cell capacity (4.8 TWh) and output (2.2 TWh) are in energy terms. Without a GWh conversion (duration) the page cannot show the effect on cell utilisation, so the page does not prove the claim it carries in the argument. 54 GW is also not set against 4.8 TWh or the 2.6 TWh of spare capacity.",
+     "fix": "State the storage duration assumption, or source storage in GWh, and show planned storage cell demand as a share of the 2.6 TWh spare capacity (4.8 less 2.2 TWh). Otherwise drop the utilisation claim.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7 right panel, 4th row: \"Our FEOC exposure is not in the facts: it is the first gate\"; So what bar",
+     "issue": "The 'first gate' has no threshold, no current value, no source, no owner and no test date. It is also not sized. A board is told the first action is to find out what the exposure is, with no sense of how large the credit revenue at risk could be. The sourced figures (100,000+ credits transferred, $700M+ upfront, up to $7,500) are not tied to any exposure of ours.",
+     "fix": "Turn it into a gate row: 'Share of US revenue dependent on credit-eligible cells: [X]% (source, date); threshold [Y]%; owner [CFO/Head of Supply]; test by [date]'. If the data is internal, ask for it explicitly. Or show a worked range per $7,500 credit.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7 right panel icons",
+     "issue": "The first bullet's icon is a bare dot. The icons (battery, checklist, graph) match none of the four points (FEOC accounting, credit tiers, storage, gate). Orange also marks both 2027 and the panel text with no key, and navy marks actual with no legend beyond the subtitle. Decoration without meaning.",
+     "fix": "Use fitting icons (a document or rule for FEOC, a coin or credit for tiers, a storage bar for the pipeline, a gate for exposure) or remove them. Add a one-line legend: navy = actual, grey = planned, orange = 2027 peak. Convert the two policy bullets into a small table (rule, date, effect on us).",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slide 7 source line: \"US Treasury final FEOC rules press release; EIA Today in Energy, 'Battery storage capacity averaged 70% growth', 2026\"",
+     "issue": "There are no publication dates for the Treasury release or the EIA note, and 'operator plans' has no named source or as-of date. The 8.3 GW (H1 2026) and 'nearly 52 GW' are not mapped to a source. The policy content (allocation-based accounting, 50% roll-up, tier percentages) is paraphrased with no thresholds.",
+     "fix": "Cite the document title, date and table for each figure (8.3, 14, 26, 14, 52). Give the tier percentages and the 2027 date from the Treasury text. Mark planned figures as estimates.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 7 bullet 3: \"Storage reached nearly 52 GW; plans total 54 GW\"",
+     "issue": "The 54 GW plan roughly equals the installed base (52 GW) but the page never says so, so the page restates figures without drawing the insight. The 70% growth rate from the source is also not shown.",
+     "fix": "Say 'planned additions over 2.5 years roughly double the installed base, then fall'. Show the growth path, or cut the 52 GW.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7 chart",
+     "issue": "The bars have no baseline note, no axis and no marker separating actual from plan, other than a navy colour. The 14.0 labels on H2 2026 and 2028 invite a false equivalence.",
+     "fix": "Add a bracket or hatching for 'plan', an axis label ('GW added in period') and a note on the period length of each bar.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the sourced H2 2026 planned US storage addition, and what is the vintage and plan-to-actual track record of the operator pipeline (EIA)?",
+     "why": "The 14 GW appears to be a plug, and the 'peak in 2027' claim and the 2028 fall depend on it and on pipeline completeness."
+    },
+    {
+     "question": "What are the FEOC tier thresholds (battery-component and critical-minerals percentages) and the exact transition dates in the Treasury final rules?",
+     "why": "The page cites 'credit tiers depend on percentages' with no numbers, so exposure cannot be tested against anything."
+    },
+    {
+     "question": "What is the storage duration (MWh per MW) of planned US additions, or the GWh equivalent of the 54 GW?",
+     "why": "It is needed to compare storage demand with cell capacity and output stated in TWh."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / storyline",
+   "issue": "The deck ends on 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW'. There is no closing page with the ask, the conditions it rests on, next steps, owners or dates. The title also joins two unrelated facts (a tax rule and a storage pipeline) with 'the year', and the reader will infer a cause.",
+   "fix": "Add a closing page, 'Confirm FEOC exposure by [date], then move graphite, LFP cathode and lithium sourcing before the 2027 transition ends'. Give 3 actions in order, each with an owner and a trigger or date. Use only dates and owners that already exist in the material, or mark them 'to be set'. Split slide 7 into a storage page (26 GW in 2027, 14 GW in 2028) and keep the 2027 rule for the FEOC page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / deck close",
+   "issue": "The deck ends on a storage chart with no recommendation page. The governing thought is 'confirm our FEOC exposure first and then diversify upstream before the 2027 transition ends'. That reaches the reader only as a one-line 'So what' footer. There are no owners, no dates, no conditions and no ask. The machine check 'the deck ends without a recommendation' is right.",
+   "fix": "Add an eighth page titled 'Confirm FEOC exposure first, then move sourcing effort upstream to graphite, LFP cathode and lithium'. Use a table with three rows: (1) confirm FEOC exposure, (2) index-link lithium and put hedging effort into graphite and LFP cathode, (3) model storage from the pipeline. Give each row an owner, a date and a trigger, and mark any date or owner the facts lack as 'to be set by [role]'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 2 / deck opening",
+   "issue": "The deck has no executive summary. Slide 2's title restates the cover and lists the tight links. It carries no recommendation and no one-point-per-argument summary. The machine check 'no thesis up front' is right.",
+   "fix": "Make slide 2 an answer page. Title: 'Cells are not the scarce link: confirm FEOC exposure first, then diversify upstream before the 2027 transition ends'. Add five lines below it, one per argument, each ending in its so-what.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / close of deck (outline: 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW')",
+   "issue": "The deck ends on a data page. There is no closing recommendation with conditions, owners, timing or next steps. 'Confirm our FEOC exposure first' is the governing action, yet it never gets its own page: no definition of FEOC, no test, no owner, no date. The slide 7 title also joins two unrelated facts ('the year...') so the reader infers a causal link that nobody has proven. I confirm the machine check on the missing recommendation and on slide 7's headline.",
+   "fix": "Split slide 7 into (a) a storage page titled e.g. 'US storage will not absorb surplus cells for long: planned additions peak at 26 GW in 2027 and halve to 14 GW in 2028' and (b) a FEOC page. Add a closing page 'Recommendation and next steps' with three actions in order: confirm FEOC exposure; shift sourcing and hedging upstream; negotiate cells on utilisation. Each needs an owner, a test date before the 2027 transition end, and the condition that would change it.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 title: \"The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW\"",
+   "issue": "Two unrelated facts are joined by \"the year\", so the reader infers a causal link that no page proves. The chart shows only storage additions. Nothing on the page shows a FEOC effect on storage. The headline describes data and says nothing about what it means for our decision (machine check confirmed).",
+   "fix": "Split into one claim per page. Storage page, e.g. 'Planned US storage additions fall from 26 GW in 2027 to 14 GW in 2028, so storage will not keep cell utilisation up for long'. Put the FEOC 2027 transition end on its own page with its own exhibit (tier thresholds, credit value, date).",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / close of deck",
+   "issue": "The deck ends on a data page with a one-line \"So what: confirm FEOC exposure first, scenario-test credit-linked revenue at the 2027 end, and model storage from the pipeline.\" There is no recommendation page. It has no owners, dates, triggers, conditions or cost of acting, and the thesis's \"diversify upstream\" action is absent (machine check confirmed).",
+   "fix": "Add a closing page: (1) confirm FEOC exposure, owner and date; (2) scenario-test credit-linked revenue at the 2027 end; (3) index-link lithium contracts and prioritise graphite and LFP cathode sourcing; (4) use cell utilisation in price negotiation. Give each a trigger, an owner and a decision date, and each must be argued on an earlier page.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2 and 7",
+   "issue": "The governing thought says 'confirm our FEOC exposure first'. No page shows what FEOC is, how a company tests its exposure, or what is at stake. Slide 2 says only 'FEOC gates credits'. The first action has no proof page, and the only policy evidence sits in the title of slide 7.",
+   "fix": "Add one compliance page before the close. Define FEOC in plain words once. Show the 2027 end of the 50% roll-up transition, the credit tiers and the $7,500 transferable credit. Add a test the board can run: 'what share of our credit-linked revenue depends on Chinese-sourced components?'. Say plainly that the company's own exposure is not in the facts.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 title",
+   "issue": "The title 'China holds 86% of cells, yet cells are slack while graphite, LFP cathode, lithium and 2027 US rules are tight' is a fair finding, but it is long and carries no action. The action sits only in the so-what box. I do not agree with the machine check that the deck has no thesis. Slide 2 is a proper executive summary.",
+   "fix": "Retitle: 'Cells are not the scarce link: confirm FEOC exposure, then secure graphite, LFP cathode and lithium before 2027'. Keep the so-what box. Drop 'the visible concentration' from the 86% card.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 and slide 3 (typos)",
+   "issue": "Slide 2 card reads '50%% roll-up rule ends'. Slide 3 reads 'over 60%% of refined lithium' and 'about 80%% of graphite'. A board spots these at once.",
+   "fix": "Replace '%%' with '%' in all three places. Run a find on '%%' across the whole deck.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 title and chart",
+   "issue": "Title: 'China's share of world supply climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode'. The bars mix mining, supply and production-location bases. LFP cathode is a product within cathode, not a later stage. Cathode and anode (75) sit below cells (86). The ladder implies a step-up the data does not show. The 2035 persistence in the right panel is not on the chart. The title also only describes the data.",
+   "fix": "Retitle: 'China's grip runs the whole chain, not just cells: about 60% of lithium, 86% of cells, about 99% of LFP cathode'. Drop 'climbs'. Mark LFP cathode as a sub-segment, for example with a gap or a hatch and a one-line key. Add the 2035 shares (over 60% lithium and cobalt, about 80% graphite and rare earths) as a second marker on the bars, or delete the claim.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, fourth bullet",
+   "issue": "'Pack assembly is unmeasured: the facts give no sourced share' is an admission of a gap, not an insight. It does not serve the title.",
+   "fix": "Delete it. Put the 2035 persistence figures or the natural graphite 67% on the chart instead.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slides 3-6, icon badges",
+   "issue": "Every right-hand bullet carries a different icon in a peach circle: a clock, a cart, a trophy, a lightbulb, a ruler. None has a meaning and several do not fit the text. This is the decoration you told us to delete.",
+   "fix": "Remove the icons. Use the first few words of each bullet in bold, or one large figure per bullet, such as '35-40%' or '46%'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 chart",
+   "issue": "Title: 'Where cells are slack, minerals are not: 2035 supply outside China covers only 35-40% of graphite and rare-earth demand'. Lithium and cobalt show identical low and high bars of 65, so the legend 'Low end / High end' adds nothing for two of the three groups. 'N-1' is never defined. The cell slack (4.8 vs 2.2 TWh) is in cards, not in the exhibit, so the page carries two messages. Slide 5 also ends with 'put hedging effort into LFP cathode', but no page shows LFP cathode supply cover.",
+   "fix": "Plot lithium and cobalt as one bar each. Define N-1 in the subtitle in plain words. Make the exhibit carry both halves: a capacity-vs-output bar at 46% beside the cover bars, or split the page. Either show LFP cathode supply cover or remove it from the so-what.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, bullets 1 and 4",
+   "issue": "'a duopoly that keeps growing' hides that BYD grew 27.7% against a market that grew 31.7%, so BYD also lost share. 'Demand is set to grow 20% a year for a decade, so the Chinese lead compounds' is a non sequitur. Nothing on the page shows that share follows demand growth.",
+   "fix": "Rewrite bullet 1: 'CATL gained share, BYD grew slower than the market (+27.7% vs +31.7%)'. Cut bullet 4 or replace it with the number of non-Chinese options: 'LGES is the only one in the top five'. Show the 10.9% starting share for LGES on the chart as a ghost bar.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6 title and chart",
+   "issue": "Title: 'At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t'. It repeats the chart, with no so-what. The latest price, about $9,400/t, appears only as a bullet and is not on the chart. The lithium shares (13%, 35%) are in axis labels, not visible. The 2022 cost is attributed wholly to lithium. The bullet 'LFP cathode materials are cheaper but need more passive elements' does not support the title.",
+   "fix": "Retitle: 'A lithium spike to $70,000/t lifts cell cost about 40%: budget on a range, not a point'. Add a third marker for $9,400/t, labelled 'cost not sized' if the facts give none. Print lithium's 13% and 35% as segments or callouts inside the bars. Cut the passive-elements bullet.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 title: 'The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW before halving to 14 GW'",
+   "issue": "The title joins two unrelated facts, FEOC policy and the storage pipeline. The reader will infer a link that no page proves. The chart shows only storage. The FEOC half has no exhibit, so the page does not prove its own title. The machine check that the title describes data and gives no insight is right.",
+   "fix": "Split the page. Slide 7 becomes 'US storage additions peak at 26 GW in 2027 and halve to 14 GW in 2028, so storage will not absorb surplus cell capacity for long'. FEOC gets its own page, with a timeline of the final rule, the 2027 transition end and the credit tiers.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 chart: bars 'H1 2026', 'H2 2026', '2027', '2028'",
+   "issue": "The chart puts half-year bars (8.3 and 14.0) next to full-year bars (26.0 and 14.0) on one axis with no flag. 'Halving' to 14 GW reads as a like-for-like fall, but H2 2026's 14.0 sits beside a full-year 14.0. Navy, grey and orange carry meaning (actual, plan, peak), but only the subtitle hints at it and there is no key.",
+   "fix": "Mark the H1 and H2 bars as half-years, for example with a bracket labelled '2026: 8.3 actual + 14.0 planned'. Add a one-line legend: navy = actual, grey = operator plan, orange = peak year. Callout on the 2027 bar: '26 GW peak, then 14 GW in 2028'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 right panel: 'What it means'",
+   "issue": "'What it means' is a topic label. The four items repeat the facts: 'Credit tiers depend on battery-component and critical-minerals percentages; up to $7,500 is transferable at sale (100,000+ transferred, $700M+ upfront)'. None says what the figure means for us. Credit-transfer volumes are unrelated to the storage chart beside them. The panel mixes FEOC and storage again.",
+   "fix": "Keep only storage points on this page and state the meaning: 'Planned additions fall 46% from 2027 to 2028, so do not assume storage lifts cell utilisation. Model demand from the pipeline.' Move the credit tiers and the $7,500 and $700M figures to the FEOC page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 icons",
+   "issue": "The four icons are decorative and do not match their rows. The first is a tiny dot, then a battery, a checklist and a diagonal box. None carries a meaning, so they break the house rule of no decoration.",
+   "fix": "Delete the icon badges. Use numbered rows, or no marker at all, and use the space for larger text.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 last row: 'Our FEOC exposure is not in the facts: it is the first gate'",
+   "issue": "The page admits the key input is missing and calls it a gate, but gives no threshold, no current value, no owner and no test date. The first action in the deck therefore has no substance.",
+   "fix": "On the FEOC page, build a gate table: criterion (battery-component % and critical-minerals % needed for the credit tier), our current value (from our bill of materials, owner: procurement), and a test date before the 2027 transition end. Mark any value we do not have as 'to be set by [role]'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 3 and slide 6 titles",
+   "issue": "Both titles describe the data. Slide 3 reads 'climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode'. Slide 6 reads 'At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t'. Neither says what to do. Slide 3 also fits badly with Argument 1, since 86% in cells is below 99% in LFP cathode, so concentration does not 'climb' in a clean series.",
+   "fix": "Slide 3: 'China's share is 60% or more at every stage, so diversifying cells alone leaves the dependency upstream'. Slide 6: 'Lithium swings move cell cost by about $40/kWh, so index-link contracts and budget on a range'. Both $/kWh figures are already in the deck.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 / cover / slide 3",
+   "issue": "The house lesson on cell share is not visible: 78% (older commentary) against 86% (2025 production). The cover and slide 2 headline 86% with no basis stated and no footnote for the 78%.",
+   "fix": "Add a footnote on slides 2 and 3: '86% = share of 2025 cell production (F8 source). An older commentary gives about 78% of cell supply.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 7 chart: H1 2026 8.3, H2 2026 14.0, 2027 26.0, 2028 14.0",
+   "issue": "Half-year and full-year bars share one axis. H2 2026 at 14.0 GW in six months annualises to about 28 GW, above 2027's 26 GW, so the chart does not support \"peak in 2027\". The H2 2026 value also appears to be a plug (54 total less 26 less 14), and the source line shows only \"14 + 26 + 14 = 54\". The analysis cites only 26 GW for 2027 and 14 GW for 2028 (F74).",
+   "fix": "Plot calendar years 2026 (8.3 actual + planned remainder, stacked and labelled), 2027 and 2028, or label H2 2026 as a half-year and show the annualised rate. Source the H2 2026 figure to a filing or mark it 'derived: 54 GW total less 2027 and 2028'. Re-test the word 'peak' against the corrected chart.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 bullet 3: \"plans total 54 GW over about 2.5 years, then fall in 2028\"; chart bar 2028 = 14.0",
+   "issue": "The fall in 2028 is read as falling demand. Operator pipelines thin out at long horizons, so a short 2028 pipeline may reflect planning visibility rather than a real decline. The deck's own evidence says projects slip (new lithium projects slip 2-3 years). The plan is shown as fact with no slippage case, and the 'Our FEOC exposure is not in the facts' point shows the analysis is incomplete.",
+   "fix": "Caveat that 2028 plans are likely incomplete. Add a slippage case, or the vintage of the plans and the historical plan-to-actual ratio. Label the page 'planned additions, as reported at [date]'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 vs thesis (Argument 5: \"will not absorb surplus cell capacity for long\")",
+   "issue": "The chart is in GW (power). Cell capacity (4.8 TWh) and output (2.2 TWh) are in energy terms. Without a GWh conversion (duration) the page cannot show the effect on cell utilisation, so the page does not prove the claim it carries in the argument. 54 GW is also not set against 4.8 TWh or the 2.6 TWh of spare capacity.",
+   "fix": "State the storage duration assumption, or source storage in GWh, and show planned storage cell demand as a share of the 2.6 TWh spare capacity (4.8 less 2.2 TWh). Otherwise drop the utilisation claim.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7 right panel, 4th row: \"Our FEOC exposure is not in the facts: it is the first gate\"; So what bar",
+   "issue": "The 'first gate' has no threshold, no current value, no source, no owner and no test date. It is also not sized. A board is told the first action is to find out what the exposure is, with no sense of how large the credit revenue at risk could be. The sourced figures (100,000+ credits transferred, $700M+ upfront, up to $7,500) are not tied to any exposure of ours.",
+   "fix": "Turn it into a gate row: 'Share of US revenue dependent on credit-eligible cells: [X]% (source, date); threshold [Y]%; owner [CFO/Head of Supply]; test by [date]'. If the data is internal, ask for it explicitly. Or show a worked range per $7,500 credit.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7 right panel icons",
+   "issue": "The first bullet's icon is a bare dot. The icons (battery, checklist, graph) match none of the four points (FEOC accounting, credit tiers, storage, gate). Orange also marks both 2027 and the panel text with no key, and navy marks actual with no legend beyond the subtitle. Decoration without meaning.",
+   "fix": "Use fitting icons (a document or rule for FEOC, a coin or credit for tiers, a storage bar for the pipeline, a gate for exposure) or remove them. Add a one-line legend: navy = actual, grey = planned, orange = 2027 peak. Convert the two policy bullets into a small table (rule, date, effect on us).",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 7 source line: \"US Treasury final FEOC rules press release; EIA Today in Energy, 'Battery storage capacity averaged 70% growth', 2026\"",
+   "issue": "There are no publication dates for the Treasury release or the EIA note, and 'operator plans' has no named source or as-of date. The 8.3 GW (H1 2026) and 'nearly 52 GW' are not mapped to a source. The policy content (allocation-based accounting, 50% roll-up, tier percentages) is paraphrased with no thresholds.",
+   "fix": "Cite the document title, date and table for each figure (8.3, 14, 26, 14, 52). Give the tier percentages and the 2027 date from the Treasury text. Mark planned figures as estimates.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 6, last bullet",
+   "issue": "'Assumption: ... we treat them as independent' is honest, but it sits as an icon bullet beside evidence, so it reads as filler. The cost of insurance and the joint probability are never sized.",
+   "fix": "Move the independence assumption to a footnote on the close page. State 'cost of hedging not sized: needs non-China quotes' as a named next step with an owner.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 5 chart colours",
+   "issue": "Orange means 'low end' on slide 5, 'LFP cathode' on slide 3, 'LGES' on slide 4 and '2022' on slide 6. One colour is carrying four meanings.",
+   "fix": "Use orange only for the one bar that carries the title's number on each page. On slide 5 make the low end navy and the high end light grey.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1",
+   "issue": "The cover is a dark field with a two-line title in the upper half and nothing in the lower half. The orange rule starts left of the title edge and sits under 'graphite,'.",
+   "fix": "Align the rule's left edge to the title text. Move the title block down, or add the date and audience as a clean footer line.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 title",
+   "issue": "The title wraps with 'GW' alone at the start of line two, an orphan word.",
+   "fix": "Shorten the title so it fits on two balanced lines, for example 'US storage additions peak at 26 GW in 2027, then halve to 14 GW in 2028'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 'So what' bar",
+   "issue": "'confirm FEOC exposure first, scenario-test credit-linked revenue at the 2027 end, and model storage from the pipeline' is three actions in one line with no owner or date.",
+   "fix": "Move it to the closing page as three rows. On slide 7 keep only the storage action.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 7 bullet 3: \"Storage reached nearly 52 GW; plans total 54 GW\"",
+   "issue": "The 54 GW plan roughly equals the installed base (52 GW) but the page never says so, so the page restates figures without drawing the insight. The 70% growth rate from the source is also not shown.",
+   "fix": "Say 'planned additions over 2.5 years roughly double the installed base, then fall'. Show the growth path, or cut the 52 GW.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7 chart",
+   "issue": "The bars have no baseline note, no axis and no marker separating actual from plan, other than a navy colour. The 14.0 labels on H2 2026 and 2028 invite a false equivalence.",
+   "fix": "Add a bracket or hatching for 'plan', an axis label ('GW added in period') and a note on the period length of each bar.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What does a non-China source of graphite, LFP cathode or lithium cost per unit against the China price?",
+   "why": "The deck says 'diversify' but never sizes the cost of the hedge, so the counter-argument that diversification may cost more than it saves is not answered with a number."
+  },
+  {
+   "question": "What share of the company's credit-linked US revenue and components depend on Chinese-sourced material at the 2027 transition end?",
+   "why": "The recommendation is 'confirm FEOC exposure first', but no page shows how large that exposure could be."
+  },
+  {
+   "question": "What is the supply-cover figure for LFP cathode outside China?",
+   "why": "LFP cathode is named as a tight link in the title and recommendation but has no supply-cover evidence."
+  },
+  {
+   "question": "What is the company's current battery-component and critical-minerals percentage against the credit-tier thresholds, and who owns that number?",
+   "why": "The first action, confirming FEOC exposure, cannot be sized or dated without it. It is the gate for the whole recommendation."
+  },
+  {
+   "question": "What do non-China cells or LFP cathode cost today compared with the China price?",
+   "why": "The deck currently has no cost of diversifying. The global-versus-China gap is not that cost, so the 'diversification costs more than it saves' counter-argument cannot be answered with a number."
+  },
+  {
+   "question": "What is the sourced H2 2026 planned US storage addition, and what is the vintage and plan-to-actual track record of the operator pipeline (EIA)?",
+   "why": "The 14 GW appears to be a plug, and the 'peak in 2027' claim and the 2028 fall depend on it and on pipeline completeness."
+  },
+  {
+   "question": "What are the FEOC tier thresholds (battery-component and critical-minerals percentages) and the exact transition dates in the Treasury final rules?",
+   "why": "The page cites 'credit tiers depend on percentages' with no numbers, so exposure cannot be tested against anything."
+  },
+  {
+   "question": "What is the storage duration (MWh per MW) of planned US additions, or the GWh equivalent of the 54 GW?",
+   "why": "It is needed to compare storage demand with cell capacity and output stated in TWh."
+  }
+ ],
+ "scores": {
+  "partner": 5.53,
+  "md": 5.42
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}

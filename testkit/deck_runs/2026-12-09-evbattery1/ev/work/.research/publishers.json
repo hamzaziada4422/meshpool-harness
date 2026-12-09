@@ -1,0 +1,54 @@
+{
+ "domain": "Battery supply chain and critical minerals (energy and transport, trade and industrial policy)",
+ "publishers": [
+  {
+   "name": "International Energy Agency (IEA)",
+   "domain": "iea.org",
+   "urls": [
+    "https://www.iea.org/reports/global-ev-outlook-2025",
+    "https://www.iea.org/reports/global-critical-minerals-outlook-2025"
+   ]
+  },
+  {
+   "name": "U.S. Geological Survey (Mineral Commodity Summaries)",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries"
+   ]
+  },
+  {
+   "name": "BloombergNEF",
+   "domain": "about.bnef.com",
+   "urls": [
+    "https://about.bnef.com/electric-vehicle-outlook/"
+   ]
+  },
+  {
+   "name": "U.S. Department of Energy (incl. Argonne, NREL)",
+   "domain": "energy.gov",
+   "urls": [
+    "https://www.energy.gov/eere/vehicles/articles/fotw-1372-december-2024-battery-supply-chain"
+   ]
+  },
+  {
+   "name": "European Commission (Battery Regulation, DG GROW/ENV)",
+   "domain": "commission.europa.eu",
+   "urls": [
+    "https://environment.ec.europa.eu/topics/waste-and-recycling/batteries_en"
+   ]
+  },
+  {
+   "name": "OECD",
+   "domain": "oecd.org",
+   "urls": []
+  }
+ ],
+ "read": [
+  "https://www.iea.org/reports/global-ev-outlook-2025",
+  "https://www.iea.org/reports/global-critical-minerals-outlook-2025",
+  "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries",
+  "https://about.bnef.com/electric-vehicle-outlook/",
+  "https://www.energy.gov/eere/vehicles/articles/fotw-1372-december-2024-battery-supply-chain",
+  "https://environment.ec.europa.eu/topics/waste-and-recycling/batteries_en"
+ ]
+}

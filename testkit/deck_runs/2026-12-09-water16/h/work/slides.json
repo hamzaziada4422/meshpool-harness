@@ -1,0 +1,435 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "water",
+  "title": "The water cycle never loses water, but the part people can reach is a sliver",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "evidence": [
+   "F2"
+  ],
+  "needs": "Cover with deck title, subtitle 'An explainer on the water cycle for a general audience' and the date December 2026.",
+  "dashes": [
+   "Date: December 2026 (F2)",
+   "Navy theme, read density, 7 slides (F1)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "Water cycles forever, but the reachable share is tiny and use is rising",
+  "section_no": "1",
+  "section_icon": "answer",
+  "title": "Water keeps cycling, but lakes and rivers hold about 1/150th of 1% of it and withdrawals are up 6.5x",
+  "archetype": "executive_summary",
+  "visual": "numbered points with big numbers",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F26",
+   "F37",
+   "F34",
+   "F42",
+   "F38"
+  ],
+  "needs": "Governing thought as title; one point per section, in section order, each with its figure; 2-3 big numbers: 1/150th of 1%, 9 days, 6.5x. No decision line.",
+  "dashes": [
+   "Point 1, where water sits: over 96% is ocean, 2.5% is fresh, lakes and rivers about 1/150th of 1% of all water (F15, F6, F26)",
+   "Point 2, groundwater: about half of the world's drinking water; freshwater withdrawals rose from about 600 to 3,880 km3 a year, 1900 to 2017 (F42, F37)",
+   "Point 3, how it works: eight movements form one loop; water stays in the air about 9 days (F3, F34)",
+   "Point 4, what it means: dams, land change and pumping alter local flows; about 4 billion people face scarcity at least one month a year (F12, F13, F38)"
+  ],
+  "insight": "The cycle never runs short of water; people run short of water in reachable places.",
+  "implication": "Readers should think about where water is held and how fast it is drawn, not how much exists.",
+  "why_it_matters": "It corrects the idea that a planet covered in water cannot be short of it.",
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.2",
+  "section": "Almost all water is salt or ice; lakes and rivers hold a sliver",
+  "section_no": "1",
+  "section_icon": "ocean",
+  "title": "Over 96% of Earth's water is ocean, and lakes and rivers hold only about 1/150th of 1%",
+  "archetype": "stacked_composition",
+  "visual": "chart with its takeaway beside it",
+  "intent": "part_whole",
+  "evidence": [
+   "F15",
+   "F6",
+   "F7",
+   "F8",
+   "F18",
+   "F26"
+  ],
+  "needs": "Left bar: share of ALL water (over 96% ocean, 2.5% fresh). Right bar: share of FRESHWATER only (over 68% ice, about 30% ground, remainder about 2%, labelled as a residual). The base is written on each bar. Lakes and rivers at about 1/150th of 1% of all water appears once, as the callout. Rivers hold under 0.5% of surface freshwater (F23, F25) goes in a footnote as sources differ.",
+  "dashes": [
+   "Over 96% of all water is saline ocean; only 2.5% is freshwater (F15, F6)",
+   "Of the freshwater, over 68% is locked in ice and glaciers and about 30% is in the ground (F7, F8)",
+   "About 2% of freshwater is left for surface water and other stores (residual, 100 minus 68 minus 30, not itemised)",
+   "Lakes and rivers hold about 1/150th of 1% of all water, roughly 0.007% (F26)"
+  ],
+  "insight": "Scarcity comes from where water is held (salt, ice, deep ground), not from how much exists.",
+  "implication": "The ocean total says little about what people can reach, so the accessible stores matter most.",
+  "why_it_matters": "It explains why a water-rich planet still has shortages.",
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "stacked_bar",
+   "annotations": [
+    "highlight",
+    "totals"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "part_whole fits a stacked bar (0.50), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "big_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Big numbers page",
+     "visual": "big_numbers",
+     "pattern": "numbers:hero",
+     "arch": "grid",
+     "why": "part_whole fits big numbers page (0.30) (the storyline's own choice)"
+    }
+   ]
+  },
+  "chart_kind": "stacked_bar"
+ },
+ {
+  "node": "2.1",
+  "section": "Groundwater is the hidden backstop, and total withdrawals are up 6.5x",
+  "section_no": "2",
+  "section_icon": "well",
+  "title": "Groundwater supplies about half the world's drinking water, and freshwater withdrawals have grown 6.5x since 1900",
+  "archetype": "grid",
+  "visual": "one big chart across the page",
+  "intent": "ranking",
+  "evidence": [
+   "F42",
+   "F44",
+   "F20",
+   "F37",
+   "F14"
+  ],
+  "needs": "Bars: groundwater share of drinking water (about 50%), irrigation (40%), industrial water (about a third); base labelled 'share of each use'. Blocks: 2.5 billion people depend solely on it; it is 25-30% of freshwater available to humans; withdrawals 600 to 3,880 km3 a year, 1900 to 2017, about 6.5x (derived 3,880/600; covers all freshwater, not groundwater alone). Callout: pumping is described as unsustainable (F14).",
+  "dashes": [
+   "Groundwater supplies about half of drinking water, 40% of irrigation and a third of industrial water (F42)",
+   "About 2.5 billion people depend solely on groundwater (F44)",
+   "It makes up 25-30% of the freshwater available to humans (F20)",
+   "Freshwater withdrawals rose from about 600 km3 a year in 1900 to 3,880 km3 in 2017, about 6.5x (F37)",
+   "Groundwater is being pumped at unsustainable rates for municipal, industrial and agricultural demand (F14)"
+  ],
+  "insight": "Groundwater is a stored balance that billions rely on, and it can be overdrawn.",
+  "implication": "The 2.5 billion people with no other source are the most exposed if pumping exceeds refill.",
+  "why_it_matters": "It shows that the stored water most people drink is also the water under pressure.",
+  "_viz": {
+   "intent": "ranking",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "ranking fits a bar (0.95), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_cards",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with the argument in cards",
+     "visual": "chart_cards/bar",
+     "pattern": "chart+cards",
+     "arch": "exhibit_argument",
+     "why": "ranking fits a bar (0.95), shown as chart with an argument in cards (the storyline's own choice)"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "chart"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Eight movements form one fast loop; the air holds water only about 9 days",
+  "section_no": "3",
+  "section_icon": "cycle",
+  "title": "Eight movements keep one loop turning, and water spends only about 9 days in the air",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "evidence": [
+   "F3",
+   "F4",
+   "F5",
+   "F28",
+   "F30",
+   "F31",
+   "F33",
+   "F34"
+  ],
+  "needs": "A cycle with the ocean, atmosphere, land surface and ground as nodes and eight labelled arrows: evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff, subsurface flow. Colour by medium with a legend. Side panel: air residence time about 9 days (check: 12,900 km3 in the air / 505,000 km3 a year of rain x 365 = about 9.3 days, derived). Rain falls 398,000 km3 on ocean and 107,000 km3 on land (about 79% and 21%, derived). River runoff to the sea is 38,500-44,200 km3 a year; the Amazon is 15-18% of it.",
+  "dashes": [
+   "The eight fluxes are evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff and subsurface flow (F3)",
+   "Evaporation plus transpiration is evapotranspiration, which moves land water to the air as vapour (F4)",
+   "Water moves between reservoirs such as river to ocean or ocean to atmosphere (F5)",
+   "Of 505,000 km3 of annual precipitation, 398,000 km3 falls on the ocean and 107,000 km3 on land (F30)",
+   "Air holds about 12,900 km3 and water stays there about 9 days; river runoff to the sea is 38,500-44,200 km3 a year (F28, F34, F31, F33)"
+  ],
+  "insight": "The loop is fast, so the speed of the cycle is not the constraint; where water is held, and how quickly it is drawn out, is.",
+  "implication": "Rain and runoff refill rivers quickly, but ice and deep ground refill slowly, if at all.",
+  "why_it_matters": "It gives the reader the mechanism behind the sliver and the pumping figures.",
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "4.1",
+  "section": "People already alter local flows; the sources do not size the effect",
+  "section_no": "4",
+  "section_icon": "dam",
+  "title": "Dams, land change and pumping already alter local water flows, though the sources do not size the effect",
+  "archetype": "challenge_matrix",
+  "visual": "rows of issues with evidence",
+  "intent": "problem_list",
+  "evidence": [
+   "F12",
+   "F13",
+   "F14",
+   "F38",
+   "F39"
+  ],
+  "needs": "Rows: land use (deforestation, urbanization), dams and drains, groundwater extraction. Columns: what changes, what the source says. Footnote: no source gives the share of scarcity caused by land change, so none is claimed; no IPCC finding on climate effects was retrieved, so none is claimed. Scarcity figures are separate context: about 0.5 billion people face severe scarcity all year and about 4 billion for at least one month a year.",
+  "dashes": [
+   "Deforestation, urbanization and groundwater extraction alter landscapes and the water cycle (F12)",
+   "Dams, stormwater drains and sewage pipes alter local hydrology; dams change flow rates, water quality and habitat (F13)",
+   "Groundwater is pumped at unsustainable rates for municipal, industrial and agricultural demand (F14)",
+   "Separately, about 0.5 billion people face severe water scarcity all year and about 4 billion for at least one month a year (F38, F39)"
+  ],
+  "insight": "Land, dam and pumping choices are water choices, with local effects on flows; the facts do not quantify how much shortage they cause.",
+  "implication": "Local decisions change where and when water is available, even though the global cycle is unchanged.",
+  "why_it_matters": "It shows readers where human choices enter a natural cycle.",
+  "_viz": {
+   "intent": "problem_list",
+   "intent_from": "storyline",
+   "form": "icon_rows",
+   "pattern": "rows:icons",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "rows of issues with evidence",
+   "confidence": 0.7,
+   "why": [
+    "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "problem_list fits table with one row in focus (0.35)"
+    },
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "problem_list fits two columns of words (0.35)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "4.2",
+  "section": "People already alter local flows; the sources do not size the effect",
+  "section_no": "4",
+  "section_icon": "scale",
+  "title": "Scarcity is about where water is held: 4 billion people face it at least one month a year",
+  "archetype": "grid",
+  "visual": "big numbers page",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F38",
+   "F26",
+   "F37",
+   "F34",
+   "F14",
+   "F42"
+  ],
+  "needs": "Big numbers: 4 billion facing scarcity at least a month a year; about 1/150th of 1% in lakes and rivers; 6.5x withdrawals. Panel: strongest objection, that the cycle never loses water, so scarcity is overstated. Answer: true globally, but people use water where and when it is accessible, and groundwater, which half the world drinks, is pumped unsustainably. Footnote: the scarcity, withdrawal and storage figures differ in source and period and are not combined into one ratio; no climate effect is quantified.",
+  "dashes": [
+   "About 4 billion people face water scarcity at least one month a year (F38)",
+   "Lakes and rivers hold about 1/150th of 1% of all water, and withdrawals are up about 6.5x since 1900 (F26, F37)",
+   "The cycle is fast, with air holding water only about 9 days, so scarcity is a storage and access problem (F34)",
+   "Groundwater gives half of drinking water and is pumped unsustainably (F42, F14)"
+  ],
+  "insight": "Water is conserved globally but unevenly available, so scarcity reflects where and when water can be reached.",
+  "implication": "Readers should judge water news by the store involved (river, ice or aquifer) and by the rate of draw.",
+  "why_it_matters": "It answers the objection that water cannot run out, which is true only for the whole cycle.",
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": null,
+     "annotations": [],
+     "label": "Chart with 2-3 big figures",
+     "visual": "chart_numbers",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:kpi_metrics",
+     "kind": null,
+     "annotations": [],
+     "label": "Key figures in tiles",
+     "visual": "layout:kpi_metrics",
+     "pattern": "layout:kpi_metrics",
+     "arch": "layout",
+     "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "halves",
+   "parts": [
+    "stats",
+    "text"
+   ]
+  }
+ }
+]

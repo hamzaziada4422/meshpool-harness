@@ -1,0 +1,168 @@
+{
+ "analysis": {
+  "question": "What should a general audience understand about the water cycle, and why should they care?",
+  "audience": "General public, non-specialist readers of a 7-slide navy-themed explainer (December 2026), read density.",
+  "governing_thought": "Water keeps cycling, but lakes and rivers hold only about 1/150th of 1% of it, so groundwater pumping, up about 6.5x since 1900, is what we must manage.",
+  "arguments": [
+   {
+    "claim": "The cycle is one continuous loop of eight named movements, and the air is a fast conveyor: water stays up only about 9 days.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F34",
+     "F28",
+     "F30"
+    ],
+    "reasoning": "F3 names eight fluxes: evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff and subsurface flow. Evaporation plus transpiration is evapotranspiration (F4). F34 gives a residence time of about 9 days. A check on the volumes agrees: 12,900 km3 in the air (F28) divided by 505,000 km3 of annual precipitation (F30), times 365, is about 9.3 days (derived). The atmosphere turns over quickly, so it is not a store.",
+    "implication": "Show the cycle as a flow with eight labelled arrows. The cycle's speed is not the constraint. Where water is held, and how fast we draw it out, is."
+   },
+   {
+    "claim": "Scarcity comes from where water is held: almost all of it is salt or frozen, and easy surface freshwater is a sliver.",
+    "evidence": [
+     "F15",
+     "F6",
+     "F7",
+     "F18",
+     "F26",
+     "F21"
+    ],
+    "reasoning": "Over 96% of all water is ocean (F15) and 2.5% is fresh (F6). Of the fresh water, over 68% is ice and about 30% is groundwater (F18). The remaining roughly 2% (derived: 100-68-30) is surface water and other stores. Fresh surface water in lakes and rivers is about 1/150th of 1% of ALL water (F26), roughly 0.007% (derived). Bases differ across these figures. F21's 1.3% is a share of FRESH water, not of all water, and its 'surface' category is broader than lakes and rivers (F22, F24 say most of it is ice). The graphic must label the base of every bar, and the headline uses F26 only.",
+    "implication": "'The planet is covered in water' misleads. The ocean total says little about what people can reach, so the accessible stores deserve protection."
+   },
+   {
+    "claim": "Groundwater is the hidden backstop for billions, and withdrawals have grown about 6.5x since 1900.",
+    "evidence": [
+     "F42",
+     "F43",
+     "F44",
+     "F14",
+     "F37",
+     "F20"
+    ],
+    "reasoning": "Groundwater supplies about half of the world's drinking water, 40% of irrigation and a third of industrial water (F42). About 2.5 billion people depend solely on it (F44). It is 25-30% of the freshwater available to humans (F20). Global freshwater withdrawals rose from about 600 km3 a year in 1900 to 3,880 km3 in 2017, about 6.5x (derived: 3,880/600). F37 covers all freshwater withdrawal, not groundwater alone, so the 6.5x is the overall pressure. F14 separately says groundwater is pumped at unsustainable rates. This does not conflict with surface water serving 'most of life's needs' (F21), because that figure covers life broadly and F42 covers human supply.",
+    "implication": "Treat groundwater as a balance that can be overdrawn. The 2.5 billion people with no other source are the most exposed."
+   },
+   {
+    "claim": "Human infrastructure and land change already alter local water flows, and scarcity already touches billions, but the facts show the link qualitatively only.",
+    "evidence": [
+     "F12",
+     "F13",
+     "F38",
+     "F39"
+    ],
+    "reasoning": "Deforestation, urbanization and groundwater extraction alter landscapes and the cycle (F12). Dams change flow rates, water quality and habitat (F13). About 0.5 billion people face severe scarcity all year and about 4 billion for at least one month a year (F38, F39). No fact quantifies how much of that scarcity land change causes, so the deck says these choices change local flows and does not say they cause shortage. The IPCC question (evaporation, precipitation intensity, glacier melt) was not answered, so no climate effect on the cycle is claimed. F36 (2024 at 1.6 \u00b0C above pre-industrial) is context only.",
+    "implication": "Land, dam and pumping decisions are water decisions, and the deck says exactly that. Any climate claim needs IPCC sourcing first."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Evapotranspiration and precipitation power the loop. Oceans receive 398,000 of 505,000 km3 of annual rain (about 79%, derived).",
+     "evidence": [
+      "F4",
+      "F30"
+     ]
+    },
+    {
+     "point": "Rising withdrawals (about 6.5x, 1900 to 2017, derived) are the best-quantified human pressure.",
+     "evidence": [
+      "F37"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Rain over oceans (398,000 km3) vs land (107,000 km3). River runoff to the sea is 38,500-44,200 km3 a year, and the Amazon alone is 15-18% of it.",
+     "evidence": [
+      "F30",
+      "F31",
+      "F33"
+     ]
+    },
+    {
+     "point": "Lakes and rivers are about 1/150th of 1% of all water (F26). Groundwater is about 30% of fresh water and ice over 68% (F18).",
+     "evidence": [
+      "F26",
+      "F18"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Scarcity comes mainly from where water is stored (ocean salt, ice, deep ground), not from how much exists. The causal share of land change is not quantified in the facts.",
+     "evidence": [
+      "F7",
+      "F8",
+      "F12"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Continued unsustainable pumping would erode supply for the 2.5 billion who rely solely on groundwater. It bites if extraction keeps exceeding recharge.",
+     "evidence": [
+      "F14",
+      "F44"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Status quo: withdrawals keep rising and scarcity widens beyond the 4 billion already affected for a month or more. Managed use: pumping stays within refill, so groundwater keeps supplying. A quantified climate scenario cannot be given (no IPCC data found).",
+     "evidence": [
+      "F37",
+      "F38"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Rivers hold under 0.5% of surface freshwater (0.49% in F23, 0.46% in F25; sources differ) yet are central to human use. Ice holds more than twice the freshwater that groundwater does (68% vs 30%).",
+     "evidence": [
+      "F23",
+      "F25",
+      "F18"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The cycle never loses water, so worry about scarcity may be overstated.",
+   "answer": "True globally, but people use water where and when it is accessible. 4 billion face scarcity for at least a month a year (F38), and groundwater, which half the world drinks, is being pumped unsustainably (F14, F42). The recommendation stands."
+  },
+  "recommendation": {
+   "action": "Build the 7 slides as: cover (December 2026); the eight-step loop; the 9-day speed; where water sits (base labelled on every bar); groundwater; human changes; three actions.",
+   "conditions": "Keep climate effects out until IPCC findings are sourced. Show the river figure as 0.46-0.49% with a note that sources differ. Label every percentage's base (all water vs fresh water). Drop F9-F11 as irrelevant.",
+   "next_steps": [
+    "Action 1, treat groundwater as a balance: pump no faster than it refills (evidence F14, F37, F44).",
+    "Action 2, weigh local flow, quality and habitat in dam, drain and land-use decisions (evidence F12, F13). Impact sizes are not in the facts.",
+    "Action 3, protect the small accessible share, because lakes and rivers are about 1/150th of 1% of water (evidence F26, F13 on quality).",
+    "Source recent IPCC findings before any climate claim",
+    "Design one cycle diagram with eight labelled arrows (light lines on navy), and a bar graphic with the base printed on each bar"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 2 (\"Earth is mostly salt water, and usable freshwater is a tiny share of the total.\") is a fact, not an insight: say why or so what",
+   "argument 3 (\"Groundwater, the hidden reservoir, is what people actually lean on, and it is being drawn \") is a fact, not an insight: say why or so what",
+   "argument 4 (\"People now change the cycle itself, through land use and infrastructure, and the human cos\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [
+   "argument 3 (\"Groundwater is the hidden backstop that billions rely on, and we are withdrawing from it l\") is a fact, not an insight: say why or so what"
+  ],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought's headline number is wrong or garbled: 'only about 1.3% of the 2.5% of water that is fresh sits in lakes and rivers'. Argument 2 says lakes and rivers are about 1/150th of one percent of ALL water, and the 'Surprises' line says rivers hold under 0.5% of surface freshwater. 1.3% matches neither, and the deck's own bar graphic ('1.3% surface') leaves it unclear whether the base is fresh water or all water. The central number cannot be defended as written.",
+    "The governing thought does not answer the question 'what should a general audience understand and why care'. It ends with 'how we pump groundwater and change land decides who has enough', which is asserted. Nothing in the analysis shows that land change drives local scarcity. Argument 4 only lists deforestation, dams and urbanization as changing 'flow rates, quality and habitat' and then jumps to 'water shortage is partly a decision we make', a causal claim with no quantified evidence.",
+    "Argument 1 contradicts itself on its key figure. The headline says 'about 9 days in the air', but the reasoning gives only 505,000 km3 per year of precipitation and 12,900 km3 in the air. That implies roughly 9.3 days, but the derivation is not shown or flagged as derived, unlike the 6.5x figure. The '8 movements' are not enumerated: the reasoning lists evaporation, transpiration, condensation, precipitation, runoff, infiltration and subsurface flow, which is 7, and the 'eight labelled arrows' in next steps depend on the same count.",
+    "Argument 2 says lakes and rivers 'serve most of life's needs', yet Argument 3 says groundwater supplies about half of drinking water and 40% of irrigation. The two claims are in tension and the 'rounding error' framing overreaches. The 'over 68% ice and about 30% groundwater' split also leaves about 2% unaccounted for, and the 96% ocean figure is described as 'over 96%'. The graphic mixes bases (share of all water vs share of fresh water), which will mislead a general reader."
+   ],
+   "change": "Rewrite the governing thought with one correct, consistently based number (for example: 'Only about 0.007% of Earth's water, about 1/150th of 1% (lakes and rivers), is easy surface freshwater, while groundwater withdrawals rose about 6.5x from 1900 to 2017'), fix the base in the 1.3% graphic, enumerate the true count of cycle steps, show the 9-day derivation as derived, and then name the three actions with the evidence that supports each."
+  },
+  "revised_after_md": true
+ }
+}

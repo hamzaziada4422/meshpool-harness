@@ -1,0 +1,324 @@
+"""Research that survives blocking and restarts: the disk cache, the circuit breaker kept across restarts, the polite
+limits of public-data hosts, main-text extraction with its fallback, and the worldwide query variants. No network."""
+import sys
+import threading
+import time
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
+from meshpool_harness import web as W  # noqa: E402
+from meshpool_harness import web_store as S  # noqa: E402
+
+NAMES = ("_parallel", "_exa", "_mwmbl", "_you", "_tavily_keyless", "_context", "_ddgs", "_ddg", "_brave_html", "_mojeek", "_bing", "_yahoo", "_wikipedia")
+
+
+def rows(tag, n=4, q="edita foods annual report"):
+    return [{"title": f"{tag} {q} {i}", "url": f"https://{tag.lower()}-{i}.example.com/edita", "snippet": q} for i in range(n)]
+
+
+@pytest.fixture
+def engines(monkeypatch):
+    calls = []
+
+    def make(name, result=None, exc=None):
+        def f(*a, **k):
+            calls.append(name)
+            if exc:
+                raise W.WebError(exc)
+            return result
+        monkeypatch.setattr(W, name, f)
+    for n in NAMES:
+        make(n, exc="HTTP 500 from " + n)
+    monkeypatch.setattr(W, "_api_backends", lambda: [])
+    monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setattr(W, "_SEARCH_CACHE", {})
+    make.calls = calls
+    return make
+
+
+def test_search_answers_survive_a_restart(engines):
+    engines("_bing", rows("Bing"))
+    first = W.search("edita foods annual report", 4)
+    assert first and engines.calls
+    engines.calls.clear()
+    W._SEARCH_CACHE.clear()                       # a new process: the memory is empty, the disk is not
+    for n in NAMES:
+        engines(n, exc="HTTP 500")
+    again = W.search("Edita  Foods annual report", 4)       # same question, spacing and case differ
+    assert again == first and engines.calls == []
+
+
+def test_a_refusal_rests_only_that_engine_and_survives_a_restart(engines):
+    engines("_ddgs", exc="free metasearch: No results found")
+    engines("_bing", rows("Bing"))
+    W.search("edita foods annual report", 4)
+    assert "_ddgs" in engines.calls and "_bing" in engines.calls
+    assert S.resting_until("metasearch") > time.time() + 200 and S.resting_until("Bing") == 0
+    W._COOL.clear()                               # restart
+    engines.calls.clear()
+    W._SEARCH_CACHE.clear()
+    S.clear()
+    W.search("edita foods results 2026", 4)
+    assert "_ddgs" not in engines.calls and "_bing" in engines.calls
+
+
+def test_empty_answers_trip_the_breaker_after_three_and_rest_longer_each_time(monkeypatch):
+    assert S.trip("X", False) == 0 and S.trip("X", False) == 0
+    t1 = S.trip("X", False)
+    assert 280 < t1 - time.time() <= 300
+    monkeypatch.setattr(S, "resting_until", lambda n: 0.0)
+    S._run("UPDATE breaker SET until=0 WHERE name='X'")
+    assert 1700 < S.trip("X", True) - time.time() <= 1800            # second trip in a row: 30 minutes
+    S._run("UPDATE breaker SET until=0 WHERE name='X'")
+    assert 21000 < S.trip("X", True) - time.time() <= 21600          # third: 6 hours
+    S._run("UPDATE breaker SET until=0 WHERE name='X'")
+    S.ok("X")
+    assert 280 < S.trip("X", True) - time.time() <= 300              # an answer forgave it
+
+
+def test_being_offline_does_not_rest_an_engine(engines):
+    engines("_bing", exc="could not reach www.bing.com: Name or service not known")
+    for _ in range(4):
+        with pytest.raises(W.WebError):
+            W.search("edita foods annual report 20%d" % _, 4)
+    assert S.resting_until("Bing") == 0
+
+
+def test_the_search_cache_can_be_cleared_and_turned_off(engines, monkeypatch):
+    engines("_bing", rows("Bing"))
+    W.search("edita foods annual report", 4)
+    assert S.clear() >= 1
+    monkeypatch.setenv("MH_SEARCH_CACHE_S", "0")
+    engines.calls.clear()
+    W._SEARCH_CACHE.clear()
+    W.search("edita foods annual report", 4)
+    assert "_bing" in engines.calls and S.get("search", S.search_key("edita foods annual report", 4, "", "")) is None
+
+
+def test_public_data_hosts_are_limited_across_threads(monkeypatch):
+    monkeypatch.setattr(S, "LIMITS", (("sec.gov", 8, 0.4), ("arxiv.org", 1, 0.3)))
+    monkeypatch.setattr(S, "_HITS", {})
+    stamps, lock = [], threading.Lock()
+
+    def hit(host):
+        S.polite(host)
+        with lock:
+            stamps.append(time.monotonic())
+    ts = [threading.Thread(target=hit, args=("data.sec.gov" if i % 2 else "www.sec.gov",)) for i in range(40)]
+    [t.start() for t in ts]
+    [t.join() for t in ts]
+    stamps.sort()
+    assert len(stamps) == 40
+    assert all(stamps[i + 8] - stamps[i] >= 0.39 for i in range(len(stamps) - 8))      # never 9 inside one window
+    t0 = time.monotonic()
+    S.polite("export.arxiv.org")
+    S.polite("export.arxiv.org")
+    assert time.monotonic() - t0 >= 0.29
+    S.polite("example.com")                                        # other hosts are not slowed
+
+
+def test_a_retry_after_holds_everyone(monkeypatch):
+    monkeypatch.setattr(S, "_HOLD", {})
+    S.retry_after("en.wikipedia.org", 0.4)
+    t0 = time.monotonic()
+    S.polite("fr.wikipedia.org")
+    assert time.monotonic() - t0 >= 0.35
+
+
+def test_the_sec_user_agent_is_declared_on_every_call():
+    assert "@" in W._sec_ua()
+
+
+ARTICLE = """<html><head><title>Edita posts record revenue</title><meta property="article:published_time" content="2026-03-01"></head>
+<body><nav>Home News Contact</nav><article><h1>Edita posts record revenue</h1>
+<p>Edita Food Industries reported revenue of EGP 21.4 billion for 2025, up 24 percent, driven by Molto and Todo volumes and
+price increases across the portfolio. Management said exports to Algeria and Saudi Arabia grew faster than domestic sales.</p>
+<table><tr><th>Segment</th><th>Revenue EGP m</th></tr><tr><td>Cakes</td><td>9,800</td></tr><tr><td>Rusks</td><td>4,100</td></tr></table>
+<p>Gross margin widened to 31 percent as wheat and sugar costs eased, and the board proposed a dividend of EGP 0.5 per share.</p>
+</article><footer>Cookie policy</footer></body></html>"""
+
+
+def test_trafilatura_reads_the_main_text_and_keeps_tables():
+    import trafilatura  # noqa: F401 - a requirement
+    r = W.html_to_text(ARTICLE, "https://example.com/news/edita")
+    assert "EGP 21.4 billion" in r["text"] and "Cakes" in r["text"] and "9,800" in r["text"]
+    assert "Cookie policy" not in r["text"] and r["title"].startswith("Edita posts")
+
+
+def test_the_lxml_routine_reads_the_page_when_trafilatura_finds_too_little(monkeypatch):
+    monkeypatch.setattr(W, "_trafilatura_text", lambda page, base="": "short")
+    r = W.html_to_text(ARTICLE, "https://example.com/news/edita")
+    assert "EGP 21.4 billion" in r["text"]
+
+
+def test_trafilatura_can_fail_without_failing_the_fetch(monkeypatch):
+    import trafilatura
+
+    def boom(*a, **k):
+        raise RuntimeError("bad html")
+    monkeypatch.setattr(trafilatura, "extract", boom)
+    assert "EGP 21.4 billion" in W.html_to_text(ARTICLE, "https://example.com/x")["text"]
+
+
+def test_fetched_pages_are_kept_on_disk(monkeypatch):
+    n = []
+
+    def load(url):
+        n.append(url)
+        return 200, {"content-type": "text/html"}, ARTICLE.encode(), url, "plain"
+    monkeypatch.setattr(W, "_load_page", load)
+    monkeypatch.setattr(W, "_CACHE", {})
+    monkeypatch.setattr(W, "check_domain", lambda u: None)
+    a = W.fetch("https://example.com/news/edita")
+    W._CACHE.clear()                                               # a restart
+    b = W.fetch("https://example.com/news/edita")
+    assert n == ["https://example.com/news/edita"] and a["text"] == b["text"]
+    W._CACHE.clear()
+    W.fetch("https://example.com/news/edita", refresh=True)
+    assert len(n) == 2
+
+
+@pytest.mark.parametrize("q, site", [
+    ("What was Edita's revenue growth in 2025? Egyptian packaged food", "egx.com.eg"),
+    ("Saudi Aramco dividend policy and capex guidance", "saudiexchange.sa"),
+    ("Tata Motors India margin guidance for fiscal 2026", "bseindia.com"),
+    ("Siemens Germany segment revenue", "unternehmensregister.de"),
+])
+def test_company_questions_also_search_the_annual_report_and_the_local_exchange(q, site):
+    qs = W._worldwide_queries(q, [W._keywords(q)])
+    assert any("annual report" in x and "filetype:pdf" in x for x in qs)
+    assert any(f"site:{site}" in x for x in qs)
+
+
+def test_other_questions_get_no_extra_searches():
+    assert W._worldwide_queries("how does photosynthesis work", ["photosynthesis work"]) == []
+
+
+def test_a_filetype_operator_does_not_make_results_look_unrelated():
+    got = [{"title": "Edita annual report 2025", "url": "https://edita.com/ar.pdf", "snippet": "Edita Food Industries"}]
+    assert W._relevant(got, "Edita annual report filetype:pdf") == got
+
+
+# ---- deep research and the blocked-site ladder ----------------------------------------------------------------------
+def _page(url, text):
+    return {"url": url, "title": url.split("/")[-1], "text": text, "date": "2026-03-01", "status": 200}
+
+
+def test_deep_research_runs_another_round_for_an_open_sub_question(monkeypatch):
+    searched = []
+    pages = {
+        "https://edita.com/ar2025.pdf": "Edita Food Industries revenue reached EGP 21.4 billion in 2025, up 24 percent year on year, "
+                                        "with gross margin of 31 percent as wheat costs eased across the year.",
+        "https://egx.com.eg/edita-disclosure": "Edita Food Industries board proposed a dividend of EGP 0.5 per share for the year 2025, "
+                                               "to be paid to all shareholders registered after the general assembly.",
+        "https://example.com/blog": "A post about baking cakes at home with no company figures in it at all, just recipes and tips.",
+    }
+
+    def search(q, n=8, recency="", region="", site=""):
+        searched.append(q)
+        if "dividend" in q and "filetype:pdf" not in q and "site:" not in q:
+            return [{"title": "blog", "url": "https://example.com/blog", "snippet": ""}]       # round 1 finds nothing useful
+        if "dividend" in q:
+            return [{"title": "d", "url": "https://egx.com.eg/edita-disclosure", "snippet": ""}]
+        return [{"title": "ar", "url": "https://edita.com/ar2025.pdf", "snippet": ""}]
+    monkeypatch.setattr(W, "search", search)
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, pages[u]))
+    out = W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion", "Edita dividend per share 2025"], budget_s=30)
+    assert "EGP 21.4 billion" in out and "EGP 0.5 per share" in out
+    assert "2 of 2 sub-questions have an answering source" in out
+    assert any("filetype:pdf" in q for q in searched)          # the second round asked for the report itself
+
+
+def test_deep_research_names_what_is_unavailable_and_what_blocked_it(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "x", "url": "https://locked.example.com/r.pdf", "snippet": ""}])
+
+    def fetch(u, refresh=False):
+        raise W.WebError(f"HTTP 403 from {u} (the site blocks automated reading; try another source)")
+    monkeypatch.setattr(W, "fetch", fetch)
+    out = W.deep_research("Zorbex Corp backlog 2025", budget_s=30)
+    assert "Not found after" in out and "locked.example.com/r.pdf" in out and "refused automated reading" in out
+
+
+def test_deep_research_never_cites_wikipedia(monkeypatch):
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [
+        {"title": "w", "url": "https://en.wikipedia.org/wiki/Edita", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, "Edita Food Industries revenue 2025 was 21.4 billion pounds and grew 24 percent."))
+    assert "Not found" in W.deep_research("Edita revenue 2025", budget_s=20)
+
+
+def test_a_blocked_page_is_read_from_the_archive(monkeypatch):
+    html = ("<html><body><article>" + "<p>Edita revenue reached EGP 21.4 billion in 2025 with growth in every segment of the business.</p>" * 6
+            + "</article></body></html>").encode()
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    monkeypatch.setattr(W, "_browser_page", lambda url: None)
+    monkeypatch.setattr(W, "_wayback", lambda url: (url, {"content-type": "text/html"}, html))
+    monkeypatch.setattr(W, "_CACHE", {})
+    monkeypatch.setattr(W, "check_domain", lambda u: None)
+    r = W.fetch("https://locked.example.com/results")
+    assert "EGP 21.4 billion" in r["text"] and r["via"] == "archive" and "Archive" in r["note"]
+
+
+def test_a_page_nobody_can_read_still_fails_with_the_blocked_message(monkeypatch):
+    monkeypatch.setattr(W, "_load_page", lambda url: (403, {"content-type": "text/html"}, b"denied", url, "plain"))
+    monkeypatch.setattr(W, "_browser_page", lambda url: None)
+    monkeypatch.setattr(W, "_wayback", lambda url: None)
+    monkeypatch.setattr(W, "_CACHE", {})
+    monkeypatch.setattr(W, "check_domain", lambda u: None)
+    with pytest.raises(W.WebError, match="blocks automated reading"):
+        W.fetch("https://locked.example.com/other")
+
+
+def test_pdfs_are_not_cut_at_eight_megabytes():
+    assert W.PAGE_LIMIT >= 40_000_000
+
+
+def test_wikipedia_is_not_a_source_by_default(monkeypatch):
+    monkeypatch.delenv("MH_WIKIPEDIA", raising=False)
+    called = []
+    for n in NAMES:
+        monkeypatch.setattr(W, n, lambda *a, _n=n, **k: called.append(_n) or (_ for _ in ()).throw(W.WebError("HTTP 429")))
+    monkeypatch.setattr(W, "_api_backends", lambda: [])
+    monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setattr(W, "_SEARCH_CACHE", {})
+    with pytest.raises(W.WebError):
+        W.search("edita foods annual report", 4)
+    assert "_wikipedia" not in called
+    from meshpool_harness import open_data
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: [])
+    monkeypatch.setattr(W, "_edgar", lambda *a, **k: [])
+    rows, _ = W._extra_sources("Edita Food Industries revenue 2025", ["edita revenue"], True)
+    assert "_wikipedia" not in called
+
+
+def _long_pdf(path, pages=150, at=120):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    for i in range(1, pages + 1):
+        c.drawString(72, 760, f"Chairman message page {i}: we thank our people, customers and partners for the year.")
+        if i == at:
+            c.drawString(72, 700, "Consolidated income statement: revenue 21,400 million, gross profit 6,634 million, net profit 2,310 million.")
+            c.drawString(72, 680, "Revenue 2024 17,250 million; gross profit 5,170 million; net profit 1,820 million.")
+        c.showPage()
+    c.save()
+
+
+def test_the_pages_that_match_are_found_wherever_they_sit_in_a_long_pdf(tmp_path):
+    fp = tmp_path / "ar.pdf"
+    _long_pdf(fp)
+    assert 120 in W.pdf_best_pages(str(fp), W._terms("revenue gross profit net profit income statement"), k=5)
+    out = W.pdf_read_best(str(fp), W._terms("revenue gross profit net profit income statement"), k=5)
+    assert "21,400 million" in out
+
+
+def test_deep_research_reads_the_right_pages_of_a_long_report(monkeypatch, tmp_path):
+    fp = tmp_path / "ar.pdf"
+    _long_pdf(fp)
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "ar", "url": "https://edita.com/ar.pdf", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: {"url": u, "title": "ar", "date": "", "pdf_path": str(fp),
+                                                                "text": "Chairman message page 1: we thank our people, customers and partners for the year."})
+    out = W.deep_research("Edita revenue gross profit net profit income statement", budget_s=60)
+    assert "21,400 million" in out and "1 of 1 sub-questions have an answering source" in out

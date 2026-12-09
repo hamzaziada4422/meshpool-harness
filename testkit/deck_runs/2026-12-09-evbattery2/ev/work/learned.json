@@ -1,0 +1,7 @@
+[
+ "Define every term the recommendation hinges on and give it a proof page: wrong -> 'confirm our FEOC exposure first' with no page saying what FEOC is, how exposure is tested or what is at stake; right -> a page that defines the term, shows the test and sizes the $X at risk.",
+ "Keep one claim per title and do not join unrelated facts with 'the year': wrong -> 'The policy rule ends in 2027, the year planned additions peak at X GW' over a chart showing only additions; right -> one title per proven claim, with the link between the two facts shown or dropped.",
+ "Never plot part-year and full-year bars on one axis without flagging or annualising them: wrong -> 'H2 X GW' beside full-year bars, with a 'peak' claim the annualised figure contradicts; right -> all bars on the same period, or the part-year bar annualised and labelled.",
+ "Convert units before tying a chart to a claim about another quantity: wrong -> power additions in GW used to argue cell utilisation measured in TWh, with no duration assumption; right -> show the GW-to-GWh conversion and compare it with capacity and output in the same unit.",
+ "Do not read a thin long-horizon plan as a real decline, and label operator plans as plans: wrong -> 'additions halve in 2028' from a pipeline that thins at long range and whose projects typically slip; right -> 'planned additions fall to X GW; later years are less visible, and slippage of Y years is typical', with named source and as-of date."
+]

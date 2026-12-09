@@ -1,0 +1,105 @@
+#!/usr/bin/env python3
+"""Country- and sector-agnostic research bench. Run from a home network, one run at a time, with no API key:
+
+    python3 testkit/research_bench.py [--out DIR] [--limit N] [--pause S]
+
+Each question goes through web.research() in a throwaway MESHPOOL_HOME with the caches off. Per question it records the
+sources read, how many distinct sites they came from, whether the expected name or fact appears in the passages,
+latency, and which engines answered. The summary reports the hit rate (>= 2 sources and the expected terms present)
+and per-engine success. Nothing is spent: no model is called."""
+import argparse
+import json
+import os
+import statistics
+import sys
+import tempfile
+import time
+import urllib.parse
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "app"))
+
+# (country / sector, question, terms of which at least one must appear in the answer text)
+QUESTIONS = [
+    ("Egypt / food", "What was Edita Food Industries' revenue and gross margin in 2025?", ["edita"]),
+    ("Egypt / banking", "Commercial International Bank Egypt net profit and return on equity 2025", ["cib", "commercial international"]),
+    ("Saudi / energy", "Saudi Aramco 2025 dividend and capital expenditure guidance", ["aramco"]),
+    ("Saudi / retail", "Jarir Bookstore revenue growth 2025 Saudi Arabia", ["jarir"]),
+    ("UAE / real estate", "Emaar Properties 2025 revenue backlog Dubai", ["emaar"]),
+    ("India / auto", "Tata Motors India FY2026 EBITDA margin guidance", ["tata"]),
+    ("India / mid-cap", "Dixon Technologies FY2026 revenue and EBITDA margin India", ["dixon"]),
+    ("Germany / industry", "Siemens Energy fiscal 2025 order backlog Germany", ["siemens"]),
+    ("Netherlands / private", "Albron Netherlands catering company revenue employees", ["albron"]),
+    ("UK / private", "Pret A Manger UK revenue and number of shops 2025", ["pret"]),
+    ("Nigeria / consumer", "Nestle Nigeria 2025 revenue and profit", ["nestle"]),
+    ("Turkey / retail", "BIM Birlesik Magazalar 2025 revenue and store count Turkey", ["bim"]),
+    ("Brazil / mining", "Vale 2025 iron ore production guidance Brazil", ["vale"]),
+    ("Japan / auto", "Toyota Motor fiscal year 2025 operating income Japan", ["toyota"]),
+    ("Indonesia / telecom", "Telkom Indonesia 2025 revenue and capex", ["telkom"]),
+    ("Kenya / telecom", "Safaricom FY2026 service revenue Kenya M-PESA", ["safaricom"]),
+    ("Global / SaaS", "Autodesk fiscal 2026 revenue and free cash flow guidance", ["autodesk"]),
+    ("Health / non-finance", "WHO guidance on dengue vaccine recommendations 2025", ["dengue"]),
+    ("Energy / non-finance", "Global installed solar capacity added in 2025 IEA", ["solar"]),
+    ("Agriculture / non-finance", "Egypt wheat imports 2025 FAO outlook", ["wheat"]),
+    ("Tech / non-finance", "How does retrieval augmented generation reduce hallucination", ["retrieval"]),
+    ("Policy / non-finance", "EU CBAM carbon border adjustment definitive period 2026 rules", ["cbam", "carbon border"]),
+]
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--out", default="research_bench_out")
+    ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--pause", type=float, default=4.0, help="seconds between questions (engines throttle fast clients)")
+    a = ap.parse_args()
+    home = tempfile.mkdtemp(prefix="mp-research-bench-")
+    os.environ.update(MESHPOOL_HOME=home, MH_SEARCH_CACHE_S="0", MH_PAGE_CACHE_S="0")
+    from meshpool_harness import web as W
+    stats: dict[str, dict] = {}
+    real_try = W._try
+
+    def traced(name, fn, *args):
+        t0 = time.time()
+        try:
+            rows = real_try(name, fn, *args)
+            stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})
+            stats[name]["calls"] += 1
+            stats[name]["ok"] += bool(rows)
+            stats[name]["rows"] += len(rows or [])
+            stats[name]["ms"].append((time.time() - t0) * 1000)
+            return rows
+        except Exception:
+            stats.setdefault(name, {"calls": 0, "ok": 0, "rows": 0, "ms": []})["calls"] += 1
+            raise
+    W._try = traced
+    out, qs = [], QUESTIONS[: a.limit or None]
+    for i, (tag, q, terms) in enumerate(qs):
+        t0 = time.time()
+        try:
+            text = W.research(q)
+            err = ""
+        except Exception as e:  # noqa: BLE001 - a bench records, it does not stop
+            text, err = "", str(e)[:200]
+        dt = time.time() - t0
+        urls = [l.strip() for l in text.splitlines() if l.strip().startswith("http")]
+        hosts = {urllib.parse.urlparse(u).netloc.removeprefix("www.") for u in urls}
+        sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
+        found = any(t in text.lower() for t in terms)
+        out.append({"tag": tag, "question": q, "sources": sources, "sites": len(hosts), "terms_found": found,
+                    "seconds": round(dt, 1), "hit": sources >= 2 and found, "error": err, "urls": urls[:8]})
+        print(f"{i + 1:2}/{len(qs)} {'HIT ' if out[-1]['hit'] else 'MISS'} {sources} src {len(hosts)} sites {dt:5.1f}s  {tag}", flush=True)
+        time.sleep(a.pause)
+    hit = sum(o["hit"] for o in out)
+    summary = {"questions": len(out), "hits": hit, "hit_rate": round(hit / max(1, len(out)), 2),
+               "with_2_sources": sum(o["sources"] >= 2 for o in out),
+               "median_seconds": round(statistics.median(o["seconds"] for o in out), 1) if out else 0,
+               "median_sources": statistics.median(o["sources"] for o in out) if out else 0,
+               "engines": {k: {"calls": v["calls"], "answered": v["ok"], "rows": v["rows"],
+                               "median_ms": round(statistics.median(v["ms"])) if v["ms"] else None} for k, v in sorted(stats.items())}}
+    os.makedirs(a.out, exist_ok=True)
+    Path(a.out, "research_bench.json").write_text(json.dumps({"summary": summary, "questions": out}, indent=1), encoding="utf-8")
+    print(json.dumps(summary, indent=1))
+
+
+if __name__ == "__main__":
+    main()

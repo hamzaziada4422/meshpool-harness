@@ -1,0 +1,480 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "Water is never lost, yet about 4 billion people face scarcity at least a month a year",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F28",
+    "F29"
+   ],
+   "needs": "Cover with the governing thought as the title, subtitle 'The water cycle explained', dated December 2026.",
+   "dashes": [
+    "Date: December 2026 (F2)",
+    "Brief: read density, 7 slides, navy theme (F1)"
+   ],
+   "insight": "The answer is on the cover: the problem is demand and distribution, not vanishing water.",
+   "implication": "Readers start from the conclusion.",
+   "why_it_matters": "A general reader can repeat it in one sentence.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "cover"
+   },
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "The answer",
+   "section_no": "0",
+   "section_icon": "target",
+   "title": "No water is lost, but demand is 6.5 times its 1900 level and 4 billion face scarcity",
+   "archetype": "executive_summary",
+   "visual": "executive summary with big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F3",
+    "F14",
+    "F7",
+    "F25",
+    "F27",
+    "F28"
+   ],
+   "needs": "Governing thought as title; one point per section (3), in order; metrics panel with 3 figures: 3,880 km3 withdrawn in 2017; 4 billion people; 21% of rain falls on land.",
+   "dashes": [
+    "Section 1: the loop is closed and most of it runs over the sea, 398,000 of 505,000 km3 of rain falls on the ocean (F3, F14)",
+    "Section 2: freshwater is slow and stored, 69% ice and 30% groundwater, and warming shifts ice to sea (F7, F25)",
+    "Section 3: withdrawals grew from about 600 to 3,880 km3 a year and 4 billion people face scarcity at least a month a year (F27, F28)"
+   ],
+   "insight": "Scarcity is a problem of demand, location and storage, not of water disappearing.",
+   "implication": "Read the later pages as three proofs of that one claim.",
+   "why_it_matters": "It tells the reader what the water cycle does and does not guarantee.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "answer first with sizing metrics"
+   },
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "The cycle recycles water, but most of it runs over the sea, not over land",
+   "section_no": "1",
+   "section_icon": "cycle",
+   "title": "Water circulates in one closed loop of five steps, so it is reused, not used up",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F13"
+   ],
+   "needs": "A cycle with ocean as a node: evaporation and transpiration, condensation, precipitation, runoff to the sea, plus infiltration to groundwater as a side branch. A one-line definition under each step. Footnote: the sources describe no route by which water leaves the loop.",
+   "dashes": [
+    "Five linked steps: evaporation, transpiration, condensation, precipitation, runoff, usually ending at the sea (F3)",
+    "Infiltration and recharge send part of the water underground, a branch of the loop, not an exit (F4)",
+    "Evaporation is the engine: oceans supply 434,000 of about 505,000 km3 a year (F13, F14)"
+   ],
+   "insight": "Water is moved and reused; nothing in the loop makes new water or destroys it.",
+   "implication": "Scarcity cannot mean that water disappears.",
+   "why_it_matters": "It replaces the 'used up' picture with a loop the reader can follow.",
+   "exhibit": {
+    "kind": "cycle",
+    "library_kind": "cycle",
+    "chart_kind": "",
+    "why": "a loop that feeds itself"
+   },
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "1.2",
+   "section": "The cycle recycles water, but most of it runs over the sea, not over land",
+   "section_no": "1",
+   "section_icon": "map",
+   "title": "Only a fifth of the 505,000 km3 of yearly rain falls on land, where people live",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "part_whole",
+   "evidence": [
+    "F13",
+    "F14",
+    "F15",
+    "F19"
+   ],
+   "needs": "Bar of precipitation: ocean 398,000 km3, land 107,000 km3, total 505,000, with shares 79% and 21% drawn on it. Second small bar: average rainfall 990 mm global vs 715 mm land. Footnote: one-period averages, no trend shown; F19 rounds the ocean share to 78%, the calculation gives 78.8%.",
+   "dashes": [
+    "Ocean 398,000 plus land 107,000 equals 505,000 km3 of rain a year; land share 107/505 = 21.2% (F14)",
+    "Average land rainfall is 715 mm against 990 mm globally, 28% lower (F15)",
+    "Oceans also supply 434,000 km3 of evaporation, so the largest flows never touch land (F13)"
+   ],
+   "insight": "The headline global flow is mostly ocean water, so it overstates what falls where people live.",
+   "implication": "A big global total is not abundance for people.",
+   "why_it_matters": "It is the first surprise: 78% to 79% of rain falls on the ocean.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "stacked_bar",
+    "why": "parts of one whole with a land share highlight"
+   },
+   "_viz": {
+    "intent": "part_whole",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "2.1",
+   "section": "Air water turns over in days, but ice and groundwater hold most freshwater",
+   "section_no": "2",
+   "section_icon": "ice",
+   "title": "Air water turns over in about 9 days, yet 99% of freshwater sits in ice and groundwater",
+   "archetype": "grid",
+   "visual": "big numbers page",
+   "intent": "part_whole",
+   "evidence": [
+    "F16",
+    "F17",
+    "F7",
+    "F6"
+   ],
+   "needs": "Doughnut of freshwater: glaciers and snow 69%, groundwater 30%, lakes, rivers, air and living things 1%. Side blocks: fast air store (9 days) against slow stores. Footnote: oceans hold 96% of all water but are salt water, excluded from the freshwater split.",
+   "dashes": [
+    "Freshwater: 69% in glaciers and permanent snow, 30% in groundwater, 1% in lakes, rivers, atmosphere and biota (F7)",
+    "Atmospheric residence time is about 9 days, and 9 to 10 days in the troposphere (F16, F17)",
+    "Oceans hold 96% of all water on Earth (F6)"
+   ],
+   "insight": "Rain is frequent, but the freshwater people can store sits mostly in slow stores, so the quickly renewed share is small.",
+   "implication": "Frequent rain does not guarantee reliable supply; how slow stores are used matters.",
+   "why_it_matters": "It explains why a fast cycle can still leave places short.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "doughnut",
+    "why": "shares of one whole with the 1% fast share called out"
+   },
+   "_viz": {
+    "intent": "part_whole",
+    "intent_from": "storyline",
+    "form": "big_numbers",
+    "pattern": "numbers:hero",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "big numbers page",
+    "confidence": 0.7,
+    "why": [
+     "part_whole fits big numbers page (0.30)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "part_whole fits a bar (0.60), shown as one big chart across the page"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "part_whole fits a bar (0.60), shown as chart with an argument in cards (the storyline's own choice)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "Air water turns over in days, but ice and groundwater hold most freshwater",
+   "section_no": "2",
+   "section_icon": "thermometer",
+   "title": "Ice is shifting to the ocean: sea-level rise ran 2.8 times faster in 2006-2018 than 1901-1971",
+   "archetype": "grid",
+   "visual": "chart with 2-3 big figures",
+   "intent": "growth",
+   "evidence": [
+    "F7",
+    "F20",
+    "F22",
+    "F23",
+    "F25",
+    "F9"
+   ],
+   "needs": "Two charts side by side. Left: Greenland ice loss, 187 Gt/yr (2000-2010) vs 286 Gt/yr (2010-2018). Right: sea-level rise, 1.3 mm/yr (1901-1971), 1.9 (1971-2006), 3.7 (2006-2018), with a 2.8x arrow. Panel text: surface temperature 1.09 C above 1850-1900 (2011-2020); about 20 cm of rise since 1901. Footnote: the sources do not tie each rate to the temperature figure; the IPCC summary covers droughts and floods without figures here, so no rainfall claim is made.",
+   "dashes": [
+    "Greenland ice loss averaged about 187 Gt/yr in 2000-2010 and 286 Gt/yr in 2010-2018 (F25)",
+    "Sea-level rise: 1.3, 1.9 and 3.7 mm/yr across three periods, each faster; 3.7/1.3 is about 2.8 times (F23)",
+    "About 20 cm of total rise since 1901, with 2011-2020 temperature 1.09 C above 1850-1900 (F22, F20)"
+   ],
+   "insight": "Warming moves water from ice, which holds 69% of freshwater, into the ocean; location changes, the total does not.",
+   "implication": "The visible effect is sea level. The sources do not show that ice melt cuts the supply people draw on.",
+   "why_it_matters": "It shows the cycle is being redistributed, not drained.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "change over time in two measures"
+   },
+   "_viz": {
+    "intent": "growth",
+    "intent_from": "storyline",
+    "form": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "kind": "column",
+    "annotations": [
+     "cagr",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "chart with 2-3 big figures",
+    "confidence": 0.7,
+    "why": [
+     "growth fits a column (0.95), shown as chart with 2-3 big figures (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart with a growth-rate arrow",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "growth fits a column (0.95), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "line",
+      "annotations": [
+       "cagr",
+       "value_line"
+      ],
+      "label": "Line chart with a growth-rate arrow",
+      "visual": "chart_panel/line",
+      "pattern": "chart:2/3+panel",
+      "arch": "line_trend",
+      "why": "growth fits a line (0.80), shown as chart with its takeaway beside it"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "chart",
+     "stats"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Demand grew 6.5 times, so 4 billion people now face scarcity",
+   "section_no": "3",
+   "section_icon": "people",
+   "title": "Withdrawals are about 6.5 times their 1900 level, leaving 4 billion people short for a month a year",
+   "archetype": "layout",
+   "visual": "built-in layout (kpi metrics)",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F27",
+    "F28",
+    "F29",
+    "F31",
+    "F33"
+   ],
+   "needs": "Column chart of withdrawals, about 600 km3 (1900) vs 3,880 km3 (2017), with a 6.5x arrow (3,880/600). Big numbers: 4 billion people, nearly two-thirds of the world, face severe scarcity at least a month a year; half a billion all year. Projection tile: by 2050 more than half the world's people may live in water-stressed areas, labelled a projection. Footnote: another source gives 2.7 billion because it uses a different definition; sources differ on definition and date, not direction.",
+   "dashes": [
+    "Withdrawals rose from about 600 km3 in 1900 to 3,880 km3 in 2017, 6.5 times (F27)",
+    "About 4 billion people, nearly two-thirds of the world, face severe scarcity at least one month a year; half a billion all year (F28, F29)",
+    "Projection, not measurement: by 2050 more than half the world's people may live in water-stressed areas (F33)"
+   ],
+   "insight": "The pressure on people comes from demand and uneven access to a conserved supply, not from vanishing water.",
+   "implication": "Water is a demand and distribution problem, so where and how much is used matters more than the global total.",
+   "why_it_matters": "It connects the loop to the reader's own water.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "column",
+    "why": "change over time with a multiple, plus headline numbers"
+   },
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": "layout:kpi_metrics",
+    "pattern": "layout:kpi_metrics",
+    "kind": null,
+    "annotations": [],
+    "layout": "544fe5",
+    "label": "built-in layout (kpi metrics)",
+    "confidence": 0.4,
+    "why": [
+     "headline_numbers fits built-in layout (kpi metrics) (0.80)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "big_numbers",
+      "kind": null,
+      "annotations": [],
+      "label": "Big numbers page",
+      "visual": "big_numbers",
+      "pattern": "numbers:hero",
+      "arch": "grid",
+      "why": "headline_numbers fits big numbers page (0.90) (the storyline's own choice)"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "cagr",
+       "highlight"
+      ],
+      "label": "Column chart with a growth-rate arrow",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "headline_numbers fits a column (0.30), shown as chart with its takeaway beside it"
+     }
+    ]
+   },
+   "layout": "544fe5"
+  }
+ ]
+}

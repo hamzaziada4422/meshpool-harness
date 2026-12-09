@@ -1,0 +1,1184 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 7.0,
+    "proof": 5.33,
+    "visuals": 6.0,
+    "craft": 6.33,
+    "language": 7.0
+   },
+   "overall": 6.25,
+   "calibrated": 6.25,
+   "verdict": "revise",
+   "headline": "The answer is right and up front, but the deck never prices Pirelli, never sizes the contract it recommends, and several pages prove something other than their title.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "storyline (slides 2, 9, 10, 11)",
+     "issue": "The board asked what Ferrari would have to pay. No page shows a Pirelli equity value, net debt, enterprise value, EBITDA multiple or walk-away price. Slide 10 says 'Any premium above 11.5% pays more than Pirelli's 52-week high, so the walk-away is standalone value with no synergy credit', but never states that standalone value. Slide 2 then says 'the answer does not hinge on price'. The recommendation is asserted, not derived.",
+     "fix": "Add one valuation page built from Pirelli's filed numbers: price in EUR with venue and close date, shares outstanding, net debt, equity value plus net debt = EV, EV/EBITDA, the premium, and a walk-away price (standalone plus a stated share of synergies). Show it against Ferrari's own market cap and margin. If it cannot be built, say so on the recommendation page as one line of stated risk.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 2, KPI cards '$72.7B' and 'EUR 3.5B Buyback to 2030 about 5.7% of market cap'",
+     "issue": "Market cap is price x 177,278,893 shares, the source line's basis, with no treasury-share adjustment or share-count date. The card mixes USD market cap with EUR debt and a EUR buyback. The 5.7% only works at an FX rate the page never gives. (3.5 / 72.7 is 4.8% without conversion.)",
+     "fix": "Restate market cap on shares outstanding net of treasury, with the date. Give EURUSD and its date on the page. Show the buyback % on that basis, or quote everything in EUR with the Milan close.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 2 and 3, 'without risking the multiple'",
+     "issue": "The thesis rests on protecting Ferrari's multiple, but no page shows Ferrari's multiple, its margin, or Pirelli's margin beside it. 'Risking the multiple' is never evidenced.",
+     "fix": "Add one comparison (Ferrari EBITDA margin and EV/EBITDA against Pirelli's) on slide 3 or the valuation page. Put it in the so-what as the number that shows dilution.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, chart and title",
+     "issue": "Title: 'Ferrari earns on scarcity, not volume'. The chart shows Pirelli's revenue split (79/21 and 82/18), which says nothing about Ferrari's scarcity. The claim 'the other 21% ... is volume Ferrari's model never uses' is asserted. 'Guidance was raised ... without any tyre input' is a non-sequitur. The four icons are decoration.",
+     "fix": "Retitle to what the chart proves, or swap the exhibit for Ferrari's own evidence (shipments against the cap, mix and personalization share of growth). Keep the Pirelli split as a small side panel. Cut the guidance bullet. Make 79% the large hero number and drop the icons.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 4 and 5, recommended contract",
+     "issue": "The deck rejects ownership on neutrality but rates the recommended contract only 'Medium: rivals may contest priority'. Its cost is 'Development spend' with no figure. There is no fallback if Pirelli refuses. Slide 4's proof is a list of what Ferrari's clients buy, plus three KPI cards (6 models, 1st electric, 2 reveal phases) that do not show that a contract delivers performance.",
+     "fix": "On slide 5 add a cost line for the contract (a figure, or a research request) and a refusal case: what Ferrari does if Pirelli declines exclusivity. On slide 4 replace the KPI cards with evidence that co-development works (existing Ferrari-Pirelli arrangement, precedent contract terms). Change the third column from 'what ownership adds' to benefits ownership gives that a contract cannot.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5, title and 'Rival revenue at risk: Gate: size from Pirelli's filing'",
+     "issue": "The title concedes missing evidence: 'must be sized before any equity route'. The gap is also something Pirelli's public filing can fill, so deferring it is weak. The right column does not support the table: the cost-cap bullet ('EUR 199 M chassis, $130 M power units') has no link to tyres and mixes currencies, and 'Ferrari expects lower F1 costs from second place, so racing is no reason to spend capital' is a non-sequitur.",
+     "fix": "Retitle: 'Owning the tyre supplier to Ferrari's rivals and the F1 grid puts Ferrari in conflict with its own customers.' Pull the rival-customer share from Pirelli's filing and show it. Delete the cost-cap and 'second place' bullets, or tie each to tyres with a number.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, chart",
+     "issue": "The title is about buying Sinochem's stake, but the chart shows only Camfin/MTP at 26.2% against a 29.9% ceiling. Sinochem's stake, the number the title is about, appears nowhere. Two bars carry little, and the 3-point gap is not the point. The page also repeats the 26.2%/29.9% from slide 2.",
+     "fix": "Plot Sinochem's stake against Camfin/MTP's from the filings (ask research if it is not in the facts). Label what each holder can do under the 2023 decree. If the figure cannot be found, replace the chart with a three-row table of rights: who nominates the board, who has a veto, who needs a review.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slides 3, 5 and 6 (icons and dead space)",
+     "issue": "Slide 5 uses the same dollar-note icon for two different points. Slide 3 has four unrelated icons that carry no meaning. Slide 4 shades all three table rows peach with no key. Slide 5 and slide 6 leave a blank band between the content and the so-what. On slide 5 the table sits narrow on the left with an unaligned right column.",
+     "fix": "Drop the decorative icons or give each one a single meaning. Shade only the recommended row, as slide 2 does. Resize the exhibits to fill the page down to the so-what box and align the table with the right panel's top edge.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 6, 7, 8 against slide 2",
+     "issue": "Three pages (6, 7, 8) re-argue the consent point already summarised in the slide 2 table, for a route the deck rejects. Slide 2's so-what ('the answer does not hinge on price; consent binds first') sits oddly beside four later pages on price and funding. The deck says price does not matter, then spends pages on it.",
+     "fix": "Merge 7 and 8 into one consent page with a single reconciled list per route (the four consents for the full bid, Camfin and Rome for the minority stake, Pirelli only for the contract). Reword the slide 2 so-what to: 'consent decides first; price confirms it'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 13 (from outline)",
+     "issue": "The three gates have named owners and test points, but I cannot see a current value beside each threshold. House rule: a gate table needs the current value, source, owner and test date.",
+     "fix": "For each gate, show the threshold, today's value with source and date, the owner, and the test date. Do not write 'not yet sourced' for figures that sit in filings.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 14 title: 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates'",
+     "issue": "The machine flag calls this a description of the data. I disagree: it does say what to do. The wording is the problem: 'dated-by-trigger' is jargon, and the steps have triggers but no owners or calendar dates.",
+     "fix": "Retitle: 'Open contract talks with Pirelli this quarter; revisit a minority stake only if three gates pass.' Give each step an owner and a date or an explicit trigger.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slides 2 and 15, machine flags",
+     "issue": "The machine flags 'no thesis up front' (slide 2) and 'no recommendation' (slide 15). I reject both as blocking. The cover title and slide 2 title give the answer, and slide 15 titles itself 'sign the contract route, keep the equity routes behind gates and keep returning cash'. Slide 2 is a good summary but is not one point per argument, and slide 15 must show the two or three carrying numbers as large figures.",
+     "fix": "Keep slide 2 as the answer page. On slide 15 put the carrying numbers large (for example the premium cap and the contract cost once found) above the owner-and-date list. Every number on the close must be argued earlier.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1, accent bar",
+     "issue": "The orange rule starts left of the title text and sits tight under the second line, touching the descenders of 'tyre access'. The contents list uses five section names, but no later slide carries section markers.",
+     "fix": "Align the rule's left edge with the title and add spacing above it. Add section tags to slides or drop the contents list.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 4 title: 'co-\\ndevelopment'",
+     "issue": "The title breaks at the hyphen in 'co-development'. Slide 5's amounts read 'EUR 199 M' and '$130 M', with spaces and mixed currencies.",
+     "fix": "Shorten the title or use a non-breaking hyphen. Write 'EUR 199M' and convert or label USD consistently.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "slide 10",
+     "issue": "The board asked what Ferrari would have to pay. The page gives no enterprise value, net debt, share count, peer multiple or precedent. The 'Walk-away rule' bullets describe a method ('price x diluted shares plus net debt gives enterprise value, set against named tyre peers') that is never run. The only cap shown is 'bid nothing above $6.98', which is the 52-week high, a trading reference and not a standalone value. The title calls the walk-away 'standalone value', but no standalone value is on the page.",
+     "fix": "Run the method from Pirelli's filed numbers: shares outstanding net of treasury, net debt, EBITDA, then equity value plus net debt = EV and EV/EBITDA against named peers. Put the resulting cap per share in EUR on the page. If the filings cannot be sourced in time, retitle the page 'The 52-week high of EUR X is a trading reference, not a walk-away price' and state what research will set the cap.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 10",
+     "issue": "Pirelli (PIRC.MI) is quoted in dollars, 'in dollars as published; no conversion made', next to Ferrari at $410.25. Pirelli trades in euros in Milan. The two closes are also a day apart: 'Ferrari (8 Dec 2026)' and 'Pirelli (7 Dec 2026)'.",
+     "fix": "Show Pirelli in EUR at the Milan close, with date. Show the USD equivalent only with the EURUSD rate and date. Put both closes on the same date.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 10",
+     "issue": "The title's key number, 11.5%, and the 52-week high of $6.98 are not on the chart. The bars show +10%, +20% and +30% with no reference line. The reader cannot see which bars cross the ceiling. The orange and navy colours are unexplained.",
+     "fix": "Add a dashed horizontal line at the 52-week high labelled '52-week high 6.98', and a marker for the 11.5% break-even. Colour bars below the line one colour and bars above it another. Drop the Ferrari row of the table, which does not serve the title.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 10",
+     "issue": "The logic is weak. A control premium is by definition above the market price, so exceeding the 52-week high does not show that a bid 'pays for value the market has never priced'. 'The verdict stands at any price' and 'until the cap is set' both hedge. The three decorative icons (pie, diamond, tag) mean nothing.",
+     "fix": "Make the so-what: 'A normal 20-30% premium puts the offer 8-17% above the 52-week high, so synergies would have to fund it, and none is evidenced.' Use only figures already in the chart. Cut the 'verdict stands at any price' line and the icons.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 11",
+     "issue": "The page tests $1B, $2B and $5B tickets that are 'illustrative, not a Pirelli price'. The real bid is not sized. The closing 'no ticket size is justified yet' concedes the missing analysis. Interest uses the US 10-year Treasury at 5.00% for a company with EUR debt. The 177.3M share count does not say whether it is net of treasury shares. The chart and table show the same data twice.",
+     "fix": "Replace the illustrative tickets with Pirelli's actual equity value and EV at 0%, 20% and 30% premium, once sourced. Use a euro cost of debt and state the share basis ('177.3M outstanding, net of X treasury, date'). Keep one exhibit for dilution and let the table carry the interest. Add % to the bar labels.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 12",
+     "issue": "The risk register leaves out the recommended route's own failure risk: Pirelli refuses the contract or the terms. It also leaves out the contract's rival-customer exposure and its unpriced development spend. Slide 8 rates the contract 'Medium: exclusivity window' with 'Development spend' and no figure. The deck rejects ownership on neutrality and holds the contract to a softer test. The mitigation 'Size rival revenue first' is a to-do, not a mitigation.",
+     "fix": "Add a row 'Pirelli refuses or dilutes the development agreement', rated and ranked, with the fallback (minority stake gate, or do nothing). Rate the contract's neutrality exposure by the same test as the equity routes. Give a development-spend cost, or ask research for one. Rewrite the mitigations as actions with owners.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 12",
+     "issue": "The title covers only risk 4, the tariff and dollar. The page is a four-row register led by two High risks. 'Already thin the headroom' is asserted with no size. The tariff cards give 15%, 28% and 1.1750 and no effect on Ferrari's earnings or deal capacity.",
+     "fix": "Retitle: 'Two High risks, consent and rival neutrality, sit outside Ferrari's control; tariff and funding only narrow the headroom'. Move the tariff cards into row 4 as evidence, or size the effect (revenue exposed in EUR, USD move) before claiming thin headroom.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 9",
+     "issue": "The title joins two unrelated facts, debt structure and the voting block, with 'and'. 'Little room for a leveraged purchase' is asserted. The page shows gross debt only, with no cash, net debt, EBITDA or leverage ratio. Debt includes financial services debt, so it may overstate the industrial burden. The chart plots 1,557 and 1,327 as if reported, though the source line says the split is an 'approximation'.",
+     "fix": "Split the claim: title 'Ferrari's EUR 2,884M of debt, 54% floating, leaves little room for a leveraged purchase', with the voting block on its own line or page. Add net debt/EBITDA from the 20-F. Label the chart 'illustrative: 54% applied to total debt'. Replace the meaningless dot icon, which has no meaning.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7",
+     "issue": "The chevron row restates the table. It is a sequence (Approach, Golden power, Antitrust, Offer), but 'Offer' is not a consent and 'Approach' is not an approval. The alternating navy and grey has no key. The sub-labels ('Sinochem and Camfin', 'Rome review') sit left-aligned under the chevrons, not centred. The 'In Ferrari's hands' column says 'No' four times, so it carries no information. The 'Evidence' cell for Camfin ('Holds 26.2%, may go to 29.9%') does not show why Camfin is a consent holder.",
+     "fix": "Delete the chevrons, or make them a true timeline with elapsed time if the sources give it. Delete the repeating column and say 'none of the four is in Ferrari's hands' in the title or so-what. Give the Camfin row evidence of its governance role, in line with slide 6.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 8",
+     "issue": "The so-what says the contract 'carries the lowest exposure', but 'Do nothing' is rated 'Low: no change'. The full-acquisition row says control is 'Shared with Camfin' while slide 6 argues a bid would not buy control. The title phrase 'keeps rivals as Pirelli customers' is unclear.",
+     "fix": "Say 'lowest exposure of the routes that secure access'. Set the full-acquisition control cell to 'None or minority-like, per slide 6'. Replace the title's last clause with 'and leaves Ferrari's rivals as Pirelli's customers'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline",
+     "issue": "The answer is on the cover and slide 2, and the flow runs access, neutrality, consents, funding, risks, gates, ask. Two of the three machine checks are wrong. Slide 2's title is the answer and slide 15's title is the recommendation, so I do not confirm them as blocking. Slide 14's title, 'Four dated-by-trigger steps open the contract route now...', is jargon that does not say why the steps matter. Several titles concede missing analysis: slide 5 'must be sized before any equity route', slide 11 'no ticket size is justified yet'. The house lessons say to fold a gap into a caveat or gate, not into a title.",
+     "fix": "Retitle slide 14: 'Sign the contract route in the next [period]; revisit equity only if three gates pass'. Add dates from the facts, or say 'trigger-based' in plain words. Rewrite slides 5 and 11 as claims, with the gap as a one-line caveat.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 13, 'Today' column",
+     "issue": "The gate table shows 'Evidenced: nil', 'Unsized' and 'Neither given' as current values. Rival revenue share is in Pirelli's filings, so 'Unsized' is a research gap passed off as a gate. The walk-away rests on a number the deck has not pulled. The threshold for gate 1 ('Evidenced synergy exceeds premium paid') has no figure either.",
+     "fix": "Pull rival revenue share from Pirelli's 2025 filing and put it in 'Today' with source and date. State gate 1 as a number: the synergy needed to cover the premium. If the figure cannot be found, say so once as a caveat on slide 15, not as a table cell.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 14, and slides 13 and 15",
+     "issue": "The recommended option is held to a lower standard than the options rejected. Slides 5 and 8 reject ownership on neutrality and rival exposure. The exclusive-window contract is then recommended with no annual cost, no neutrality or rival-customer rating, and no fallback if Pirelli refuses. The footer of slide 8 admits Pirelli's approval is needed.",
+     "fix": "Add a row or callout on slide 14 with the contract's cost range and its neutrality rating. Add 'If Pirelli refuses: [fallback]'. Use only figures already in the material, or request them.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 14, chevron row and table",
+     "issue": "The chevrons alternate navy and grey with no key. Their captions repeat the table. The steps do not match the rows: 'Approve' has no row, and 'Size' covers two rows. A blank band separates chevrons from table. The fourth chevron runs past the table's right edge.",
+     "fix": "Delete the chevrons and number the table rows 1-4. Or keep them with one colour, labels that match the rows exactly, and edges aligned to the table. Close the gap.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 14 title: 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates'",
+     "issue": "'Dated-by-trigger' is jargon, and the footer admits 'triggers are sequence points, not calendar dates'. The brief wants dates, and none appear. The title describes the page and does not give the insight.",
+     "fix": "Retitle: 'Approve talks today: three CFO and CEO checks follow before any equity step'. Add target months for steps 2-4, or flag the missing dates as a board decision.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 15, 'Why the answer holds' first row: 'Pirelli's standalone value, premium and walk-away cap come from its filed net debt, EBITDA and share count (slide 10)'",
+     "issue": "The close describes where the walk-away number comes from and never shows it. The page that should carry the ask has no price figure. Row 2 also introduces '5.00% ten-year yield' as a new number, and the 1.4% dilution figure mixes a USD share price with a EUR buyback and gives no FX rate.",
+     "fix": "Put the walk-away cap, in EUR a share, in the big-figure row in place of '4 consents', which can drop to a bullet. Give the FX rate and date wherever 1.4% or 2.44M shares appear. Make sure the 5.00% yield is on slide 11.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 15, icon column",
+     "issue": "The four icons (diamond, card, dot, tick) have no shared meaning. The bare dot looks like a missing icon. They are decoration.",
+     "fix": "Delete the icons, or replace them with numbers 1-4 matching the cards.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 13, space between table and 'So what' bar; title",
+     "issue": "A dead band of about 100px sits under the table. The title wraps and leaves 'point' orphaned. The title promises a 'named owner', but the owners are roles ('CFO', 'CEO').",
+     "fix": "Shorten the title to 'A minority stake is worth revisiting only if three gates pass'. Use the freed space for the 'Today' evidence and sources, or tighten the layout. Add owner names, or drop 'named' from the title.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 13, hero cards",
+     "issue": "The three hero cards (11.5%, EUR 3.5B, 26.2%) do not map to the three gates. The '7 Dec 2026 close' date is unexplained. The 11.5% premium is not used in any gate.",
+     "fix": "Use cards that mirror the gates: synergy needed, rival revenue share, and the two consents. Or cut the cards and let the table lead.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 15 title: 'What this means: sign the contract route...'",
+     "issue": "The 'What this means:' prefix is filler. 'Sign the contract route' is awkward.",
+     "fix": "Retitle: 'Approve contract talks now, hold equity behind three gates and keep the EUR 3.5B buyback'.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What share of Pirelli's 2025 revenue comes from Ferrari and from rival marques, per its filing?",
+     "why": "Gate 2 and the rival-customer risk are unsized. Without it, the neutrality argument and the walk-away are asserted, not derived."
+    },
+    {
+     "question": "Pirelli's filed net debt, EBITDA and share count (net of treasury), and the EUR close with venue and date.",
+     "why": "Slide 15 points to a walk-away cap derived from these. The cap has to be shown, with enterprise value and the implied multiple."
+    },
+    {
+     "question": "What would an exclusive-window development agreement cost per year, and what is Pirelli's likely reaction? What is the fallback if it refuses?",
+     "why": "The recommended option has no cost or refusal case, which fails the same-objection test used on the alternatives."
+    },
+    {
+     "question": "The EURUSD rate and date behind Ferrari's USD share price, used for the 1.4% dilution figure and the market-cap basis.",
+     "why": "EUR and USD figures sit side by side with no conversion."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 3,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 5.67,
+    "consistency": 5.33,
+    "sourcing": 5.67,
+    "rigour": 4.0,
+    "honesty": 6.0,
+    "polish": 6.0
+   },
+   "overall": 5.35,
+   "calibrated": 5.35,
+   "verdict": "revise",
+   "headline": "The walk-away call is plausible and the consent logic is well built, but the deck never prices Pirelli, mixes USD and EUR without an FX rate, and rests its contract recommendation on an unpriced, untested counterparty, so it goes back.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "research",
+     "where": "storyline (slides 2-15 outline)",
+     "issue": "The question asks what Ferrari would have to pay. No page I can see, and no title in the outline, gives Pirelli's net debt, enterprise value, EBITDA multiple, peer multiples or precedent transactions. Slide 2 says 'the answer does not hinge on price'. Slide 10 anchors on 'Any premium above 11.5% pays more than Pirelli's 52-week high', which is a trading reference, not a walk-away derived from standalone value plus a share of synergies. Pirelli's filings are public.",
+     "fix": "Add one valuation page: Pirelli equity value on a stated share count and EUR price at the Milan close, plus net debt = EV, and EV/EBITDA against at least three peers and any dated precedents. State the walk-away cap as standalone value plus a stated share of synergies, and rewrite the slide 2 so-what to say that.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 2, KPI tile 1 and source line",
+     "issue": "'$72.7B ... Market cap = $410.25 x 177,278,893 shares'. The share basis and date are not stated, and treasury shares are not deducted. Ferrari also trades in Milan in EUR, and this USD figure sits beside EUR debt and a EUR buyback.",
+     "fix": "Recompute on shares outstanding net of treasury, with the basis and date stated. Show the EUR market cap at the Milan close and the USD figure at a stated EURUSD rate and date.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 2, tile 3: 'EUR 3.5B Buyback to 2030 about 5.7% of market cap'",
+     "issue": "EUR 3.5B is divided by a USD market cap. At face value 3.5 / 72.7 = 4.8%. 5.7% only works at an implied EURUSD of about 1.18, which is never stated.",
+     "fix": "State the FX rate and date, or compute the ratio in EUR on a EUR market cap. Tie the percentage to the same share basis as tile 1.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "research",
+     "where": "slide 2, tile 2: 'EUR 2,884 M ... 31 Dec 2025'",
+     "issue": "The deck is dated December 2026 and cites Q3 2026 results on slide 3, yet the debt figure is eleven months old. A committee will ask for the latest balance sheet. Slide 9 builds its leverage argument on the same number.",
+     "fix": "Update debt, floating share and undrawn lines to the Q3 2026 balance sheet, or label the figure 'latest audited, FY2025' and say why no later figure is used.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, title and left chart",
+     "issue": "The title is about Ferrari's scarcity, but the chart is Pirelli's segment mix: 79/21 for FY2025 and 82/18 for Q1 2026. It proves nothing about Ferrari. Two different period types and measures (FY revenue and Q1 net sales) share one axis. 'High value segment' is Pirelli's own label, not Ferrari's premium niche, so 'the other 21% is volume Ferrari's model never uses' is an unproven inference. There is no Ferrari figure at all (shipments against the cap, personalization share of revenue, margin).",
+     "fix": "Put a Ferrari exhibit beside or in place of the chart, using only figures already sourced (mix and personalization contribution, deliveries against the cap, Ferrari margin against Pirelli's 16.0%). Label the Pirelli segment as Pirelli's definition and split FY and Q1 into separate bars or footnote the basis.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, third point: 'Guidance was raised on revenue, EBITDA, EPS and industrial free cash flow without any tyre input'",
+     "issue": "This is a non sequitur. A guidance raise without a tyre mention does not show that tyres add nothing. It reads as padding.",
+     "fix": "Delete it, or replace it with a sourced statement of Ferrari's sensitivity to tyre cost or supply.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, right-hand icons",
+     "issue": "The icons do not match their points: a graduation cap for the delivery cap, a compass for guidance, a diamond for the premium segment. Icons should carry meaning.",
+     "fix": "Use fitting glyphs (a cap/limit or gauge, a trend line, a split-segment mark) or remove the icons.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, tiles '6 new models', '1st full electric Ferrari', '2 Luce reveal phases'",
+     "issue": "These are product-launch facts, not evidence for the title 'co-development contracts deliver without ownership'. The page asserts that a contract can lock in joint development and an exclusive window, with no evidence that Pirelli would agree and no existing Ferrari-Pirelli terms. The so-what about 'the Luce's tyre needs' is not supported by any figure.",
+     "fix": "Replace the tiles with the evidence that a contract works: the term and scope of the current Ferrari-Pirelli relationship, the cost of the expanded agreement (EUR figure or a range sourced from filings), and what happens if Pirelli refuses. Keep one line on the Luce.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5, table and title",
+     "issue": "The title concedes missing evidence ('must be sized') and the table repeats it: 'Rival revenue at risk: Gate: size from Pirelli's filing'. The recommended contract is rated 'Medium' on F1 neutrality ('rivals may contest priority') and its cost is 'Development spend', unpriced. There is no refusal case. The recommended option is not held to the standard used to reject ownership.",
+     "fix": "Give a figure for rival-customer revenue from Pirelli's filing, or state that it is not disclosed. Size the development spend in EUR. Add a row for 'Pirelli refuses exclusivity: fallback'. Retitle to the finding, for example 'Ownership rates High on F1 neutrality and rival-customer risk; the contract rates Medium and Low'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 5, right panel: 'about EUR 199 M chassis, $130 M power units'",
+     "issue": "Currencies are mixed within one cap (EUR and USD) with no FX rate. The third point, 'Ferrari expects lower F1 costs from second place, so racing is no reason to spend capital', is a non sequitur. Both points use the same $ icon for different ideas. The source line cites 'brief' as a source.",
+     "fix": "Show the cap in one currency with the FX rate and date. Cut or rewrite the third point. Use a distinct icon for each point. Replace 'brief' with the primary source (FIA regulation or Pirelli filing).",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, chart and title",
+     "issue": "The title is about buying Sinochem's stake, but the chart shows only Camfin's 26.2% and 29.9%. Sinochem's stake size and the sale terms, the numbers that frame the question, appear nowhere. 'Sit above any holding' overstates. 'A foreign buyer ... faces a fresh golden power review' is asserted, although Ferrari N.V. is an EU-incorporated issuer. The two-bar chart adds nothing beyond the text.",
+     "fix": "Plot the Pirelli shareholder register (Sinochem, Camfin/MTP, others, with date) so the title's subject is on the chart. Source the golden power point to a legal reference that covers an EU acquirer, or soften it. Say plainly that Sinochem's exact stake is not public if that is the case.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 2 route C vs slide 6",
+     "issue": "Slide 2 says full-bid control is 'Shared with Camfin, bounded by Rome'. Slide 6 says Camfin 'runs Pirelli whatever Sinochem holds'. Slide 6 also analyses buying Sinochem's block, while route C is a full bid to all holders. The deck does not say what a tender offer for 100% would deliver or why it fails.",
+     "fix": "Define route C once, as a full public offer, and say what control it would deliver and what each consent can block. Use one description of Camfin's role on both pages.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4 table, slide 2 table",
+     "issue": "On slide 4 the whole body is shaded peach with no legend, and the rows have no differentiation. On slide 2 the peach row marks the recommended route, which is a valid use, but the shading on slide 4 has no stated meaning.",
+     "fix": "Shade only the column or row that carries a message, and add a one-line key. Keep peach for 'recommended' throughout.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 14 (machine check partly agreed) and slide 15",
+     "issue": "Slide 14's title, 'Four dated-by-trigger steps open the contract route now...', is jargon and half-describes the page, though it does carry an action. I do not accept the slide 15 machine flag as written: its title carries a recommendation ('sign the contract route, keep the equity routes behind gates and keep returning cash'). I cannot see the bodies. The house rule is that the close shows the two or three carrying numbers as large figures, and that every figure is argued earlier.",
+     "fix": "Retitle slide 14 to the outcome, for example 'Sign the contract route by [trigger]; the equity routes stay closed until three gates pass'. On slide 15 show the three numbers that carry the ask (walk-away cap, contract cost, buyback) as large figures above an owner-and-date list. Add nothing that no earlier page argues.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 10",
+     "issue": "The title says 'the walk-away is standalone value with no synergy credit', but the page contains no standalone value. There is no Pirelli share count, net debt, EV, EBITDA multiple, peer set or precedent. The rule box only describes the method ('price x diluted shares plus net debt gives enterprise value, set against named tyre peers and dated precedents') and shows none of it. The operative cap, 'bid nothing above $6.98', is the 52-week high, a trading reference and not a standalone valuation. The same box says 'The verdict stands at any price, because consents bind first', which undercuts a walk-away price built on valuation.",
+     "fix": "Build the valuation from Pirelli's 2025 filings: shares outstanding net of treasury with date, net debt, EBITDA, EV and implied multiple, set against at least three named tyre or auto-supplier peers and dated precedents. Then state 'standalone EUR X per share plus Y% of evidenced synergies (nil) = cap'. If that cannot be done, retitle the page 'trading reference, not valuation' and ask research for the filings. Do not call $6.98 a walk-away price.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 12 vs slide 8",
+     "issue": "Slide 12 says 'only the contract route avoids both' High risks, and the register ranks rival dual-sourcing and F1 neutrality as High with mitigation 'Contract route needs no bid'. Slide 8 rates the recommended supply agreement 'Medium: exclusivity window' on that same neutrality exposure. Slide 8's so-what says the contract 'carries the lowest exposure', yet 'Do nothing' is rated 'Low: no change' on the same page. The recommended route is also missing from the register: there is no row for Pirelli refusing, or for the cost of the exclusivity window.",
+     "fix": "Use one rating for the contract route's neutrality exposure on both pages, with the reason. Change slide 8's so-what to 'lowest exposure of the routes that secure access'. Add a register row 'Pirelli refuses or reprices the exclusivity window' with its rating, evidence, mitigation and fallback (for example, the minority-stake gate on slide 13).",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 8, Capital column",
+     "issue": "The recommended route's cost is 'Development spend' with no figure, while the rejected routes are rejected on cost and exposure. The 'Joint venture' row (consent 'Pirelli, Rome'; verdict 'Adds structure, no gain') has no evidence for either claim. 'Full acquisition' control is 'Shared with Camfin', which sits oddly with slide 6's 'would not buy control'.",
+     "fix": "Give an order-of-magnitude cost for the development agreement and its basis, or mark it as an estimate to be sourced. Say why Rome is a JV consent. Change the full-acquisition control cell to 'None effective: Camfin/MTP sets operations', to match slide 6.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 9, title and KPI card 3",
+     "issue": "The title says 'two anchor holders at 48% of votes'. The KPI card says '48.5% of votes'. One figure appears with two values. The title also joins debt and shareholder structure into one 'little room' claim. 'Little room' is asserted: there is no net debt, net industrial debt, EBITDA or leverage ratio, and EUR 2,884M includes financial-services debt.",
+     "fix": "Use '48.5%' in the title, or split the claim. Show industrial net debt and net debt/EBITDA from the 20-F, beside the size of a Pirelli bid in the same currency, so 'little room' is demonstrated.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 9, chart and source line",
+     "issue": "The chart is labelled 'Debt by rate type' with bars 1,557 / 1,327, but the footnote says 'Floating split applies 54% to total debt (approximation)'. 1,557 is 54% of 2,884, so the split is back-solved and presented as reported. The '1 pt adds about EUR 16 M' figure inherits it. The third 'Why it matters' icon is a plain dot, not a matching pictogram.",
+     "fix": "Use the reported floating and fixed amounts from the 20-F, or label the bars 'estimated, 54% x EUR 2,884M'. Mark the EUR 16M as an estimate. Replace the dot with an icon that fits the shareholder-agreement point.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "data",
+     "where": "slide 10, table, chart and source",
+     "issue": "Pirelli is a Milan listing (PIRC.MI) but is quoted in dollars 'as published; no conversion made', with no EUR price, venue close or FX rate and date. Ferrari is dated 8 Dec and Pirelli 7 Dec, so the two closes are a day apart. The prices come from Yahoo Finance, an aggregator. The chart omits a $6.98 reference line, so the 11.5% breakpoint in the title is not visible. The bars colour +10% navy and +20%/+30% orange with no legend.",
+     "fix": "Quote Pirelli in EUR with venue and close date, and give the USD conversion at a stated EURUSD and date. Use same-day closes, or label the dates. Add a dashed line at the 52-week high ($6.98 / EUR equivalent) on the chart. Add a one-line legend for the colours. Cite an exchange or filing source for the 52-week range.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 10, so-what",
+     "issue": "'A normal control premium lands above the 52-week high, so a bid pays for value the market has never priced.' This treats a 52-week high as a ceiling of value. A control premium is by definition paid above trading prices. The 11.5% threshold is arithmetic (6.98/6.26 - 1 = 11.5%, which ties) but it proves nothing about value without comparison to precedent premia.",
+     "fix": "Compare 11.5% with dated precedent premia from named deals. Reword the so-what to what the arithmetic proves: 'any premium of 11.5% or more exceeds the 52-week high'.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slides 13, 14, 15 (and slide 10 title)",
+     "issue": "The three pages disagree about whether the valuation exists. Slide 15 says 'Pirelli's standalone value, premium and walk-away cap come from its filed net debt, EBITDA and share count (slide 10)', as if done. Slide 14 lists 'Derive standalone value and the walk-away cap' as a future CFO action 'Before any approach to Camfin'. Slide 13 shows 'Synergy above premium ... Today: Evidenced: nil'. No walk-away price, standalone EV, EV/EBITDA or EUR-per-share cap appears on any of the three pages. The only valuation figure is '11.5%', a premium to a 52-week high with no EUR price, venue or FX behind it. The call to walk away therefore rests on analysis the deck says is still to be done.",
+     "fix": "Put the derived numbers on slide 15 and slide 13: Pirelli equity (price x shares outstanding net of treasury, with date), plus net debt, equals EV, at X.Xx EBITDA, giving a walk-away cap of EUR X per share. Give the EUR price behind '11.5%' with Milan close date. If the filings cannot supply a figure, strike the claim on slide 15 and make slide 14 step 3 an explicit decision gate.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 13, gate table",
+     "issue": "The gate table breaks the rule that thresholds are numeric and current values are sourced. Thresholds read 'Evidenced synergy exceeds premium paid' and 'Share of Pirelli revenue from rivals, from filings'. 'Today' reads 'Evidenced: nil', 'Unsized' and 'Neither given'. Rival revenue share sits in Pirelli's 2025 statements, which the footer itself cites, so 'Unsized' is not an acceptable current value. There is no test date, and 'Before any approach' is a sequence point, not a date.",
+     "fix": "Rewrite each gate as threshold vs current value vs source: synergy needed to cover the 11.5% premium in EUR M vs evidenced figure; rival revenue at risk as % of Pirelli revenue vs the filing figure; consents 0 of 2 vs 2 of 2. Add a target date or named board meeting for each test.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 2, 14, 15",
+     "issue": "The recommended option is not held to the objection used to reject the others. Slide 5 rejects ownership on F1 neutrality and rival exposure. Slide 14 then recommends an 'exclusive-window supply and development agreement' with Pirelli, the supplier to the whole grid, with no neutrality rating, no cost and no refusal case. Slides 14 and 15 never say what happens if Pirelli declines or rivals object. The downside of the recommended route is not shown.",
+     "fix": "Add to slide 14 or 15 a line rating the contract on neutrality and rival-customer exposure, an annual cost in EUR M, and a fallback if Pirelli refuses the terms (for example, the standard supply terms continue and the buyback continues).",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 14, chevron strip vs table",
+     "issue": "The title says 'Four steps', and the chevrons are '1 Approve, 2 Open talks, 3 Size, 4 Review'. The table has no Approve row and two 'Size' rows (rival revenue and standalone value). The So-what says 'the board's decision today is step 1', but step 1 is not in the table. The navy/grey alternation has no legend, there is a dead band between strip and table, and the table repeats the chevron text.",
+     "fix": "Make the table rows 1-4 match the chevrons one to one, with step 1 'Approve board mandate' owned by the board. Merge the two sizing actions under step 3. Use one colour for the chevrons, or key the second colour. Close the gap and use the space for cost, timing and the fallback.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 14 title",
+     "issue": "The headline 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates' describes the plan. 'Dated-by-trigger' is jargon, and the footer says 'triggers are sequence points, not calendar dates', so the title and footer contradict each other. No timing is given anywhere in the deck.",
+     "fix": "Retitle with the insight, for example 'Only step 1 needs a board vote today; every equity step stays a gate behind a CFO test'. Add target timing (a quarter or board meeting) or drop 'dated'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 15, '1.4%' card",
+     "issue": "'1.4% dilution per $1B of stock, 2.44M new Ferrari shares' mixes USD with EUR 3.5B and the EUR 2,884M debt on the same page, with no FX rate or date. It rests on $410.25 and 177,278,893 shares, which slide 9's analysis notes ignores treasury shares. 1,000M / 410.25 = 2.44M and 2.44 / 177.28 = 1.4% check arithmetically, but the basis is not net of treasury and no venue or date is given for the price.",
+     "fix": "State the price with venue and close date, and the share count net of treasury with its date. Give EUR 1B at EURUSD X.XX on that date, or restate in one currency. Recompute 1.4% on the net share count.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 15, hero cards",
+     "issue": "The four large figures (4 consents, 11.5%, 1.4%, EUR 3.5B) are facts about the rejected routes, not the ask. They do not show the contract route's cost, the walk-away cap or the gate thresholds. The first 'Why the answer holds' line points back to slide 10 for numbers it does not show. The close also introduces a '5.00% ten-year yield' that the footer does not source.",
+     "fix": "Make the heroes the walk-away cap in EUR per share, the contract cost, and the 11.5% premium or the 4 consents. Move the 1.4% and buyback to the support lines. Add a source for the 5.00% yield.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 15, 'Why the answer holds' icons",
+     "issue": "The third row carries a bare dot, which has no meaning among the diamond, card and check icons. It reads as a placeholder.",
+     "fix": "Use a tariff or globe icon for the tariff row, or drop all the icons.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 13, title vs footer; slide 15 title",
+     "issue": "The slide 13 title promises 'a named owner' but the footer says 'Owners are roles'. The slide 15 title says 'sign the contract route', while the So-what asks the board only to 'approve talks'. The cards on slide 13 are not tied to the gate table: 11.5% is not a gate threshold. The footer does not source the 11.5% (Yahoo Finance appears only on slide 15).",
+     "fix": "Say 'each with an owner role' or name the individuals. Change the slide 15 title to 'approve talks on the contract route'. Tie the 11.5% to gate 1 and add the price source to slide 13's footer.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slide 2 and machine check on slide 2",
+     "issue": "I do not confirm the machine check as blocking. The cover and slide 2 both state the answer and the so-what up front. Slide 2 is, however, a single-sentence thesis, with no summary of the five arguments in one line each.",
+     "fix": "Keep the thesis. If space allows, add one line per argument to slide 2.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "machine check on slide 15",
+     "issue": "I reject this check. Slide 15 closes on a recommendation ('approve talks on the contract today; default to it and the buyback if any gate fails') with owners and triggers on slide 14. The weakness is the missing numbers and fallback, not the absence of a recommendation.",
+     "fix": "No change for this check; fix the issues above.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "Pirelli's 2025 net debt, EBITDA, shares outstanding net of treasury, and EUR close with date on Borsa Italiana",
+     "why": "Needed for EV, EV/EBITDA, the premium and the walk-away cap that the recommendation rests on."
+    },
+    {
+     "question": "Share of Pirelli 2025 revenue from Ferrari and from rival marques or the F1 contract, if disclosed",
+     "why": "Gate 2 and the neutrality objection cannot be sized without it. If it is not disclosed, the deck should say so."
+    },
+    {
+     "question": "EURUSD rate on the date of the Ferrari price and the Pirelli close",
+     "why": "The deck mixes USD and EUR figures, so a conversion at a stated date is needed."
+    },
+    {
+     "question": "Indicative annual cost of an exclusive-window development agreement, or a comparable supplier deal",
+     "why": "The recommended route needs a cost to be held to the same standard as the routes it rejects."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 3,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "storyline (slides 2, 9, 10, 11)",
+   "issue": "The board asked what Ferrari would have to pay. No page shows a Pirelli equity value, net debt, enterprise value, EBITDA multiple or walk-away price. Slide 10 says 'Any premium above 11.5% pays more than Pirelli's 52-week high, so the walk-away is standalone value with no synergy credit', but never states that standalone value. Slide 2 then says 'the answer does not hinge on price'. The recommendation is asserted, not derived.",
+   "fix": "Add one valuation page built from Pirelli's filed numbers: price in EUR with venue and close date, shares outstanding, net debt, equity value plus net debt = EV, EV/EBITDA, the premium, and a walk-away price (standalone plus a stated share of synergies). Show it against Ferrari's own market cap and margin. If it cannot be built, say so on the recommendation page as one line of stated risk.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "slide 10",
+   "issue": "The board asked what Ferrari would have to pay. The page gives no enterprise value, net debt, share count, peer multiple or precedent. The 'Walk-away rule' bullets describe a method ('price x diluted shares plus net debt gives enterprise value, set against named tyre peers') that is never run. The only cap shown is 'bid nothing above $6.98', which is the 52-week high, a trading reference and not a standalone value. The title calls the walk-away 'standalone value', but no standalone value is on the page.",
+   "fix": "Run the method from Pirelli's filed numbers: shares outstanding net of treasury, net debt, EBITDA, then equity value plus net debt = EV and EV/EBITDA against named peers. Put the resulting cap per share in EUR on the page. If the filings cannot be sourced in time, retitle the page 'The 52-week high of EUR X is a trading reference, not a walk-away price' and state what research will set the cap.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "research",
+   "where": "storyline (slides 2-15 outline)",
+   "issue": "The question asks what Ferrari would have to pay. No page I can see, and no title in the outline, gives Pirelli's net debt, enterprise value, EBITDA multiple, peer multiples or precedent transactions. Slide 2 says 'the answer does not hinge on price'. Slide 10 anchors on 'Any premium above 11.5% pays more than Pirelli's 52-week high', which is a trading reference, not a walk-away derived from standalone value plus a share of synergies. Pirelli's filings are public.",
+   "fix": "Add one valuation page: Pirelli equity value on a stated share count and EUR price at the Milan close, plus net debt = EV, and EV/EBITDA against at least three peers and any dated precedents. State the walk-away cap as standalone value plus a stated share of synergies, and rewrite the slide 2 so-what to say that.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 10",
+   "issue": "The title says 'the walk-away is standalone value with no synergy credit', but the page contains no standalone value. There is no Pirelli share count, net debt, EV, EBITDA multiple, peer set or precedent. The rule box only describes the method ('price x diluted shares plus net debt gives enterprise value, set against named tyre peers and dated precedents') and shows none of it. The operative cap, 'bid nothing above $6.98', is the 52-week high, a trading reference and not a standalone valuation. The same box says 'The verdict stands at any price, because consents bind first', which undercuts a walk-away price built on valuation.",
+   "fix": "Build the valuation from Pirelli's 2025 filings: shares outstanding net of treasury with date, net debt, EBITDA, EV and implied multiple, set against at least three named tyre or auto-supplier peers and dated precedents. Then state 'standalone EUR X per share plus Y% of evidenced synergies (nil) = cap'. If that cannot be done, retitle the page 'trading reference, not valuation' and ask research for the filings. Do not call $6.98 a walk-away price.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 12 vs slide 8",
+   "issue": "Slide 12 says 'only the contract route avoids both' High risks, and the register ranks rival dual-sourcing and F1 neutrality as High with mitigation 'Contract route needs no bid'. Slide 8 rates the recommended supply agreement 'Medium: exclusivity window' on that same neutrality exposure. Slide 8's so-what says the contract 'carries the lowest exposure', yet 'Do nothing' is rated 'Low: no change' on the same page. The recommended route is also missing from the register: there is no row for Pirelli refusing, or for the cost of the exclusivity window.",
+   "fix": "Use one rating for the contract route's neutrality exposure on both pages, with the reason. Change slide 8's so-what to 'lowest exposure of the routes that secure access'. Add a register row 'Pirelli refuses or reprices the exclusivity window' with its rating, evidence, mitigation and fallback (for example, the minority-stake gate on slide 13).",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slides 13, 14, 15 (and slide 10 title)",
+   "issue": "The three pages disagree about whether the valuation exists. Slide 15 says 'Pirelli's standalone value, premium and walk-away cap come from its filed net debt, EBITDA and share count (slide 10)', as if done. Slide 14 lists 'Derive standalone value and the walk-away cap' as a future CFO action 'Before any approach to Camfin'. Slide 13 shows 'Synergy above premium ... Today: Evidenced: nil'. No walk-away price, standalone EV, EV/EBITDA or EUR-per-share cap appears on any of the three pages. The only valuation figure is '11.5%', a premium to a 52-week high with no EUR price, venue or FX behind it. The call to walk away therefore rests on analysis the deck says is still to be done.",
+   "fix": "Put the derived numbers on slide 15 and slide 13: Pirelli equity (price x shares outstanding net of treasury, with date), plus net debt, equals EV, at X.Xx EBITDA, giving a walk-away cap of EUR X per share. Give the EUR price behind '11.5%' with Milan close date. If the filings cannot supply a figure, strike the claim on slide 15 and make slide 14 step 3 an explicit decision gate.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 2, KPI cards '$72.7B' and 'EUR 3.5B Buyback to 2030 about 5.7% of market cap'",
+   "issue": "Market cap is price x 177,278,893 shares, the source line's basis, with no treasury-share adjustment or share-count date. The card mixes USD market cap with EUR debt and a EUR buyback. The 5.7% only works at an FX rate the page never gives. (3.5 / 72.7 is 4.8% without conversion.)",
+   "fix": "Restate market cap on shares outstanding net of treasury, with the date. Give EURUSD and its date on the page. Show the buyback % on that basis, or quote everything in EUR with the Milan close.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 2 and 3, 'without risking the multiple'",
+   "issue": "The thesis rests on protecting Ferrari's multiple, but no page shows Ferrari's multiple, its margin, or Pirelli's margin beside it. 'Risking the multiple' is never evidenced.",
+   "fix": "Add one comparison (Ferrari EBITDA margin and EV/EBITDA against Pirelli's) on slide 3 or the valuation page. Put it in the so-what as the number that shows dilution.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, chart and title",
+   "issue": "Title: 'Ferrari earns on scarcity, not volume'. The chart shows Pirelli's revenue split (79/21 and 82/18), which says nothing about Ferrari's scarcity. The claim 'the other 21% ... is volume Ferrari's model never uses' is asserted. 'Guidance was raised ... without any tyre input' is a non-sequitur. The four icons are decoration.",
+   "fix": "Retitle to what the chart proves, or swap the exhibit for Ferrari's own evidence (shipments against the cap, mix and personalization share of growth). Keep the Pirelli split as a small side panel. Cut the guidance bullet. Make 79% the large hero number and drop the icons.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 4 and 5, recommended contract",
+   "issue": "The deck rejects ownership on neutrality but rates the recommended contract only 'Medium: rivals may contest priority'. Its cost is 'Development spend' with no figure. There is no fallback if Pirelli refuses. Slide 4's proof is a list of what Ferrari's clients buy, plus three KPI cards (6 models, 1st electric, 2 reveal phases) that do not show that a contract delivers performance.",
+   "fix": "On slide 5 add a cost line for the contract (a figure, or a research request) and a refusal case: what Ferrari does if Pirelli declines exclusivity. On slide 4 replace the KPI cards with evidence that co-development works (existing Ferrari-Pirelli arrangement, precedent contract terms). Change the third column from 'what ownership adds' to benefits ownership gives that a contract cannot.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, title and 'Rival revenue at risk: Gate: size from Pirelli's filing'",
+   "issue": "The title concedes missing evidence: 'must be sized before any equity route'. The gap is also something Pirelli's public filing can fill, so deferring it is weak. The right column does not support the table: the cost-cap bullet ('EUR 199 M chassis, $130 M power units') has no link to tyres and mixes currencies, and 'Ferrari expects lower F1 costs from second place, so racing is no reason to spend capital' is a non-sequitur.",
+   "fix": "Retitle: 'Owning the tyre supplier to Ferrari's rivals and the F1 grid puts Ferrari in conflict with its own customers.' Pull the rival-customer share from Pirelli's filing and show it. Delete the cost-cap and 'second place' bullets, or tie each to tyres with a number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, chart",
+   "issue": "The title is about buying Sinochem's stake, but the chart shows only Camfin/MTP at 26.2% against a 29.9% ceiling. Sinochem's stake, the number the title is about, appears nowhere. Two bars carry little, and the 3-point gap is not the point. The page also repeats the 26.2%/29.9% from slide 2.",
+   "fix": "Plot Sinochem's stake against Camfin/MTP's from the filings (ask research if it is not in the facts). Label what each holder can do under the 2023 decree. If the figure cannot be found, replace the chart with a three-row table of rights: who nominates the board, who has a veto, who needs a review.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slides 3, 5 and 6 (icons and dead space)",
+   "issue": "Slide 5 uses the same dollar-note icon for two different points. Slide 3 has four unrelated icons that carry no meaning. Slide 4 shades all three table rows peach with no key. Slide 5 and slide 6 leave a blank band between the content and the so-what. On slide 5 the table sits narrow on the left with an unaligned right column.",
+   "fix": "Drop the decorative icons or give each one a single meaning. Shade only the recommended row, as slide 2 does. Resize the exhibits to fill the page down to the so-what box and align the table with the right panel's top edge.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 6, 7, 8 against slide 2",
+   "issue": "Three pages (6, 7, 8) re-argue the consent point already summarised in the slide 2 table, for a route the deck rejects. Slide 2's so-what ('the answer does not hinge on price; consent binds first') sits oddly beside four later pages on price and funding. The deck says price does not matter, then spends pages on it.",
+   "fix": "Merge 7 and 8 into one consent page with a single reconciled list per route (the four consents for the full bid, Camfin and Rome for the minority stake, Pirelli only for the contract). Reword the slide 2 so-what to: 'consent decides first; price confirms it'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 13 (from outline)",
+   "issue": "The three gates have named owners and test points, but I cannot see a current value beside each threshold. House rule: a gate table needs the current value, source, owner and test date.",
+   "fix": "For each gate, show the threshold, today's value with source and date, the owner, and the test date. Do not write 'not yet sourced' for figures that sit in filings.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 10",
+   "issue": "Pirelli (PIRC.MI) is quoted in dollars, 'in dollars as published; no conversion made', next to Ferrari at $410.25. Pirelli trades in euros in Milan. The two closes are also a day apart: 'Ferrari (8 Dec 2026)' and 'Pirelli (7 Dec 2026)'.",
+   "fix": "Show Pirelli in EUR at the Milan close, with date. Show the USD equivalent only with the EURUSD rate and date. Put both closes on the same date.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 10",
+   "issue": "The title's key number, 11.5%, and the 52-week high of $6.98 are not on the chart. The bars show +10%, +20% and +30% with no reference line. The reader cannot see which bars cross the ceiling. The orange and navy colours are unexplained.",
+   "fix": "Add a dashed horizontal line at the 52-week high labelled '52-week high 6.98', and a marker for the 11.5% break-even. Colour bars below the line one colour and bars above it another. Drop the Ferrari row of the table, which does not serve the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 10",
+   "issue": "The logic is weak. A control premium is by definition above the market price, so exceeding the 52-week high does not show that a bid 'pays for value the market has never priced'. 'The verdict stands at any price' and 'until the cap is set' both hedge. The three decorative icons (pie, diamond, tag) mean nothing.",
+   "fix": "Make the so-what: 'A normal 20-30% premium puts the offer 8-17% above the 52-week high, so synergies would have to fund it, and none is evidenced.' Use only figures already in the chart. Cut the 'verdict stands at any price' line and the icons.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 11",
+   "issue": "The page tests $1B, $2B and $5B tickets that are 'illustrative, not a Pirelli price'. The real bid is not sized. The closing 'no ticket size is justified yet' concedes the missing analysis. Interest uses the US 10-year Treasury at 5.00% for a company with EUR debt. The 177.3M share count does not say whether it is net of treasury shares. The chart and table show the same data twice.",
+   "fix": "Replace the illustrative tickets with Pirelli's actual equity value and EV at 0%, 20% and 30% premium, once sourced. Use a euro cost of debt and state the share basis ('177.3M outstanding, net of X treasury, date'). Keep one exhibit for dilution and let the table carry the interest. Add % to the bar labels.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 12",
+   "issue": "The risk register leaves out the recommended route's own failure risk: Pirelli refuses the contract or the terms. It also leaves out the contract's rival-customer exposure and its unpriced development spend. Slide 8 rates the contract 'Medium: exclusivity window' with 'Development spend' and no figure. The deck rejects ownership on neutrality and holds the contract to a softer test. The mitigation 'Size rival revenue first' is a to-do, not a mitigation.",
+   "fix": "Add a row 'Pirelli refuses or dilutes the development agreement', rated and ranked, with the fallback (minority stake gate, or do nothing). Rate the contract's neutrality exposure by the same test as the equity routes. Give a development-spend cost, or ask research for one. Rewrite the mitigations as actions with owners.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 12",
+   "issue": "The title covers only risk 4, the tariff and dollar. The page is a four-row register led by two High risks. 'Already thin the headroom' is asserted with no size. The tariff cards give 15%, 28% and 1.1750 and no effect on Ferrari's earnings or deal capacity.",
+   "fix": "Retitle: 'Two High risks, consent and rival neutrality, sit outside Ferrari's control; tariff and funding only narrow the headroom'. Move the tariff cards into row 4 as evidence, or size the effect (revenue exposed in EUR, USD move) before claiming thin headroom.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9",
+   "issue": "The title joins two unrelated facts, debt structure and the voting block, with 'and'. 'Little room for a leveraged purchase' is asserted. The page shows gross debt only, with no cash, net debt, EBITDA or leverage ratio. Debt includes financial services debt, so it may overstate the industrial burden. The chart plots 1,557 and 1,327 as if reported, though the source line says the split is an 'approximation'.",
+   "fix": "Split the claim: title 'Ferrari's EUR 2,884M of debt, 54% floating, leaves little room for a leveraged purchase', with the voting block on its own line or page. Add net debt/EBITDA from the 20-F. Label the chart 'illustrative: 54% applied to total debt'. Replace the meaningless dot icon, which has no meaning.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7",
+   "issue": "The chevron row restates the table. It is a sequence (Approach, Golden power, Antitrust, Offer), but 'Offer' is not a consent and 'Approach' is not an approval. The alternating navy and grey has no key. The sub-labels ('Sinochem and Camfin', 'Rome review') sit left-aligned under the chevrons, not centred. The 'In Ferrari's hands' column says 'No' four times, so it carries no information. The 'Evidence' cell for Camfin ('Holds 26.2%, may go to 29.9%') does not show why Camfin is a consent holder.",
+   "fix": "Delete the chevrons, or make them a true timeline with elapsed time if the sources give it. Delete the repeating column and say 'none of the four is in Ferrari's hands' in the title or so-what. Give the Camfin row evidence of its governance role, in line with slide 6.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline",
+   "issue": "The answer is on the cover and slide 2, and the flow runs access, neutrality, consents, funding, risks, gates, ask. Two of the three machine checks are wrong. Slide 2's title is the answer and slide 15's title is the recommendation, so I do not confirm them as blocking. Slide 14's title, 'Four dated-by-trigger steps open the contract route now...', is jargon that does not say why the steps matter. Several titles concede missing analysis: slide 5 'must be sized before any equity route', slide 11 'no ticket size is justified yet'. The house lessons say to fold a gap into a caveat or gate, not into a title.",
+   "fix": "Retitle slide 14: 'Sign the contract route in the next [period]; revisit equity only if three gates pass'. Add dates from the facts, or say 'trigger-based' in plain words. Rewrite slides 5 and 11 as claims, with the gap as a one-line caveat.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 13, 'Today' column",
+   "issue": "The gate table shows 'Evidenced: nil', 'Unsized' and 'Neither given' as current values. Rival revenue share is in Pirelli's filings, so 'Unsized' is a research gap passed off as a gate. The walk-away rests on a number the deck has not pulled. The threshold for gate 1 ('Evidenced synergy exceeds premium paid') has no figure either.",
+   "fix": "Pull rival revenue share from Pirelli's 2025 filing and put it in 'Today' with source and date. State gate 1 as a number: the synergy needed to cover the premium. If the figure cannot be found, say so once as a caveat on slide 15, not as a table cell.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 14, and slides 13 and 15",
+   "issue": "The recommended option is held to a lower standard than the options rejected. Slides 5 and 8 reject ownership on neutrality and rival exposure. The exclusive-window contract is then recommended with no annual cost, no neutrality or rival-customer rating, and no fallback if Pirelli refuses. The footer of slide 8 admits Pirelli's approval is needed.",
+   "fix": "Add a row or callout on slide 14 with the contract's cost range and its neutrality rating. Add 'If Pirelli refuses: [fallback]'. Use only figures already in the material, or request them.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 14, chevron row and table",
+   "issue": "The chevrons alternate navy and grey with no key. Their captions repeat the table. The steps do not match the rows: 'Approve' has no row, and 'Size' covers two rows. A blank band separates chevrons from table. The fourth chevron runs past the table's right edge.",
+   "fix": "Delete the chevrons and number the table rows 1-4. Or keep them with one colour, labels that match the rows exactly, and edges aligned to the table. Close the gap.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 14 title: 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates'",
+   "issue": "'Dated-by-trigger' is jargon, and the footer admits 'triggers are sequence points, not calendar dates'. The brief wants dates, and none appear. The title describes the page and does not give the insight.",
+   "fix": "Retitle: 'Approve talks today: three CFO and CEO checks follow before any equity step'. Add target months for steps 2-4, or flag the missing dates as a board decision.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 15, 'Why the answer holds' first row: 'Pirelli's standalone value, premium and walk-away cap come from its filed net debt, EBITDA and share count (slide 10)'",
+   "issue": "The close describes where the walk-away number comes from and never shows it. The page that should carry the ask has no price figure. Row 2 also introduces '5.00% ten-year yield' as a new number, and the 1.4% dilution figure mixes a USD share price with a EUR buyback and gives no FX rate.",
+   "fix": "Put the walk-away cap, in EUR a share, in the big-figure row in place of '4 consents', which can drop to a bullet. Give the FX rate and date wherever 1.4% or 2.44M shares appear. Make sure the 5.00% yield is on slide 11.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 2, KPI tile 1 and source line",
+   "issue": "'$72.7B ... Market cap = $410.25 x 177,278,893 shares'. The share basis and date are not stated, and treasury shares are not deducted. Ferrari also trades in Milan in EUR, and this USD figure sits beside EUR debt and a EUR buyback.",
+   "fix": "Recompute on shares outstanding net of treasury, with the basis and date stated. Show the EUR market cap at the Milan close and the USD figure at a stated EURUSD rate and date.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 2, tile 3: 'EUR 3.5B Buyback to 2030 about 5.7% of market cap'",
+   "issue": "EUR 3.5B is divided by a USD market cap. At face value 3.5 / 72.7 = 4.8%. 5.7% only works at an implied EURUSD of about 1.18, which is never stated.",
+   "fix": "State the FX rate and date, or compute the ratio in EUR on a EUR market cap. Tie the percentage to the same share basis as tile 1.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "research",
+   "where": "slide 2, tile 2: 'EUR 2,884 M ... 31 Dec 2025'",
+   "issue": "The deck is dated December 2026 and cites Q3 2026 results on slide 3, yet the debt figure is eleven months old. A committee will ask for the latest balance sheet. Slide 9 builds its leverage argument on the same number.",
+   "fix": "Update debt, floating share and undrawn lines to the Q3 2026 balance sheet, or label the figure 'latest audited, FY2025' and say why no later figure is used.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, title and left chart",
+   "issue": "The title is about Ferrari's scarcity, but the chart is Pirelli's segment mix: 79/21 for FY2025 and 82/18 for Q1 2026. It proves nothing about Ferrari. Two different period types and measures (FY revenue and Q1 net sales) share one axis. 'High value segment' is Pirelli's own label, not Ferrari's premium niche, so 'the other 21% is volume Ferrari's model never uses' is an unproven inference. There is no Ferrari figure at all (shipments against the cap, personalization share of revenue, margin).",
+   "fix": "Put a Ferrari exhibit beside or in place of the chart, using only figures already sourced (mix and personalization contribution, deliveries against the cap, Ferrari margin against Pirelli's 16.0%). Label the Pirelli segment as Pirelli's definition and split FY and Q1 into separate bars or footnote the basis.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, third point: 'Guidance was raised on revenue, EBITDA, EPS and industrial free cash flow without any tyre input'",
+   "issue": "This is a non sequitur. A guidance raise without a tyre mention does not show that tyres add nothing. It reads as padding.",
+   "fix": "Delete it, or replace it with a sourced statement of Ferrari's sensitivity to tyre cost or supply.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, right-hand icons",
+   "issue": "The icons do not match their points: a graduation cap for the delivery cap, a compass for guidance, a diamond for the premium segment. Icons should carry meaning.",
+   "fix": "Use fitting glyphs (a cap/limit or gauge, a trend line, a split-segment mark) or remove the icons.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, tiles '6 new models', '1st full electric Ferrari', '2 Luce reveal phases'",
+   "issue": "These are product-launch facts, not evidence for the title 'co-development contracts deliver without ownership'. The page asserts that a contract can lock in joint development and an exclusive window, with no evidence that Pirelli would agree and no existing Ferrari-Pirelli terms. The so-what about 'the Luce's tyre needs' is not supported by any figure.",
+   "fix": "Replace the tiles with the evidence that a contract works: the term and scope of the current Ferrari-Pirelli relationship, the cost of the expanded agreement (EUR figure or a range sourced from filings), and what happens if Pirelli refuses. Keep one line on the Luce.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, table and title",
+   "issue": "The title concedes missing evidence ('must be sized') and the table repeats it: 'Rival revenue at risk: Gate: size from Pirelli's filing'. The recommended contract is rated 'Medium' on F1 neutrality ('rivals may contest priority') and its cost is 'Development spend', unpriced. There is no refusal case. The recommended option is not held to the standard used to reject ownership.",
+   "fix": "Give a figure for rival-customer revenue from Pirelli's filing, or state that it is not disclosed. Size the development spend in EUR. Add a row for 'Pirelli refuses exclusivity: fallback'. Retitle to the finding, for example 'Ownership rates High on F1 neutrality and rival-customer risk; the contract rates Medium and Low'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 5, right panel: 'about EUR 199 M chassis, $130 M power units'",
+   "issue": "Currencies are mixed within one cap (EUR and USD) with no FX rate. The third point, 'Ferrari expects lower F1 costs from second place, so racing is no reason to spend capital', is a non sequitur. Both points use the same $ icon for different ideas. The source line cites 'brief' as a source.",
+   "fix": "Show the cap in one currency with the FX rate and date. Cut or rewrite the third point. Use a distinct icon for each point. Replace 'brief' with the primary source (FIA regulation or Pirelli filing).",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, chart and title",
+   "issue": "The title is about buying Sinochem's stake, but the chart shows only Camfin's 26.2% and 29.9%. Sinochem's stake size and the sale terms, the numbers that frame the question, appear nowhere. 'Sit above any holding' overstates. 'A foreign buyer ... faces a fresh golden power review' is asserted, although Ferrari N.V. is an EU-incorporated issuer. The two-bar chart adds nothing beyond the text.",
+   "fix": "Plot the Pirelli shareholder register (Sinochem, Camfin/MTP, others, with date) so the title's subject is on the chart. Source the golden power point to a legal reference that covers an EU acquirer, or soften it. Say plainly that Sinochem's exact stake is not public if that is the case.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 2 route C vs slide 6",
+   "issue": "Slide 2 says full-bid control is 'Shared with Camfin, bounded by Rome'. Slide 6 says Camfin 'runs Pirelli whatever Sinochem holds'. Slide 6 also analyses buying Sinochem's block, while route C is a full bid to all holders. The deck does not say what a tender offer for 100% would deliver or why it fails.",
+   "fix": "Define route C once, as a full public offer, and say what control it would deliver and what each consent can block. Use one description of Camfin's role on both pages.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4 table, slide 2 table",
+   "issue": "On slide 4 the whole body is shaded peach with no legend, and the rows have no differentiation. On slide 2 the peach row marks the recommended route, which is a valid use, but the shading on slide 4 has no stated meaning.",
+   "fix": "Shade only the column or row that carries a message, and add a one-line key. Keep peach for 'recommended' throughout.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 14 (machine check partly agreed) and slide 15",
+   "issue": "Slide 14's title, 'Four dated-by-trigger steps open the contract route now...', is jargon and half-describes the page, though it does carry an action. I do not accept the slide 15 machine flag as written: its title carries a recommendation ('sign the contract route, keep the equity routes behind gates and keep returning cash'). I cannot see the bodies. The house rule is that the close shows the two or three carrying numbers as large figures, and that every figure is argued earlier.",
+   "fix": "Retitle slide 14 to the outcome, for example 'Sign the contract route by [trigger]; the equity routes stay closed until three gates pass'. On slide 15 show the three numbers that carry the ask (walk-away cap, contract cost, buyback) as large figures above an owner-and-date list. Add nothing that no earlier page argues.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 8, Capital column",
+   "issue": "The recommended route's cost is 'Development spend' with no figure, while the rejected routes are rejected on cost and exposure. The 'Joint venture' row (consent 'Pirelli, Rome'; verdict 'Adds structure, no gain') has no evidence for either claim. 'Full acquisition' control is 'Shared with Camfin', which sits oddly with slide 6's 'would not buy control'.",
+   "fix": "Give an order-of-magnitude cost for the development agreement and its basis, or mark it as an estimate to be sourced. Say why Rome is a JV consent. Change the full-acquisition control cell to 'None effective: Camfin/MTP sets operations', to match slide 6.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 9, title and KPI card 3",
+   "issue": "The title says 'two anchor holders at 48% of votes'. The KPI card says '48.5% of votes'. One figure appears with two values. The title also joins debt and shareholder structure into one 'little room' claim. 'Little room' is asserted: there is no net debt, net industrial debt, EBITDA or leverage ratio, and EUR 2,884M includes financial-services debt.",
+   "fix": "Use '48.5%' in the title, or split the claim. Show industrial net debt and net debt/EBITDA from the 20-F, beside the size of a Pirelli bid in the same currency, so 'little room' is demonstrated.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 9, chart and source line",
+   "issue": "The chart is labelled 'Debt by rate type' with bars 1,557 / 1,327, but the footnote says 'Floating split applies 54% to total debt (approximation)'. 1,557 is 54% of 2,884, so the split is back-solved and presented as reported. The '1 pt adds about EUR 16 M' figure inherits it. The third 'Why it matters' icon is a plain dot, not a matching pictogram.",
+   "fix": "Use the reported floating and fixed amounts from the 20-F, or label the bars 'estimated, 54% x EUR 2,884M'. Mark the EUR 16M as an estimate. Replace the dot with an icon that fits the shareholder-agreement point.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "data",
+   "where": "slide 10, table, chart and source",
+   "issue": "Pirelli is a Milan listing (PIRC.MI) but is quoted in dollars 'as published; no conversion made', with no EUR price, venue close or FX rate and date. Ferrari is dated 8 Dec and Pirelli 7 Dec, so the two closes are a day apart. The prices come from Yahoo Finance, an aggregator. The chart omits a $6.98 reference line, so the 11.5% breakpoint in the title is not visible. The bars colour +10% navy and +20%/+30% orange with no legend.",
+   "fix": "Quote Pirelli in EUR with venue and close date, and give the USD conversion at a stated EURUSD and date. Use same-day closes, or label the dates. Add a dashed line at the 52-week high ($6.98 / EUR equivalent) on the chart. Add a one-line legend for the colours. Cite an exchange or filing source for the 52-week range.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 10, so-what",
+   "issue": "'A normal control premium lands above the 52-week high, so a bid pays for value the market has never priced.' This treats a 52-week high as a ceiling of value. A control premium is by definition paid above trading prices. The 11.5% threshold is arithmetic (6.98/6.26 - 1 = 11.5%, which ties) but it proves nothing about value without comparison to precedent premia.",
+   "fix": "Compare 11.5% with dated precedent premia from named deals. Reword the so-what to what the arithmetic proves: 'any premium of 11.5% or more exceeds the 52-week high'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 13, gate table",
+   "issue": "The gate table breaks the rule that thresholds are numeric and current values are sourced. Thresholds read 'Evidenced synergy exceeds premium paid' and 'Share of Pirelli revenue from rivals, from filings'. 'Today' reads 'Evidenced: nil', 'Unsized' and 'Neither given'. Rival revenue share sits in Pirelli's 2025 statements, which the footer itself cites, so 'Unsized' is not an acceptable current value. There is no test date, and 'Before any approach' is a sequence point, not a date.",
+   "fix": "Rewrite each gate as threshold vs current value vs source: synergy needed to cover the 11.5% premium in EUR M vs evidenced figure; rival revenue at risk as % of Pirelli revenue vs the filing figure; consents 0 of 2 vs 2 of 2. Add a target date or named board meeting for each test.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2, 14, 15",
+   "issue": "The recommended option is not held to the objection used to reject the others. Slide 5 rejects ownership on F1 neutrality and rival exposure. Slide 14 then recommends an 'exclusive-window supply and development agreement' with Pirelli, the supplier to the whole grid, with no neutrality rating, no cost and no refusal case. Slides 14 and 15 never say what happens if Pirelli declines or rivals object. The downside of the recommended route is not shown.",
+   "fix": "Add to slide 14 or 15 a line rating the contract on neutrality and rival-customer exposure, an annual cost in EUR M, and a fallback if Pirelli refuses the terms (for example, the standard supply terms continue and the buyback continues).",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 14, chevron strip vs table",
+   "issue": "The title says 'Four steps', and the chevrons are '1 Approve, 2 Open talks, 3 Size, 4 Review'. The table has no Approve row and two 'Size' rows (rival revenue and standalone value). The So-what says 'the board's decision today is step 1', but step 1 is not in the table. The navy/grey alternation has no legend, there is a dead band between strip and table, and the table repeats the chevron text.",
+   "fix": "Make the table rows 1-4 match the chevrons one to one, with step 1 'Approve board mandate' owned by the board. Merge the two sizing actions under step 3. Use one colour for the chevrons, or key the second colour. Close the gap and use the space for cost, timing and the fallback.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 14 title",
+   "issue": "The headline 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates' describes the plan. 'Dated-by-trigger' is jargon, and the footer says 'triggers are sequence points, not calendar dates', so the title and footer contradict each other. No timing is given anywhere in the deck.",
+   "fix": "Retitle with the insight, for example 'Only step 1 needs a board vote today; every equity step stays a gate behind a CFO test'. Add target timing (a quarter or board meeting) or drop 'dated'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 15, '1.4%' card",
+   "issue": "'1.4% dilution per $1B of stock, 2.44M new Ferrari shares' mixes USD with EUR 3.5B and the EUR 2,884M debt on the same page, with no FX rate or date. It rests on $410.25 and 177,278,893 shares, which slide 9's analysis notes ignores treasury shares. 1,000M / 410.25 = 2.44M and 2.44 / 177.28 = 1.4% check arithmetically, but the basis is not net of treasury and no venue or date is given for the price.",
+   "fix": "State the price with venue and close date, and the share count net of treasury with its date. Give EUR 1B at EURUSD X.XX on that date, or restate in one currency. Recompute 1.4% on the net share count.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 15, hero cards",
+   "issue": "The four large figures (4 consents, 11.5%, 1.4%, EUR 3.5B) are facts about the rejected routes, not the ask. They do not show the contract route's cost, the walk-away cap or the gate thresholds. The first 'Why the answer holds' line points back to slide 10 for numbers it does not show. The close also introduces a '5.00% ten-year yield' that the footer does not source.",
+   "fix": "Make the heroes the walk-away cap in EUR per share, the contract cost, and the 11.5% premium or the 4 consents. Move the 1.4% and buyback to the support lines. Add a source for the 5.00% yield.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 14 title: 'Four dated-by-trigger steps open the contract route now and keep the equity option behind the gates'",
+   "issue": "The machine flag calls this a description of the data. I disagree: it does say what to do. The wording is the problem: 'dated-by-trigger' is jargon, and the steps have triggers but no owners or calendar dates.",
+   "fix": "Retitle: 'Open contract talks with Pirelli this quarter; revisit a minority stake only if three gates pass.' Give each step an owner and a date or an explicit trigger.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slides 2 and 15, machine flags",
+   "issue": "The machine flags 'no thesis up front' (slide 2) and 'no recommendation' (slide 15). I reject both as blocking. The cover title and slide 2 title give the answer, and slide 15 titles itself 'sign the contract route, keep the equity routes behind gates and keep returning cash'. Slide 2 is a good summary but is not one point per argument, and slide 15 must show the two or three carrying numbers as large figures.",
+   "fix": "Keep slide 2 as the answer page. On slide 15 put the carrying numbers large (for example the premium cap and the contract cost once found) above the owner-and-date list. Every number on the close must be argued earlier.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1, accent bar",
+   "issue": "The orange rule starts left of the title text and sits tight under the second line, touching the descenders of 'tyre access'. The contents list uses five section names, but no later slide carries section markers.",
+   "fix": "Align the rule's left edge with the title and add spacing above it. Add section tags to slides or drop the contents list.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 4 title: 'co-\\ndevelopment'",
+   "issue": "The title breaks at the hyphen in 'co-development'. Slide 5's amounts read 'EUR 199 M' and '$130 M', with spaces and mixed currencies.",
+   "fix": "Shorten the title or use a non-breaking hyphen. Write 'EUR 199M' and convert or label USD consistently.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 8",
+   "issue": "The so-what says the contract 'carries the lowest exposure', but 'Do nothing' is rated 'Low: no change'. The full-acquisition row says control is 'Shared with Camfin' while slide 6 argues a bid would not buy control. The title phrase 'keeps rivals as Pirelli customers' is unclear.",
+   "fix": "Say 'lowest exposure of the routes that secure access'. Set the full-acquisition control cell to 'None or minority-like, per slide 6'. Replace the title's last clause with 'and leaves Ferrari's rivals as Pirelli's customers'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 15, icon column",
+   "issue": "The four icons (diamond, card, dot, tick) have no shared meaning. The bare dot looks like a missing icon. They are decoration.",
+   "fix": "Delete the icons, or replace them with numbers 1-4 matching the cards.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 13, space between table and 'So what' bar; title",
+   "issue": "A dead band of about 100px sits under the table. The title wraps and leaves 'point' orphaned. The title promises a 'named owner', but the owners are roles ('CFO', 'CEO').",
+   "fix": "Shorten the title to 'A minority stake is worth revisiting only if three gates pass'. Use the freed space for the 'Today' evidence and sources, or tighten the layout. Add owner names, or drop 'named' from the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 13, hero cards",
+   "issue": "The three hero cards (11.5%, EUR 3.5B, 26.2%) do not map to the three gates. The '7 Dec 2026 close' date is unexplained. The 11.5% premium is not used in any gate.",
+   "fix": "Use cards that mirror the gates: synergy needed, rival revenue share, and the two consents. Or cut the cards and let the table lead.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 15 title: 'What this means: sign the contract route...'",
+   "issue": "The 'What this means:' prefix is filler. 'Sign the contract route' is awkward.",
+   "fix": "Retitle: 'Approve contract talks now, hold equity behind three gates and keep the EUR 3.5B buyback'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 15, 'Why the answer holds' icons",
+   "issue": "The third row carries a bare dot, which has no meaning among the diamond, card and check icons. It reads as a placeholder.",
+   "fix": "Use a tariff or globe icon for the tariff row, or drop all the icons.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 13, title vs footer; slide 15 title",
+   "issue": "The slide 13 title promises 'a named owner' but the footer says 'Owners are roles'. The slide 15 title says 'sign the contract route', while the So-what asks the board only to 'approve talks'. The cards on slide 13 are not tied to the gate table: 11.5% is not a gate threshold. The footer does not source the 11.5% (Yahoo Finance appears only on slide 15).",
+   "fix": "Say 'each with an owner role' or name the individuals. Change the slide 15 title to 'approve talks on the contract route'. Tie the 11.5% to gate 1 and add the price source to slide 13's footer.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slide 2 and machine check on slide 2",
+   "issue": "I do not confirm the machine check as blocking. The cover and slide 2 both state the answer and the so-what up front. Slide 2 is, however, a single-sentence thesis, with no summary of the five arguments in one line each.",
+   "fix": "Keep the thesis. If space allows, add one line per argument to slide 2.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "machine check on slide 15",
+   "issue": "I reject this check. Slide 15 closes on a recommendation ('approve talks on the contract today; default to it and the buyback if any gate fails') with owners and triggers on slide 14. The weakness is the missing numbers and fallback, not the absence of a recommendation.",
+   "fix": "No change for this check; fix the issues above.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What share of Pirelli's 2025 revenue comes from Ferrari and from rival marques, per its filing?",
+   "why": "Gate 2 and the rival-customer risk are unsized. Without it, the neutrality argument and the walk-away are asserted, not derived."
+  },
+  {
+   "question": "Pirelli's filed net debt, EBITDA and share count (net of treasury), and the EUR close with venue and date.",
+   "why": "Slide 15 points to a walk-away cap derived from these. The cap has to be shown, with enterprise value and the implied multiple."
+  },
+  {
+   "question": "What would an exclusive-window development agreement cost per year, and what is Pirelli's likely reaction? What is the fallback if it refuses?",
+   "why": "The recommended option has no cost or refusal case, which fails the same-objection test used on the alternatives."
+  },
+  {
+   "question": "The EURUSD rate and date behind Ferrari's USD share price, used for the 1.4% dilution figure and the market-cap basis.",
+   "why": "EUR and USD figures sit side by side with no conversion."
+  },
+  {
+   "question": "Pirelli's 2025 net debt, EBITDA, shares outstanding net of treasury, and EUR close with date on Borsa Italiana",
+   "why": "Needed for EV, EV/EBITDA, the premium and the walk-away cap that the recommendation rests on."
+  },
+  {
+   "question": "Share of Pirelli 2025 revenue from Ferrari and from rival marques or the F1 contract, if disclosed",
+   "why": "Gate 2 and the neutrality objection cannot be sized without it. If it is not disclosed, the deck should say so."
+  },
+  {
+   "question": "EURUSD rate on the date of the Ferrari price and the Pirelli close",
+   "why": "The deck mixes USD and EUR figures, so a conversion at a stated date is needed."
+  },
+  {
+   "question": "Indicative annual cost of an exclusive-window development agreement, or a comparable supplier deal",
+   "why": "The recommended route needs a cost to be held to the same standard as the routes it rejects."
+  }
+ ],
+ "scores": {
+  "partner": 6.25,
+  "md": 5.35
+ },
+ "not_run": [],
+ "pages": 15,
+ "batches": 3
+}

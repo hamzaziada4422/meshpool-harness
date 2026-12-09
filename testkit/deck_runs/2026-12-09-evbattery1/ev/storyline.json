@@ -1,0 +1,404 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "battery",
+   "title": "EV battery supply chain: China holds about 80% of cells, and policy now sets raw-material supply",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F4",
+    "F15"
+   ],
+   "needs": "Cover with the answer in the title, subtitle 'Explainer for the board: raw materials, cells, packs, countries and risks', date December 2026.",
+   "dashes": [
+    "China holds about 80% of global lithium-ion cell capacity (F4)",
+    "Zimbabwe's lithium export ban and the DRC's cobalt quotas show policy is the larger supply driver (F15)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Summary",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "The battery chain is concentrated downstream and steered by policy, so exposure sits in processing, not mining",
+   "archetype": "executive_summary",
+   "visual": "SCR executive summary with metrics panel",
+   "intent": "argument",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F6",
+    "F14",
+    "F15",
+    "F12",
+    "F13",
+    "F10",
+    "F11"
+   ],
+   "needs": "One point per section, in section order, each a conclusion with its figure. Metrics panel: about 80% of cell capacity, over 90% of anode material, about 85% of cathode material, all China (F4). No decision line, because the brief asks for an explainer.",
+   "dashes": [
+    "Section 1: China is 10% of lithium extraction but 56% of lithium production, and about 80% of cells (F3, F4)",
+    "Section 2: quotas, export bans and traceability rules now decide who can supply and who qualifies (F6, F15, F12, F13)",
+    "Section 3: chemistry shifts do not relieve this before 2027; all-solid-state mass production has slipped to 2027 and beyond (F11)",
+    "Section 4: five exposures to map, from processing stage to chemistry (F5, F15, F13, F11)"
+   ],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Concentration rises at each step from the mine to the cell",
+   "section_no": "1",
+   "section_icon": "chain",
+   "title": "China's share rises from 10% of lithium extraction to 56% of production and about 80% of cells",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "deviation",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5"
+   ],
+   "needs": "Columns of China's share by stage: lithium extraction 10%, lithium production 56%, cell capacity about 80%, cathode about 85%, anode over 90%. Arrow from 10% to 80%. Descriptors under each column say what the stage is (mine, refining into lithium products, cell making, cathode material, anode material). Footnote: bases differ (extraction and production are 2021 shares of output; the others are capacity and production shares), and the sources are secondary. Three side points: ore is diversified (Australia 53%, Chile 24%, China 10%); refining of graphite, manganese and cobalt also leads in China; ore sourced elsewhere still passes through Chinese processing, and a buyer's exposure is therefore set at the processing and component steps. Bars at the stated values only; anode drawn as 90% with a 'more than' label.",
+   "dashes": [
+    "Almost 90% of 2021 lithium extraction came from Australia (53%), Chile (24%) and China (10%) (F3)",
+    "2021 lithium production: China 56%, Chile 32%, Argentina 11% (F3)",
+    "China: about 80% of cell capacity, about 85% of cathode active material, over 90% of anode active material (F4)",
+    "China also leads refining of graphite, manganese and cobalt (F5)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "deviation fits a bar (0.60), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "deltas",
+       "highlight"
+      ],
+      "label": "Column chart with a difference arrow",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "deviation fits a column (0.45), shown as chart with its takeaway beside it"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Export rules and traceability, not geology or price, now set supply and eligibility",
+   "section_no": "2",
+   "section_icon": "policy",
+   "title": "Quotas and export bans, not mine restarts, are becoming the larger driver of lithium, cobalt and nickel supply",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F6",
+    "F7",
+    "F14",
+    "F15",
+    "F8"
+   ],
+   "needs": "Rows: Indonesia (2026 nickel quota held flat, exceptions only for domestic smelters short of feedstock, announced July 10; spot nickel below Bernstein's estimated C1 cash costs); Zimbabwe (lithium export ban); DRC (cobalt export quotas). Columns: what was done, what it does to supply and price. A closing line: producers use licensing and processing mandates to capture value, which favours projects in predictable jurisdictions, and lithium supply stays below demand into 2027 if a restart is delayed. Say that the sources give no quantities for the Zimbabwe and DRC measures and that the nickel source is a secondary commentary.",
+   "dashes": [
+    "Indonesia will not broadly raise the 2026 nickel quota; exceptions only for domestic smelters with immediate feedstock shortages (F6)",
+    "Spot nickel sits below Bernstein's estimated C1 cash costs, supporting stronger prices if no extra supply is approved (F7)",
+    "Zimbabwe's lithium export ban and the DRC's cobalt quotas show policy outweighs individual mine restarts (F15)",
+    "A delayed restart keeps lithium supply below expected demand into 2027 (F8)"
+   ],
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "Export rules and traceability, not geology or price, now set supply and eligibility",
+   "section_no": "2",
+   "section_icon": "policy",
+   "title": "Traceability rules from 2026 make where minerals are mined and processed a question of market access and tax credit",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F12",
+    "F13",
+    "F16",
+    "F5"
+   ],
+   "needs": "Left: process of the US credit test (document every procurement chain for the critical minerals, run the Traced Qualifying Value Test on value added from mining and processing in eligible countries, compare with the domestic content credit threshold). Right: the 2026 Battery Regulation (traceability and carbon-footprint disclosure for cobalt, lithium, nickel and graphite imported into the bloc; the source does not name the bloc, so write 'the bloc'). Callout: graphite, cobalt and nickel are the three most limiting minerals in one study, and graphite and cobalt refining sit largely in China, so the hardest minerals to replace may be the hardest to certify. Label that as an inference from F16 and F5. Applicability to a given buyer is for the reader to confirm.",
+   "dashes": [
+    "US Treasury rules require documentation of all procurement chains for critical minerals in an EV battery (F13)",
+    "The Traced Qualifying Value Test checks whether mining and processing value in eligible countries passes the credit threshold (F13)",
+    "The 2026 Battery Regulation requires traceability and carbon-footprint disclosure for cobalt, lithium, nickel and graphite (F12)",
+    "Graphite, cobalt and nickel are the three most limiting minerals in the study (F16)"
+   ],
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Chemistry shifts do not relieve these constraints before 2027",
+   "section_no": "3",
+   "section_icon": "flask",
+   "title": "LFP supports 989 million EVs on constrained minerals, 2.5 times NCA, but new chemistries will not scale before 2027",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F10",
+    "F9",
+    "F11"
+   ],
+   "needs": "Bar chart, millions of EVs supported under mineral limits: LFP 989.27, NCA 400.37, NMC 811 201.80, NMC 523 90.21, NMC 622 81.66; highlight LFP; arrow showing LFP at 2.5 times NCA (989.27 divided by 400.37 is 2.47, derived). Side points: LFP uses cheaper cathode materials but needs more passive material per Wh (F9); sodium-ion reached commercial scale in 2026 at a premium to LFP; all-solid-state mass production is targeted for 2027 and beyond, and current 'solid-state' shipments are semi-solid hybrids (F11). Footnote: modelled outcome from one study, not a forecast of sales.",
+   "dashes": [
+    "LFP 989.27 million EVs, NCA 400.37 million, NMC 811 201.80 million, NMC 523 90.21 million, NMC 622 81.66 million (F10)",
+    "LFP's lower Ah and Wh capacity needs more passive elements per unit of Wh (F9)",
+    "Sodium-ion is at commercial scale in 2026 but priced above LFP (F11)",
+    "All-solid-state mass production targets have moved to 2027 and beyond (F11)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "4.1",
+   "section": "Five exposures decide how a buyer is hit and where to look first",
+   "section_no": "4",
+   "section_icon": "map",
+   "title": "Five exposures matter to a buyer: processing stage, policy shocks, traceability, chemistry and cell-supplier concentration",
+   "archetype": "table_focus",
+   "visual": "table with one row in focus",
+   "intent": "risk",
+   "evidence": [
+    "F4",
+    "F5",
+    "F15",
+    "F6",
+    "F7",
+    "F8",
+    "F12",
+    "F13",
+    "F11"
+   ],
+   "needs": "Rows ordered by evidence strength: (1) processing and component concentration (China about 80% cells, over 90% anode); (2) export bans and quotas on lithium, cobalt and nickel, with the scenarios quota held (nickel prices firmer, lithium tight into 2027) versus loosened or restarts on time (easing prices, policy risk persists); (3) loss of credit or market access if minerals are not traceable; (4) chemistry timing (sodium-ion premium, solid-state 2027+); (5) cell-supplier concentration by company: the research found no sourced capacity or share data for CATL, BYD, LG Energy Solution, Panasonic, SK On or Samsung SDI, so company shares are not shown and the gap is stated once in plain words. Columns: the exposure and its evidence, what would trigger it. Open points: whether a given company is exposed to nickel, to the credit or to the Battery Regulation is not established by the sources and needs confirming internally. No options, plan or budget.",
+   "dashes": [
+    "Concentration is highest in anode (over 90%), cathode (about 85%) and cells (about 80%) (F4)",
+    "Policy risk: Indonesia's flat 2026 nickel quota, Zimbabwe's lithium ban, DRC cobalt quotas (F6, F15)",
+    "Eligibility risk: traced value test and 2026 disclosure rules (F12, F13)",
+    "Chemistry timing: sodium-ion premium to LFP; all-solid-state at 2027 and beyond (F11)"
+   ],
+   "_viz": {
+    "intent": "risk",
+    "intent_from": "storyline",
+    "form": "table_panel",
+    "pattern": "table:panel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "table with one row in focus",
+    "confidence": 0.7,
+    "why": [
+     "risk fits table with one row in focus (0.30)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+     }
+    ]
+   }
+  }
+ ]
+}

@@ -1,0 +1,51 @@
+{
+ "total_s": 1176.45,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [],
+ "steps": [
+  {
+   "stage": "researching from primary sources",
+   "kind": "researching from primary sources",
+   "at": 169.41,
+   "secs": 286.66
+  },
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 456.07,
+   "secs": 91.68
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 547.74,
+   "secs": 56.72
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 604.47,
+   "secs": 571.98
+  }
+ ],
+ "by_kind": {
+  "researching from primary sources": {
+   "count": 1,
+   "secs": 286.66
+  },
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 91.68
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 56.72
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 571.98
+  }
+ }
+}

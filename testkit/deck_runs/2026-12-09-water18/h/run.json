@@ -1,0 +1,73 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-ab/water18/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, checked after rendering. Checks that did not fully pass: none (4261 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/water18/out/2026-12-09-water18/h/work/deck.pptx"
+ ],
+ "seconds": 724,
+ "spend_usd": 2.7137,
+ "calls": 53,
+ "tokens": {
+  "in": 488140,
+  "cached": 7941,
+  "cache_write": 479113,
+  "out": 60760,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 2.7137,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 53,
+   "cost": 2.7137,
+   "in": 488140,
+   "out": 60760
+  }
+ },
+ "totals_raw": {
+  "in": 488140,
+  "cached": 7941,
+  "cache_write": 479113,
+  "out": 60760,
+  "reasoning": 0,
+  "calls": 53,
+  "cost": 2.7137140500000005,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.9053654500000001,
+  "list_calls": 53,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 2.7137140500000005
+ },
+ "deck_path": "~/mh-deckbench-ab/water18/out/2026-12-09-water18/h/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 7,
+  "found": 7,
+  "facts": 106,
+  "failures": [
+   "{'what': 'https://www.usgs.gov/water-science-school/science/groundwater-storage', 'why': 'HTTP 404 from https://www.usgs.gov/water-science-school/science/groundwater-storage'}",
+   "{'what': 'https://cse.umn.edu/mgs/water', 'why': 'HTTP 403 from https://cse.umn.edu/mgs/water (the site blocks automated reading; try another source)'}",
+   "{'what': 'https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_FGD_Chapter08.pdf', 'why': 'too little text'}",
+   "{'what': 'https://www.sciencebuddies.org/blog/teach-water-cycle-lessons', 'why': 'HTTP 403 from https://www.sciencebuddies.org/blog/teach-water-cycle-lessons (the site blocks automated reading; try an",
+   "{'what': 'https://beyondpenguins.ehe.osu.edu/issue/water-ice-and-snow/common-misconceptions-about-states-and-changes-of-matter-and-the-water-cycle', 'why': 'could not reach beyondpenguins.ehe.osu.edu:"
+  ]
+ }
+}

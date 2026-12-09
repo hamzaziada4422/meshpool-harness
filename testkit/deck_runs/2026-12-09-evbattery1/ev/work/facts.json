@@ -1,0 +1,315 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: audience: Leadership or board; density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "As of 2021, almost 90% of raw lithium extraction originated from three countries: Australia (53%), Chile (24%), and China (10%), with almost all production coming from China (56%), Chile (32%) and Argentina (11%). (Source: en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26; https://en.wikipedia.org/wiki/Lithium-ion_battery)",
+  "passage": "S22.p110",
+  "source": "en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26",
+  "url": "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current country concentration at each stage (mining, refining, cathode and anode, cells, packs), and how has it changed since 2022?"
+ },
+ {
+  "id": "F4",
+  "text": "China accounts for approximately 80% of global lithium-ion battery cell production capacity, as well as an estimated 85% of cathode active material production and more than 90% of anode active material production. (Source: en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26; https://en.wikipedia.org/wiki/Lithium-ion_battery)",
+  "passage": "S22.p110",
+  "source": "en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26",
+  "url": "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current country concentration at each stage (mining, refining, cathode and anode, cells, packs), and how has it changed since 2022?"
+ },
+ {
+  "id": "F5",
+  "text": "Its position also extends to the refining of key battery materials, including graphite, manganese and cobalt. (Source: en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26; https://en.wikipedia.org/wiki/Lithium-ion_battery)",
+  "passage": "S22.p110",
+  "source": "en.wikipedia.org, Lithium-ion battery - Wikipedia, 2003-03-26",
+  "url": "https://en.wikipedia.org/wiki/Lithium-ion_battery",
+  "tier": 3,
+  "research": true,
+  "question": "What is the current country concentration at each stage (mining, refining, cathode and anode, cells, packs), and how has it changed since 2022?"
+ },
+ {
+  "id": "F6",
+  "text": "Indonesia's Ministry of Energy and Mineral Resources announced on July 10 that it would not broadly increase the 2026 national nickel mining quota, allowing exceptions only for domestic smelters facing immediate feedstock shortages. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p4",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "How are lithium, nickel, cobalt and graphite prices and supply-demand balances moving into 2027, and what is the outlook for oversupply or shortage?"
+ },
+ {
+  "id": "F7",
+  "text": "Indonesia's quota discipline has left spot nickel prices below Bernstein's estimated C1 cash costs, supporting a stronger pricing outlook if additional mine supply is not approved. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p24",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "How are lithium, nickel, cobalt and graphite prices and supply-demand balances moving into 2027, and what is the outlook for oversupply or shortage?"
+ },
+ {
+  "id": "F8",
+  "text": "If the restart is delayed, supply is more likely to remain below expected demand, supporting stronger lithium prices into 2027. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p22",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "How are lithium, nickel, cobalt and graphite prices and supply-demand balances moving into 2027, and what is the outlook for oversupply or shortage?"
+ },
+ {
+  "id": "F9",
+  "text": "While LFP batteries use cheaper cathode raw materials, their lower specific ampere-hour (Ah) and watt-hour (Wh) capacity require more passive elements for cell manufacture per unit Wh capacity. (Source: pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf; https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf)",
+  "passage": "S43.p85",
+  "source": "pnnl.gov, final%20-%20esgc%20cost%20performance%20report%2012-11-2020.pdf",
+  "url": "https://www.pnnl.gov/sites/default/files/media/file/Final%20-%20ESGC%20Cost%20Performance%20Report%2012-11-2020.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "How do LFP and NMC chemistries compare in cost, adoption by region and supply-chain exposure, and where are sodium-ion and solid-state in commercialisation?"
+ },
+ {
+  "id": "F10",
+  "text": "Reliance on LFP battery chemistry maximizes the number of EVs supported (989.27 million), followed by NCA (400.37 million), NMC 811 (201.80 million), NMC 523 (90.21 million), and NMC 622 (81.66 million). (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+  "passage": "S9.p48",
+  "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+  "tier": 1,
+  "research": true,
+  "question": "How do LFP and NMC chemistries compare in cost, adoption by region and supply-chain exposure, and where are sodium-ion and solid-state in commercialisation?"
+ },
+ {
+  "id": "F11",
+  "text": "Sodium-ion batteries have reached commercial scale in 2026, though they maintain a price premium over LFP. Meanwhile, \"solid-state\" shipments remain limited to semi-solid hybrid designs, with all-solid-state mass production targets shifted to 2027 and beyond. (Source: troy-technical.com, Sodium-Ion vs Solid-State: 2026 Commercialization Timeline | Troy Technical, 2026-10-18; https://troy-technical.com/2026/10/18/sodium-ion-vs-solid-state-2026-commercialization-timeline/)",
+  "passage": "S12.p1",
+  "source": "troy-technical.com, Sodium-Ion vs Solid-State: 2026 Commercialization Timeline | Troy Technical, 2026-10-18",
+  "url": "https://troy-technical.com/2026/10/18/sodium-ion-vs-solid-state-2026-commercialization-timeline/",
+  "tier": 3,
+  "research": true,
+  "question": "How do LFP and NMC chemistries compare in cost, adoption by region and supply-chain exposure, and where are sodium-ion and solid-state in commercialisation?"
+ },
+ {
+  "id": "F12",
+  "text": "Its Battery Regulation, which takes effect in 2026, requires traceability and carbon footprint disclosure for cobalt, lithium, nickel, and graphite imported into the bloc. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p16",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "What export controls, tariffs and subsidies (China's graphite and processing export rules, US IRA and FEOC restrictions, EU Battery Regulation) are reshaping sourcing and plant location?"
+ },
+ {
+  "id": "F13",
+  "text": "U.S. Department of the Treasury regulations currently require documentation of all procurement chains supplying critical minerals for an EV battery, along with a Traced Qualifying Value Test calculating whether the added value from mining and processing of those minerals in eligible countries surpasses the threshold for the domestic content credit. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+  "passage": "S9.p84",
+  "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+  "tier": 1,
+  "research": true,
+  "question": "What export controls, tariffs and subsidies (China's graphite and processing export rules, US IRA and FEOC restrictions, EU Battery Regulation) are reshaping sourcing and plant location?"
+ },
+ {
+  "id": "F14",
+  "text": "Producing nations are using export controls, licensing requirements, and processing mandates to capture more value from battery metals, increasing the appeal of projects in jurisdictions with more predictable mining and export policies. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p2",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "What export controls, tariffs and subsidies (China's graphite and processing export rules, US IRA and FEOC restrictions, EU Battery Regulation) are reshaping sourcing and plant location?"
+ },
+ {
+  "id": "F15",
+  "text": "Zimbabwe's lithium export ban and the DRC's cobalt export quotas show that government policy, rather than individual mine restarts, is becoming the larger driver of lithium and cobalt supply. (Source: cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlo; https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.)",
+  "passage": "S7.p24",
+  "source": "cruxinvestor.com, Indonesia Rejects a Broad Nickel Quota Increase, Challenging the Market's Oversupply Outlook for Battery Metals | Crux Investor",
+  "url": "https://www.cruxinvestor.com/posts/indonesia-rejects-a-broad-nickel-quota-increase-challenging-the-markets-oversupply-outlook-for-battery-metals#:~:text=Cobalt%20prices%20rose%20to%20roughly,physical%20supply%20reaches%20the%20market.",
+  "tier": 3,
+  "research": true,
+  "question": "What are the main non-trade risks (cobalt and nickel sourcing in the DRC and Indonesia, ESG and traceability, battery recycling readiness, plant delays and cancellations in the West), and which are most material over the next 3 years?"
+ },
+ {
+  "id": "F16",
+  "text": "To accommodate this possibility, we further examine the mineral supply implications of this policy interpretation, focusing on graphite, cobalt, and nickel\u2014the three most-limiting minerals in our analysis. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+  "passage": "S9.p82",
+  "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main non-trade risks (cobalt and nickel sourcing in the DRC and Indonesia, ESG and traceability, battery recycling readiness, plant delays and cancellations in the West), and which are most material over the next 3 years?"
+ },
+ {
+  "id": "F17",
+  "text": "Lithium-ion battery pack prices have dropped 8% since 2024 to a record low of $108 per kilowatt-hour, according to latest analysis by research provider BloombergNEF (BNEF). (Source: about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Price, 2025-12-09; https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/)",
+  "passage": "S10.p1",
+  "source": "about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Prices: BloombergNEF | BloombergNEF, 2025-12-09",
+  "url": "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)"
+ },
+ {
+  "id": "F18",
+  "text": "Lithium-ion battery prices dropped again in 2025, with average prices coming down 8% to $108 per kilowatt-hour, according to BloombergNEF\u2019s annual price survey. (Source: about.bnef.com, New Record Lows for Battery Prices | BloombergNEF, 2025-12-19; https://about.bnef.com/insights/clean-transport/new-record-lows-for-battery-prices/)",
+  "passage": "S13.p3",
+  "source": "about.bnef.com, New Record Lows for Battery Prices | BloombergNEF, 2025-12-19",
+  "url": "https://about.bnef.com/insights/clean-transport/new-record-lows-for-battery-prices/",
+  "tier": 3,
+  "research": true,
+  "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)"
+ },
+ {
+  "id": "F19",
+  "text": "Headline figures for the report are volume-weighted averages. (Source: about.bnef.com, New Record Lows for Battery Prices | BloombergNEF, 2025-12-19; https://about.bnef.com/insights/clean-transport/new-record-lows-for-battery-prices/)",
+  "passage": "S13.p14",
+  "source": "about.bnef.com, New Record Lows for Battery Prices | BloombergNEF, 2025-12-19",
+  "url": "https://about.bnef.com/insights/clean-transport/new-record-lows-for-battery-prices/",
+  "tier": 3,
+  "research": true,
+  "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)"
+ },
+ {
+  "id": "F20",
+  "text": "Battery pack prices for stationary storage dropped to $70/kWh in 2025, 45% lower than in 2024. (Source: about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Price, 2025-12-09; https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/)",
+  "passage": "S10.p4",
+  "source": "about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Prices: BloombergNEF | BloombergNEF, 2025-12-09",
+  "url": "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)"
+ },
+ {
+  "id": "F21",
+  "text": "Average battery pack prices were lowest in China, at $84/kWh. (Source: about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Price, 2025-12-09; https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/)",
+  "passage": "S10.p6",
+  "source": "about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Prices: BloombergNEF | BloombergNEF, 2025-12-09",
+  "url": "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "Global lithium-ion battery pack price, USD per kWh, volume-weighted average, 2025 (BloombergNEF survey)"
+ },
+ {
+  "id": "F22",
+  "text": "The company employs the cell-to-pack method to reduce the inactive weight of its batteries. It increases volume utilization rate by 15% to 20%, doubles the production efficiency and reduces the number of parts for a battery pack by 40%, while the energy density of a battery pack jumps from 140 to 150 Wh/Kg to 200 Wh/Kg. (Source: en.wikipedia.org, CATL - Wikipedia, 2017-03-29; https://en.wikipedia.org/wiki/CATL)",
+  "passage": "S102.p25",
+  "source": "en.wikipedia.org, CATL - Wikipedia, 2017-03-29",
+  "url": "https://en.wikipedia.org/wiki/CATL",
+  "tier": 3,
+  "research": true,
+  "question": "Pack assembly: BYD or CATL cell-to-pack volumetric energy density gain, percent versus module pack (company disclosure)"
+ },
+ {
+  "id": "F23",
+  "text": "Global EV battery market share in 2023: CATL 36.8%, BYD 15.8% (Source: en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03; https://en.wikipedia.org/wiki/EVE_Energy)",
+  "passage": "S104.p36",
+  "source": "en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03",
+  "url": "https://en.wikipedia.org/wiki/EVE_Energy",
+  "tier": 3,
+  "research": true,
+  "question": "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?"
+ },
+ {
+  "id": "F24",
+  "text": "Global EV battery market share in 2024: CATL 37.9%, BYD 17.2% (Source: en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03; https://en.wikipedia.org/wiki/EVE_Energy)",
+  "passage": "S104.p36",
+  "source": "en.wikipedia.org, EVE Energy - Wikipedia, 2024-11-03",
+  "url": "https://en.wikipedia.org/wiki/EVE_Energy",
+  "tier": 3,
+  "research": true,
+  "question": "Who are the largest cell manufacturers by installed capacity and EV market share in 2025-2026 (e.g. CATL, BYD, LG Energy Solution, Panasonic, SK On, Samsung SDI), and how has the ranking changed?"
+ },
+ {
+  "id": "F25",
+  "text": "We consider a case where the chemical composition of EV batteries sold each year increasingly shifts away from NMC and NCA chemistries towards LFP, with LFP batteries installed in 60% of EVs sold in 2030 and thereafter, relative to 36% today. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+  "passage": "S9.p105",
+  "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+  "tier": 1,
+  "research": true,
+  "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+ },
+ {
+  "id": "F26",
+  "text": "LFP has become widely used in China in the 2020s, while in most other countries NMC and NCA are currently dominant. (Source: en.wikipedia.org, Electric vehicle supply chain - Wikipedia, 2023-04-17; https://en.wikipedia.org/wiki/Electric_vehicle_supply_chain)",
+  "passage": "S23.p3",
+  "source": "en.wikipedia.org, Electric vehicle supply chain - Wikipedia, 2023-04-17",
+  "url": "https://en.wikipedia.org/wiki/Electric_vehicle_supply_chain",
+  "tier": 3,
+  "research": true,
+  "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+ },
+ {
+  "id": "F27",
+  "text": "BNEF's survey also includes sodium-ion pricing for the first time, reflecting the technology's growing commercial adoption. In China, sodium-ion cells averaged $80/kWh \u2013 still more expensive than LFP, but cheaper than lithium-ion batteries using nickel cathode chemistries. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+  "passage": "S182.p4",
+  "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+  "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "How is the chemistry mix shifting between LFP and NMC/NCA, and how material is sodium-ion becoming by 2026?"
+ },
+ {
+  "id": "F28",
+  "text": "Evelina Stoikou, the head of BNEF's battery technology team and lead author of the report, said: \"Cut-throat competition is making batteries cheaper every year.\" (Source: about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Price, 2025-12-09; https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/)",
+  "passage": "S10.p5",
+  "source": "about.bnef.com, Lithium-Ion Battery Pack Prices Fall to $108 Per Kilowatt-Hour, Despite Rising Metal Prices: BloombergNEF | BloombergNEF, 2025-12-09",
+  "url": "https://about.bnef.com/insights/clean-transport/lithium-ion-battery-pack-prices-fall-to-108-per-kilowatt-hour-despite-rising-metal-prices-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+ },
+ {
+  "id": "F29",
+  "text": "LFP remained the lowest-cost battery chemistry, with average pack and cell prices of $88/kWh and $58/kWh, respectively. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+  "passage": "S182.p4",
+  "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+  "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+ },
+ {
+  "id": "F30",
+  "text": "Europe moved in the opposite direction, with average pack prices falling 4% to $130/kWh due to strong competition among suppliers and continued access to lower-cost Chinese batteries. (Source: about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Change, 2026-12-01; https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/)",
+  "passage": "S182.p6",
+  "source": "about.bnef.com, Battery Pack Prices Rise 5% to $117 per Kilowatt-Hour, as Storage Demand and Policy Changes Push Up Costs: BloombergNEF | BloombergNEF, 2026-12-01",
+  "url": "https://about.bnef.com/insights/clean-transport/battery-pack-prices-rise-5-to-117-per-kilowatt-hour-as-storage-demand-and-policy-changes-push-up-costs-bloombergnef/",
+  "tier": 3,
+  "research": true,
+  "question": "What have lithium, nickel, cobalt and graphite prices and average pack cost per kWh done over 2023-2026, and what drove the moves?"
+ },
+ {
+  "id": "F31",
+  "text": "any vehicle placed in service after December 31, 2023, with respect to which any of the components contained in the battery of such vehicle ... were manufactured or assembled by a foreign entity of concern (as so defined). (Source: govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html; https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm)",
+  "passage": "S35.p590",
+  "source": "govinfo.gov, https://www.govinfo.gov/link/plaw/117/public/169?link-type=html",
+  "url": "https://www.govinfo.gov/content/pkg/PLAW-117publ169/html/PLAW-117publ169.htm",
+  "tier": 1,
+  "research": true,
+  "question": "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?"
+ },
+ {
+  "id": "F32",
+  "text": "Under this interpretation, minerals must be mined in eligible countries to qualify as domestic content, regardless of where these minerals are processed. (Source: pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployme; https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/)",
+  "passage": "S9.p82",
+  "source": "pmc.ncbi.nlm.nih.gov, Climate impacts of critical mineral supply chain bottlenecks for electric vehicle deployment",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC11315894/",
+  "tier": 1,
+  "research": true,
+  "question": "Which trade and policy measures now shape sourcing: China export controls on graphite and battery technology, US IRA and foreign-entity-of-concern rules, tariffs, and the EU Battery Regulation?"
+ },
+ {
+  "id": "F33",
+  "source": "build note",
+  "text": "Research found only 30 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

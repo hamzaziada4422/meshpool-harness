@@ -1,0 +1,438 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "water",
+   "title": "The water cycle: water is moved, not used up, but only 2.5% of it is fresh and its arrival is shifting",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2",
+    "F6"
+   ],
+   "needs": "Cover with the answer in the title, subtitle 'A short explainer on how water reaches us', date December 2026, navy theme.",
+   "dashes": [
+    "Fresh water is 2.5% of all Earth's water (F6)",
+    "Brief: read density, 7 slides, navy theme (F1)",
+    "Cover dated December 2026 (F2)"
+   ],
+   "insight": "The answer is on the cover: the planet is not running out of water, but the usable slice is thin and changing.",
+   "implication": "The reader starts from the real question, which is where and when water is available.",
+   "why_it_matters": "A general reader fears shortage and needs to know what that fear is really about.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Cover carries the answer."
+   },
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "Answer first",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "Fresh water is only 2.5% of Earth's water and its big pools refill slowly, while warming and land use shift where it arrives",
+   "archetype": "executive_summary",
+   "visual": "numbered points beside three big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F6",
+    "F7",
+    "F14",
+    "F3",
+    "F9",
+    "F10",
+    "F11",
+    "F15",
+    "F16",
+    "F17"
+   ],
+   "needs": "Four numbered points, one per section, in section order, each a conclusion with its figure. Beside them, three big numbers: 2.5% fresh share of all water (F6), over 96% in the oceans (F7), over 10,000 years groundwater can hold water (F14). No decision line, because the brief asks for an explainer.",
+   "dashes": [
+    "1. Usable water is a thin slice: over 96% is ocean and 2.5% is fresh (F7, F6); air turns over in about 9 days, groundwater can hold water over 10,000 years (F13, F14)",
+    "2. A sun-driven loop of six stages, including soaking in and plant release, moves water without using it up (F3, F5)",
+    "3. Warming shifts where and when water arrives: water-cycle intensity rose over most of the U.S. between 1945-1974 and 1985-2014, and Tibetan Plateau lakes grew with glacier melt (F10, F11)",
+    "4. Paving, irrigation and clearing already redirect the loop (F15, F16, F17)"
+   ],
+   "insight": "The worry about running short is a worry about where, when and how fast water is available, not about the planet's total.",
+   "implication": "The reader leaves with four ideas, each proved on one later slide.",
+   "why_it_matters": "This is the only page that sums up; every later slide adds new evidence.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Answer-first summary with big numbers."
+   },
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Usable fresh water is a thin slice, and its biggest pools refill slowest",
+   "section_no": "1",
+   "section_icon": "jug",
+   "title": "Over 96% of Earth's water is ocean and only 2.5% is fresh; in NOAA's jug, lakes are half an ounce",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "ranking",
+   "evidence": [
+    "F6",
+    "F7",
+    "F12"
+   ],
+   "needs": "Bar chart of NOAA's jug converted to fluid ounces (derived from F12 with 1 gallon = 128 oz, 1 quart = 32 oz, 1 pint = 16 oz): oceans 6,844; icecaps and glaciers 140; groundwater 43.4; atmosphere 20.5; freshwater lakes 0.5. Lakes highlighted, gap arrow from oceans to lakes labelled about 13,700x. Right panel: three points on what the jug shows. Footnote on the conversion.",
+   "dashes": [
+    "Over 96% of all water is in the oceans (F7)",
+    "Only 2.5% of all water is fresh, which is what life needs (F6)",
+    "NOAA's jug: oceans 53 gal, 1 qt, 1 pt, 12 oz; icecaps and glaciers 1 gal, 12 oz; groundwater 1 qt, 11.4 oz; atmosphere 1 pt, 4.5 oz; lakes half an ounce (F12)",
+    "Derived: ice and groundwater together are about 183 oz, roughly 370 times the lakes' 0.5 oz (F12)"
+   ],
+   "insight": "Water is plentiful on the planet, but what people can see and reach is the smallest pool; the larger fresh pools are ice and groundwater.",
+   "implication": "'Plenty of water' and 'scarce usable water' are both true, so shortage is about access.",
+   "why_it_matters": "It explains why a fear of running short is rational even on a water planet.",
+   "exhibit": {
+    "kind": "chart",
+    "library_kind": "",
+    "chart_kind": "bar",
+    "why": "Ranking of the jug's pools makes the thin slice visible, with the gap drawn on the chart."
+   },
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "ranking fits a bar (0.95), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "1.2",
+   "section": "Usable fresh water is a thin slice, and its biggest pools refill slowest",
+   "section_no": "1",
+   "section_icon": "clock",
+   "title": "Water in the air turns over in about 9 days; groundwater can hold it over 10,000 years, about 400,000 times longer",
+   "archetype": "grid",
+   "visual": "from-to rows with the size of the shift",
+   "intent": "from_to",
+   "evidence": [
+    "F13",
+    "F14"
+   ],
+   "needs": "Grid main_side. Main: shift part, 'Fast store: air' to 'Slow store: groundwater'. Rows: time a drop stays (9 days to over 10,000 years); refills in a century (about 4,000 for air, 36,500 days divided by 9, to at most 0.01 for groundwater, 100 years divided by 10,000); recovery after a drawdown (next rain to beyond a human lifetime, labelled inference from the 10,000-year figure). Side: callout with the multiple's arithmetic (10,000 years x 365 days = 3.65 million days, divided by 9 is about 405,000) and what it means.",
+   "dashes": [
+    "Water in the air stays about 9 days before falling as precipitation (F13)",
+    "Groundwater can stay underground for over 10,000 years (F14)",
+    "Derived: 3.65 million days divided by 9 days is about 405,000, shown as 'about 400,000 times' (F13, F14)"
+   ],
+   "insight": "The same water sits in pools that refill at very different speeds, so drawing down a slow pool is closer to spending savings than to harvesting rain.",
+   "implication": "Groundwater is the pool where a drawdown is hardest to reverse within a human lifetime.",
+   "why_it_matters": "It tells the reader which stores to worry about, and why a rainy week does not refill them.",
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Two data points are too few for a chart; from-to rows show the size of the shift with derived multiples."
+   },
+   "notes": "[GAP: primary source for F13 and F14, which come from a secondary encyclopedia page; a USGS figure would replace them. Residence times for rivers, lakes and ice are not in the facts and are left out.]",
+   "_viz": {
+    "intent": "from_to",
+    "intent_from": "storyline",
+    "form": "shift",
+    "pattern": "shift:from-to",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "from-to rows with the size of the shift",
+    "confidence": 0.7,
+    "why": [
+     "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "from_to fits table with one row in focus (0.30)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "from_to fits built-in layout (comparison) (0.40)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "shift",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "A sun-driven loop passes water through air, soil and plants without using it up",
+   "section_no": "2",
+   "section_icon": "cycle",
+   "title": "The sun drives a loop in which rain that soaks in is drawn up by plants and returned to the air",
+   "archetype": "cycle",
+   "visual": "cycle diagram, six equal nodes, arrow on every link",
+   "intent": "process",
+   "evidence": [
+    "F3",
+    "F4",
+    "F5",
+    "F8"
+   ],
+   "needs": "Ring of six equal nodes with arrowheads and no 'start': evaporation, condensation, precipitation, runoff, infiltration, transpiration. Centre: 'Solar energy'. Each node has one line from the facts. Infiltration to transpiration drawn as the soil-and-plant link. Side column: three points and a takeaway. Colour separates stages in the air from stages on and in the land, with a key.",
+   "dashes": [
+    "Solar energy drives six stages: evaporation, transpiration, condensation, precipitation, infiltration and runoff (F3)",
+    "Rain falls when condensed droplets, through collision and coalescence, grow too large for rising air to support (F4)",
+    "Some water percolates into soil and groundwater, then is drawn into plants and transpired (F5)",
+    "The world receives about 980 mm (38.5 in) of precipitation a year on average over oceans and land together (F8)"
+   ],
+   "insight": "Every stage hands water to the next, including the ground and plants, so water is recycled on land as well as carried from sea to cloud.",
+   "implication": "Scarcity cannot mean the water vanished; it means water is in the wrong place, form or season. The 'nothing leaves the loop' point is inferred from the loop structure, not stated by a source.",
+   "why_it_matters": "It replaces the idea that water gets used up with the question of where it sits and how land changes its route.",
+   "exhibit": {
+    "kind": "cycle",
+    "library_kind": "cycle",
+    "chart_kind": "",
+    "why": "A loop that feeds itself is the message."
+   },
+   "notes": "The research found no source on common misconceptions; the 'used up' misconception is the author's framing, not a sourced finding.",
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cycle:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cycle",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Warming is shifting where and when water arrives, not adding water for everyone",
+   "section_no": "3",
+   "section_icon": "thermometer",
+   "title": "Warming shifts where and when water arrives: more rain across most of the U.S., bigger lakes on the Tibetan Plateau",
+   "archetype": "grid",
+   "visual": "named proof points with logos",
+   "intent": "named_proof",
+   "evidence": [
+    "F9",
+    "F10",
+    "F11"
+   ],
+   "needs": "Grid main_side. Main: benchmark_cards with rows 'Where and when', 'What changed', 'Cause', 'Reach'. Card 1, lower United States, 1945-1974 vs 1985-2014: water-cycle intensity rose over most of the U.S., mainly from more precipitation (F10); NASA links river-discharge changes to faster ocean evaporation, land evapotranspiration and precipitation (F9). Reach: U.S. only. Card 2, Tibetan Plateau: glacier meltwater enlarged lakes over pasture, so pastoralists changed seasonal movement (F11). Reach: local. Side callout: both findings are regional, so they show a change in where and when water arrives, not more water for everyone; the sources do not show what happens once the ice is gone.",
+   "dashes": [
+    "Water-cycle intensity increased over most of the U.S. between 1945-1974 and 1985-2014, primarily from increased precipitation (F10)",
+    "Changes in river discharge across the lower U.S. over seven decades are linked to climate processes driving faster ocean evaporation, land evapotranspiration and precipitation (F9)",
+    "Increased glacier meltwater enlarged Tibetan Plateau lakes, covering pasture and changing pastoralists' seasonal movement (F11)"
+   ],
+   "insight": "The same warming that brings more rain to most of the U.S. is melting ice on the Tibetan Plateau; both change the timing and place of supply, which breaks plans built on past patterns.",
+   "implication": "'More rain' in one region is not relief for water supply elsewhere.",
+   "why_it_matters": "It shows the cycle's tempo and geography are changing, so past patterns are a weaker guide.",
+   "exhibit": {
+    "kind": "table",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Two named regional cases, each with its own scope and cause, read side by side."
+   },
+   "notes": "[GAP: the facts give no global temperature figure or a global trend in rainfall; none is shown. U.S. result is regional (NASA, 2018); Tibet result is local (IPCC SROCC Ch. 2).]",
+   "_viz": {
+    "intent": "named_proof",
+    "intent_from": "storyline",
+    "form": "evidence",
+    "pattern": "evidence:named",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "named proof points with logos",
+    "confidence": 0.7,
+    "why": [
+     "named_proof fits named proof points with logos (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "layout:quote_callout",
+      "kind": null,
+      "annotations": [],
+      "label": "Big quote",
+      "visual": "layout:quote_callout",
+      "pattern": "layout:quote_callout",
+      "arch": "layout",
+      "why": "named_proof fits built-in layout (quote callout) (0.30)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "evidence",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Paving, irrigation and clearing already redirect the loop",
+   "section_no": "4",
+   "section_icon": "land",
+   "title": "People already redirect the loop: paving cuts infiltration, irrigation drains groundwater and land clearing alters the cycle",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F15",
+    "F16",
+    "F17"
+   ],
+   "needs": "Columns: Land change / What it does to the loop / What it means for supply. Rows: Paving (urbanization): asphalt and concrete cut infiltration and raise runoff (F17); Irrigation: a leading human cause of groundwater depletion (F16), drawing on the slow store from the earlier slide (no number repeated); Clearing and extraction: deforestation, urbanization and groundwater extraction alter natural landscapes and the cycle (F15). Takeaway: shortage is mostly about where, when and how fast water sits, and land use changes all three. One plain line: the sources used give no split of water use by sector.",
+   "dashes": [
+    "Urbanization increases impermeable surfaces, reducing infiltration and increasing runoff (F17)",
+    "Irrigation is one of the leading human activities causing groundwater depletion (F16)",
+    "Deforestation, urbanization and groundwater extraction alter natural landscapes and affect the water cycle (F15)"
+   ],
+   "insight": "Human land use changes the route water takes, shifting it from soaking in to running off and drawing on slow underground stores.",
+   "implication": "For the reader, the supply worry is about how land and groundwater are managed as well as how much rain falls; the sources used here do not rank the sectors.",
+   "why_it_matters": "It connects the physical loop to the reader's own water supply without asserting figures the sources do not give.",
+   "exhibit": {
+    "kind": "text",
+    "library_kind": "",
+    "chart_kind": "",
+    "why": "Three causes, each with its effect on the loop; no quantities exist in the facts to chart."
+   },
+   "notes": "[GAP: primary source for F15 and F16 (both Wikipedia); sector shares of water withdrawal are not in the facts and are not shown. Replace with a primary agency figure before circulating.]",
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  }
+ ]
+}

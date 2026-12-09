@@ -77,7 +77,12 @@ def slide_count(text: str) -> int | None:
     if one_slide(text):
         return 1
     m = _FEW.search(text or "")                    # "a few slides for my MD" built ten (live run, Dec 2026)
-    return FEW_COUNTS.get(re.sub(r"^a\s+", "", m.group(1).lower()).split()[0]) if m else None
+    if not m:
+        return None
+    word = re.sub(r"^a\s+", "", m.group(1).lower()).split()[0]
+    if word == "short" and re.search(r"(?i)\b(explain\w*|primer|overview|introduc\w+|how \w+(?: \w+)? works?)\b", text or ""):
+        return 7                                   # an explainer needs room for the mechanism and the evidence (blind MD, Dec 2026)
+    return FEW_COUNTS.get(word)
 
 
 # words for a small number of slides, as a non-technical user writes them

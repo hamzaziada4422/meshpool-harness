@@ -1,0 +1,565 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "The processes that drive these movements, or fluxes, are evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff, and subsurface flow. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p2",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?"
+ },
+ {
+  "id": "F4",
+  "text": "Water moves continuously through the water cycle of evaporation, transpiration (evapotranspiration), condensation, precipitation, and runoff, usually reaching the sea. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S19.p15",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?"
+ },
+ {
+  "id": "F5",
+  "text": "Infiltration: The flow of water from the ground surface into the ground. Once infiltrated, the water becomes soil moisture or groundwater. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p15",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a clear narrative?"
+ },
+ {
+  "id": "F6",
+  "text": "The table below provides estimates of the sizes of all major water pools and fluxes on Earth. (Source: usgs.gov, Water Pools and Fluxes Data Tables; https://www.usgs.gov/water-science-school/science/water-pools-and-fluxes-data-tables)",
+  "passage": "S1.p4",
+  "source": "usgs.gov, Water Pools and Fluxes Data Tables",
+  "url": "https://www.usgs.gov/water-science-school/science/water-pools-and-fluxes-data-tables",
+  "tier": 1,
+  "research": true,
+  "question": "What are the most credible, current figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and for annual fluxes between them, and which source (e.g. USGS, NASA) should be cited?"
+ },
+ {
+  "id": "F7",
+  "text": "Mean annual fluxes (1000 km3/yr) of the global water cycle, and associated uncertainties, during the first decade of the millennium. (Source: earth.gsfc.nasa.gov, Hydro | Earth; https://earth.gsfc.nasa.gov/hydro)",
+  "passage": "S2.p3",
+  "source": "earth.gsfc.nasa.gov, Hydro | Earth",
+  "url": "https://earth.gsfc.nasa.gov/hydro",
+  "tier": 1,
+  "research": true,
+  "question": "What are the most credible, current figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and for annual fluxes between them, and which source (e.g. USGS, NASA) should be cited?"
+ },
+ {
+  "id": "F8",
+  "text": "Freshwater constitutes only 3 percent of all water on Earth, and of that, slightly over two thirds is stored frozen in glaciers and polar ice caps. (Source: en.wikipedia.org, Water politics - Wikipedia, 2006-10-12; https://en.wikipedia.org/wiki/Water_politics)",
+  "passage": "S4.p18",
+  "source": "en.wikipedia.org, Water politics - Wikipedia, 2006-10-12",
+  "url": "https://en.wikipedia.org/wiki/Water_politics",
+  "tier": 3,
+  "research": true,
+  "question": "What are the most credible, current figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and for annual fluxes between them, and which source (e.g. USGS, NASA) should be cited?"
+ },
+ {
+  "id": "F9",
+  "text": "Learn more about where water is on Earth and how it moves using one of the USGS water cycle diagrams. We offer downloadable and interactive versions of the water cycle diagram in English, the official language and authoritative version of all federal information. (Source: usgs.gov, Water Cycle Diagrams; https://www.usgs.gov/special-topics/water-science-school/science/water-cycle-diagrams)",
+  "passage": "S11.p8",
+  "source": "usgs.gov, Water Cycle Diagrams",
+  "url": "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle-diagrams",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple analogies or visual diagrams best convey a closed, continuous cycle to non-experts without oversimplifying?"
+ },
+ {
+  "id": "F10",
+  "text": "This diagram depicts the water cycle under natural conditions. It does not include human influences on the global water cycle. (Source: usgs.gov, Water Cycle Diagrams; https://www.usgs.gov/special-topics/water-science-school/science/water-cycle-diagrams)",
+  "passage": "S11.p6",
+  "source": "usgs.gov, Water Cycle Diagrams",
+  "url": "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle-diagrams",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple analogies or visual diagrams best convey a closed, continuous cycle to non-experts without oversimplifying?"
+ },
+ {
+  "id": "F11",
+  "text": "Abbott, B.W., Bishop, K., Zarnetske, J.P. et al. (2019) Human domination of the global water cycle absent from depictions and perceptions. (Source: usgs.gov, Water Pools and Fluxes Data Tables; https://www.usgs.gov/water-science-school/science/water-pools-and-fluxes-data-tables)",
+  "passage": "S1.p13",
+  "source": "usgs.gov, Water Pools and Fluxes Data Tables",
+  "url": "https://www.usgs.gov/water-science-school/science/water-pools-and-fluxes-data-tables",
+  "tier": 1,
+  "research": true,
+  "question": "Which simple analogies or visual diagrams best convey a closed, continuous cycle to non-experts without oversimplifying?"
+ },
+ {
+  "id": "F12",
+  "text": "Current climate models indicate that rising temperatures will intensify the Earth\u2019s water cycle, increasing evaporation. (Source: gpm.nasa.gov, How does climate change affect precipitation? | NASA Global Precipitation Measurement Miss; https://gpm.nasa.gov/resources/faq/how-does-climate-change-affect-precipitation)",
+  "passage": "S17.p1",
+  "source": "gpm.nasa.gov, How does climate change affect precipitation? | NASA Global Precipitation Measurement Mission",
+  "url": "https://gpm.nasa.gov/resources/faq/how-does-climate-change-affect-precipitation",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier and snow melt, evaporation rates), and what does recent evidence from IPCC or NASA say?"
+ },
+ {
+  "id": "F13",
+  "text": "Increased evaporation will result in more frequent and intense storms, but will also contribute to drying over some land areas. (Source: gpm.nasa.gov, How does climate change affect precipitation? | NASA Global Precipitation Measurement Miss; https://gpm.nasa.gov/resources/faq/how-does-climate-change-affect-precipitation)",
+  "passage": "S17.p1",
+  "source": "gpm.nasa.gov, How does climate change affect precipitation? | NASA Global Precipitation Measurement Mission",
+  "url": "https://gpm.nasa.gov/resources/faq/how-does-climate-change-affect-precipitation",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier and snow melt, evaporation rates), and what does recent evidence from IPCC or NASA say?"
+ },
+ {
+  "id": "F14",
+  "text": "Comparison of regional change rates between the first (2000\u20132011) and the second (2012\u20132023) half of the record indicates an increased mass loss in 14 out of 19 regions; this increase is concurrent with the general pattern of atmospheric warming, overlaid by regional decadal climate variability. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p22",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, glacier and snow melt, evaporation rates), and what does recent evidence from IPCC or NASA say?"
+ },
+ {
+  "id": "F15",
+  "text": "The availability of drinking water per capita is inadequate and shrinking worldwide. (Source: en.wikipedia.org, Water politics - Wikipedia, 2006-10-12; https://en.wikipedia.org/wiki/Water_politics)",
+  "passage": "S4.p2",
+  "source": "en.wikipedia.org, Water politics - Wikipedia, 2006-10-12",
+  "url": "https://en.wikipedia.org/wiki/Water_politics",
+  "tier": 3,
+  "research": true,
+  "question": "What everyday connections (drinking water, agriculture, weather, flooding) will make the topic relevant to a general audience?"
+ },
+ {
+  "id": "F16",
+  "text": "Droughts, rising temperatures, and extreme weather negatively impact agriculture. (Source: en.wikipedia.org, Climate change - Wikipedia, 2001-10-30; https://en.wikipedia.org/wiki/Climate_change)",
+  "passage": "S5.p72",
+  "source": "en.wikipedia.org, Climate change - Wikipedia, 2001-10-30",
+  "url": "https://en.wikipedia.org/wiki/Climate_change",
+  "tier": 3,
+  "research": true,
+  "question": "What everyday connections (drinking water, agriculture, weather, flooding) will make the topic relevant to a general audience?"
+ },
+ {
+  "id": "F17",
+  "text": "Our climate is experiencing an increase in heavier precipitation episodes and flooding; at the opposite extreme, we are seeing an increase in evaporation, dry soils and more intense droughts. (Source: wmo.int, Water, 2022-12-16; https://wmo.int/themes/water)",
+  "passage": "S9.p6",
+  "source": "wmo.int, Water, 2022-12-16",
+  "url": "https://wmo.int/themes/water",
+  "tier": 3,
+  "research": true,
+  "question": "What everyday connections (drinking water, agriculture, weather, flooding) will make the topic relevant to a general audience?"
+ },
+ {
+  "id": "F18",
+  "text": "The global average residence time of a water molecule in the ocean is about 3,200 years. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S64.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F19",
+  "text": "By comparison the average residence time in the atmosphere is about nine days. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S64.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F20",
+  "text": "If it is frozen in the Antarctic or drawn into deep groundwater it can be sequestered for ten thousand years. (Source: en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04; https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles)",
+  "passage": "S64.p24",
+  "source": "en.wikipedia.org, Marine biogeochemical cycles - Wikipedia, 2017-03-04",
+  "url": "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F21",
+  "text": "Residence times of water in rivers are a few days, while in large lakes residence time ranges up to several decades. (Source: en.wikipedia.org, Residence time - Wikipedia, 2016-05-01; https://en.wikipedia.org/wiki/Residence_time)",
+  "passage": "S22.p46",
+  "source": "en.wikipedia.org, Residence time - Wikipedia, 2016-05-01",
+  "url": "https://en.wikipedia.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F22",
+  "text": "Residence times of continental ice sheets is hundreds of thousands of years, of small glaciers a few decades. (Source: en.wikipedia.org, Residence time - Wikipedia, 2016-05-01; https://en.wikipedia.org/wiki/Residence_time)",
+  "passage": "S22.p46",
+  "source": "en.wikipedia.org, Residence time - Wikipedia, 2016-05-01",
+  "url": "https://en.wikipedia.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F23",
+  "text": "The time involved may vary from days for shallow gravel aquifers to millions of years for deep aquifers with very low values for hydraulic conductivity. (Source: en.wikipedia.org, Residence time - Wikipedia, 2016-05-01; https://en.wikipedia.org/wiki/Residence_time)",
+  "passage": "S22.p46",
+  "source": "en.wikipedia.org, Residence time - Wikipedia, 2016-05-01",
+  "url": "https://en.wikipedia.org/wiki/Residence_time",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F24",
+  "text": "The residence time of a reservoir within the hydrologic cycle is the average time a water molecule will spend in that reservoir (see table). (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p20",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?"
+ },
+ {
+  "id": "F25",
+  "text": "Of the total volume of global freshwater, an estimated 69 percent is stored in glaciers and permanent snow cover; 30 percent is in groundwater; and the remaining 1 percent in lakes, rivers, the atmosphere, and biota. (Source: en.wikipedia.org, Water - Wikipedia, 2001-07-27; https://en.wikipedia.org/wiki/Water)",
+  "passage": "S19.p63",
+  "source": "en.wikipedia.org, Water - Wikipedia, 2001-07-27",
+  "url": "https://en.wikipedia.org/wiki/Water",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F26",
+  "text": "Only 2.5\u20132.75% is fresh water, including 1.75\u20132% frozen in glaciers, ice and snow, 0.5\u20130.75% as fresh groundwater and soil moisture, and less than 0.01% of it as surface water in lakes, swamps and rivers. (Source: en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18; https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources)",
+  "passage": "S42.p4",
+  "source": "en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18",
+  "url": "https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F27",
+  "text": "A mere 0.014% of all water on Earth is both fresh and easily accessible. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S69.p27",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F28",
+  "text": "The total amount of easily accessible freshwater on Earth is 14,000 cubic kilometers. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S69.p27",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F29",
+  "text": "This takes the form of surface water such as rivers and lakes or groundwater, for example in aquifers. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S69.p27",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F30",
+  "text": "Most of Earth's freshwater is locked in glaciers and groundwater, whilst the least amount of freshwater is directly accessible in our lakes and rivers. (Source: wmo.int, Water, 2022-12-16; https://wmo.int/themes/water)",
+  "passage": "S9.p3",
+  "source": "wmo.int, Water, 2022-12-16",
+  "url": "https://wmo.int/themes/water",
+  "tier": 3,
+  "research": true,
+  "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?"
+ },
+ {
+  "id": "F31",
+  "text": "Total annual evapotranspiration amounts to approximately 505,000 km3 (121,000 cu mi) of water, 434,000 km3 (104,000 cu mi) of which evaporates from the oceans. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p14",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What share of global evaporation (percent and thousand km3/yr) comes from the oceans versus land, and how is land evapotranspiration split among transpiration, canopy interception and soil/open-water evaporation (Jasechko 2013; Good 2015; Schlesinger & Jasechko 2014)?"
+ },
+ {
+  "id": "F32",
+  "text": "86% of global evaporation occurs over the ocean. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p14",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "What share of global evaporation (percent and thousand km3/yr) comes from the oceans versus land, and how is land evapotranspiration split among transpiration, canopy interception and soil/open-water evaporation (Jasechko 2013; Good 2015; Schlesinger & Jasechko 2014)?"
+ },
+ {
+  "id": "F33",
+  "text": "In order to evaporate 100 L of water, approximately 70 kWh (250 MJ) of solar energy is needed. (Source: en.wikipedia.org, Transpirational cooling (biological) - Wikipedia, 2022-11-20; https://en.wikipedia.org/wiki/Transpirational_cooling_%28biological%29)",
+  "passage": "S12.p10",
+  "source": "en.wikipedia.org, Transpirational cooling (biological) - Wikipedia, 2022-11-20",
+  "url": "https://en.wikipedia.org/wiki/Transpirational_cooling_%28biological%29",
+  "tier": 3,
+  "research": true,
+  "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?"
+ },
+ {
+  "id": "F34",
+  "text": "This energy is hidden in water vapor as latent heat and is released again during the process of condensation to liquid water. (Source: en.wikipedia.org, Transpirational cooling (biological) - Wikipedia, 2022-11-20; https://en.wikipedia.org/wiki/Transpirational_cooling_%28biological%29)",
+  "passage": "S12.p10",
+  "source": "en.wikipedia.org, Transpirational cooling (biological) - Wikipedia, 2022-11-20",
+  "url": "https://en.wikipedia.org/wiki/Transpirational_cooling_%28biological%29",
+  "tier": 3,
+  "research": true,
+  "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?"
+ },
+ {
+  "id": "F35",
+  "text": "Heat is absorbed as water transitions from the liquid to the vapor phase through evaporation. This heat is also known as the latent heat of vaporization. (Source: en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23; https://en.wikipedia.org/wiki/Water_cycle)",
+  "passage": "S10.p4",
+  "source": "en.wikipedia.org, Water cycle - Wikipedia, 2003-03-23",
+  "url": "https://en.wikipedia.org/wiki/Water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?"
+ },
+ {
+  "id": "F36",
+  "text": "The latent heat of vaporization, which is released to the atmosphere whenever condensation occurs, is one of the most important terms in the atmospheric energy budget on both local and global scales. (Source: en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23; https://en.wikipedia.org/wiki/Water_vapor)",
+  "passage": "S32.p37",
+  "source": "en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23",
+  "url": "https://en.wikipedia.org/wiki/Water_vapor",
+  "tier": 3,
+  "research": true,
+  "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?"
+ },
+ {
+  "id": "F37",
+  "text": "Evaporation and convection partially compensate for this reduction in surface cooling. (Source: en.wikipedia.org, Greenhouse effect - Wikipedia, 2001-07-31; https://en.wikipedia.org/wiki/Greenhouse_effect)",
+  "passage": "S35.p65",
+  "source": "en.wikipedia.org, Greenhouse effect - Wikipedia, 2001-07-31",
+  "url": "https://en.wikipedia.org/wiki/Greenhouse_effect",
+  "tier": 3,
+  "research": true,
+  "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?"
+ },
+ {
+  "id": "F38",
+  "text": "The Clausius\u2013Clapeyron equation states that saturation pressure will increase by 7% when temperature rises by 1 \u00b0C. (Source: en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18; https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle)",
+  "passage": "S60.p9",
+  "source": "en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18",
+  "url": "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "By how much does saturation vapor pressure/atmospheric water-holding capacity increase per \u00b0C of warming (percent per K, Clausius-Clapeyron), and what is the observed rise in column water vapor (percent per decade, 1988 onward) per IPCC AR6 WG1 Chapter 8?"
+ },
+ {
+  "id": "F39",
+  "text": "Fundamental laws of physics explain how the saturation vapor pressure in the atmosphere increases by 7% when temperature rises by 1 \u00b0C. (Source: en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18; https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle)",
+  "passage": "S60.p3",
+  "source": "en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18",
+  "url": "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "By how much does saturation vapor pressure/atmospheric water-holding capacity increase per \u00b0C of warming (percent per K, Clausius-Clapeyron), and what is the observed rise in column water vapor (percent per decade, 1988 onward) per IPCC AR6 WG1 Chapter 8?"
+ },
+ {
+  "id": "F40",
+  "text": "IPCC AR6 expresses medium confidence in increase of total water vapor at about 1%\u20132% per decade; it is expected to increase by around 7% per 1 \u00b0C (1.8 \u00b0F) of warming. (Source: en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23; https://en.wikipedia.org/wiki/Water_vapor)",
+  "passage": "S32.p45",
+  "source": "en.wikipedia.org, Water vapor - Wikipedia, 2002-09-23",
+  "url": "https://en.wikipedia.org/wiki/Water_vapor",
+  "tier": 3,
+  "research": true,
+  "question": "By how much does saturation vapor pressure/atmospheric water-holding capacity increase per \u00b0C of warming (percent per K, Clausius-Clapeyron), and what is the observed rise in column water vapor (percent per decade, 1988 onward) per IPCC AR6 WG1 Chapter 8?"
+ },
+ {
+  "id": "F41",
+  "text": "Of this remainder, about 3,918 km3 (940 cu mi) were withdrawn in 2007, of which 2,722 km3 (653 cu mi), or 69 percent, were used by agriculture, and 734 km3 (176 cu mi), or 19 percent, by other industry. (Source: en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16; https://en.wikipedia.org/wiki/Water_footprint)",
+  "passage": "S45.p22",
+  "source": "en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16",
+  "url": "https://en.wikipedia.org/wiki/Water_footprint",
+  "tier": 3,
+  "research": true,
+  "question": "What were global annual water withdrawals (km3/yr) in total and by sector (agriculture, industry, municipal) in the most recent FAO AQUASTAT release, and what percent of renewable freshwater resources do they represent?"
+ },
+ {
+  "id": "F42",
+  "text": "Most agricultural use of withdrawn water is for irrigation, which uses about 5.1 percent of total actual renewable freshwater resources. (Source: en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16; https://en.wikipedia.org/wiki/Water_footprint)",
+  "passage": "S45.p22",
+  "source": "en.wikipedia.org, Water footprint - Wikipedia, 2007-04-16",
+  "url": "https://en.wikipedia.org/wiki/Water_footprint",
+  "tier": 3,
+  "research": true,
+  "question": "What were global annual water withdrawals (km3/yr) in total and by sector (agriculture, industry, municipal) in the most recent FAO AQUASTAT release, and what percent of renewable freshwater resources do they represent?"
+ },
+ {
+  "id": "F43",
+  "text": "From 2000 to 2023, the global glacier mass-change (relevant to sea-level rise) totals \u22126,542 \u00b1 387 Gt. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p17",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F44",
+  "text": "This loss contributes 18 \u00b1 1 mm to global sea-level rise at an average annual change rate of \u2212273 \u00b1 16 Gt yr\u22121 or 0.75 \u00b1 0.04 mm yr\u22121. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p17",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F45",
+  "text": "Glacier mass-loss rates increased by 36 \u00b1 10% between the first (2000\u20132011) and the second (2012\u20132023) half of the record, from \u2212231 \u00b1 23 Gt yr\u22121 to \u2212314 \u00b1 23 Gt yr\u22121. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p17",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F46",
+  "text": "The last pentad (2019\u20132023) includes the 4 years with the largest annual ice loss of more than 400 Gt yr\u22121, including a record mass loss of 548 \u00b1 120 Gt yr\u22121 (or 1.51 \u00b1 0.33 mm yr\u22121) in 2023. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p17",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F47",
+  "text": "Compared with recent estimates for the ice sheets from 2002 to 2021, glacier mass loss is about 18% larger than the loss from the Greenland Ice Sheet and more than twice the loss from the Antarctic Ice Sheet. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p18",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F48",
+  "text": "Glaciers (this study, 2002\u20132021: 0.72 \u00b1 0.04 mm yr\u22121, 20%) and the Greenland Ice Sheet (2002\u20132021: 0.62 \u00b1 0.06 mm yr\u22121, 17%) are among the largest contributors to observed global mean sea-level rise. (Source: nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19; https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa)",
+  "passage": "S16.p18",
+  "source": "nature.com, Community estimate of global glacier mass changes from 2000 to 2023 - Nature, 2025-02-19",
+  "url": "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+  "tier": 2,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F49",
+  "text": "Greenland has been found to lose 280\u00b158 Gt of ice per year between 2003 and 2013, while Antarctica has lost 67\u00b144 Gt per year in the same period. These equate to a total of 0.9 mm/yr of sea level rise. (Source: en.wikipedia.org, GRACE and GRACE-FO - Wikipedia, 2004-10-28; https://en.wikipedia.org/wiki/GRACE_and_GRACE-FO)",
+  "passage": "S47.p11",
+  "source": "en.wikipedia.org, GRACE and GRACE-FO - Wikipedia, 2004-10-28",
+  "url": "https://en.wikipedia.org/wiki/GRACE_and_GRACE-FO",
+  "tier": 3,
+  "research": true,
+  "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?"
+ },
+ {
+  "id": "F50",
+  "text": "Half a billion people live in areas with severe water scarcity throughout the year, and around four billion people face severe water scarcity at least one month per year. (Source: en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23; https://en.wikipedia.org/wiki/Water_scarcity)",
+  "passage": "S69.p4",
+  "source": "en.wikipedia.org, Water scarcity - Wikipedia, 2008-01-23",
+  "url": "https://en.wikipedia.org/wiki/Water_scarcity",
+  "tier": 3,
+  "research": true,
+  "question": "How many people (millions and percent of the global population) lacked safely managed drinking water in 2024 per WHO/UNICEF JMP, and how many experience severe water scarcity at least one month per year (Mekonnen & Hoekstra 2016)?"
+ },
+ {
+  "id": "F51",
+  "text": "Hoekstra, 2016: Four billion people facing severe water scarcity. (Source: ipcc.ch, Chapter 8: Water Cycle Changes; https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text)",
+  "passage": "S14.p538",
+  "source": "ipcc.ch, Chapter 8: Water Cycle Changes",
+  "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text",
+  "tier": 3,
+  "research": true,
+  "question": "How many people (millions and percent of the global population) lacked safely managed drinking water in 2024 per WHO/UNICEF JMP, and how many experience severe water scarcity at least one month per year (Mekonnen & Hoekstra 2016)?"
+ },
+ {
+  "id": "F52",
+  "text": "The global annual runoff into the oceans (38,500\u201344,200 km3/year) is dominated by runoff into the South Atlantic from eastern South America, into the western Pacific from east Asia, and into the Indian Ocean from India, and southeast Asia. (Source: en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10; https://en.wikipedia.org/wiki/List_of_rivers_by_discharge)",
+  "passage": "S59.p2",
+  "source": "en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10",
+  "url": "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average annual flow of the world's major rivers into the oceans (thousand km3/yr, UNESCO/Dai & Trenberth) and what share does the Amazon contribute?"
+ },
+ {
+  "id": "F53",
+  "text": "Depending on the estimate, the Amazon alone accounts for 15\u201318% of the annual freshwater runoff into the oceans. (Source: en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10; https://en.wikipedia.org/wiki/List_of_rivers_by_discharge)",
+  "passage": "S59.p2",
+  "source": "en.wikipedia.org, List of rivers by discharge - Wikipedia, 2004-09-10",
+  "url": "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge",
+  "tier": 3,
+  "research": true,
+  "question": "What is the average annual flow of the world's major rivers into the oceans (thousand km3/yr, UNESCO/Dai & Trenberth) and what share does the Amazon contribute?"
+ },
+ {
+  "id": "F54",
+  "text": "Water continuously moves between the atmosphere, land, and oceans through evaporation, condensation, precipitation, and runoff. (Source: wmo.int, Water, 2022-12-16; https://wmo.int/themes/water)",
+  "passage": "S9.p4",
+  "source": "wmo.int, Water, 2022-12-16",
+  "url": "https://wmo.int/themes/water",
+  "tier": 3,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, collection) must be covered, and how should each be defined in plain language?"
+ },
+ {
+  "id": "F55",
+  "text": "Out of all the water on Earth, saline water in oceans, seas and saline groundwater make up about 97% of it. (Source: en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18; https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources)",
+  "passage": "S42.p4",
+  "source": "en.wikipedia.org, List of countries by total renewable water resources - Wikipedia, 2008-06-18",
+  "url": "https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources",
+  "tier": 3,
+  "research": true,
+  "question": "What are the most reliable figures for how much of Earth's water is in oceans, ice, groundwater, lakes, rivers and the atmosphere, and what is the source?"
+ },
+ {
+  "id": "F56",
+  "text": "Groundwater can be a long-term 'reservoir' of the natural water cycle (with residence times from days to millennia), as opposed to short-term water reservoirs like the atmosphere and fresh surface water (which have residence times from minutes to years). (Source: en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07; https://en.wikipedia.org/wiki/Groundwater)",
+  "passage": "S6.p9",
+  "source": "en.wikipedia.org, Groundwater - Wikipedia, 2003-07-07",
+  "url": "https://en.wikipedia.org/wiki/Groundwater",
+  "tier": 3,
+  "research": true,
+  "question": "How long does water typically stay in each reservoir (residence times in atmosphere, rivers, groundwater, ice, oceans)?"
+ },
+ {
+  "id": "F57",
+  "text": "Due to global warming droughts are more frequent and intense than in the past. (Source: en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18; https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle)",
+  "passage": "S60.p41",
+  "source": "en.wikipedia.org, Effects of climate change on the water cycle - Wikipedia, 2021-05-18",
+  "url": "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+  "tier": 3,
+  "research": true,
+  "question": "How is climate change altering the water cycle (intensified rainfall, droughts, melting ice, changing evaporation), per IPCC or NOAA findings?"
+ },
+ {
+  "id": "F58",
+  "source": "build note",
+  "text": "Research found only 50 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

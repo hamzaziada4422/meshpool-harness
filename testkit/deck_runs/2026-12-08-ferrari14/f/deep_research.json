@@ -1,0 +1,294 @@
+{
+ "questions": [
+  {
+   "question": "Ferrari N.V. FY2025 net revenues, EUR m, from the annual report",
+   "why": "Buyer scale baseline for the valuation and EPS pages",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 EBITDA and EBITDA margin, EUR m and percent, annual report",
+   "why": "Margin effect of combining with Pirelli",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 net industrial debt or net cash, EUR m, annual report",
+   "why": "Balance sheet capacity to pay for Pirelli",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 diluted EPS, EUR per share, annual report",
+   "why": "EPS accretion/dilution baseline",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. shares outstanding, millions, latest filing in 2026",
+   "why": "Market capitalisation and share issuance maths",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. Q3 2026 net industrial debt, EUR m, shareholder letter",
+   "why": "Latest leverage starting point",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. 2026 guidance for EBITDA, EUR m, from Q3 2026 results",
+   "why": "Forward earnings for the valuation and EPS pro forma",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari N.V. FY2025 share of revenue from cars and spare parts versus sponsorship, commercial and brand, percent",
+   "why": "Mechanism: Ferrari's business mix versus Pirelli's tyre business",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli & C. S.p.A. FY2025 revenues, EUR m, annual report",
+   "why": "Target size and split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 adjusted EBIT and adjusted EBIT margin, EUR m and percent, annual report",
+   "why": "Target margin versus Ferrari for the margin dilution page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 net financial position, EUR m, annual report",
+   "why": "Net debt for the enterprise value bridge",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli H1 2026 or Q3 2026 net financial position, EUR m, results release",
+   "why": "Latest net debt for the price and financing page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli total shares outstanding, millions, latest filing",
+   "why": "Equity value per share and takeover price build",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 Prestige and Perfomance high-value car-fitment-related revenue share, percent of sales",
+   "why": "Where Pirelli's value sits and the synergy base",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 revenue share from Ferrari as customer, percent of Pirelli sales",
+   "why": "Size of captive relationship and the customer question",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli FY2025 revenue share by region, percent, annual report",
+   "why": "Exposure split and risk page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli Formula 1 exclusive supply contract FIA through 2027 and extension, years and terms",
+   "why": "F1 grid supplier position, customer conflict page",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F181",
+    "F182"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/2027_Formula_One_World_Championship"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Pirelli 2026 current shareholder stakes: Sinochem/Marco Polo, Camfin, free float, percent, Consob register",
+   "why": "Who sells and path to control",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F183",
+    "F184"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Sinochem Holding stake in Pirelli 2026: percent held, voting rights cap under shareholder agreement, Pirelli filing",
+   "why": "Seller's constraints and governance rights",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Italian government golden power decree on Pirelli Sinochem governance, date and conditions, Palazzo Chigi DPCM",
+   "why": "Approvals risk and timing",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F185",
+    "F186",
+    "F187"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Pirelli",
+    "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Italy Consob mandatory tender offer threshold, percent of voting shares, TUF Article 106",
+   "why": "Path to control and offer obligations",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "European Commission merger control turnover thresholds, EUR m, EU Merger Regulation 139/2004",
+   "why": "Antitrust approval route and timing",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli share price EUR and market capitalisation EUR m at close 2026-12-07, Borsa Italiana",
+   "why": "Reference price for premium and offer value",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Median control premium in European public takeovers 2020-2025, percent to unaffected price, study",
+   "why": "Realistic control premium",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Continental AG FY2025 tyre segment adjusted EBIT margin, percent, annual report",
+   "why": "Peer margin benchmark for standalone valuation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Michelin FY2025 EV/EBITDA trading multiple and tyre segment operating margin, percent, annual report",
+   "why": "Comparable multiples for valuation reconciliation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Goodyear acquisition of Cooper Tire 2021 enterprise value and EV/EBITDA multiple, USD m, merger proxy",
+   "why": "Precedent tyre transaction",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari 2026 EUR bond or credit facility yield, percent, latest issuance document",
+   "why": "Financing cost for acquisition debt",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Pirelli weighted average cost of capital inputs: Pirelli 2025 equity beta and Italian 10-year BTP yield, percent",
+   "why": "Standalone DCF discount rate",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Ferrari Pirelli supply agreement annual purchase value, EUR m, Ferrari annual report related parties",
+   "why": "Value of supply deal versus owning, synergy test",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 24,
+ "dropped_secondary": 0
+}

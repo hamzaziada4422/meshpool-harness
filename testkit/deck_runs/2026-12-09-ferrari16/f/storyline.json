@@ -1,0 +1,827 @@
+{
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "cover",
+   "title": "Ferrari should partner with Pirelli, not buy it: a \u20ac7.1bn bid before any premium buys little a contract cannot",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F1",
+    "F2"
+   ],
+   "needs": "Cover with the answer, board paper for Ferrari's CEO, December 2026",
+   "dashes": [
+    "Board paper for Ferrari's CEO and board, December 2026 (F2)",
+    "Answer on the cover: partner, do not acquire (F1)"
+   ],
+   "insight": "The cover states the answer.",
+   "implication": "The board reads the recommendation before any evidence.",
+   "why_it_matters": "Sets the decision the paper asks for.",
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "cover",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "cover",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1",
+   "section": "Answer",
+   "section_no": "0",
+   "section_icon": "answer",
+   "title": "Walk away from a full acquisition and partner: a bid costs about \u20ac7.1bn before any premium and buys no sourced synergy",
+   "archetype": "executive_summary",
+   "visual": "executive summary with four points, big numbers and decision line",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F10",
+    "F30",
+    "F45",
+    "F61",
+    "F81",
+    "F58",
+    "F47",
+    "F44",
+    "F20",
+    "F53"
+   ],
+   "needs": "Governing thought, one point per section in order, four metrics, decision line",
+   "dashes": [
+    "Point 1: Ferrari's multiple rests on mix, pricing and a deliberate delivery cap; Pirelli earned a 16.0% adjusted EBIT margin in 2025 (F10, F30, F45)",
+    "Point 2: Sinochem fell from 34.1% to 13.6%, Camfin holds about 26.5% and plans 29.9%, and golden power caps votes (F69, F56, F61, F63, F81)",
+    "Point 3: Equity value about \u20ac7.1bn (6.5 x 1,088.5m shares), 14x 2025 net income of \u20ac497.5m, against \u20ac388m net industrial cash (F58, F47, F46, F44)",
+    "Point 4: Pirelli is sole F1, F2 and F3 tyre supplier to end-2028, so a contract plus a 5-10% stake of \u20ac0.35-0.71bn secures access (F53, F55)",
+    "Decision today: approve a partnership mandate, a 10% stake ceiling and a \u20ac6.5 walk-away price; keep the \u20ac3.5bn buyback intact (F20)"
+   ],
+   "insight": "Partnering secures what Ferrari needs at a fraction of the cost and without diluting its franchise.",
+   "implication": "The board is asked to approve a partnership mandate with a price ceiling, not a bid.",
+   "why_it_matters": "Protects the scarcity-driven multiple and per-share returns.",
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "A volume tyre maker would dilute the scarcity that earns Ferrari its multiple",
+   "section_no": "1",
+   "section_icon": "scarcity",
+   "title": "Ferrari earns its multiple from mix, pricing and a deliberate delivery cap, which a volume tyre business does not share",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F10",
+    "F11",
+    "F15",
+    "F29",
+    "F30",
+    "F13"
+   ],
+   "needs": "Three drivers of Ferrari's value: mix and pricing, personalisation and special versions, exclusivity cap; each with what a tyre owner would change",
+   "dashes": [
+    "EBIT growth driven primarily by mix and pricing from F80, 849 Testarossa and 12Cilindri families; EBIT and EBITDA margins rose despite currency pressure (F10, F11)",
+    "Guidance raised on personalisation, Q4 special versions and lower F1 costs; no numerical guidance was given (F15, F16)",
+    "CEO says deliveries remain below the cap set to preserve exclusivity, Reuters 2026-12-08 (F30, F29)",
+    "Ferrari targets clients seeking distinctive design and driving emotion, not volume (F13)"
+   ],
+   "insight": "Ferrari is valued on scarcity and pricing power, so consolidating a volume-driven business changes what investors pay for.",
+   "implication": "Do not pursue a full acquisition unless a sourced margin and multiple bridge shows no dilution.",
+   "why_it_matters": "The multiple is the asset the board must protect.",
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "2.2",
+   "section": "A volume tyre maker would dilute the scarcity that earns Ferrari its multiple",
+   "section_no": "1",
+   "section_icon": "scarcity",
+   "title": "Owning the sole F1 supplier would put Ferrari in conflict with every rival team, the FIA and Formula 1",
+   "archetype": "issue_tree",
+   "visual": "driver tree",
+   "intent": "structure",
+   "evidence": [
+    "F55",
+    "F53"
+   ],
+   "needs": "Pirelli at the centre; spokes for rival F1 teams, FIA and Formula 1, F2 and F3, rival car makers; what each would object to",
+   "dashes": [
+    "Pirelli has been sole F1 tyre supplier since 2011, so every team runs its tyres (F55)",
+    "Pirelli is exclusive supplier to F1, F2 and F3 until the end of 2028 (F53)",
+    "A Ferrari-owned Pirelli could lose F1 or rival OEM business if rivals distrust it (F53)"
+   ],
+   "insight": "Ownership creates a neutrality conflict that supply and development agreements avoid.",
+   "implication": "Any deal must preserve Pirelli's neutrality; the stake stays minority and the access is contractual.",
+   "why_it_matters": "Answers the customer question: ownership could cost Pirelli its rival customers.",
+   "_viz": {
+    "intent": "structure",
+    "intent_from": "storyline",
+    "form": "issue_tree",
+    "pattern": "diagram:tree",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "driver tree",
+    "confidence": 0.7,
+    "why": [
+     "structure fits driver tree (0.80)"
+    ],
+    "alternatives": [
+     {
+      "form": "layout:hub_spoke",
+      "kind": null,
+      "annotations": [],
+      "label": "Hub and spokes",
+      "visual": "layout:hub_spoke",
+      "pattern": "layout:hub_spoke",
+      "arch": "layout",
+      "why": "structure fits built-in layout (hub spoke) (0.50)"
+     },
+     {
+      "form": "layout:matrix_framework",
+      "kind": null,
+      "annotations": [],
+      "label": "Framework grid",
+      "visual": "layout:matrix_framework",
+      "pattern": "layout:matrix_framework",
+      "arch": "layout",
+      "why": "structure fits built-in layout (matrix framework) (0.50)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Control cannot be bought at a known price or speed: the register is split and policed",
+   "section_no": "2",
+   "section_icon": "register",
+   "title": "Sinochem has fallen from 34.1% to 13.6% and Camfin holds about 26.5% heading for 29.9%, so a bid needs Camfin",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "ranking",
+   "evidence": [
+    "F69",
+    "F56",
+    "F59",
+    "F61",
+    "F63"
+   ],
+   "needs": "Bars: Sinochem 34.1%, Sinochem 13.6%, Camfin about 26.5%, Camfin planned 29.9%; highlight Camfin; gap arrow",
+   "dashes": [
+    "Sinochem cut from 34.1% to 13.6% and is expected to sell the rest (F69, F56, F59)",
+    "Camfin holds about 26.5% and plans 29.9% (F61, F63)",
+    "If Camfin crosses 29.9% or a strategic buyer takes Sinochem's shares, Ferrari's window closes (F63, F59)"
+   ],
+   "insight": "The two sellers are known but the control block sits with Camfin, which is moving to 29.9%.",
+   "implication": "Approach Camfin first, only on terms the board has set in advance.",
+   "why_it_matters": "Control depends on a seller Ferrari cannot compel.",
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "ranking fits a bar (0.95), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "Control cannot be bought at a known price or speed: the register is split and policed",
+   "section_no": "2",
+   "section_icon": "register",
+   "title": "Golden power caps Sinochem's votes above 9.99% and treats tyre sensor data as critical, so a Ferrari bid faces state review",
+   "archetype": "grid",
+   "visual": "process steps",
+   "intent": "process",
+   "evidence": [
+    "F81",
+    "F74",
+    "F65",
+    "F66",
+    "F68",
+    "F71",
+    "F77"
+   ],
+   "needs": "Path to control in order with the gate at each step; the pact ending because governance must meet US requirements",
+   "dashes": [
+    "Government capped Sinochem's voting rights while its stake exceeds 9.99% (F81)",
+    "Golden power treats tyre sensor data as critical technology (F74)",
+    "The Camfin-Sinochem pact ended because Pirelli's governance has to meet US requirements, then the state curbed Sinochem (F66, F68)",
+    "Outcome and timing of golden power and antitrust review cannot be sourced; conditions or a veto are possible"
+   ],
+   "insight": "The state is actively policing Pirelli's ownership, so approval is a risk to the whole path.",
+   "implication": "Make any bid conditional on golden power clearance; a minority stake avoids most of the risk.",
+   "why_it_matters": "Sets the timing and approval risk of the path to control.",
+   "_viz": {
+    "intent": "process",
+    "intent_from": "storyline",
+    "form": "process",
+    "pattern": "process:steps",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "process steps",
+    "confidence": 0.7,
+    "why": [
+     "process fits process steps (0.90)"
+    ],
+    "alternatives": [
+     {
+      "form": "layout:process_flow",
+      "kind": null,
+      "annotations": [],
+      "label": "Process flow",
+      "visual": "layout:process_flow",
+      "pattern": "layout:process_flow",
+      "arch": "layout",
+      "why": "process fits built-in layout (process flow) (0.70)"
+     },
+     {
+      "form": "roadmap",
+      "kind": null,
+      "annotations": [],
+      "label": "Roadmap",
+      "visual": "roadmap",
+      "pattern": "timeline:roadmap",
+      "arch": "grid",
+      "why": "process fits roadmap (0.35)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "process"
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "A full bid costs about \u20ac7.1bn before any premium and no sourced synergy pays for it",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "Pirelli's equity is worth about \u20ac7.1bn at the \u20ac6.5 placement price, 14 times 2025 net income, before any premium",
+   "archetype": "table_focus",
+   "visual": "heat-map grid",
+   "intent": "sensitivity_grid",
+   "evidence": [
+    "F58",
+    "F47",
+    "F46"
+   ],
+   "needs": "Computed table: \u20ac6.5 x 1,088.5m = \u20ac7.08bn; 20% premium \u20ac7.80 = \u20ac8.49bn; 30% premium \u20ac8.45 = \u20ac9.20bn; each over \u20ac497.5m net income (14.2x, 17.1x, 18.5x). Footnote: share count from an aggregator, to verify against Pirelli's filing; premiums illustrative",
+   "dashes": [
+    "Sinochem placed shares by accelerated bookbuilding at about \u20ac6.5 (F58)",
+    "1,088.5m shares (F47) x \u20ac6.5 = about \u20ac7.1bn equity value, derived",
+    "2025 net income \u20ac497.5m (F46) gives about 14x at no premium, 17x at 20%, 18.5x at 30%, derived"
+   ],
+   "insight": "The standalone price already implies 14 times earnings, and every point of premium raises the multiple paid.",
+   "implication": "Set the walk-away at the \u20ac6.5 placement level, about \u20ac7.1bn, until a synergy case exists.",
+   "why_it_matters": "Gives the board the price, the premium effect and the walk-away number.",
+   "_viz": {
+    "intent": "sensitivity_grid",
+    "intent_from": "storyline",
+    "form": "table_heat",
+    "pattern": "table:heat-grid",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "heat-map grid",
+    "confidence": 0.4,
+    "why": [
+     "sensitivity_grid fits heat-map grid (0.95) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "sensitivity_grid fits table with one row in focus (0.40) (the storyline's own choice)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4.2",
+   "section": "A full bid costs about \u20ac7.1bn before any premium and no sourced synergy pays for it",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "The market already clears near \u20ac6.5, so an illustrative 30% premium of \u20ac8.45 would sit 21% above the 52-week high",
+   "archetype": "football_field",
+   "visual": "column chart: 52-week low, close, placement, high, illustrative premium price",
+   "intent": "valuation_range",
+   "evidence": [
+    "F23",
+    "F24",
+    "F58",
+    "F59"
+   ],
+   "needs": "Bars: 52-week low 5.55, close 6.26, placement about 6.5, high 6.98, 30% premium 8.45 (8.45/6.98 = 1.21); footnote that quotes are labelled in dollars for a euro listing, so only the placement is used in euros; no synergy sized",
+   "dashes": [
+    "52-week closing range 5.55 to 6.98 and close 6.26 on 2026-12-07 (F24, F23)",
+    "Sinochem placement at about \u20ac6.5 sits inside that range (F58)",
+    "Further Sinochem placements will keep a block coming to market at market prices (F59)",
+    "No synergy figure exists, so any premium transfers value from Ferrari holders to sellers"
+   ],
+   "insight": "A control premium pays sellers for value Ferrari cannot show it will earn back.",
+   "implication": "If Ferrari wants exposure, buy placed blocks at market price rather than bid a premium.",
+   "why_it_matters": "Shows why no premium can be justified today.",
+   "_viz": {
+    "intent": "valuation_range",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "football_field:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "football_field",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "4.3",
+   "section": "A full bid costs about \u20ac7.1bn before any premium and no sourced synergy pays for it",
+   "section_no": "3",
+   "section_icon": "cash",
+   "title": "A \u20ac7.1bn bid is 18 times Ferrari's \u20ac388m net industrial cash and twice the \u20ac3.5bn buyback, so it needs debt or shares",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F44",
+    "F18",
+    "F20"
+   ],
+   "needs": "Columns in \u20acbn: net industrial cash 0.388 (March 2026, after \u20ac226m repurchases), undrawn committed lines 0.55 (Dec 2025), buyback programme 3.5 (2026-2030), equity value 7.1; footnote that these are different dates and a stock against a programme",
+   "dashes": [
+    "Net industrial cash \u20ac388m at March 2026 after \u20ac226m of repurchases (F44)",
+    "Undrawn committed credit lines \u20ac550m at 31 December 2025 (F18)",
+    "Multi-year buyback of about \u20ac3.5bn planned for 2026-2030 (F20)",
+    "7.1 / 0.388 = about 18x net cash, derived"
+   ],
+   "insight": "The bid is many times Ferrari's cash and lines, so it must be funded with new debt or new shares.",
+   "implication": "Fund any stake from existing cash flow and keep the buyback intact.",
+   "why_it_matters": "Shows how Ferrari would pay and the effect on the balance sheet.",
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "4.4",
+   "section": "A full bid costs about \u20ac7.1bn before any premium and no sourced synergy pays for it",
+   "section_no": "3",
+   "section_icon": "risk",
+   "title": "Funding by shares would dilute Exor and Piero Ferrari, and part of free cash flow may reverse",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F22",
+    "F12",
+    "F8",
+    "F20",
+    "F16"
+   ],
+   "needs": "Three rows: share issue dilutes holders and offsets the buyback; free cash flow helped by customer advances that may reverse; Luce economics unsourced",
+   "dashes": [
+    "Exor and Piero Ferrari are bound by a shareholder agreement, recently amended for Trust Piero Ferrari; terms not sourced (F22)",
+    "Industrial free cash flow was helped by advance collections that may reverse (F12)",
+    "Luce, the first full electric model, has no sourced volume, margin or capex (F8)",
+    "Debt funding would weaken the per-share return the \u20ac3.5bn buyback targets (F20)"
+   ],
+   "insight": "Both funding routes weaken the per-share return the buyback is meant to deliver.",
+   "implication": "Do not issue equity; size any stake to cash flow after the buyback.",
+   "why_it_matters": "Protects existing shareholders and the buyback.",
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "Partnering secures F1 and product access for under \u20ac0.7bn and keeps exclusivity",
+   "section_no": "4",
+   "section_icon": "options",
+   "title": "A supply and development agreement plus a 5-10% stake of \u20ac0.35-0.71bn beats full purchase on cost, control risk and neutrality",
+   "archetype": "grid",
+   "visual": "options against criteria",
+   "intent": "options",
+   "evidence": [
+    "F58",
+    "F47",
+    "F53",
+    "F61",
+    "F81"
+   ],
+   "needs": "Rows: full acquisition, 5-10% minority stake, joint venture, expanded supply and development agreement; recommended option is agreement plus stake. Columns: capital outlay (full about \u20ac7.1bn+; 5% about \u20ac0.35bn, 10% about \u20ac0.71bn at \u20ac6.5, derived; agreement and JV not sourced), control gained, F1 neutrality, approval path",
+   "dashes": [
+    "5-10% of \u20ac7.1bn equity is \u20ac0.35-0.71bn at the \u20ac6.5 placement price, derived",
+    "The top of the range exceeds \u20ac388m net cash but fits within cash plus \u20ac550m lines (F44, F18)",
+    "A stake alongside Camfin gives influence without control or a golden power bid (F61, F81)"
+   ],
+   "insight": "The partner route gets influence and access at about one tenth of the cost of control.",
+   "implication": "Mandate management to negotiate the agreement and a stake of at most 10%.",
+   "why_it_matters": "The board sees every live alternative on the same measures.",
+   "_viz": {
+    "intent": "options",
+    "intent_from": "storyline",
+    "form": "harvey",
+    "pattern": "grid:harvey",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "options against criteria",
+    "confidence": 0.7,
+    "why": [
+     "options fits options against criteria (0.85)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "options fits table with one row in focus (0.35) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "options fits built-in layout (comparison) (0.60)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "5.2",
+   "section": "Partnering secures F1 and product access for under \u20ac0.7bn and keeps exclusivity",
+   "section_no": "4",
+   "section_icon": "calendar",
+   "title": "Pirelli's F1, F2 and F3 exclusivity runs to end-2028, giving Ferrari about two years to agree priority development",
+   "archetype": "grid",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F53",
+    "F55"
+   ],
+   "needs": "Timeline: 2011 sole supplier, 2026 today, 2028 exclusivity ends; the negotiation window of about two years",
+   "dashes": [
+    "Sole F1 supplier since 2011; exclusive F1, F2 and F3 supplier until end of 2028 (F55, F53)",
+    "What Ferrari needs, F1 and product access, is already secured by contract (F53)",
+    "Pirelli's disclosures on Ferrari's revenue share and OEM contract expiries are not found and should be requested in the negotiation"
+   ],
+   "insight": "Access is contractual and runs to 2028, so ownership is not required to secure it.",
+   "implication": "Open talks now on co-development and priority supply ahead of the 2028 renewal.",
+   "why_it_matters": "Fixes the deadline for the partnership route.",
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": "roadmap",
+    "pattern": "timeline:roadmap",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "roadmap",
+    "confidence": 0.7,
+    "why": [
+     "plan fits roadmap (0.90)"
+    ],
+    "alternatives": [
+     {
+      "form": "gantt",
+      "kind": null,
+      "annotations": [],
+      "label": "Gantt",
+      "visual": "gantt",
+      "pattern": "diagram:gantt",
+      "arch": "gantt",
+      "why": "plan fits gantt (0.75)"
+     },
+     {
+      "form": "process",
+      "kind": null,
+      "annotations": [],
+      "label": "Process steps",
+      "visual": "process",
+      "pattern": "process:steps",
+      "arch": "grid",
+      "why": "plan fits process steps (0.50)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "timeline"
+    ]
+   }
+  },
+  {
+   "node": "5.3",
+   "section": "Partnering secures F1 and product access for under \u20ac0.7bn and keeps exclusivity",
+   "section_no": "4",
+   "section_icon": "risk",
+   "title": "The main risk to partnering is a rival buyer or Camfin passing 29.9%, and the board has a trigger for each",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix of five risks ranked by likelihood and impact, with mitigation",
+   "intent": "risk",
+   "evidence": [
+    "F63",
+    "F59",
+    "F74",
+    "F53",
+    "F12"
+   ],
+   "needs": "Ranked risks: Camfin crosses 29.9% or a strategic buyer takes Sinochem's block (top for the partner route); golden power conditions or veto; Pirelli refuses priority terms; Pirelli loses rival business; free cash flow reverses. Each with a mitigation",
+   "dashes": [
+    "If Camfin crosses 29.9% or a strategic buyer takes Sinochem's shares, Ferrari's window closes (F63, F59)",
+    "Golden power review could add conditions or a veto (F74)",
+    "Rival distrust could cost a Ferrari-owned Pirelli F1 or OEM business (F53)",
+    "Advance collections may reverse, so stake sizing uses cash flow net of them (F12)"
+   ],
+   "insight": "The partner route has the lowest risk, and its main exposure is a rival buyer rather than cost.",
+   "implication": "Reconsider the full bid only if the margin bridge shows no dilution, a synergy is sized and Camfin agrees to sell.",
+   "why_it_matters": "Names what would change the call.",
+   "_viz": {
+    "intent": "risk",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "risk_matrix:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "risk_matrix",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "5.4",
+   "section": "Decision",
+   "section_no": "5",
+   "section_icon": "decision",
+   "title": "Approve a partnership mandate with a 10% stake ceiling and a \u20ac6.5 walk-away, keeping the \u20ac3.5bn buyback intact",
+   "archetype": "closing",
+   "visual": "decision steps with gates",
+   "intent": "plan",
+   "evidence": [
+    "F20",
+    "F53",
+    "F58",
+    "F61",
+    "F81"
+   ],
+   "needs": "Steps: negotiate co-development and priority supply before the end-2028 expiry; open talks with Camfin; cap any stake at 10% (about \u20ac0.71bn); walk away above about \u20ac6.5 a share (about \u20ac7.1bn); no equity issuance; test Ferrari's own margin from the FY2025 20-F before any change. No owners or dates beyond those the facts give",
+   "dashes": [
+    "Gate 1: stake at most 10%, about \u20ac0.71bn at \u20ac6.5, funded from cash flow (F58, F47)",
+    "Gate 2: walk away above about \u20ac6.5 a share unless a sourced synergy case exists (F58)",
+    "Gate 3: no bid without Camfin agreement and golden power clearance (F61, F81)",
+    "Default if no gate passes: stay with the contract and the \u20ac3.5bn buyback (F20)"
+   ],
+   "insight": "One decision sizes the partner route and sets the conditions that would reopen the bid.",
+   "implication": "The board approves the mandate today and receives the negotiated terms before the end-2028 exclusivity expiry.",
+   "why_it_matters": "Turns the recommendation into a motion with gates and a default.",
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

@@ -1,0 +1,8 @@
+code deck round 0: script failed: ^^^^^^^^^^^^^^^^^^
+  File "/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/enum.py", line 1170, in __new__
+    raise ve_exc
+ValueError: 'middle' is not a valid MSO_VERTICAL_ANCHOR
+
+code deck round 1: 46 findings in 112 s
+code deck: stopping repair after round 1: the 270 s time budget would be exceeded
+{"key": "h", "ok": true, "error": null, "seconds": 649, "spend_usd": 1.8882, "calls": 39, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0, 0, 0], "research": {"companies": [], "questions": 6, "found": 5, "facts": 15, "failures": ["{'what': 'https://www-k12.atmos.washington.edu/k12/pilot/water_cycle/teacherpage.html', 'why': 'could not reach www-k12.atmos.washington.edu: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed", "{'what': 'https://centralsphere.blog/how-long-water-molecules-stay-atmosphere', 'why': 'HTTP 403 from https://centralsphere.blog/how-long-water-molecules-stay-atmosphere (the site blocks automated rea", "{'what': 'https://cse.umn.edu/mgs/water', 'why': 'HTTP 403 from https://cse.umn.edu/mgs/water (the site blocks automated reading; try another source)'}", "{'what': 'https://sti-public.s3.us-gov-west-1.amazonaws.com/20040082148/20040082148.pdf?AWSAccessKeyId=AKIASEVSKC455OUWOA4Z&Expires=1796768970&Signature=Ui17CX0oSFs3bJ1g0OmQBIT%2BXpc%3D', 'why': 'too ", "{'what': 'https://nptbaw7.uvz-ngs.com/article/1137351.html', 'why': 'HTTP 522 from https://nptbaw7.uvz-ngs.com/article/1137351.html'}", "{'what': 'https://mmpq.cippatino.com/article/1136819.html', 'why': 'could not reach mmpq.cippatino.com: [Errno 54] Connection reset by peer'}"]}}

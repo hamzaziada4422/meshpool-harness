@@ -370,9 +370,13 @@ T.SCHEMAS["fetch_url"] = T._fn(
 T.SCHEMAS["web_research"] = T._fn(
     "web_research", "Research a question in one step: runs several searches in parallel, reads the best sources in "
     "parallel and returns the passages that answer it, numbered with links for citing. Give 2 to 5 varied queries for "
-    "broad questions; call again with new queries to fill gaps.",
+    "broad questions; call again with new queries to fill gaps. For a report or a question that must be answered "
+    "fully, set deep=true and list 2 to 6 subquestions: it then keeps searching and reading (PDF annual reports with "
+    "scanned pages read by OCR, archived copies of pages that refuse scripts) in several rounds until each "
+    "sub-question is answered or shown unavailable, and takes up to four minutes.",
     {"question": T.S, "queries": {"type": "array", "items": T.S},
-     "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S}, ["question"])
+     "max_sources": {"type": "integer", "description": "2 to 12, default 6"}, "recency": _REC, "site": T.S,
+     "deep": {"type": "boolean"}, "subquestions": {"type": "array", "items": T.S}}, ["question"])
 
 SYSTEM = """You are Meshpool, a coding agent. You work in the user's project folder on their own computer, through \
 tools. The user sees every tool call you make.
@@ -9642,8 +9646,12 @@ class Agent(GuardsMixin):
             elif name == "web_research":
                 from meshpool_harness import web as WEB
                 try:
-                    out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
-                                       args.get("recency", ""), args.get("site", ""))
+                    if args.get("deep") or args.get("subquestions"):
+                        out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
+                                         args.get("max_sources", 8), args.get("recency", ""))
+                    else:
+                        out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
+                                         args.get("recency", ""), args.get("site", ""))
                 except WEB.WebError as e:
                     raise ToolError(str(e))
             elif name == "office_task":

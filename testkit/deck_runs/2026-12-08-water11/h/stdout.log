@@ -1,0 +1,8 @@
+code deck round 0: script failed: ^^^^^^^^^^^^^^^^^^
+  File "/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/enum.py", line 1170, in __new__
+    raise ve_exc
+ValueError: 'middle' is not a valid MSO_VERTICAL_ANCHOR
+
+code deck round 1: 27 findings in 97 s
+code deck: stopping repair after round 1: the 270 s time budget would be exceeded
+{"key": "h", "ok": true, "error": null, "seconds": 420, "spend_usd": 1.2826, "calls": 17, "review_rounds": null, "verdict": null, "icons_per_slide": [0, 0, 0, 0, 0], "research": {"companies": [], "questions": 6, "found": 6, "facts": 18, "failures": ["{'what': 'https://www.ipcc.ch/assessment-report/ar6/', 'why': 'HTTP 403 from https://www.ipcc.ch/assessment-report/ar6/ (the site blocks automated reading; try another source)'}", "{'what': 'https://earth.google.com/web', 'why': 'too little text'}", "{'what': 'https://earth.google.com/web/c/CgWyAQIIAQ', 'why': 'too little text'}"]}}

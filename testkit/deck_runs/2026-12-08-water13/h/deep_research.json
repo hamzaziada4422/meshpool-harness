@@ -1,0 +1,251 @@
+{
+ "questions": [
+  {
+   "question": "What are the estimated volumes (million km3) and percentage shares of global water held in oceans, glaciers and ice caps, groundwater (fresh and saline), soil moisture, lakes, atmosphere, rivers and biota, per the USGS Water Science School / Shiklomanov table?",
+   "why": "Slide: where Earth's water is stored (split chart of reservoirs)",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the global mean annual fluxes (thousand km3/yr) for ocean evaporation, land evapotranspiration, ocean precipitation, land precipitation and net ocean-to-land vapor transport, with stated uncertainty, for 2000-2010 (Rodell et al. 2015 / NASA-GEWEX) or the latest budget?",
+   "why": "Slide: the cycle diagram with flux numbers for each arrow",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the average residence time (days or years) of water in the atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater and oceans, with the volume and flux used to compute each?",
+   "why": "Slide: how long water stays in each store (bar chart on log scale)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+    "https://en.wikipedia.org/wiki/Residence_time",
+    "https://en.wikipedia.org/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What fraction of global freshwater (percent of about 35 million km3) is held in glaciers and ice caps, groundwater and surface/other freshwater, and how much is readily accessible lakes and rivers (km3 and percent of total water)?",
+   "why": "Slide: why usable freshwater is scarce (split exhibit)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water",
+    "https://en.wikipedia.org/wiki/List_of_countries_by_total_renewable_water_resources",
+    "https://en.wikipedia.org/wiki/Water_scarcity",
+    "https://wmo.int/themes/water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What share of global evaporation (percent and thousand km3/yr) comes from the oceans versus land, and how is land evapotranspiration split among transpiration, canopy interception and soil/open-water evaporation (Jasechko 2013; Good 2015; Schlesinger & Jasechko 2014)?",
+   "why": "Slide: evaporation and transpiration mechanism",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F31",
+    "F32"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How much energy does evaporation consume and release on condensation (latent heat of vaporization, MJ per kg at 20 \u00b0C, NIST), and what share of global surface net radiation (W/m2, IPCC AR6/NASA CERES) goes into latent heat flux?",
+   "why": "Slide: energy engine of the cycle (cause and effect)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Transpirational_cooling_%28biological%29",
+    "https://en.wikipedia.org/wiki/Water_cycle",
+    "https://en.wikipedia.org/wiki/Water_vapor",
+    "https://en.wikipedia.org/wiki/Greenhouse_effect"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "By how much does saturation vapor pressure/atmospheric water-holding capacity increase per \u00b0C of warming (percent per K, Clausius-Clapeyron), and what is the observed rise in column water vapor (percent per decade, 1988 onward) per IPCC AR6 WG1 Chapter 8?",
+   "why": "Slide: warming intensifies the cycle (mechanism with number)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38",
+    "F39",
+    "F40"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+    "https://en.wikipedia.org/wiki/Water_vapor"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What has been the observed change in global mean land precipitation and in heavy-precipitation intensity (percent change since 1950 and confidence level) per IPCC AR6 WG1 Chapter 8 and Chapter 11?",
+   "why": "Slide: trend over time in rainfall extremes",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How have global mean surface temperature (\u00b0C above 1850-1900) and annual global ocean/land precipitation anomalies evolved 1950-2025 according to NOAA NCEI, WMO State of the Global Climate 2025 or Copernicus?",
+   "why": "Slide: trend chart linking warming and water-cycle change",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What were global annual water withdrawals (km3/yr) in total and by sector (agriculture, industry, municipal) in the most recent FAO AQUASTAT release, and what percent of renewable freshwater resources do they represent?",
+   "why": "Slide: human intervention in the cycle (split chart)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F41",
+    "F42"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_footprint"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How much water is stored in reservoirs behind dams globally (km3, e.g. Chao 2008 / GRanD database) and how much groundwater is depleted per year (km3/yr, Wada 2010 or D\u00f6ll 2014), and what is the associated sea-level contribution (mm/yr)?",
+   "why": "Slide: humans reshape storage and flux (quantified)",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the 2002-2024 trend in terrestrial water storage (cm or Gt/yr) from NASA GRACE/GRACE-FO, and how many drought/flood hotspots are identified?",
+   "why": "Slide: observed change in land water storage (trend)",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What was the rate of glacier mass loss (Gt/yr) and Greenland and Antarctic ice-sheet loss (Gt/yr) in 2000-2023 per the GlaMBIE assessment (2025) or WMO, and the equivalent sea-level rise?",
+   "why": "Slide: ice melt moving water from land stores to ocean",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49"
+   ],
+   "sources": [
+    "https://www.nature.com/articles/s41586-024-08545-z?error=cookies_not_supported&code=19ea070c-e848-43b3-b971-cbba606b44fa",
+    "https://en.wikipedia.org/wiki/GRACE_and_GRACE-FO"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How many people (millions and percent of the global population) lacked safely managed drinking water in 2024 per WHO/UNICEF JMP, and how many experience severe water scarcity at least one month per year (Mekonnen & Hoekstra 2016)?",
+   "why": "Slide: why the cycle matters to people",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F50",
+    "F51"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_scarcity",
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What were the economic losses (USD billion, inflation-adjusted) and deaths from floods and droughts globally in the last decade per the WMO Atlas of Mortality and Economic Losses or EM-DAT/CRED?",
+   "why": "Slide: cost of water-cycle extremes (risk with number)",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the projected changes in global mean precipitation (percent per \u00b0C) and in the frequency of 1-in-10-year heavy precipitation and agricultural/ecological droughts at 1.5, 2 and 4 \u00b0C warming per IPCC AR6 WG1 SPM/Chapter 11?",
+   "why": "Slide: scenarios for the intensifying cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the share of atmospheric moisture over land that originates from terrestrial evapotranspiration recycling (percent; Van der Ent 2010, Tuinenburg 2020), and what are the figures for the Amazon basin?",
+   "why": "Slide: land-atmosphere feedback and deforestation risk",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the average annual flow of the world's major rivers into the oceans (thousand km3/yr, UNESCO/Dai & Trenberth) and what share does the Amazon contribute?",
+   "why": "Slide: runoff, the return path from land to sea (size and benchmark)",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F52",
+    "F53"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What practical actions and targets exist for water security (e.g. UN SDG 6 progress, UN-Water 2025 report targets with dates and owners), and what is the numeric gap to 2030?",
+   "why": "Slide: closing takeaway with owner, date and measurable gate",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 36,
+ "dropped_secondary": 0
+}

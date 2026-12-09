@@ -1,0 +1,596 @@
+[
+ {
+  "id": "F1",
+  "text": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Ferrari N.V. (RACE) share price $410.25 at close on 2026-12-08 (Yahoo Finance daily close; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "share price",
+  "value": 410.25
+ },
+ {
+  "id": "F4",
+  "text": "Ferrari N.V. (RACE) 52-week closing range $314.63 to $436.54 to 2026-12-08 (Yahoo Finance; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true
+ },
+ {
+  "id": "F5",
+  "text": "Ferrari N.V. (RACE) beta 0.82 against the S&P 500, from 2 years of weekly returns to 2026-12-07 (computed from Yahoo Finance weekly closes; https://finance.yahoo.com/quote/RACE)",
+  "source": "https://finance.yahoo.com/quote/RACE",
+  "research": true,
+  "company": "Ferrari N.V.",
+  "label": "beta",
+  "value": 0.8166826254085734
+ },
+ {
+  "id": "F6",
+  "text": "US 13-week Treasury bill yield 4.25% at close on 2026-12-08 (Yahoo Finance, 13-week T-bill index; https://finance.yahoo.com/quote/%5EIRX)",
+  "source": "https://finance.yahoo.com/quote/%5EIRX",
+  "research": true,
+  "label": "treasury bill yield",
+  "value": 4.247000217437744
+ },
+ {
+  "id": "F7",
+  "text": "US 10-year Treasury yield 5.00% at close on 2026-12-08 (Yahoo Finance, US 10-year Treasury yield index; https://finance.yahoo.com/quote/%5ETNX)",
+  "source": "https://finance.yahoo.com/quote/%5ETNX",
+  "research": true,
+  "label": "treasury yield",
+  "value": 5.004000186920166
+ },
+ {
+  "id": "F8",
+  "text": "Steady growth driven by successful execution; continued strong profitability, with modest margin up; strong increase in net cash position. (Source: investors.ferrarigroup.net, investor%20presentation_2026.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/Investor%20Presentation_2026.pdf.downloadasset.pdf)",
+  "passage": "S14.p15",
+  "source": "investors.ferrarigroup.net, investor%20presentation_2026.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/Investor%20Presentation_2026.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F9",
+  "text": "The company's return on sales (net profit margin) reached 21.1% in 2023, converting \u20ac21 of every \u20ac100 in revenue to net profit. (Source: untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01; https://untaylored.com/post/how-ferrari-makes-money-business-model-explained)",
+  "passage": "S1.p53",
+  "source": "untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01",
+  "url": "https://untaylored.com/post/how-ferrari-makes-money-business-model-explained",
+  "tier": 3,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F10",
+  "text": "Volume growth remains deliberately modest, with 2023 deliveries up just 3.3% versus 2022. (Source: untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01; https://untaylored.com/post/how-ferrari-makes-money-business-model-explained)",
+  "passage": "S1.p51",
+  "source": "untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01",
+  "url": "https://untaylored.com/post/how-ferrari-makes-money-business-model-explained",
+  "tier": 3,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F11",
+  "text": "Ferrari Group has a Clear Strategy and Multiple Avenues for Continued Growth (Source: investors.ferrarigroup.net, ferrari%20group%20-%20investor%20presentation_march2025.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/Ferrari%20Group%20-%20Investor%20Presentation_March2025.pdf.downloadasset.pdf)",
+  "passage": "S13.p29",
+  "source": "investors.ferrarigroup.net, ferrari%20group%20-%20investor%20presentation_march2025.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/Ferrari%20Group%20-%20Investor%20Presentation_March2025.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What does Ferrari's latest annual report or investor presentation say about segments, capacity and strategy?"
+ },
+ {
+  "id": "F12",
+  "text": "The company also lifted its adjusted EBITDA outlook to at least \u20ac3.00 billion, a margin of at least 39.2%, from at least \u20ac2.97 billion and 39.0%. (Source: finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03; https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html)",
+  "passage": "S6.p6",
+  "source": "finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03",
+  "url": "https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F13",
+  "text": "Ferrari now expects 2026 earnings per share of at least \u20ac9.85, up from at least \u20ac9.68 and a touch below the \u20ac9.86 consensus. (Source: finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03; https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html)",
+  "passage": "S6.p5",
+  "source": "finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03",
+  "url": "https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F14",
+  "text": "The automaker also increased its industrial free cash flow guidance to up to 1.65 billion euros from at least 1.55 billion euros. (Source: quidmetrics.com, Ferrari raises 2026 guidance after beating Q3 estimates, 2026-11-03; https://www.quidmetrics.com/story/1ozezag/ferrari-raises-2026-guidance-after-beating-q3-estimates/)",
+  "passage": "S8.p2",
+  "source": "quidmetrics.com, Ferrari raises 2026 guidance after beating Q3 estimates, 2026-11-03",
+  "url": "https://www.quidmetrics.com/story/1ozezag/ferrari-raises-2026-guidance-after-beating-q3-estimates/",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F15",
+  "text": "The ability to pay dividends remains subject to the availability of sufficient distributable reserves, as well as certain other legal and contractual restrictions applicable. (Source: investors.ferrarigroup.net, ferrari%20group%20-%20investor%20presentation_march2025.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/Ferrari%20Group%20-%20Investor%20Presentation_March2025.pdf.downloadasset.pdf)",
+  "passage": "S13.p33",
+  "source": "investors.ferrarigroup.net, ferrari%20group%20-%20investor%20presentation_march2025.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2025/Ferrari%20Group%20-%20Investor%20Presentation_March2025.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What is Ferrari's dividend and share buyback policy and recent payouts?"
+ },
+ {
+  "id": "F16",
+  "text": "Ferrari's business model emphasizes quality over quantity, allowing Ferrari to sell significantly fewer cars than mass-market competitors while generating impressive profitability metrics. (Source: studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28; https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971)",
+  "passage": "S3.p9",
+  "source": "studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28",
+  "url": "https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971",
+  "tier": 3,
+  "research": true,
+  "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+ },
+ {
+  "id": "F17",
+  "text": "Ferrari's EBITDA margins consistently exceed those of traditional automakers, with some estimates placing margins above 30%. (Source: studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28; https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971)",
+  "passage": "S3.p9",
+  "source": "studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28",
+  "url": "https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971",
+  "tier": 3,
+  "research": true,
+  "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+ },
+ {
+  "id": "F18",
+  "text": "The company targets mid-single-digit volume growth through 2026, with significant revenue growth coming from mix enrichment and pricing. (Source: untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01; https://untaylored.com/post/how-ferrari-makes-money-business-model-explained)",
+  "passage": "S1.p55",
+  "source": "untaylored.com, How Ferrari Makes Money: The Ferrari Business Model and Revenue Streams Explained, 2026-03-01",
+  "url": "https://untaylored.com/post/how-ferrari-makes-money-business-model-explained",
+  "tier": 3,
+  "research": true,
+  "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+ },
+ {
+  "id": "F19",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) share price $6.26 at close on 2026-12-07 (Yahoo Finance daily close; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true,
+  "company": "Pirelli & C. S.p.A.",
+  "label": "share price",
+  "value": 6.264999866485596
+ },
+ {
+  "id": "F20",
+  "text": "Pirelli & C. S.p.A. (PIRC.MI) 52-week closing range $5.55 to $6.98 to 2026-12-07 (Yahoo Finance; https://finance.yahoo.com/quote/PIRC.MI)",
+  "source": "https://finance.yahoo.com/quote/PIRC.MI",
+  "research": true
+ },
+ {
+  "id": "F21",
+  "research": true,
+  "section": "consensus",
+  "text": "Street expects revenue (source: en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir)",
+  "source": "en.wikipedia.org 2010-05-03 https://en.wikipedia.org/wiki/Palantir",
+  "url": "https://en.wikipedia.org/wiki/Palantir"
+ },
+ {
+  "id": "F22",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F23",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F24",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F25",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) Stock Price, News, Quote & History - Yahoo! Finance Canada (source: Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5)",
+  "source": "Yahoo! Finance Canada 2026-12-08 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5pb25Xdk93aHBfeTFiay1Ma0VPSW1iTlR3VF9ld0M3RnAyc2tNdHN0QXZ2bk1nM1J4UzhybkhFYU9SZVpOcFpDNUVUR0I1alZ6ZExOVVZR?oc=5"
+ },
+ {
+  "id": "F26",
+  "research": true,
+  "section": "news",
+  "text": "Congressional Republicans race to pass stock trading ban before Democrats take power - CNBC (source: CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5)",
+  "source": "CNBC 2026-12-08 https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMid0FVX3lxTFBUOTlCbzBmb194M3hCV21zbmdDTUVmT0o4c20tUzg2X3RoeDhCV3VMMmJBUGhlM3B4UVkxeVRiZF94SlBPQ0dfcHU1bk1fR25reDVmcWhjVWtMUmQwRXRteFQ5bWhJMmZHdlhLcEVYOUZ2aHVXX2RR?oc=5"
+ },
+ {
+  "id": "F27",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE.MI) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-07 https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiVkFVX3lxTE5reFBrdElmQmcyczZJZGFYcDh1SElkS3FpZE5nU2drbGQ1N2FZRmpqUHdjajhUd25KaTlsNm1XNDF1OV9fRmpTNVFTRVdSVS1QejQ2RUpn?oc=5"
+ },
+ {
+  "id": "F28",
+  "research": true,
+  "section": "news",
+  "text": "Quantum Stocks Rally as OpenAI and Anthropic Race to Adopt Quantum-Safe Encryption by 2027 - TipRanks (source: TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5)",
+  "source": "TipRanks 2026-12-07 https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivAFBVV95cUxPWDNWLUlsMHdVSThjUksyX2xzdU00R293S3dwRzJiMUFHZUxJU2laeExLakpIZkY1c3FmSEt4YUgxU3pOQVZmZW1wd1VpV0NfcnMwMzNrdWtEVVh1cWY2MkMxMnlpYlItNWJ4akpna1BqRzlXR1FjMC04Y2l3N2lmUWdwRXhXc0pPcDNoTFpGVmxmbHZPemxXMXVnRnJ1aVVhVm1LUEhueDJpT0FpNmZ4LWdkXzFVN3Q0OTJYQg?oc=5"
+ },
+ {
+  "id": "F29",
+  "research": true,
+  "section": "news",
+  "text": "Ferrari N.V. (RACE) stock price, news, quote and history - Yahoo Finance UK (source: Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5)",
+  "source": "Yahoo Finance UK 2026-12-05 https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiYkFVX3lxTFBLQUdHeTlvWldxUEhnbDJuTUJBT0w5MExYNXBfemZJbEw5VVh2UXQ0RzNVNTdqVjdqbjVPLWJSZ0hqUFROdnRNbWNrb29JWHZrSWZ2UnhiMk9jTk9TWmJPd0hn?oc=5"
+ },
+ {
+  "id": "F30",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO admits wrong colour used for launch of Luce EV model - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPdkVPOS1YYXdvc3Z6ektSUVVkejhlUjdmb3ZfUzdkUm1kMl9BTUFmSWd3UEpjeWRKejlaTkFzc1h0eVJNSV9PWkxYNkVvTzZ2Q2dERWlLS1hDQ0haX3k5dzJzVUhIMXVuWjA5djlwb2F2ZEc3VTdvVDcxb3JjVGwwVkQzTmNTNm1zQ3Ficmh4NXFad2IxcDdkbHJFUkZxdEdBc0ZsWXN6Q0JMLXBZdmx0dWNIQ0U1clFCdGc?oc=5"
+ },
+ {
+  "id": "F31",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO Says Deliveries Remain Below Exclusivity Threshold - marketscreener.com (source: marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5)",
+  "source": "marketscreener.com 2026-12-08 https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMitgFBVV95cUxNdHJLTDdIUTRmRUt4cmFXY0R1NnpzV0VoRFcwbnZybFp3Q0p6M0ZnaEVJNG5wVG9MTHZnSl91N3lBX0F4OGVucGFtY2lUMV92cTVUV3I3dElQQVk4d1laVWlsWVdWRDZZenh5bDFLWDI1ZUpsQVdnZDFNT2tUQndtbEROTUFpaG1EVkU2NVY3V1FLYXFHOHVsSmJ2VEtyY2E0ZzQ3TWV4Z2hPZEh0NWctTEZIMHhKUQ?oc=5"
+ },
+ {
+  "id": "F32",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari CEO says car sales still below cap set to preserve exclusivity - Reuters (source: Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5)",
+  "source": "Reuters 2026-12-08 https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMizgFBVV95cUxPbnM5bmJ2UFlDdDQ0eGQ1emYyanczYzZPZkcxSkU2Q09NUlMxeVBHVUVsX0VfOHh1T1dhaHRyWWxvdm03bmhpaXRnUm9BeXNCNEltWUpSU0JGak1BQVI1SGdkRnh2RVhmS0doVVRDQ3dyaklBdVdiR0Q2SnNtSXNHTlAwQTRYUS0xUXBxemJ5bmltelVaSmd1STF5LUJJVTVRQXBxc1Y0RGI1eVoxRTZ2OWNmbjV3UE9pcDdzMVkwUkQ4eWlmY3d2bWJoaGJMdw?oc=5"
+ },
+ {
+  "id": "F33",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari Nv Stock Price Forecast. Should You Buy RACE? - StockInvest.us (source: StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5)",
+  "source": "StockInvest.us 2026-12-04 https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiSEFVX3lxTE1oVVNZMVRTWjFyMFVIZmZrdV81UERZX2RlSFl6WHhZWEN6aHJqckVzSWpTQjFuTHFJNnFIRHl1VjhwdkFvd2RFeg?oc=5"
+ },
+ {
+  "id": "F34",
+  "research": true,
+  "section": "events",
+  "text": "FERRARI N.V.: PERIODIC REPORT ON THE BUYBACK PROGRAM - GlobeNewswire (source: GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5)",
+  "source": "GlobeNewswire 2026-11-30 https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMivwFBVV95cUxNbjJlMUZvYWxobTNXemxCcFJCcHhtRFUxek9KUk1NWFVobDBoUjdPYTRIc2lBWXpTa25XU0QyczR6UXVKYTFBb09rQ1hNQmVuZXIzMFptTTVWdDRNYnYweERiSHV2MmktVjBWQmI2MGZTR3ZmMV9IcXlqaUt1ZjM1VVNhcWhIdVN0WXZsNlh1c0N2SFVSUnBDSE9QRTE5bHd1SnVGVkdGczltYWpwa1RiQVdoUUJTRHVyWTVuMkR2WQ?oc=5"
+ },
+ {
+  "id": "F35",
+  "research": true,
+  "section": "events",
+  "text": "Ferrari (BIT:RACE) Stock Forecast & Analyst Predictions - Simply Wall St (source: Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5)",
+  "source": "Simply Wall St 2026-11-30 https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMif0FVX3lxTE1aTXlFQVhsRG01SDVzY0NGWjhOQWRlS2tibWtzd2xPX1NsNXhOMlZoWGxIcGJhcEsyY29HZ2hXMjRrLWYyMTQ3cEdhNzVFbjFfWnBocVE0bkxQMnZ5aTdhODVsYnJaOEtUSV9HOFpJSDhaSHkxaTFmbVUzQ1lCZ3M?oc=5"
+ },
+ {
+  "id": "F36",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari: Luxury Cars Crash, Too (Rating Downgrade) (NYSE:RACE) - Seeking Alpha (source: Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5)",
+  "source": "Seeking Alpha 2026-09-11 https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMikAFBVV95cUxORGttbkhlMW1KU25tV0F5TWd1UWotNW0zVmxRRkQyaVU1Z1g5ay1Ha2JyMDBpYU5BeUV3bGhESk9lZnYyakRqb1Y0ZnJKLUV0ejFUOWprM3dMSnRMWW9scTN5NUN1M1FvUnA4R2hyYWo2Vnk5UE9PdHFmQWttZEpoXy1tblB5REI0ck5yUjUtU2M?oc=5"
+ },
+ {
+  "id": "F37",
+  "research": true,
+  "section": "risks",
+  "text": "Ferrari Raises 2026 Outlook Despite Second-Quarter Earnings Miss - Yahoo Finance (source: Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5)",
+  "source": "Yahoo Finance 2026-07-30 https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5",
+  "url": "https://news.google.com/rss/articles/CBMiogFBVV95cUxQWHRCb3gtTUExaG1PcnZrdkhSRmF4dGdTRzFqdWtwd1lTMEQtMVFXX3VYVXBEZWFJX1ZGcTM5Tjg5NWNQcHY2YXMzLWJ2VndwWmpMYVptTmVia2UxV2E5ejZqVUdPSVZZazlSdmFTQXlBN2kxY2lWaVlUWE5CV0dSdFI1dGVYQ2lwelhHejdRRGgxaDFkSVZvNHV1MzdtX2JmUHc?oc=5"
+ },
+ {
+  "id": "F38",
+  "text": "In April 2025, the Board of Directors, in compliance with the Italian government Decreto del Presidente del Consiglio dei Ministri 4 agosto 2023 (DPCM) and the IFRS 10 international accounting principle, determined that Sinochem's control over Pirelli had ended. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S28.p14",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem"
+ },
+ {
+  "id": "F39",
+  "text": "In November 2024, Italy opened an investigation into Sinochem, the largest shareholder of Pirelli, for potential violations of restrictions to protect Italian national strategic assets. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem"
+ },
+ {
+  "id": "F40",
+  "text": "Citing concerns about sales into the U.S. market with a Chinese state shareholder, the Italian government aims to make Sinochem a passive investor in Pirelli. (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p24",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem"
+ },
+ {
+  "id": "F41",
+  "text": "Piovaccari, Giulio; Fonte, Giuseppe (January 15, 2026). \"Pirelli faces fresh Italian golden power scrutiny as Sinochem, Camfin prepare to end governance pact\". (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem"
+ },
+ {
+  "id": "F42",
+  "text": "Piovaccari, Giulio; Pollina, Elvira (6 January 2026). \"Italy weighs fresh options to curb Chinese sway over Pirelli, sources say\". (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Italian Government golden power decrees on Pirelli (2023 to 2026), date and conditions imposed on Sinochem"
+ },
+ {
+  "id": "F43",
+  "text": "Industrial free cash flow in the quarter was strong at Euro 567 million, sustained by profitability and a positive change in working capital, partially offset by capital expenditures. (Source: ferrari.com, STRONG MIX AND PERSONALIZATIONS SUSTAIN Q3 GROWTH AND FURTHER 2026 GUIDANCE UPGRADE, 2026-11-03; https://www.ferrari.com/en-EN/corporate/articles/ferrari-financial-results-q3-2026)",
+  "passage": "S11.p31",
+  "source": "ferrari.com, STRONG MIX AND PERSONALIZATIONS SUSTAIN Q3 GROWTH AND FURTHER 2026 GUIDANCE UPGRADE, 2026-11-03",
+  "url": "https://www.ferrari.com/en-EN/corporate/articles/ferrari-financial-results-q3-2026",
+  "tier": 3,
+  "research": true,
+  "question": "Ferrari Q3 2026 industrial free cash flow and net industrial debt, EUR m, 30 September 2026"
+ },
+ {
+  "id": "F44",
+  "text": "Net Industrial Cash as of September 30, 2026 was Euro 219 million, compared to a Net Industrial Debt position of Euro 131 million as of June 30, 2026, also reflecting the share repurchases for Euro 173 million. (Source: ferrari.com, STRONG MIX AND PERSONALIZATIONS SUSTAIN Q3 GROWTH AND FURTHER 2026 GUIDANCE UPGRADE, 2026-11-03; https://www.ferrari.com/en-EN/corporate/articles/ferrari-financial-results-q3-2026)",
+  "passage": "S11.p31",
+  "source": "ferrari.com, STRONG MIX AND PERSONALIZATIONS SUSTAIN Q3 GROWTH AND FURTHER 2026 GUIDANCE UPGRADE, 2026-11-03",
+  "url": "https://www.ferrari.com/en-EN/corporate/articles/ferrari-financial-results-q3-2026",
+  "tier": 3,
+  "research": true,
+  "question": "Ferrari Q3 2026 industrial free cash flow and net industrial debt, EUR m, 30 September 2026"
+ },
+ {
+  "id": "F45",
+  "text": "Pirelli has been the sole tyre supplier in Formula One since 2011 following Bridgestone's decision to withdraw from the role at the end of 2010. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S28.p34",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli share of Formula 1 supply contract: FIA sole tyre supplier agreement term and end year"
+ },
+ {
+  "id": "F46",
+  "text": "Pirelli's deal is due to end after the 2027 Formula One World Championship. (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S28.p34",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli share of Formula 1 supply contract: FIA sole tyre supplier agreement term and end year"
+ },
+ {
+  "id": "F47",
+  "text": "Pirelli was officially chosen as the tyre partner for 2011 by the FIA World Motor Sport Council. (Source: en.wikipedia.org, 2011 Formula One World Championship - Wikipedia, 2007-07-09; https://en.wikipedia.org/wiki/2011_Formula_One_World_Championship)",
+  "passage": "S53.p53",
+  "source": "en.wikipedia.org, 2011 Formula One World Championship - Wikipedia, 2007-07-09",
+  "url": "https://en.wikipedia.org/wiki/2011_Formula_One_World_Championship",
+  "tier": 3,
+  "research": true,
+  "question": "Pirelli share of Formula 1 supply contract: FIA sole tyre supplier agreement term and end year"
+ },
+ {
+  "id": "F48",
+  "text": "On May 7, 2025, we completed the sale of the Dunlop brand and related transactions and received gross cash proceeds of $735 million. (Source: GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08; https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm)",
+  "passage": "S71.p7",
+  "source": "GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08",
+  "url": "https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm",
+  "tier": 1,
+  "research": true,
+  "question": "Sumitomo Rubber or Goodyear Dunlop sale price and EV/EBITDA multiple, 2021 to 2025 tyre transactions, per filing"
+ },
+ {
+  "id": "F49",
+  "text": "SRI will also pay us an up-front transition support fee of $105 million for our support in transitioning the Dunlop brand, related intellectual property and Dunlop customers to SRI. (Source: GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08; https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm)",
+  "passage": "S71.p5",
+  "source": "GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08",
+  "url": "https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm",
+  "tier": 1,
+  "research": true,
+  "question": "Sumitomo Rubber or Goodyear Dunlop sale price and EV/EBITDA multiple, 2021 to 2025 tyre transactions, per filing"
+ },
+ {
+  "id": "F50",
+  "text": "SRI will also acquire our existing Dunlop tire inventory. (Source: GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08; https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm)",
+  "passage": "S71.p5",
+  "source": "GOODYEAR TIRE & RUBBER CO /OH/ (GT), 10-Q for period ending 2025-03-31 (gt-20250331.htm), 2025-05-08",
+  "url": "https://www.sec.gov/Archives/edgar/data/42582/000095017025066579/gt-20250331.htm",
+  "tier": 1,
+  "research": true,
+  "question": "Sumitomo Rubber or Goodyear Dunlop sale price and EV/EBITDA multiple, 2021 to 2025 tyre transactions, per filing"
+ },
+ {
+  "id": "F51",
+  "text": "Ferrari's diversification in 2025 stays asset-light: lifestyle, residences, sim racing, licensing, and entertainment extend the brand into adjacent, higher-margin markets without heavy car-capex. (Source: five-forces.com, 2026 Ferrari Strategy: 4 Key Ansoff Matrix Pillars; https://five-forces.com/products/ferrari-ansoff-matrix)",
+  "passage": "S73.p60",
+  "source": "five-forces.com, 2026 Ferrari Strategy: 4 Key Ansoff Matrix Pillars",
+  "url": "https://five-forces.com/products/ferrari-ansoff-matrix",
+  "tier": 3,
+  "research": true,
+  "question": "What changed in Ferrari's strategy or business model in the last 24 months (asset-light shift, sale and leaseback, management contracts, divestitures, spin-offs, new segments or markets)?"
+ },
+ {
+  "id": "F52",
+  "text": "Revenue up 3% to \u20ac359.4 million, or 4.8% at constant currency, due to increased shipment volumes, taxable weight and network coverage, in terms of both countries and routes (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p2",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F53",
+  "text": "Consistently high profitability with Adjusted EBITDA margin at 26.0% despite ongoing growth projects, continued investment in key hires and one-off cost linked to Italian custom litigation (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p2",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F54",
+  "text": "Robust Net Profit of \u20ac53.4 million, with completed disposal of real estate assets partially offsetting impact of one-off operating costs (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p2",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What did Ferrari report in its latest earnings release or quarterly results (revenue, EBITDA, net income, margins, growth)?"
+ },
+ {
+  "id": "F55",
+  "text": "The company lifted revenue guidance to 7.65 billion euros from 7.6 billion euros, adjusted earnings before interest, taxes, depreciation and amortization to 3 billion euros from 2.97 billion euros, and adjusted earnings per share to at least 9.85 euros from at least 9.68 euros. (Source: quidmetrics.com, Ferrari raises 2026 guidance after beating Q3 estimates, 2026-11-03; https://www.quidmetrics.com/story/1ozezag/ferrari-raises-2026-guidance-after-beating-q3-estimates/)",
+  "passage": "S8.p2",
+  "source": "quidmetrics.com, Ferrari raises 2026 guidance after beating Q3 estimates, 2026-11-03",
+  "url": "https://www.quidmetrics.com/story/1ozezag/ferrari-raises-2026-guidance-after-beating-q3-estimates/",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F56",
+  "text": "It raised adjusted EBIT guidance to at least \u20ac2.285 billion, a margin of at least 29.8%, from at least \u20ac2.26 billion and 29.5%. (Source: finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03; https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html)",
+  "passage": "S6.p6",
+  "source": "finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03",
+  "url": "https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F57",
+  "text": "Our order book now reaches into 2028, and we still have two more launches to come this year. (Source: finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03; https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html)",
+  "passage": "S6.p5",
+  "source": "finance.yahoo.com, Ferrari gains after 2026 guidance upgrade, Q3 profit beat, 2026-11-03",
+  "url": "https://finance.yahoo.com/markets/stocks/articles/ferrari-slips-2026-guidance-upgrade-121833487.html",
+  "tier": 3,
+  "research": true,
+  "question": "What guidance or outlook has Ferrari's management given for the current and next year?"
+ },
+ {
+  "id": "F58",
+  "text": "Looking to 2026, key priorities include disciplined execution of recent investments, notably the operational rollout of locations launched in 2025, alongside selective expansion of the Group\u2019s direct [network]. (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p19",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What is Ferrari's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?"
+ },
+ {
+  "id": "F59",
+  "text": "Capital expenditure: Ordinary capex stable in 2026. (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p19",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What is Ferrari's capital expenditure plan and expansion pipeline (new facilities, beds, stores, capacity)?"
+ },
+ {
+  "id": "F60",
+  "text": "Dividend for FY25 of \u20ac30 million, or \u20ac0.33 per share, equivalent to a 56% payout ratio, exceeding the dividend policy target payout ratio of at least 40% (Source: investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf; https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf)",
+  "passage": "S75.p3",
+  "source": "investors.ferrarigroup.net, ferrari-group-plc_fy25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "url": "https://investors.ferrarigroup.net/content/dam/ferrari/corporate/documents/results-and-reports/2026/fy25/Ferrari-Group-plc_FY25-press-release_09.04.26_vf.pdf.downloadasset.pdf",
+  "tier": 1,
+  "research": true,
+  "question": "What is Ferrari's dividend and share buyback policy and recent payouts?"
+ },
+ {
+  "id": "F61",
+  "text": "Exor and Piero Ferrari informed us that they have entered into a shareholder agreement, recently amended to reflect adherence by Trust Piero Ferrari. (Source: cdn.ferrari.com, ferrari-2023-annual-report-april-17-2024.pdf; https://cdn.ferrari.com/cms/network/media/pdf/Ferrari-2023-annual-report-april-17-2024.pdf)",
+  "passage": "S77.p179",
+  "source": "cdn.ferrari.com, ferrari-2023-annual-report-april-17-2024.pdf",
+  "url": "https://cdn.ferrari.com/cms/network/media/pdf/Ferrari-2023-annual-report-april-17-2024.pdf",
+  "tier": 3,
+  "research": true,
+  "question": "Have there been management changes, major shareholder moves or takeover offers at Ferrari since 2024?"
+ },
+ {
+  "id": "F62",
+  "text": "Ferrari's business model emphasizes quality over quantity, allowing it to sell significantly fewer cars than mass-market competitors while generating impressive profitability metrics. (Source: studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28; https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971)",
+  "passage": "S3.p9",
+  "source": "studocu.com, Ferrari Case Study: Financial Implications & IPO Strategy Analysis, 2025-06-28",
+  "url": "https://www.studocu.com/en-us/document/university-of-california-riverside/introduction-to-business/ferrari-case-study-financial-implications-ipo-strategy-analysis/132042971",
+  "tier": 3,
+  "research": true,
+  "question": "Who are Ferrari's main competitors and how does Ferrari compare on size, growth and margins?"
+ },
+ {
+  "id": "F63",
+  "text": "Pirelli shareholders as of January 2025: Marco Polo International Italy (an intermediate holding company for Sinochem) (Source: en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19; https://en.wikipedia.org/wiki/Pirelli)",
+  "passage": "S28.p20",
+  "source": "en.wikipedia.org, Pirelli - Wikipedia, 2002-04-19",
+  "url": "https://en.wikipedia.org/wiki/Pirelli",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin, free float), what do the shareholders' agreement and its governance terms say about a sale or change of control, and what is the current state of the Sinochem-Camfin dispute?"
+ },
+ {
+  "id": "F64",
+  "text": "Pirelli faces fresh Italian golden power scrutiny as Sinochem, Camfin prepare to end governance pact (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin, free float), what do the shareholders' agreement and its governance terms say about a sale or change of control, and what is the current state of the Sinochem-Camfin dispute?"
+ },
+ {
+  "id": "F65",
+  "text": "Italy weighs fresh options to curb Chinese sway over Pirelli, sources say (Source: en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06; https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations)",
+  "passage": "S33.p52",
+  "source": "en.wikipedia.org, China\u2013Italy relations - Wikipedia, 2008-02-06",
+  "url": "https://en.wikipedia.org/wiki/China%E2%80%93Italy_relations",
+  "tier": 3,
+  "research": true,
+  "question": "Who holds Pirelli's shares today (Sinochem, Camfin, free float), what do the shareholders' agreement and its governance terms say about a sale or change of control, and what is the current state of the Sinochem-Camfin dispute?"
+ },
+ {
+  "id": "F66",
+  "source": "build note",
+  "text": "Research found only 63 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

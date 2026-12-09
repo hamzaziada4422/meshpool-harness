@@ -1,0 +1,246 @@
+{
+ "questions": [
+  {
+   "question": "What are the global annual water fluxes in thousand km\u00b3 per year (ocean evaporation, land evapotranspiration, ocean precipitation, land precipitation, river and groundwater discharge to oceans) in the most recent IPCC AR6 WG1 Chapter 8 water-cycle budget (reference period 1995-2014)?",
+   "why": "Slide 2/3: the cycle diagram with a flux on each arrow, which is the core exhibit of the explainer",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the global water reservoir volumes in million km\u00b3 and percent of total (oceans, ice caps and glaciers, groundwater, soil moisture, lakes, rivers, atmosphere, biosphere) in USGS Water Science School / Shiklomanov data?",
+   "why": "Slide 2: stock split bar or chart showing where Earth's water sits, extending the 96.5% and 2.5% facts",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18",
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23"
+   ],
+   "sources": [
+    "https://www.usgs.gov/media/images/distribution-water-and-above-earth",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water",
+    "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the average residence time in years or days for each reservoir (atmosphere, rivers, soil moisture, lakes, glaciers, deep groundwater, oceans) according to USGS or an equivalent primary hydrology source such as the IPCC AR6 or the Oki and Kanae 2006 Science paper?",
+   "why": "Slide 3: residence-time chart replacing the unsourced safekipedia figures with primary sources",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30",
+    "F31"
+   ],
+   "sources": [
+    "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+    "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html",
+    "https://owiki.org/wiki/Residence_time",
+    "https://safekipedia.com/adventurer/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the solar energy input to evaporation: global mean latent heat flux in W/m\u00b2 and its share of absorbed solar radiation, per the NASA CERES energy-budget or the Stephens et al. 2012 Nature Geoscience paper?",
+   "why": "Slide 3: mechanism page explaining how the sun drives the cycle with a quantified energy link",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of global land evapotranspiration, in percent, is transpiration by plants according to Jasechko et al. 2013 Nature and Schlesinger and Jasechko 2014?",
+   "why": "Slide 3/4: mechanism split of evaporation vs transpiration",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the global mean surface temperature rise in \u00b0C (2011-2020 vs 1850-1900) per IPCC AR6 WG1, and what is the Clausius-Clapeyron rate of increase in atmospheric water-vapour capacity in % per \u00b0C?",
+   "why": "Slide 5: cause and effect page linking warming to a more intense cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F32",
+    "F33"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Global_surface_temperature",
+    "https://en.wikipedia.org/wiki/IPCC_Sixth_Assessment_Report"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the observed trend in global precipitation intensity and heavy-precipitation events (% change per decade or since 1950), and the projected change in global mean precipitation per \u00b0C of warming, per IPCC AR6 WG1 Chapter 8 and the Summary for Policymakers?",
+   "why": "Slide 5: trend chart and so-what on the changing cycle with numbers",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the annual global total water withdrawal in km\u00b3 per year, and its split among agriculture, industry and municipal use in percent (FAO AQUASTAT, latest year)?",
+   "why": "Slide 6: human share of the cycle, a split chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F34",
+    "F35"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the annual global groundwater depletion rate in km\u00b3 per year and the estimated contribution to sea-level rise in mm per year (Wada et al. 2010, Konikow 2011, or D\u00f6ll et al.; period stated)?",
+   "why": "Slide 6: the human-impact exhibit on groundwater drawdown",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the net global sea-level rise rate in mm per year (1993-2023 satellite altimetry) and the share contributed by glacier and ice-sheet melt, according to NASA, NOAA or WMO State of the Global Climate 2024/2025?",
+   "why": "Slide 5: cause-and-effect precedent showing the cycle's land-ice leg shifting ocean storage",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How much has the global glacier mass loss been in Gt per year (WGMS or the GlaMBIE 2025 Nature assessment, 2000-2023), and what is the share of Tibetan Plateau or High Mountain Asia loss in Gt per year?",
+   "why": "Slide 5: glacier trend chart supporting the already known Tibetan Plateau lake fact with primary data",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How much does impervious surface raise runoff, by percent of rainfall running off at 0%, 10-20%, 35-50%, 75-100% impervious cover, per US EPA's 'Protecting Water Resources with Higher-Density Development' or its Federal Interagency Stream Restoration Working Group source?",
+   "why": "Slide 6: urbanization comparison chart for runoff vs infiltration",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What share of the global population faces severe water scarcity for at least one month per year (billions of people, Mekonnen and Hoekstra 2016 Science Advances), and how many people lack safely managed drinking water in millions (WHO/UNICEF JMP 2025 update)?",
+   "why": "Slide 6/7: risk with a number connecting the cycle to people",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F36",
+    "F37",
+    "F38"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_issues_in_developing_countries",
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/?trk=public_post_comment-text"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the observed national drought and flood impacts of a changing cycle: global economic losses in USD billions per year from floods and droughts, and deaths, from the UNDRR or EM-DAT (CRED) for 2000-2024?",
+   "why": "Slide 5/6: quantified risk page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the annual global freshwater runoff in km\u00b3 per year, the fraction of it that is accessible and stable for human use in km\u00b3, per UN-Water or the FAO AQUASTAT, and the per-capita renewable water resources in m\u00b3 per person per year?",
+   "why": "Slide 4: scale of freshwater actually available vs the 2.5% stock; sizing",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the typical atmospheric water-vapour content (precipitable water in mm, global mean) and the volume of the atmosphere's water in km\u00b3, per NASA or NOAA, and how does it compare with annual precipitation volume in km\u00b3?",
+   "why": "Slide 3: explains the turnover calculation of about 9 days with its arithmetic",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F39",
+    "F40",
+    "F41",
+    "F42"
+   ],
+   "sources": [
+    "https://everycalculators.com/calculate-residence-time-of-water-in-atmosphere.html",
+    "https://www.noaa.gov/jetstream/atmosphere/hydro"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What is the mean annual precipitation in mm for each continent or major region (Africa, Asia, Europe, North America, South America, Oceania) according to FAO AQUASTAT or the GPCC/GPCP global climatology?",
+   "why": "Slide 4: regional benchmark chart showing the global 980 mm average hides large differences",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the ocean's share of global evaporation and precipitation in percent (about 86% and 78%) and the net moisture transport from ocean to land in thousand km\u00b3 per year, per Trenberth et al. 2007 J. Hydrometeorology or IPCC AR6?",
+   "why": "Slide 3: ocean-to-land transport callout, the key sums for the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What are the national or international benchmarks for action: the UN SDG 6 progress figures for 2030 (percent of the world with safely managed water, % of countries with integrated water-resource management at 2023 vs 2030 target) in the UN SDG 6 Synthesis Report 2025?",
+   "why": "Slide 7: closing page with a dated, numeric target and what the audience can do",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What is the average household water use per person per day in litres or gallons (US EPA WaterSense, the WHO minimum of 50-100 L), and what are the savings in percent from WaterSense fixtures?",
+   "why": "Slide 7: the personal action page with a quantified so-what for a general audience",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_the_United_States",
+    "https://en.wikipedia.org/wiki/Water_supply_and_sanitation_in_Israel"
+   ],
+   "status": "found"
+  }
+ ],
+ "new_facts": 31
+}

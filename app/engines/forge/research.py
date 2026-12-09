@@ -164,6 +164,55 @@ def _queries_model(questions: list[str], client, models, task_id, dead) -> list[
     return None
 
 
+def _sources_model(questions: list[str], client, models, task_id) -> dict | None:
+    """The topic's domain and the publishers that hold its figures, from one call: the same step for water, EV batteries,
+    a sales deck or a bank. {"domain": "...", "publishers": [{"name", "domain", "urls": [pages that exist]}]}."""
+    if client is None or not models or not questions:
+        return None
+    sys_ = ("You know where figures come from. Classify the research topic's domain (for example hydrology, energy and "
+            "transport, listed-company finance, labour markets, marketing and sales benchmarks, health, trade) and name up to 6 "
+            "authoritative PUBLISHERS of its figures, best first: national statistics or science agencies, intergovernmental "
+            "bodies, regulators, the issuer's own investor pages and filings, standards bodies, peer-reviewed or industry-body "
+            "sources. For each give its web domain and up to 2 page URLs you are sure exist (omit if unsure). Never Wikipedia, "
+            'blogs or news aggregators. ONLY JSON: {"domain":"...","publishers":[{"name":"...","domain":"example.org","urls":[]}]}.')
+    user = "\n".join(f"- {q}" for q in questions[:30])
+    for m in models:
+        try:
+            r = client.chat(model=m, messages=[{"role": "system", "content": sys_}, {"role": "user", "content": user}],
+                            max_tokens=900, task_id=f"{task_id}-sources")
+            txt = (((r or {}).get("choices") or [{}])[0].get("message") or {}).get("content") or ""
+            js = json.loads(txt[txt.find("{"): txt.rfind("}") + 1])
+            pubs = [p for p in js.get("publishers") or [] if isinstance(p, dict) and p.get("domain")]
+            if pubs:
+                return {"domain": str(js.get("domain") or ""), "publishers": pubs[:6]}
+        except Exception:  # noqa: BLE001
+            continue
+    return None
+
+
+def resolve_ir(corpus, name: str, reg_path=None) -> list[str]:
+    """A listed company's own investor pages and annual report: one search, then remembered per company."""
+    from engines.research import cache as _C, known_sources as _KS
+    reg = Path(reg_path) if reg_path else _C.folder() / "ir_registry.json"
+    got = _KS.ir_registry(reg).get(name.lower())
+    if got:
+        return got
+    tok = [t for t in re.findall(r"[a-z0-9]{3,}", name.lower())][:2]
+    urls = []
+    for q in (f"{name} investor relations annual report", f"{name} investors financial results presentation"):
+        for r in corpus.search(q, 8):
+            u = r.get("url") or ""
+            host = re.sub(r"^https?://(www\.)?", "", u).split("/")[0].lower()
+            if tok and any(t in host for t in tok) and re.search(r"(?i)invest|ir\.|annual|results|financ|report|\.pdf", u):
+                urls.append(u)
+        if len(urls) >= 3:
+            break
+    urls = list(dict.fromkeys(urls))[:4]
+    if urls:
+        _KS.remember_ir(reg, name, urls)
+    return urls
+
+
 def _query(q: str) -> str:
     """A search query from a reviewer's question: the question without filler, at most 14 words."""
     q = re.sub(r"(?i)^(what|which|how much|how many|is|are|does|do|find|get|source|confirm|verify)\b\s*", "", q)
@@ -620,6 +669,9 @@ def _namesake(text: str, names: list[str]) -> str | None:
     return None
 
 
+AUTHORITY_HINT = "official data USGS NOAA NASA IPCC World Bank OECD UN report"   # nudges any engine toward issuers, not wiki mirrors
+
+
 def investigate(questions: list[dict | str], facts: list[dict], *, client=None, models: list[str] | None = None,
                 out_dir: str | None = None, rules: dict | None = None, task_id: str = "forge-research",
                 search_fn=None, fetch_fn=None, names: list[str] | None = None) -> dict:
@@ -631,6 +683,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     qs = [q if isinstance(q, dict) else {"question": str(q), "why": ""} for q in questions][:int(cp["max_questions"])]
     folder = Path(out_dir or ".") / ".research"
     corpus = Corpus(str(folder), search_fn=search_fn, fetch_fn=fetch_fn)
+    corpus.qbudget = int(os.environ.get("MH_DECK_SEARCH_BUDGET") or corpus.qbudget or 0)   # free engines block a computer after ~50
     budget = float(cp["time_budget_s"])
     k = int(cp["facts_per_question"])
     n_src = int(cp["max_sources_per_question"])
@@ -642,6 +695,11 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     for i, q in enumerate(need):                         # short queries a search engine can use, not the sentence
         q["queries"] = [x for x in ((mq[i] if mq else []) + [_keywords(q["question"])]) if x.strip()][:3]
 
+    for q in qs if not names else []:                   # a market or a science topic: one query aimed at the issuers
+        kw = _keywords(q["question"], 8)
+        if kw and not any(AUTHORITY_HINT in x for x in q["queries"]):
+            q["queries"] = (q["queries"] + [f"{kw} {AUTHORITY_HINT}"])[:4]
+
     subj = [w for w in (re.sub(r"[^\w ]", " ", str(n or "")).split()[:1] for n in (names or [])) if w]
     subj = [w[0] for w in subj if len(w[0]) >= 3]       # "Costco Wholesale" -> "Costco": the name people search
     for q in qs:                                        # a reviewer's question rarely names the company: a search
@@ -651,6 +709,26 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                             for x in q["queries"]]
 
     no_company = names is not None and not names        # the caller found no company: a market, not a firm
+    if search_fn is None and fetch_fn is None:          # known primary pages first, read directly: no search to be limited
+        try:
+            from engines.research import known_sources as _KS
+            _urls = _KS.urls_for(" ".join(q["question"] for q in qs))            # a seed list, not the method
+            _pub = _sources_model([q["question"] for q in qs], client, models, task_id)
+            for p_ in (_pub or {}).get("publishers") or []:                      # the model's publishers for any topic
+                _urls += [u for u in p_.get("urls") or [] if str(u).startswith("https://") and u not in _urls]
+            for n_ in (names or [])[:3]:                                         # a listed company: its own investor pages
+                _urls += [u for u in resolve_ir(corpus, n_) if u not in _urls]
+            if _urls:
+                corpus.read_known(_urls[:14], max_new=14)
+            if _pub:
+                (Path(out_dir or ".") / ".research").mkdir(parents=True, exist_ok=True)
+                (Path(out_dir or ".") / ".research" / "publishers.json").write_text(json.dumps(
+                    {"domain": _pub.get("domain"), "publishers": _pub.get("publishers"), "read": _urls[:14]}, indent=1))
+                for q in qs:                                                     # bias searches toward the issuers' domains
+                    doms = [p_["domain"] for p_ in _pub["publishers"][:2]]
+                    q["queries"] = (q["queries"] + [f"{_keywords(q['question'], 6)} {d_}" for d_ in doms[:1]])[:4]
+        except Exception:  # noqa: BLE001 - search is still the fallback
+            pass
     def gather(q):                                     # search + read in parallel across questions
         if time.time() - t0 > budget:
             return q, None, "skipped: time budget used"
@@ -740,6 +818,14 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
                 entry["sources"].append(f["url"])
         entry["status"] = "found" if entry["facts"] else "nothing found"
         log.append(entry)
+    if os.environ.get("MH_HARVEST", "1") != "0":       # every figure a primary page states, not only the ones a question asked for
+        try:
+            more = harvest_figures(corpus, known, next_fact_no(facts + new_facts))
+            new_facts += more
+            log.append({"question": "(harvest) every figure stated on the primary pages read", "why": "extraction", "persona": "",
+                        "where": "", "facts": [f["id"] for f in more], "sources": [], "status": "found" if more else "nothing found"})
+        except Exception as _hx:  # noqa: BLE001
+            swallowed(_hx, "forge.research.harvest")
     try:
         corpus.save()
     except Exception as _swx:  # noqa: BLE001
@@ -747,7 +833,42 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     return {"facts": new_facts, "questions": log, "seconds": round(time.time() - t0, 1),
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},
-            "failures": corpus.failures[-10:]}
+            "failures": corpus.failures[-10:], "searches": corpus.qcount, "search_budget": corpus.qbudget}
+
+
+_QTY = re.compile(r"(?i)(\d[\d,.]*\s*(?:%|percent|per cent|km3|km\u00b3|gwh|twh|mwh|kwh|gw|mw|mt|kt|tonnes?|tons?|million|billion|trillion|"
+                  r"bn|m\b|eur|usd|\$|\u20ac|\u00a3|\u00b0c|mm|cm|km|years?|days?|x\b)|[$\u20ac\u00a3]\s?\d)")
+
+
+def harvest_figures(corpus, known: set, start: int, per_source: int = 14, total: int = 90) -> list[dict]:
+    """Facts from the primary pages (agencies, filings, issuers) as they state them: each sentence with a quantity and a
+    unit, cited to its page. water17 read 26 agency pages and kept 18 figures because only the question-matched passages were
+    used. Wiki and forum pages are never harvested."""
+    from engines.research.library import _primary_score
+    out: list[dict] = []
+    seen_src: dict = {}
+    for p in list(corpus.passages.values()):
+        src = p.source
+        if src is None or _primary_score(src.url or "") <= 0 or _SECONDARY.search(src.url or ""):
+            continue
+        if seen_src.get(src.id, 0) >= per_source or len(out) >= total:
+            continue
+        for sent in re.split(r"(?<=[.!?])\s+|\n+", p.text):
+            sent = sent.strip()
+            if not (40 <= len(sent) <= 320) or not _QTY.search(sent) or seen_src.get(src.id, 0) >= per_source \
+                    or re.search(r"(?i)\b(photo|image|credit|caption|click|download|subscribe|cookie|copyright)\b", sent):
+                continue
+            key = re.sub(r"\W+", "", sent.lower())[:200]
+            if key in known:
+                continue
+            known.add(key)
+            seen_src[src.id] = seen_src.get(src.id, 0) + 1
+            out.append({"id": f"F{start + len(out)}", "text": f"{sent} {_source_line(p)}", "passage": p.id,
+                        "source": src.label, "url": src.url, "tier": src.tier, "research": True, "harvested": True,
+                        "question": "(harvest)"})
+            if len(out) >= total:
+                break
+    return out
 
 
 class NeedFacts(RuntimeError):
@@ -769,20 +890,23 @@ def figures(facts: list[dict]) -> int:
     return n
 
 
-def min_figures(kind: str = "") -> int:
+def min_figures(kind: str = "", slides: int = 0) -> int:
+    """Sourced figures a deck needs: the kind's floor, or about 8.5 per page (60 for 7 pages) when that is more (the deck that scored 8.0
+    stood on 205 facts, the 4-5 runs on 9 to 18)."""
     try:
         return int(os.environ["MH_DECK_MIN_FIGURES"])
     except (KeyError, ValueError):
-        return 8 if kind in ("decision", "diagnosis", "update", "results") else 5
+        base = 8 if kind in ("decision", "diagnosis", "update", "results") else 5
+        return max(base, int(round(slides * 8.5)))
 
 
-def require(facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+def require(facts: list[dict], kind: str = "", slides: int = 0) -> tuple[bool, int, int]:
     """(enough, have, need)."""
-    have, need = figures(facts), min_figures(kind)
+    have, need = figures(facts), min_figures(kind, slides)
     return have >= need, have, need
 
 
-def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
+def gate(client, facts: list[dict], kind: str = "", slides: int = 0) -> tuple[bool, int, int]:
     """require() for a live client only: a stub client (tests, offline replay) has no research to run."""
     try:
         from meshpool_harness.core.client import LiveClient
@@ -790,4 +914,101 @@ def gate(client, facts: list[dict], kind: str = "") -> tuple[bool, int, int]:
         return True, 0, 0
     if not isinstance(client, LiveClient):
         return True, 0, 0
-    return require(facts, kind)
+    return require(facts, kind, slides)
+
+
+DEEP_ASK = """You are the research lead for a deck that must score 10/10 with a managing director. List the research questions
+whose PRIMARY-SOURCE answers (figures with unit, date and source) the deck needs: for every requirement the request names,
+for every exhibit a strong page would carry (trend over time, size, split, benchmark or comparable, cause and effect,
+precedent, risk with a number), and for the subject's own mechanism (the quantities that explain how it works). Prefer
+agency datasets, filings, central banks, standards bodies and the studies themselves. ONE quantity per question, at most 20
+words, naming the entity, the quantity, the unit and the period (for example: Pirelli FY2025 net financial position, EUR m); never a
+list of several quantities, because a search finds one thing at a time; no yes/no questions; no duplicates. Return ONLY JSON
+{"questions": [{"question": "...", "why": "the page it feeds"}]}."""
+
+
+def deep_questions(call, brief: str, kind: str = "", have: list[dict] | None = None, n: int = 20) -> list[dict]:
+    """call(system, user, max_tokens) -> dict. The research the deck needs, planned from what a 10 contains (first-principles
+    note, 8 Dec 2026: the deck that scored 8.0 had 205 sourced facts, ours 9 to 18). [] when it cannot be planned."""
+    try:
+        from engines.forge import md_playbook as MP
+        known = "\n".join(f"- {str(f.get('text'))[:110]}" for f in (have or [])[:40])
+        got = call(DEEP_ASK + f"\nAt most {n} questions.", f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}\n\nWHAT THE MD ALWAYS DEMANDS:\n"
+                   f"{MP.load()[:2500]}\n\nALREADY KNOWN (do not repeat):\n{known}", 3000) or {}
+        qs = [q for q in got.get("questions") or [] if isinstance(q, dict) and q.get("question")]
+        return [{"question": str(q["question"])[:300], "why": str(q.get("why") or "")[:200]} for q in qs][:n]
+    except Exception:  # noqa: BLE001
+        return []
+
+
+PAGE_ASK = ('You plan research for a consulting deck. For EACH page below (its title and what it must prove) write 3 to 4 questions '
+            'whose answers are the figures that page needs. ONE quantity per question, at most 20 words, naming the entity, the '
+            'quantity, the unit and the period (for example: "Pirelli FY2025 revenue, EUR m"); for a listed company ask for its annual '
+            'report or investor-relations figure; never a list of quantities. Reply JSON {"pages":[{"n":1,"questions":["..."]}]}.')
+
+
+def page_questions(call, pages: list[dict], brief: str, per_page: int = 4) -> list[dict]:
+    """Atomic research questions for the pages the plan has no figures for. pages: [{n, title, needs}]. [] when it cannot be
+    planned (the caller then asks one broad question per page)."""
+    try:
+        lines = "\n".join(f"{p['n']}. {str(p.get('title'))[:160]} | must prove: {str(p.get('needs') or '')[:200]}" for p in pages)
+        got = call(PAGE_ASK, f"REQUEST:\n{brief[:2000]}\n\nPAGES:\n{lines}", 2500) or {}
+        out = []
+        for pg in got.get("pages") or []:
+            for q in (pg.get("questions") or [])[:per_page]:
+                if str(q).strip():
+                    out.append({"question": str(q)[:200], "why": f"page {pg.get('n')}"})
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+ANSWER_ASK = ("You are the managing director who will sign this deck. BEFORE any research, write the answer you expect and what it must rest on. "
+              "Reply JSON {\"governing_thought\":\"the one-sentence answer you expect\",\"conclusions\":[{\"claim\":\"a conclusion a slide "
+              "will state\",\"numbers\":[\"ONE research question per number the claim needs, at most 20 words, naming entity, quantity, unit "
+              "and period\"]}]}. 3 to 5 conclusions, 2 to 4 numbers each. Every claim must be provable by a specific number, never a vague "
+              "statement. If the answer depends on a figure nobody publishes (a walk-away price, a value), name the inputs it is computed from.")
+
+
+def answer_plan(call, brief: str, kind: str = "") -> dict:
+    """The answer first: the governing thought and the numbers each conclusion needs, written before any research so that the
+    research fetches exactly those numbers. call(system, user, max_tokens) -> dict. {} when it cannot be planned."""
+    try:
+        got = call(ANSWER_ASK, f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}", 2500) or {}
+        cs = [c for c in got.get("conclusions") or [] if isinstance(c, dict) and c.get("claim")]
+        return {"governing_thought": str(got.get("governing_thought") or "")[:300], "conclusions": [
+            {"claim": str(c["claim"])[:200], "numbers": [str(n)[:200] for n in (c.get("numbers") or [])][:4]} for c in cs[:5]]}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def answer_questions(plan: dict) -> list:
+    return [{"question": n, "why": c["claim"][:160]} for c in (plan or {}).get("conclusions") or [] for n in c["numbers"] if n.strip()]
+
+
+def answer_text(plan: dict) -> str:
+    if not plan or not plan.get("conclusions"):
+        return ""
+    return ("EXPECTED ANSWER (written before the research: a hypothesis to test against the facts, then refine or reverse):\n"
+            f"Governing thought: {plan.get('governing_thought')}\n" + "\n".join(f"- {c['claim']}" for c in plan["conclusions"]))
+
+
+def deep_rules(rules: dict | None, n: int = 24) -> dict:
+    """The rules with research widened for a deep pass: more questions, more facts and sources each, more time."""
+    r = dict(rules or {})
+    rv = dict(r.get("review") or {})
+    rv["research"] = dict(((rules or {}).get("review") or {}).get("research") or {}, max_questions=n, facts_per_question=8,
+                          max_sources_per_question=5, time_budget_s=540, enabled=True)
+    r["review"] = rv
+    return r
+
+
+_SECONDARY = re.compile(r"(?i)wiki|safekipedia|britannica|encyclopedia|quora|reddit|medium\.com|blogspot|substack|investopedia|"
+                        r"answers\.com|study\.com|brainly|chegg|slideshare|scribd")
+
+
+def drop_secondary(new: list[dict], keep_min: int = 0) -> list[dict]:
+    """Facts from wiki mirrors, encyclopedias and forums are dropped when enough primary ones remain (blind MD: defensibility
+    3/10, the core claims rested on Safekipedia and Wikipedia). Never below keep_min facts: a thin deck is flagged, not emptied."""
+    primary = [f for f in new if not _SECONDARY.search(str(f.get("source") or f.get("src") or ""))]
+    return primary if len(primary) >= keep_min else new

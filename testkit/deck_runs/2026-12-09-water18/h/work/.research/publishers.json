@@ -1,0 +1,64 @@
+{
+ "domain": "Hydrology and water cycle science (climate, hydrology, water resources)",
+ "publishers": [
+  {
+   "name": "IPCC (AR6 WG1 Chapter 8, Water Cycle Changes)",
+   "domain": "ipcc.ch",
+   "urls": [
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/"
+   ]
+  },
+  {
+   "name": "USGS Water Science School",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle",
+    "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth"
+   ]
+  },
+  {
+   "name": "NASA (Earth Observatory, GPCP, Sea Level Change portal)",
+   "domain": "nasa.gov",
+   "urls": [
+    "https://sealevel.nasa.gov/"
+   ]
+  },
+  {
+   "name": "WMO (State of the Global Climate)",
+   "domain": "wmo.int",
+   "urls": [
+    "https://wmo.int/publication-series/state-of-global-climate-2024"
+   ]
+  },
+  {
+   "name": "FAO AQUASTAT",
+   "domain": "fao.org",
+   "urls": [
+    "https://www.fao.org/aquastat/en/"
+   ]
+  },
+  {
+   "name": "WHO/UNICEF Joint Monitoring Programme (JMP)",
+   "domain": "washdata.org",
+   "urls": [
+    "https://washdata.org/"
+   ]
+  }
+ ],
+ "read": [
+  "https://www.usgs.gov/water-science-school/science/water-cycle",
+  "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+  "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "https://www.usgs.gov/water-science-school/science/groundwater-storage",
+  "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "https://gpm.nasa.gov/education/water-cycle",
+  "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+  "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/",
+  "https://www.usgs.gov/special-topics/water-science-school/science/water-cycle",
+  "https://www.usgs.gov/special-topics/water-science-school/science/how-much-water-there-earth",
+  "https://sealevel.nasa.gov/",
+  "https://wmo.int/publication-series/state-of-global-climate-2024",
+  "https://www.fao.org/aquastat/en/"
+ ]
+}

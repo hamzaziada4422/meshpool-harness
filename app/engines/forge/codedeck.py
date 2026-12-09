@@ -87,6 +87,76 @@ Reply with ONE python code block only: a complete script (imports, `import sys; 
 where KITDIR is given in os.environ['KITDIR']), building every slide and saving to os.environ['DECK_OUT']."""
 
 
+
+PAGE_MODE = """
+PAGE MODE (overrides the last paragraph above): you write ONE page of the deck, number {nn} of {total}. Reply with ONE python code block
+holding ONLY `def slide_{nn:02d}(prs, F):` (and helpers named _p{nn:02d}_*), no imports, no K.new_prs, no save: K is imported already, F is the
+figures dict (canonical quantities, key -> number; copy any other number from the facts exactly). Call K.frame(prs, title, source, {nn}, {total})
+for a content page, K.cover(...) for the cover. The other pages are written at the same time by other authors: keep to your page's title,
+dashes and exhibit, and write nothing that belongs on another page."""
+
+
+def _f_dict(canon: dict) -> dict:
+    out = {}
+    for q in (canon or {}).get("quantities") or []:
+        try:
+            out[re.sub(r"\W+", "_", str(q["key"]))] = float(re.sub(r"[^\d.\-]", "", str(q["value"])))
+        except (ValueError, KeyError):
+            continue
+    return out
+
+
+def _page_entries(outline: list[dict]) -> list[dict]:
+    return [x for x in outline if x.get("archetype") not in ("agenda", "section_divider")]
+
+
+def _assemble(fns: dict, total: int, F: dict) -> str:
+    names = [f"slide_{i:02d}" for i in range(1, total + 1)]
+    body = "\n\n".join(fns[n].rstrip() for n in names if n in fns)
+    calls = "\n".join(f"run({n})" for n in names if n in fns)
+    return ("import os, sys, traceback\nsys.path.insert(0, os.environ['KITDIR'])\nimport kit as K\n\n"
+            f"F = {json.dumps(F)}\n\n{body}\n\n"
+            "prs = K.new_prs()\n\n\ndef run(fn):\n    try:\n        fn(prs, F)\n    except Exception:\n"
+            "        traceback.print_exc(file=sys.stderr)\n\n\n" + calls + "\ntry:\n    print(K.lint(prs))\nexcept Exception:\n    pass\n"
+            "prs.save(os.environ['DECK_OUT'])\n")
+
+
+def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dict, log=print, only: dict | None = None,
+                         current: str = "") -> dict:
+    """One writer call per page, all at once (a 15-page deck in the time of one page): {slide_NN: function source}.
+    only: {slide_NN: problems} rewrites just those pages of `current`."""
+    from concurrent.futures import ThreadPoolExecutor
+    pages = _page_entries(outline)
+    total = len(pages)
+    old = _functions(current) if current else {}
+
+    def one(i):
+        nn = i + 1
+        name = f"slide_{nn:02d}"
+        if only is not None and name not in only:
+            return name, None
+        extra = ""
+        if only is not None and name in old:
+            extra = (f"\n\nTHE CURRENT FUNCTION:\n```python\n{old[name]}\n```\nA reviewer found these problems on it; fix each "
+                     f"(change the layout or exhibit where the problem is a weak visual):\n{only[name]}")
+        msg = (user + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
+               + f"\n\nYOUR PAGE ({nn} of {total}):\n" + json.dumps({k: v for k, v in pages[i].items()
+                                                                    if k in ("title", "dashes", "archetype", "so_what", "exhibit")}) + extra)
+        for attempt in (0, 1):
+            try:
+                code = _code(chat(system + PAGE_MODE.format(nn=nn, total=total), msg, 12000))
+                got = _functions(code)
+                if name in got:
+                    head = code.split(f"def {name}(")[0]
+                    head = re.sub(r"^(import|from) .*$", "", head, flags=re.M).strip()
+                    return name, ((head + "\n\n") if head else "") + got[name]
+            except Exception as e:  # noqa: BLE001
+                log(f"code deck: page {nn} call failed (attempt {attempt + 1}): {e}")
+        return name, None
+    with ThreadPoolExecutor(max(1, min(8, total))) as ex:
+        return {n: c for n, c in ex.map(one, range(total)) if c}
+
+
 def _code(txt: str) -> str:
     m = re.search(r"```(?:python)?\n(.*?)```", txt or "", re.S)
     return (m.group(1) if m else txt or "").strip()
@@ -183,7 +253,46 @@ def slide_dicts(path: Path) -> list[dict]:
     return out
 
 
-def structured_checks(path: Path) -> list[tuple[int, str]]:
+_NUM = re.compile(r"(?<![\w.])(\d[\d,]*(?:\.\d+)?)\s*(%|x|×|bn|b|m|k|million|billion|trillion|km3|km³|years?|days?)?", re.I)
+_SHOWN = re.compile(r"[=÷×]|\bderived\b|\bcalc|\bcomputed\b|\bour (?:own )?(?:arithmetic|estimate)\b|\b\d[\d,.]*\s*(?:/|÷)\s*\d", re.I)
+
+
+def _norm_num(t: str) -> str:
+    t = t.replace(",", "")
+    return t.rstrip("0").rstrip(".") if "." in t else t
+
+
+def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
+    """Headline figures (a page's title) that no fact holds and whose page shows no arithmetic: the writer derived them
+    itself (the 400,000x headline on a residence time that conflicted with NOAA's). Each is a finding on its page."""
+    try:
+        from pptx import Presentation
+        have = set()
+        for f in facts:
+            for m in _NUM.finditer(str(f.get("text") or "")):
+                have.add(_norm_num(m.group(1)))
+        out = []
+        for i, sl in enumerate(Presentation(str(path)).slides, 1):
+            if i == 1:
+                continue
+            texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+            if not texts:
+                continue
+            title, body = texts[0], " ".join(texts[1:])
+            if _SHOWN.search(title + " " + body):
+                continue
+            bad = sorted({m.group(1) for m in _NUM.finditer(title)
+                          if len(re.sub(r"\D", "", m.group(1))) >= 2 and _norm_num(m.group(1)) not in have
+                          and not re.fullmatch(r"(19|20)\d\d", m.group(1))})
+            if bad:
+                out.append((i, "the title's figure " + ", ".join(bad) + " is in no fact and the page shows no arithmetic: take it from "
+                               "a fact id, or compute it in the script from fact values and show the sum in the Source line"))
+        return out
+    except Exception:  # noqa: BLE001
+        return []
+
+
+def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int, str]]:
     """The structured path's deterministic checks on a code deck. A check that cannot run is skipped, never a finding."""
     try:
         slides = slide_dicts(path)
@@ -200,6 +309,18 @@ def structured_checks(path: Path) -> list[tuple[int, str]]:
                 found += [(n, m) for m in msgs]
         except Exception:  # noqa: BLE001
             continue
+    try:                                              # a comparable-company page names the subject's own industry
+        from engines.forge import peers as PE
+        from pptx import Presentation
+        pages = [{"title": next((sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()), ""),
+                  "text": " ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame)
+                  + " ".join(c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table
+                             for r in sh.table.rows for c in r.cells)} for sl in Presentation(str(path)).slides]
+        gen = PE.industry_findings(pages, str(brief), chat) if chat else {}      # the general rule: classify every peer
+        for n, msgs in (gen or PE.peer_findings(pages, str(brief))).items():     # the small table when it cannot
+            found += [(n, m) for m in msgs]
+    except Exception:  # noqa: BLE001
+        pass
     return found
 
 
@@ -320,25 +441,59 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     skill = "\n\n".join(x for x in (skill_notes(outline), skill) if x)
     script, pptx = out_dir / "deck_script.py", out_dir / "deck.pptx"
     system = SYSTEM.replace("{kit}", KIT_API)
+    canon, canon_block = {}, ""
+    if os.environ.get("MH_CANON", "1") != "0" and len(facts) >= 20:       # one value per quantity, fixed before the writer starts
+        try:
+            from engines.forge import canon as _CN
+            canon = _CN.build(lambda sy, us, mt: chat(sy, us, mt), facts)
+            canon_block = _CN.block(canon)
+            _req = _CN.required(lambda sy, us, mt: chat(sy, us, mt), outline, facts)
+            canon["required"] = _req
+            canon_block = "\n\n".join(x for x in (canon_block, _CN.required_block(_req)) if x)
+            (out_dir / "canon.json").write_text(json.dumps(canon, indent=1))
+        except Exception as _ce:  # noqa: BLE001
+            log(f"code deck: canonical figures skipped: {_ce}")
     user = (f"BRIEF:\n{brief}\n\n" + (f"THE ANALYSIS (what the deck concludes):\n{analysis}\n\n" if analysis else "")
             + "DOT-DASH OUTLINE (dots are the action titles, dashes the supporting facts; write each page to prove its title):\n"
             + "\n".join(json.dumps({k: v for k, v in x.items() if k in ("title", "dashes", "archetype", "so_what", "exhibit")})
                         for x in outline if x.get("archetype") not in ("agenda", "section_divider"))
+            + ("\n\n" + canon_block if canon_block else "")
             + "\n\nFACTS:\n" + "\n".join(f"- {f['text']}  [source: {f.get('source') or f.get('src') or 'research'}]" for f in facts)
             + (f"\n\nCLIENT LOOK: {theme}" if theme else "") + (f"\n\n{skill}" if skill else ""))
+    par = os.environ.get("MH_DECK_PARALLEL", "1") != "0" and len(_page_entries(outline)) >= 3
+    fix_pages: dict = {}
     calls, best, best_issues, best_score, msgs, prev_code = 0, None, None, None, user, ""
     best_usage = {}
     budget = float(os.environ.get("MH_DECK_CODE_BUDGET_S", "270") or 0)   # wall clock: a deck must finish in about 5 minutes
     t0 = time.monotonic()
     last = 0.0
     for k in range(rounds + 1):
-        if best is not None and budget and (time.monotonic() - t0) + last > budget:
+        # a deck with open findings is not finished: the clock stretches (to 2.2x) while more than 5 remain, so a repair round
+        # that would fix them is not cut off (water17 stopped with 43 open findings after 157 s of repair)
+        cap_ = budget * (2.2 if best is not None and len(best_issues or []) > 5 else 1.0)
+        if best is not None and budget and (time.monotonic() - t0) + last > cap_:
             log(f"code deck: stopping repair after round {k - 1}: the {budget:.0f} s time budget would be exceeded")
             break
         t_round = time.monotonic()
         calls += 1
         code = ""
-        for attempt in (0, 1):                  # one retry: a dropped connection is not a reason to lose the deck
+        if par and (k == 0 or fix_pages):                    # every page at once: the deck takes the time of its slowest page
+            try:
+                if k == 0:
+                    fns_ = write_pages_parallel(chat, system, user, outline, canon, log)
+                    code = _assemble(fns_, len(_page_entries(outline)), _f_dict(canon)) if fns_ else ""
+                else:
+                    fns_ = write_pages_parallel(chat, system, user, outline, canon, log, only=fix_pages, current=prev_code)
+                    code = prev_code
+                    for nm_, src_ in fns_.items():
+                        old_ = _functions(code).get(nm_)
+                        if old_:
+                            code = code.replace(old_, src_.rstrip() + "\n", 1)
+                calls += len(fns_)
+            except Exception as e:  # noqa: BLE001
+                log(f"code deck: parallel pages failed, writing the whole script: {e}")
+                code = ""
+        for attempt in (0, 1) if not code else ():                  # one retry: a dropped connection is not a reason to lose the deck
             try:
                 code = _code(chat(system, msgs, 40000))
                 if k and prev_code and (merged := splice(prev_code, code)):
@@ -364,7 +519,16 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             _DE.strip_effects(pptx)               # no shadows or effects anywhere, whatever the script drew
         except Exception as e:  # noqa: BLE001
             log(f"code deck: could not strip effects: {e}")
-        issues = lint_file(pptx, brief) + structured_checks(pptx)
+        issues = lint_file(pptx, brief) + structured_checks(pptx, brief, lambda sy, us, mt: chat(sy, us, mt)) + numbers_unsupported(pptx, facts)
+        try:
+            from engines.forge import canon as _CN
+            from pptx import Presentation as _P
+            _pages = [" ".join(sh.text_frame.text for sh in sl.shapes if sh.has_text_frame) + " " + " ".join(
+                c.text_frame.text for sh in sl.shapes if getattr(sh, "has_table", False) and sh.has_table for r in sh.table.rows for c in r.cells)
+                for sl in _P(str(pptx)).slides]
+            issues = issues + [(n, "[canon] " + m) for n, m in _CN.findings(canon, _pages) + _CN.currency_findings(_pages)]
+        except Exception:  # noqa: BLE001
+            pass
         from pptx import Presentation as _P
         n_made = len(_P(str(pptx)).slides)
         if want_slides and n_made != want_slides:
@@ -401,6 +565,13 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         else:
             pages = []
         listing = "\n".join(f"- slide {n}: {t}" for n, t in issues[:25])
+        fix_pages = {}
+        if par:                                     # flagged pages are rewritten in parallel
+            for n, t in issues:
+                if n:
+                    nm_ = f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}"
+                    fix_pages.setdefault(nm_, []).append(t)
+            fix_pages = {nm_: "\n".join(f"- {t}" for t in ts[:8]) for nm_, ts in fix_pages.items() if nm_ in fns}
         if pages:                                   # rebuild only the flagged pages: the rest of the deck is kept as it is
             msgs = (user + f"\n\nTHE CURRENT SCRIPT:\n```python\n{code}\n```\n\nA reviewer found these problems:\n{listing}\n\n"
                     f"Rewrite ONLY the functions {', '.join(pages)} (complete `def` blocks, changing the layout or exhibit where "

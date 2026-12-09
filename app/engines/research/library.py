@@ -26,7 +26,9 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
+import threading
 import time
 import urllib.parse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -298,12 +300,18 @@ def same_number(a: Number, b: Number, rel: float = 0.006) -> bool:
 
 
 # ------------------------------------------------------------------------------------------------ the corpus
+_SEARCH_SLOTS = threading.Semaphore(3)
+_LIMITED = re.compile(r"(?i)rate limit|resting|too many|busy|limiting this computer|try again in a minute")
+
+
 class Corpus:
     """Sources and passages for one research task, persisted as sources.json in the working folder."""
 
     def __init__(self, folder: str = ".", search_fn=None, fetch_fn=None, now: str | None = None):
         self.folder = Path(folder)
         self.path = self.folder / STORE
+        self.qcount, self.qbudget = 0, int(os.environ.get("MH_RESEARCH_QUERY_BUDGET", "0") or 0)   # searches sent (cache hits are free); 0 = no cap
+        self._lock = threading.RLock()                         # questions are read in parallel: one writer at a time
         self.sources: dict[str, Source] = {}
         self.passages: dict[str, Passage] = {}
         self.queries: list[str] = []
@@ -356,9 +364,13 @@ class Corpus:
     def _next_id(self) -> str:
         return f"S{len(self.sources) + 1}"
 
-    def add_text(self, title: str, text: str, url: str | None = None, publisher: str | None = None,
-                 date: str | None = None, tier: int | None = None, kind: str | None = None,
-                 note: str | None = None) -> Source | None:
+    def add_text(self, *a, **k) -> Source | None:
+        with self._lock:
+            return self._add_text(*a, **k)
+
+    def _add_text(self, title: str, text: str, url: str | None = None, publisher: str | None = None,
+                  date: str | None = None, tier: int | None = None, kind: str | None = None,
+                  note: str | None = None) -> Source | None:
         """Add a document's text. Returns the Source (an existing one if the same URL or identical text was added)."""
         text = (text or "").strip()
         if len(text) < 80:
@@ -419,11 +431,31 @@ class Corpus:
     def search(self, query: str, n: int = 8, recency: str = "", site: str = "") -> list[dict]:
         search = self._search or _web().search
         self.queries.append(query + (f" site:{site}" if site else ""))
-        try:
-            return search(query, n, recency, "", site)
-        except Exception as e:                                   # noqa: BLE001
-            self.failures.append({"what": f"search: {query}", "why": str(e)[:700]})
+        from engines.research import cache as _C
+        hit = None if self._search else _C.get("search", f"{query}|{site}|{recency}", _C.SEARCH_TTL)
+        if hit:
+            return hit
+        if self.qbudget and self.qcount >= self.qbudget and not self._search:
+            self.failures.append({"what": f"search: {query}", "why": f"search budget of {self.qbudget} used: read known pages instead"})
             return []
+        with self._lock:
+            self.qcount += 1
+        err = None
+        for attempt in range(3):                                 # every free engine "resting": wait for the cool-down, then ask again
+            try:
+                with _SEARCH_SLOTS:                              # a few searches at a time: dozens at once get all engines limited
+                    got = search(query, n, recency, "", site)
+                if got and not self._search:
+                    _C.put("search", f"{query}|{site}|{recency}", got)
+                return got
+            except Exception as e:                               # noqa: BLE001
+                err = e
+                if attempt < 2 and _LIMITED.search(str(e)) and not self._search:
+                    time.sleep(12 * (attempt + 1))
+                    continue
+                break
+        self.failures.append({"what": f"search: {query}", "why": str(err)[:700]})
+        return []
 
     def search_and_read(self, queries: list[str], per_query: int = 6, recency: str = "", site: str = "",
                         max_new: int = 30, workers: int = 6) -> list[Source]:
@@ -434,7 +466,8 @@ class Corpus:
         return self._read_rows(rows, max_new, workers)
 
     def _read_rows(self, rows: list[list[dict]], max_new: int = 30, workers: int = 6) -> list[Source]:
-        seen = {s.url for s in self.sources.values() if s.url}
+        with self._lock:
+            seen = {s.url for s in list(self.sources.values()) if s.url}
         order, keys = [], set()
         for i in range(max((len(r) for r in rows), default=0)):
             for r in rows:
@@ -448,7 +481,7 @@ class Corpus:
         order.sort(key=lambda r: -_primary_score(r.get("url") or ""))      # agencies, filings and papers first (stable)
         spare, order = order[max_new:], order[:max_new]
         new = []
-        fetch = self._fetch or _web().fetch
+        fetch = self._fetch or _cached_fetch
         got = {}
         todo = list(order)
         for _wave in range(3):                                   # a refused page (403) is replaced by the next result
@@ -466,6 +499,21 @@ class Corpus:
                         self.failures.append({"what": r["url"], "why": str(e)[:700]})
             todo, spare = spare[:failed], spare[failed:]
             order += todo
+        follow: list[dict] = []
+        for r in order:                                          # Wikipedia is a pointer: its cited primary references are read
+            pg = got.get(r["url"])
+            if pg and re.search(r"wikipedia\.org", r["url"]):
+                refs = [u for _t, u in (pg.get("links") or []) if re.match(r"https?://", str(u)) and _primary_score(str(u)) > 0
+                        and "wikipedia" not in str(u) and "wikimedia" not in str(u)]
+                follow += [{"url": u} for u in dict.fromkeys(refs)][:3]
+        for r in follow[:6]:
+            if r["url"] in got or r["url"] in seen:
+                continue
+            try:
+                got[r["url"]] = fetch(r["url"])
+                order.append(r)
+            except Exception as e:                               # noqa: BLE001
+                self.failures.append({"what": r["url"], "why": str(e)[:300]})
         for r in order:                                          # add in rank order so ids follow relevance
             page = got.get(r["url"])
             if not page:
@@ -785,6 +833,26 @@ def _to_docx(md: str, path: Path) -> str:
 
 
 # ------------------------------------------------------------------------------------------------ helpers
+def _cached_fetch(url: str) -> dict:
+    """web.fetch with the shared page cache (a page read within 14 days is not fetched again)."""
+    from engines.research import cache as _C
+    hit = _C.get("page", url, _C.PAGE_TTL)
+    if hit:
+        return hit
+    page = _web().fetch(url)
+    if isinstance(page, dict) and len(page.get("text") or "") >= 200:
+        _C.put("page", url, {k: page.get(k) for k in ("url", "title", "date", "text", "links") if k in page})
+    return page
+
+
+def read_known(self, urls: list[str], max_new: int = 8) -> list:
+    """Read known primary pages directly (no search); returns the new sources."""
+    return self._read_rows([[{"url": u} for u in urls]], max_new, 4)
+
+
+Corpus.read_known = read_known
+
+
 def _web():
     from meshpool_harness import web
     return web

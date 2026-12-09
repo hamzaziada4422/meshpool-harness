@@ -188,3 +188,9 @@ webencodings
 websockets
 xlrd
 xlsxwriter
+courlan
+dateparser
+htmldate
+regex
+trafilatura
+tzlocal

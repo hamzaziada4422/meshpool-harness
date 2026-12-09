@@ -1,0 +1,70 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari11a/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": false,
+ "error": "RuntimeError: code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/ferrari11a/code/testkit/deck_bench/run_deck.py\", line 69, in main\n    res = E.solve(PROMPTS[key], workdir=str(out / \"work\"), task_id=f\"deckbench-{key}\")\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11a/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11a/code/app/engines/forge/engine.py\", line 1259, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/ferrari11a/code/app/engines/forge/build.py\", line 3583, in build\n    raise RuntimeError(\"code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)\")\nRuntimeError: code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)\n",
+ "seconds": 1456,
+ "spend_usd": 3.9273,
+ "calls": 49,
+ "tokens": {
+  "in": 460598,
+  "cached": 289532,
+  "cache_write": 170717,
+  "out": 213278,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 3.9273,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 49,
+   "cost": 3.9273,
+   "in": 460598,
+   "out": 213278
+  }
+ },
+ "totals_raw": {
+  "in": 460598,
+  "cached": 289532,
+  "cache_write": 170717,
+  "out": 213278,
+  "reasoning": 0,
+  "calls": 49,
+  "cost": 3.92726535,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -1.3380416499999999,
+  "list_calls": 49,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 3.92726535
+ },
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 0,
+  "facts": 7,
+  "failures": [
+   "{'what': 'search: \"Ferrari\" capex expansion plan', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.dev is rest",
+   "{'what': 'search: \"Ferrari\" Pirelli Sinochem Camfin filings show about', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Yo",
+   "{'what': 'search: \"Ferrari\" Pirelli Italian Sinochem Ferrari exposed golden', 'why': 'search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Conte"
+  ]
+ }
+}

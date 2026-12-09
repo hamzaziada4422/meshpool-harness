@@ -1,0 +1,1390 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Explain the water cycle clearly to a general audience in a short 7-slide explainer deck.",
+  "market": {
+   "name": "",
+   "geography": ""
+  },
+  "questions": [
+   "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater storage) must be covered, and what is the clearest order to present them?",
+   "What are reliable global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater, atmosphere) and the share that is usable freshwater?",
+   "What are the approximate annual global fluxes (evaporation, precipitation over land and ocean, runoff) and typical residence times in each reservoir?",
+   "How is climate change altering the water cycle (more intense rainfall, droughts, melting ice, changing evaporation), according to IPCC or NASA findings?",
+   "What everyday examples and simple analogies will make each stage understandable to non-specialists, and which common misconceptions should be corrected?",
+   "Which authoritative sources (USGS, NASA, NOAA, IPCC) should be cited for figures and diagrams, and which visual would best show the cycle on a single slide?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater storage) must be covered, and what is the clearest order to present them?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F3",
+    "F4"
+   ],
+   "sources": [
+    "https://360library.com/science/water-cycle/common-misconceptions-about.html",
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are reliable global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater, atmosphere) and the share that is usable freshwater?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F5",
+    "F6",
+    "F7"
+   ],
+   "sources": [
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are the approximate annual global fluxes (evaporation, precipitation over land and ocean, runoff) and typical residence times in each reservoir?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F8",
+    "F9"
+   ],
+   "sources": [
+    "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, melting ice, changing evaporation), according to IPCC or NASA findings?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F10",
+    "F11",
+    "F12"
+   ],
+   "sources": [
+    "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+    "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What everyday examples and simple analogies will make each stage understandable to non-specialists, and which common misconceptions should be corrected?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F13",
+    "F14",
+    "F15"
+   ],
+   "sources": [
+    "https://360library.com/science/water-cycle/common-misconceptions-about.html",
+    "https://magiteacher.com/resources/year-6-geography-water-cycle-concept-analogies"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which authoritative sources (USGS, NASA, NOAA, IPCC) should be cited for figures and diagrams, and which visual would best show the cycle on a single slide?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F16",
+    "F17",
+    "F18"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/where-earths-water",
+    "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+    "https://gpm.nasa.gov/education/sites/default/files/lesson_plan_files/water%20cycle/The%20Water%20Cycle%20TG.pdf"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F19",
+    "F20",
+    "F21",
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F29",
+    "F30",
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F41",
+    "F42",
+    "F43",
+    "F44",
+    "F45",
+    "F46",
+    "F47",
+    "F48",
+    "F49",
+    "F50",
+    "F51",
+    "F52",
+    "F53",
+    "F54",
+    "F55",
+    "F56",
+    "F57",
+    "F58",
+    "F59",
+    "F60",
+    "F61",
+    "F62",
+    "F63",
+    "F64",
+    "F65",
+    "F66",
+    "F67",
+    "F68",
+    "F69",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74",
+    "F75",
+    "F76",
+    "F77",
+    "F78",
+    "F79",
+    "F80",
+    "F81",
+    "F82",
+    "F83",
+    "F84",
+    "F85",
+    "F86",
+    "F87",
+    "F88",
+    "F89",
+    "F90",
+    "F91",
+    "F92",
+    "F93",
+    "F94",
+    "F95",
+    "F96",
+    "F97",
+    "F98",
+    "F99",
+    "F100",
+    "F101",
+    "F102",
+    "F103",
+    "F104",
+    "F105",
+    "F106",
+    "F107",
+    "F108"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F3",
+   "text": "The water cycle involves evaporation, condensation, precipitation, runoff, infiltration, and transpiration, among other processes. (Source: 360library.com, Common Misconceptions About Water Cycle; https://360library.com/science/water-cycle/common-misconceptions-about.html)",
+   "passage": "S31.p3",
+   "source": "360library.com, Common Misconceptions About Water Cycle",
+   "url": "https://360library.com/science/water-cycle/common-misconceptions-about.html",
+   "tier": 3,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater storage) must be covered, and what is the clearest order to present them?"
+  },
+  {
+   "id": "F4",
+   "text": "Arrows illustrate key processes including evaporation from oceans and lakes, condensation forming clouds, precipitation as rain or snow, runoff from land and mountains into rivers, infiltration and percolation into soil, groundwater flow, plant uptake and transpiration, sublimation from ice and snow, and deposition. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p4",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater storage) must be covered, and what is the clearest order to present them?"
+  },
+  {
+   "id": "F5",
+   "text": "The first shows all of Earth's water divided into oceans (96.5%), freshwater (2.5%), and other saline water (0.9%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p10",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "What are reliable global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater, atmosphere) and the share that is usable freshwater?"
+  },
+  {
+   "id": "F6",
+   "text": "The second shows all freshwater divided into glaciers and ice caps (68.7%), groundwater (30.1%), and surface and other freshwater (1.2%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p10",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "What are reliable global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater, atmosphere) and the share that is usable freshwater?"
+  },
+  {
+   "id": "F7",
+   "text": "The third shows surface water and other freshwater divided into ground ice and permafrost (69.0%), lakes (20.9), soil moisture (3.8%), atmosphere (3.0%), swamps and marshes (2.6%), rivers (0.49%), and living things (0.26%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p10",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "What are reliable global figures for where Earth's water is stored (oceans, ice, groundwater, freshwater, atmosphere) and the share that is usable freshwater?"
+  },
+  {
+   "id": "F8",
+   "text": "On average, direct evaporation (essentially interception) is found to have an atmospheric residence time of eight days, while transpiration typically resides nine days in the atmosphere. (Source: science.gov, evaporation exceeds precipitation: Topics by Science.gov; https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html)",
+   "passage": "S20.p237",
+   "source": "science.gov, evaporation exceeds precipitation: Topics by Science.gov",
+   "url": "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+   "tier": 1,
+   "research": true,
+   "question": "What are the approximate annual global fluxes (evaporation, precipitation over land and ocean, runoff) and typical residence times in each reservoir?"
+  },
+  {
+   "id": "F9",
+   "text": "From our analysis we find that the residence time over the ocean is about 2 days lower than over land. (Source: science.gov, evaporation exceeds precipitation: Topics by Science.gov; https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html)",
+   "passage": "S20.p605",
+   "source": "science.gov, evaporation exceeds precipitation: Topics by Science.gov",
+   "url": "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+   "tier": 1,
+   "research": true,
+   "question": "What are the approximate annual global fluxes (evaporation, precipitation over land and ocean, runoff) and typical residence times in each reservoir?"
+  },
+  {
+   "id": "F10",
+   "text": "According to IPCC's last report on Climate Change (AR5), the water cycle is expected to intensify in a warmer climate as the atmosphere can hold more water vapor. (Source: science.gov, evaporation exceeds precipitation: Topics by Science.gov; https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html)",
+   "passage": "S20.p852",
+   "source": "science.gov, evaporation exceeds precipitation: Topics by Science.gov",
+   "url": "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, melting ice, changing evaporation), according to IPCC or NASA findings?"
+  },
+  {
+   "id": "F11",
+   "text": "This changes the frequency of precipitation extremes, increases evaporation and dry periods, and effects the water redistribution in land. (Source: science.gov, evaporation exceeds precipitation: Topics by Science.gov; https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html)",
+   "passage": "S20.p852",
+   "source": "science.gov, evaporation exceeds precipitation: Topics by Science.gov",
+   "url": "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, melting ice, changing evaporation), according to IPCC or NASA findings?"
+  },
+  {
+   "id": "F12",
+   "text": "Climate change is already altering the location, frequency and severity of flooding. (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p805",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, melting ice, changing evaporation), according to IPCC or NASA findings?"
+  },
+  {
+   "id": "F13",
+   "text": "Myth: The water cycle is just the process of evaporation and condensation. Reality: The water cycle involves evaporation, condensation, precipitation, runoff, infiltration, and transpiration, among other processes. (Source: 360library.com, Common Misconceptions About Water Cycle; https://360library.com/science/water-cycle/common-misconceptions-about.html)",
+   "passage": "S31.p3",
+   "source": "360library.com, Common Misconceptions About Water Cycle",
+   "url": "https://360library.com/science/water-cycle/common-misconceptions-about.html",
+   "tier": 3,
+   "research": true,
+   "question": "What everyday examples and simple analogies will make each stage understandable to non-specialists, and which common misconceptions should be corrected?"
+  },
+  {
+   "id": "F14",
+   "text": "Year 6 Geography concept analogies using The Kitchen Pot Adventure and The Great Laundry Loop to map evaporation and precipitation processes for pupils. (Source: magiteacher.com, Master the Water Cycle with Year 6 Geography concept analogies, 2026-06-24; https://magiteacher.com/resources/year-6-geography-water-cycle-concept-analogies)",
+   "passage": "S30.p1",
+   "source": "magiteacher.com, Master the Water Cycle with Year 6 Geography concept analogies, 2026-06-24",
+   "url": "https://magiteacher.com/resources/year-6-geography-water-cycle-concept-analogies",
+   "tier": 3,
+   "research": true,
+   "question": "What everyday examples and simple analogies will make each stage understandable to non-specialists, and which common misconceptions should be corrected?"
+  },
+  {
+   "id": "F15",
+   "text": "Acknowledging the role of plants in the water cycle through transpiration. (Source: 360library.com, Common Misconceptions About Water Cycle; https://360library.com/science/water-cycle/common-misconceptions-about.html)",
+   "passage": "S31.p9",
+   "source": "360library.com, Common Misconceptions About Water Cycle",
+   "url": "https://360library.com/science/water-cycle/common-misconceptions-about.html",
+   "tier": 3,
+   "research": true,
+   "question": "What everyday examples and simple analogies will make each stage understandable to non-specialists, and which common misconceptions should be corrected?"
+  },
+  {
+   "id": "F16",
+   "text": "Our interactive diagrams allow you to \"mouse around\" the parts of the water cycle and view explanations, pictures, and more. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p45",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "question": "Which authoritative sources (USGS, NASA, NOAA, IPCC) should be cited for figures and diagrams, and which visual would best show the cycle on a single slide?"
+  },
+  {
+   "id": "F17",
+   "text": "The Hydrologic Cycle, USGS pamphlet, 1984 (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p20",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "question": "Which authoritative sources (USGS, NASA, NOAA, IPCC) should be cited for figures and diagrams, and which visual would best show the cycle on a single slide?"
+  },
+  {
+   "id": "F18",
+   "text": "Use Slide 8 in \"The Water Cycle\" presentation and ask them if they can identify the parts of the water cycle labeled with letters. http://ga.water.usgs.gov/edu/watercycleguess.html (Source: gpm.nasa.gov, the%20water%20cycle%20tg.pdf; https://gpm.nasa.gov/education/sites/default/files/lesson_plan_files/water%20cycle/The%20Water%20Cycle%20TG.pdf)",
+   "passage": "S29.p8",
+   "source": "gpm.nasa.gov, the%20water%20cycle%20tg.pdf",
+   "url": "https://gpm.nasa.gov/education/sites/default/files/lesson_plan_files/water%20cycle/The%20Water%20Cycle%20TG.pdf",
+   "tier": 1,
+   "research": true,
+   "question": "Which authoritative sources (USGS, NASA, NOAA, IPCC) should be cited for figures and diagrams, and which visual would best show the cycle on a single slide?"
+  },
+  {
+   "id": "F19",
+   "text": "In both liquid and frozen form, it covers 75% of the Earth's surface. (Source: usgs.gov, Water cycle; https://www.usgs.gov/water-science-school/water-cycle)",
+   "passage": "S1.p2",
+   "source": "usgs.gov, Water cycle",
+   "url": "https://www.usgs.gov/water-science-school/water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F20",
+   "text": "About 71 percent of the Earth's surface is water-covered, and the oceans hold about 96.5 percent of all Earth's water. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p7",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F21",
+   "text": "The vast majority of water on the Earth's surface, over 96 percent, is saline water in the oceans. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p10",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F22",
+   "text": "In the United States in 2010, we used about 275 billion gallons (1,041 billion liters) of surface water per day,and about 79.3 billion gallons (300.2 billion liters) of groundwater per day. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p12",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F23",
+   "text": "The volume of all water would be about 332.5 million cubic miles (mi3), or 1,386 million cubic kilometers (km3). (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p13",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F24",
+   "text": "A cubic mile of water equals more than 1.1 trillion gallons. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p13",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F25",
+   "text": "A cubic kilometer of water equals about 264 billion gallons (1 trillion liters). (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p13",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F26",
+   "text": "- About 3,100 mi3 (12,900 km3) of water, mostly in the form of water vapor, is in the atmosphere at any one time. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p14",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F27",
+   "text": "- The 48 contiguous (lower 48 states) United States receives a total volume of about 4 mi3 (17.7 km3) of precipitation each day. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p14",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F28",
+   "text": "- Each day, 280 mi3 (1,170 km3)of water evaporate or transpire into the atmosphere. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p15",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F29",
+   "text": "More than 2,000,000 mi3 (8,400,000 km3) of freshwater is stored in the Earth, most within one-half mile of the surface. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p15",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F30",
+   "text": "But, if you really want to find freshwater, most is stored in the 7,000,000 mi3 (29,200,000 km3) of water found in glaciers and icecaps, mainly in the polar regions and in Greenland. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p15",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F31",
+   "text": "Notice how of the world's total water supply of about 332.5 million mi3 of water, over 96 percent is saline. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p16",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F32",
+   "text": "Of total freshwater, over 68 percent is locked up in ice and glaciers. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p16",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F33",
+   "text": "Another 30 percent of freshwater is in the ground. (Source: usgs.gov, How Much Water is There on Earth?; https://www.usgs.gov/water-science-school/science/how-much-water-there-earth)",
+   "passage": "S2.p16",
+   "source": "usgs.gov, How Much Water is There on Earth?",
+   "url": "https://www.usgs.gov/water-science-school/science/how-much-water-there-earth",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F34",
+   "text": "Notice how of the world's total water supply of about 332.5 million cubic miles of water, over 96 percent is saline. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p11",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F35",
+   "text": "And, of the total freshwater, over 68 percent is locked up in ice and glaciers. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p11",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F36",
+   "text": "- In the first bar, notice how only 2.5% of Earth's water is freshwater - the amount needed for life to survive. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p12",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F37",
+   "text": "Only a little more than 1.2% of all freshwater is surface water, which serves most of life's needs. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p12",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F38",
+   "text": "Most of this water is locked up in ice, and another 20.9% is found in lakes. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p13",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F39",
+   "text": "Rivers make up 0.49% of surface freshwater. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p13",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F40",
+   "text": "Almost 10 percent of the world's land mass is currently covered with glaciers, mostly in places like Greenland and Antarctica. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p26",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F41",
+   "text": "The oceans are, by far, the largest storehouse of water on earth \u2014 over 96% of all of Earth's water exists in the oceans. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p30",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F42",
+   "text": "This hot spring pool is about 30 m (about 100 ft) across and contains alkaline-Cl waters with a steam vent in the pool and mudpots outside the pool area (in the upper right part of this photo). (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p58",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F43",
+   "text": "The entire Colorado River Basin currently supports 50 million people, and that amount is expected to increase by 23 million between 2000 and 2030. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+   "passage": "S3.p86",
+   "source": "usgs.gov, Where is Earth's Water?",
+   "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F44",
+   "text": "- In the first bar, notice how only 2.5% of all Earth's water is freshwater, which is what life needs to survive. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p2",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F45",
+   "text": "Over 96% of all water is found in the oceans. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p2",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F46",
+   "text": "- The middle bar shows the breakdown on that 2.5% which is freshwater. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p2",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F47",
+   "text": "Only 1.3% of all freshwater (which was only 2.5% of all water) is surface water, such as lakes and rivers, which serves most of life's needs. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p2",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F48",
+   "text": "- The right side bar shows the breakdown of only the surface freshwater, which was only 1.3% of all freshwater. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p3",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F49",
+   "text": "Most of surface freshwater is locked up in ice, and another 20% is in lakes. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p3",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F50",
+   "text": "Notice the 0.46% of surface freshwater that is in rivers. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+   "passage": "S4.p3",
+   "source": "water.usgs.gov, USGS Water Science School",
+   "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F51",
+   "text": "In fact, 97% of Earth\u2019s total water is stored in the ocean. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p7",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F52",
+   "text": "- Glaciers, ice sheets, and permanent snow: The water frozen in these pools accounts for approximately 68% of freshwater. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p8",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F53",
+   "text": "- Groundwater: This liquid water is below ground and accounts for approximately 30% of freshwater. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p9",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F54",
+   "text": "Over the past 100 years mountain glaciers, Arctic glaciers, and Greenland\u2019s ice have decreased dramatically in size. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+   "passage": "S7.p14",
+   "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+   "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F55",
+   "text": "Since 1955, more than 90% of the excess heat held in the atmosphere by heat-trapping gases has made its way into the ocean. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+   "passage": "S7.p15",
+   "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+   "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F56",
+   "text": "Thermal expansion of seawater is predicted to account for about 75% of future sea level rise according to Earth system models. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+   "passage": "S7.p16",
+   "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+   "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+   "tier": 2,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F57",
+   "text": "More than 20 years after its first recorded eruption, the Northern Mariana Islands\u2019 Anatahan volcano is green again. (Source: science.nasa.gov, Earth Observatory - NASA Science, 1999-04-29; https://science.nasa.gov/earth/earth-observatory/)",
+   "passage": "S8.p3",
+   "source": "science.nasa.gov, Earth Observatory - NASA Science, 1999-04-29",
+   "url": "https://science.nasa.gov/earth/earth-observatory/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F58",
+   "text": "[image: June, July, and August were 0.23\u00b0C (0.41\u00b0F) warmer than any other summer in NASA\u2019s record.] (Source: science.nasa.gov, Climate Change - NASA Science, 2023-06-16; https://science.nasa.gov/climate-change/)",
+   "passage": "S9.p16",
+   "source": "science.nasa.gov, Climate Change - NASA Science, 2023-06-16",
+   "url": "https://science.nasa.gov/climate-change/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F59",
+   "text": "Chapter 11 assesses observed changes in weather and climate extremes, their attribution to human influence, and future projections at global warming levels of +1.5\u00b0C, +2\u00b0C and +4\u00b0C. (Source: ipcc.ch, Climate Change 2021: The Physical Science Basis; https://www.ipcc.ch/report/ar6/wg1/)",
+   "passage": "S10.p17",
+   "source": "ipcc.ch, Climate Change 2021: The Physical Science Basis",
+   "url": "https://www.ipcc.ch/report/ar6/wg1/",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F60",
+   "text": "Viewed from space, one of the most striking features of our home planet is the water, in both liquid and frozen forms, that covers approximately 75% of the Earth\u2019s surface. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p2",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F61",
+   "text": "Geologic evidence suggests that large amounts of water have likely flowed on Earth for the past 3.8 billion years\u2014most of its existence. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p2",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F62",
+   "text": "In all, the Earth\u2019s water content is about 1.39 billion cubic kilometers (331 million cubic miles), with the bulk of it, about 96.5%, being in the global oceans. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p5",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F63",
+   "text": "As for the rest, approximately 1.7% is stored in the polar icecaps, glaciers, and permanent snow, and another 1.7% is stored in groundwater, lakes, rivers, streams, and soil. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p5",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F64",
+   "text": "Only a thousandth of 1% of the water on Earth exists as water vapor in the atmosphere. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p5",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F65",
+   "text": "| Estimate of Global Water Distribution | Volume (1000 km3) | Percent of Total Water | Percent of Fresh Water (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p8",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F66",
+   "text": "Groundwater may constitute anywhere from approximately 22 to 30% of fresh water, with ice (including ice caps, glaciers, permanent snow, ground ice, and permafrost) accounting for most of the remaining 78 to 70%. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p11",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F67",
+   "text": "Studies have revealed that evaporation\u2014the process by which water changes from a liquid to a gas\u2014from oceans, seas, and other bodies of water (lakes, rivers, streams) provides nearly 90% of the moisture in our atmosphere. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p12",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F68",
+   "text": "Most of the remaining 10% found in the atmosphere is released by plants through transpiration. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p12",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F69",
+   "text": "Not only are they being replenished, largely through runoff from the land areas, but over the past 100 years, they have been over-replenished: sea level around the globe has risen approximately 17 centimeters over the course of the twentieth century. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p19",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F70",
+   "text": "For instance, the water molecules that once fell 100 years ago as rain on your great- grandparents\u2019 farmhouse in Iowa might now be falling as snow on your driveway in California. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p23",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F71",
+   "text": "This map shows the reflectivity of cirrus clouds [with a maximum of 30 percent (shown in white)] during March of 2010. (Source: science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01; https://science.nasa.gov/earth/earth-observatory/the-water-cycle/)",
+   "passage": "S12.p38",
+   "source": "science.nasa.gov, The Water Cycle - NASA Science, 2010-10-01",
+   "url": "https://science.nasa.gov/earth/earth-observatory/the-water-cycle/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F72",
+   "text": "19 air temperature (very likely 2\u20133% per 1\u00b0C) that is partly offset by fast atmospheric adjustments to (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p29",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F73",
+   "text": "28 capacity of about 7% per 1\u00b0C of warming explains a similar magnitude of intensification of heavy (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p30",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F74",
+   "text": "31 likely to increase by 3\u20135% per 1\u00b0C in most monsoon regions in terms of precipitation, precipitation minus (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p43",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F75",
+   "text": "55 years, decreasing global mean land precipitation and altering monsoon circulation (high confidence). (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p46",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F76",
+   "text": "71% of the Earth is covered by water, with saline ocean water accounting (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F77",
+   "text": "8 for around 96.6% of total water availability (Figure 8.1). (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F78",
+   "text": "Terrestrial freshwater only represents about 1.8% of (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F79",
+   "text": "9 all water on Earth and the remainder (1.6%) is primarily made up of saline groundwater and saline lakes (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F80",
+   "text": "Ice sheets, glaciers and snow pack account for approximately 97% of (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F81",
+   "text": "11 freshwater resources, with less than 3% of freshwater considered easily accessible and available for essential (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p50",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F82",
+   "text": "AR5 WGII reported that approximately 80% of the world\u2019s population (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p58",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F83",
+   "text": "11 only 0.001% of all water on Earth, water primarily occurs as a gas (water vapour), but it is also present as (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p66",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F84",
+   "text": "15 together accounting for 1.8% of global water (Stocker et al., 2013). (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p67",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F85",
+   "text": "16 ice sheets, glaciers, snow and ice on the surface and permafrost currently represents 2.2% of the planet\u2019s (Source: plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8; https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html)",
+   "passage": "S13.p67",
+   "source": "plaintextipcc.com, Plain Text IPCC - WGI AR6 Chapter 8",
+   "url": "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html",
+   "tier": 3,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F86",
+   "text": "In response to the WCRP Grand Challenge initiative, GEWEX has developed four science questions to be addressed in the next 5\u201310 years. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p26",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F87",
+   "text": "By posing these questions and their related issues, GEWEX has created a framework for its current and future efforts in the next 5\u201310 years. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p27",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F88",
+   "text": "With its massive spatial size equivalent of 1/6 of Asia's land area and its average elevation over 4000 m, TP has been described as the \u2018roof of the world\u2019 and referred to by the scientific community as the \u2018third pole\u2019. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p33",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F89",
+   "text": "Glaciers, ice and snow cover about 17% of the Himalayan area, with glaciers occupying a total area of \u223c50 000 km2. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p36",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F90",
+   "text": "It also has the largest concentration of inland lakes in the world with a total lake surface area of \u223c37 000 km2. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p36",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F91",
+   "text": "The warming of the planet Earth over the last 50 years has had a profound impact on the water resources and hydrologic cycle over TP. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p37",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F92",
+   "text": "Satellite data have become increasingly available over the last 30 years and have shown promise for modeling applications. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p41",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F93",
+   "text": "One such product, known as PERSIANN-CDR (Precipitation Estimation from Remotely Sensed Information using Artificial Neural Networks\u2013Climate Data Record) is a high-resolution (daily at 0.25\u00b0) precipitation data set with global coverage of 60\u00b0N to 60\u00b0S and data duration of more than 35 years. (Source: pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change; https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/)",
+   "passage": "S14.p42",
+   "source": "pmc.ncbi.nlm.nih.gov, The energy and water cycles under climate change",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8289051/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F94",
+   "text": "Dinosaurs likely gathered at the local watering hole 100 million years ago, just as antelopes in Africa do today. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p6",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F95",
+   "text": "Freshwater represents only about three percent of all water on Earth and freshwater lakes and swamps account for a mere 0.29 percent of the Earth's freshwater. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p9",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F96",
+   "text": "Rivers hold only about 0.006 percent of total freshwater reserves. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p9",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F97",
+   "text": "- In the first bar, notice how only 2.5 percent of Earth's water is freshwater. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p13",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F98",
+   "text": "Only a little more than 1.2 percent of all freshwater is surface water. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p13",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F99",
+   "text": "Most of this water is locked up in ice, and another 20.9 percent is found in lakes. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p14",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F100",
+   "text": "Rivers make up 0.49 percent of surface freshwater. (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p14",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F101",
+   "text": "| Fresh groundwater | 2,526,000 | 10,530,000 | 0.8% | 30.1% (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p15",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F102",
+   "text": "| Groundwater | 5,614,000 | 23,400,000 | 1.7% | -- (Source: usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle; https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle)",
+   "passage": "S15.p15",
+   "source": "usgs.gov, Freshwater (Lakes and Rivers) and the Water Cycle",
+   "url": "https://www.usgs.gov/water-science-school/science/freshwater-lakes-and-rivers-and-water-cycle",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F103",
+   "text": "1Department of Physics, School of Physical and Chemical Sciences, Faculty of Natural and Agricultural Sciences, North-West University (Mafikeng Campus), Private Bag X2046, Mmabatho 2735, South Africa (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p3",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F104",
+   "text": "2Department of Chemistry, School of Physical and Chemical Sciences, Faculty of Natural and Agricultural Sciences, North-West University (Mafikeng Campus), Private Bag X2046, Mmabatho 2735, South Africa (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p4",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F105",
+   "text": "3Material Science Innovation and Modelling (MaSIM) Research Focus Area, Faculty of Natural and Agricultural Sciences, North-West University (Mafikeng Campus), Private Bag X2046, Mmabatho 2735, South Africa (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p4",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F106",
+   "text": "The capacity of the hemisphere is projected to be approximately 388 \u00d7 1015 m3, which is made up of 96.5% oceanic saltwater, 0.93% saline groundwater, 0.07% saline lakes and 2.5% freshwater (Fig. (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p17",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F107",
+   "text": "Meanwhile, this small capacity of freshwater is made up of 68.6% glacier and ice-caps, 30.1% groundwater, and only 1.3% is from surface and freshwater. (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p18",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  },
+  {
+   "id": "F108",
+   "text": "Out of the 1.3% of the surface and freshwater, 73.1% is made up of ice and snow, 20.1% of lakes, 0.22% of atmospheric water, 0.22% of biological water, 0.46% of rivers, 2.53% of swamps and marshes, and 3.52% soil moisture. (Source: pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African exper; https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/)",
+   "passage": "S18.p18",
+   "source": "pmc.ncbi.nlm.nih.gov, Electrochemical detection of selected heavy metals in water: a case study of African experiences",
+   "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9475415/",
+   "tier": 1,
+   "research": true,
+   "harvested": true,
+   "question": "(harvest)"
+  }
+ ],
+ "changes": [],
+ "open": [],
+ "seconds": 68.4,
+ "failures": [
+  {
+   "what": "https://www.usgs.gov/water-science-school/science/groundwater-storage",
+   "why": "HTTP 404 from https://www.usgs.gov/water-science-school/science/groundwater-storage"
+  },
+  {
+   "what": "https://cse.umn.edu/mgs/water",
+   "why": "HTTP 403 from https://cse.umn.edu/mgs/water (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_FGD_Chapter08.pdf",
+   "why": "too little text"
+  },
+  {
+   "what": "https://www.sciencebuddies.org/blog/teach-water-cycle-lessons",
+   "why": "HTTP 403 from https://www.sciencebuddies.org/blog/teach-water-cycle-lessons (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://beyondpenguins.ehe.osu.edu/issue/water-ice-and-snow/common-misconceptions-about-states-and-changes-of-matter-and-the-water-cycle",
+   "why": "could not reach beyondpenguins.ehe.osu.edu: [SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local issuer certificate (_ssl.c:1011)"
+  }
+ ]
+}

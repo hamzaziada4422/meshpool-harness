@@ -1,0 +1,7 @@
+[
+ "Draw a flow or causal diagram only with arrows the sources support, and include its largest node: wrong -> a water-cycle loop with no ocean node (X% of water) and an invented 'dry gaps -> warmer air' feedback arrow; right -> every major store is shown and each arrow carries a sourced relationship.",
+ "Give each quantity one name, defined once, and never use an evaluative label the page's own figures contradict: wrong -> 'usable water' for a X% slice while a larger groundwater share is also tapped, plus an undefined 'other' that is really a residual; right -> 'surface freshwater (rivers and lakes), X% of all water' with the residual labelled as derived.",
+ "Do not use 'every' or 'all' in a title unless each row of the exhibit shows it: wrong -> 'People act on every loop' over a table with no action on one loop; right -> 'People act on two of three loops' or add the missing row.",
+ "Make the hero figure measure the claim in the title: wrong -> a single-year temperature anomaly of X degrees as the hero for a claim about rainfall pattern; right -> a rainfall figure with its period, or a title limited to what the temperature figure shows.",
+ "Match the evidence's scope to the audience, and make each action something that audience controls: wrong -> a global explainer whose next steps are 'watch' a country-specific dataset the reader cannot use; right -> a global source, or an action the reader can take with an owner and a trigger."
+]

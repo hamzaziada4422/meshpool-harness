@@ -1,0 +1,214 @@
+{
+ "identity": {
+  "companies": [],
+  "decision": "Explain the water cycle clearly to a general audience in a short, readable 7-slide deck.",
+  "market": {
+   "name": "",
+   "geography": ""
+  },
+  "questions": [
+   "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?",
+   "What authoritative figures show where Earth's water is stored (oceans, ice, groundwater, lakes, atmosphere) and the share that is fresh and accessible?",
+   "What are typical global flux figures (annual evaporation, precipitation over ocean vs land) and residence times of water in the atmosphere, rivers, groundwater and ice?",
+   "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?",
+   "Which simple analogies or everyday examples make each stage tangible for non-specialists without being inaccurate?",
+   "What human influences (dams, irrigation, groundwater pumping, urbanization, deforestation) affect the cycle, and what can individuals or communities do?"
+  ]
+ },
+ "questions": [
+  {
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38",
+    "F39",
+    "F40"
+   ],
+   "sources": [
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+    "https://www.usgs.gov/media/images/water-cycle-png"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What authoritative figures show where Earth's water is stored (oceans, ice, groundwater, lakes, atmosphere) and the share that is fresh and accessible?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F41"
+   ],
+   "sources": [
+    "https://www.usgs.gov/faqs/glacier-ice-a-type-rock"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "What are typical global flux figures (annual evaporation, precipitation over ocean vs land) and residence times of water in the atmosphere, rivers, groundwater and ice?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F42",
+    "F43"
+   ],
+   "sources": [
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Which simple analogies or everyday examples make each stage tangible for non-specialists without being inaccurate?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "What human influences (dams, irrigation, groundwater pumping, urbanization, deforestation) affect the cycle, and what can individuals or communities do?",
+   "why": "the brief",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F44"
+   ],
+   "sources": [
+    "https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf"
+   ],
+   "status": "found"
+  }
+ ],
+ "facts": [
+  {
+   "id": "F38",
+   "text": "Diagram of the water cycle showing the movement of water through the atmosphere, surface, and underground. Arrows illustrate key processes including evaporation from oceans and lakes, condensation forming clouds, precipitation as rain or snow, runoff from land and mountains into rivers, infiltration and percolation into soil, groundwater flow, plant uptake and transpiration, sublimation from ice and snow, and deposition. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p4",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+  },
+  {
+   "id": "F39",
+   "text": "Water moves between the atmosphere and the Earth\u2019s surface through evaporation, evapotranspiration, and precipitation. Water moves across the land surface through snowmelt, runoff, and streamflow. Through infiltration and groundwater recharge, water moves into the ground. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+   "passage": "S36.p8",
+   "source": "usgs.gov, The Water Cycle (PNG)",
+   "url": "https://www.usgs.gov/media/images/water-cycle-png",
+   "tier": 1,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+  },
+  {
+   "id": "F40",
+   "text": "The water cycle is often taught as a simple, circular cycle of evaporation, condensation, and precipitation. Although this can be a useful model, the reality of the cycle is much more complicated. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p1",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+  },
+  {
+   "id": "F41",
+   "text": "97.2% is in the oceans and inland seas 2.1% is in glaciers 0.6% is in groundwater and soil moisture less than 1% is in the atmosphere less than 1% is in lakes and rivers less than 1% is in all living plants and animals. (Source: usgs.gov, Is glacier ice a type of rock?; https://www.usgs.gov/faqs/glacier-ice-a-type-rock)",
+   "passage": "S27.p7",
+   "source": "usgs.gov, Is glacier ice a type of rock?",
+   "url": "https://www.usgs.gov/faqs/glacier-ice-a-type-rock",
+   "tier": 1,
+   "research": true,
+   "question": "What authoritative figures show where Earth's water is stored (oceans, ice, groundwater, lakes, atmosphere) and the share that is fresh and accessible?"
+  },
+  {
+   "id": "F42",
+   "text": "Warmer temperatures lead to more water being stored in the atmosphere, and that influences extreme weather events such as droughts, heavy precipitation, and hurricanes. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p31",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?"
+  },
+  {
+   "id": "F43",
+   "text": "Water that is stored as ice in pools, like glaciers and sea ice, melt and move to liquid pools, like the ocean. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+   "passage": "S5.p31",
+   "source": "noaa.gov, The water cycle",
+   "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+   "tier": 1,
+   "research": true,
+   "question": "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?"
+  },
+  {
+   "id": "F44",
+   "text": "Changes can be caused by direct human intervention in the water cycle (e.g., storage of water in reservoirs by building dams in rivers, groundwater extraction from groundwater reservoirs for consumption and irrigation, or deforestation). (Source: ipcc.ch, ipcc_ar6_wgi_annexvii.pdf; https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf)",
+   "passage": "S100.p191",
+   "source": "ipcc.ch, ipcc_ar6_wgi_annexvii.pdf",
+   "url": "https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf",
+   "tier": 3,
+   "research": true,
+   "question": "What human influences (dams, irrigation, groundwater pumping, urbanization, deforestation) affect the cycle, and what can individuals or communities do?"
+  }
+ ],
+ "changes": [],
+ "open": [
+  "What are typical global flux figures (annual evaporation, precipitation over ocean vs land) and residence times of water in the atmosphere, rivers, groundwater and ice?",
+  "Which simple analogies or everyday examples make each stage tangible for non-specialists without being inaccurate?"
+ ],
+ "seconds": 104.9,
+ "failures": [
+  {
+   "what": "search: everyday examples evaporation condensation transpiration analogy",
+   "why": "search failed: You.com: You.com is resting after a rate limit; Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Bing: Bing is resting after a rate limit; metasearch: metasearch is resting after a rate limit; Yahoo: Yahoo answered 500; Brave: Brave is resting after a rate limit; DuckDuckGo: DuckDuckGo is resting after a rate limit; Mojeek: Mojeek is resting after a rate limit; Wikipedia: unrelated results. The free search engines are limiting this computer. Add a search key in Settings, Web search, or try again in a minute."
+  },
+  {
+   "what": "https://doi.org/10.1090%2FS0002-9904-1914-02511-X",
+   "why": "HTTP 403 from https://doi.org/10.1090%2FS0002-9904-1914-02511-X (the site blocks automated reading; try another source)"
+  },
+  {
+   "what": "https://window.brenau.edu/articles/fashion-film-and-a-flair-for-the-dramatics/",
+   "why": "could not reach window.brenau.edu: [Errno 61] Connection refused"
+  },
+  {
+   "what": "https://linkinghub.elsevier.com/retrieve/pii/0315086083900071",
+   "why": "too little text"
+  },
+  {
+   "what": "http://www.grow.arizona.edu/Grow--GrowResources.php?ResourceId%3D208",
+   "why": "could not reach www.grow.arizona.edu: timed out"
+  },
+  {
+   "what": "https://science.nasa.gov/climate-change/faq/what-is-the-greenhouse-effect/?fbclid=IwZXh0bgNhZW0CMTEAAR2K2LqG59TvqXSfzBFOQG4pyxRG7RnWKI0LBYujQWt5slI5Or-OhmaTEUQ_aem_AR_srupyQCizHFWfN8U8Mv7-6Q8w3jP1emq2iTAkXaomvxWN1O54HEb9bKAmHKZjriT0xU6q4eL6qLvBw1WiUwU3",
+   "why": "blocked, login or error page, not content"
+  },
+  {
+   "what": "http://unfccc.int/files/essential_background/background_publications_htmlpdf/application/pdf/pub_07_financial_flows.pdf",
+   "why": "HTTP 503 from http://unfccc.int/files/essential_background/background_publications_htmlpdf/application/pdf/pub_07_financial_flows.pdf"
+  },
+  {
+   "what": "https://search.catalog.loc.gov/search?option=lccn&query=a25000771",
+   "why": "too little text"
+  },
+  {
+   "what": "https://search.catalog.loc.gov/search?option=lccn&query=agr52000086",
+   "why": "too little text"
+  },
+  {
+   "what": "https://openknowledge.fao.org/handle/20.500.14283/cd7067en",
+   "why": "too little text"
+  }
+ ]
+}

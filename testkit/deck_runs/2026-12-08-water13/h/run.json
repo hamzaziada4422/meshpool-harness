@@ -1,0 +1,74 @@
+{
+ "key": "h",
+ "prompt": "Make a short explainer deck on the water cycle for a general audience.",
+ "code": "~/mh-deckbench-ab/water13/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 7 slides, checked after rendering. Checks that did not fully pass: none (4372 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides.",
+ "artifacts": [
+  "~/mh-deckbench-ab/water13/out/2026-12-08-water13/h/work/deck.pptx"
+ ],
+ "seconds": 437,
+ "spend_usd": 1.5819,
+ "calls": 47,
+ "tokens": {
+  "in": 238752,
+  "cached": 4829,
+  "cache_write": 231996,
+  "out": 46982,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.5819,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 47,
+   "cost": 1.5819,
+   "in": 238752,
+   "out": 46982
+  }
+ },
+ "totals_raw": {
+  "in": 238752,
+  "cached": 4829,
+  "cache_write": 231996,
+  "out": 46982,
+  "reasoning": 0,
+  "calls": 47,
+  "cost": 1.5819446999999998,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.5277978,
+  "list_calls": 47,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.5819446999999998
+ },
+ "deck_path": "~/mh-deckbench-ab/water13/out/2026-12-08-water13/h/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [],
+  "questions": 6,
+  "found": 4,
+  "facts": 4,
+  "failures": [
+   "{'what': 'https://water.usgs.gov/vizlab/pools-and-fluxes/', 'why': 'too little text'}",
+   "{'what': 'search: 2000 2010 Rodell 2015 NASA-GEWEX global mean annual', 'why': 'search failed: Context.dev: Context.dev is resting after a rate limit; Tavily: Tavily is resting after a rate limit; You",
+   "{'what': 'search: Jasechko 2013 Good 2015 Schlesinger 2014 share global', 'why': 'search failed: You.com: You.com is resting after a rate limit; Tavily: Tavily is resting after a rate limit; Context.d",
+   "{'what': 'search: USGS Science School Shiklomanov estimated volumes million km3', 'why': \"search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; C",
+   "{'what': 'search: Chao 2008 GRanD Wada 2010 D\u00f6ll 2014 water', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev: Context.",
+   "{'what': 'search: Greenland Antarctic 2000 2023 GlaMBIE 2025 WMO rate', 'why': 'search failed: Tavily: Tavily is resting after a rate limit; You.com: You.com is resting after a rate limit; Context.dev"
+  ]
+ }
+}

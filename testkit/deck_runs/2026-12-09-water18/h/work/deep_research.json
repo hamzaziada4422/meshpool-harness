@@ -1,0 +1,410 @@
+{
+ "questions": [
+  {
+   "question": "Global annual evaporation from oceans, km3 per year, per IPCC AR6 WG1 Chapter 8 water cycle budget",
+   "why": "Core flux on the cycle diagram page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, km3 per year, per IPCC AR6 WG1 Chapter 8",
+   "why": "Ocean precipitation flux on the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over land, km3 per year, per IPCC AR6 WG1 Chapter 8",
+   "why": "Land flux on the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual evapotranspiration from land, km3 per year, per IPCC AR6 or NASA water cycle study",
+   "why": "Land return flux, balances the budget",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river runoff from land to oceans, km3 per year, per IPCC AR6 or USGS",
+   "why": "Runoff arrow and closing the loop",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of land evapotranspiration that is plant transpiration, percent, per Jasechko et al. 2013 Nature",
+   "why": "Transpiration role; corrects myth",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average atmospheric residence time of water vapor, days, per USGS or peer-reviewed study",
+   "why": "Timescale exhibit comparing reservoirs",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F109",
+    "F110",
+    "F111",
+    "F112",
+    "F113",
+    "F114"
+   ],
+   "sources": [
+    "https://www.science.gov/topicpages/e/evaporation+exceeds+precipitation.html",
+    "https://en.wikipedia.org/wiki/Water_vapor"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in oceans, years, per USGS",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice caps, years, per USGS",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of deep groundwater, years, per USGS or UNESCO",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in lakes, years, per USGS",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F115"
+   ],
+   "sources": [
+    "https://www.nwrfc.noaa.gov/info/water_cycle/hydrology.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in rivers, days, per USGS",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean annual precipitation, mm per year, per GPCC or NASA GPCP dataset",
+   "why": "Size of precipitation, general audience anchor",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean precipitation increase per degree Celsius of warming, percent per K, per IPCC AR6",
+   "why": "Climate-change effect page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Atmospheric water-holding capacity increase per degree Celsius, percent (Clausius-Clapeyron), per IPCC AR6",
+   "why": "Cause and effect: warming to heavier rain",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F116",
+    "F117"
+   ],
+   "sources": [
+    "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global mean surface temperature anomaly 2025 versus 1850-1900, degrees C, per WMO State of the Global Climate",
+   "why": "Current warming context with date",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F118",
+    "F119"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_weather_records"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Observed increase in atmospheric water vapor since 1980, percent per decade, per NOAA State of the Climate or IPCC AR6",
+   "why": "Trend over time exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global glacier mass loss 2000-2023, gigatonnes per year, per WGMS or Hugonnet et al. 2021 Nature",
+   "why": "Ice reservoir shifting into oceans",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean sea level rise 1993-2025, mm per year, per NASA or NOAA satellite altimetry",
+   "why": "Consequence of ice-melt flux to oceans",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global freshwater withdrawals for agriculture, share of total withdrawals, percent, per FAO AQUASTAT latest year",
+   "why": "Human use of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global total freshwater withdrawals, km3 per year, per FAO AQUASTAT latest year",
+   "why": "Human draw versus renewable flux",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global population lacking safely managed drinking water 2024, million people, per WHO/UNICEF JMP",
+   "why": "Why the cycle matters to people",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F120"
+   ],
+   "sources": [
+    "https://data360.worldbank.org/en/atlas/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global groundwater depletion rate, km3 per year, per Wada et al. or GRACE satellite study",
+   "why": "Human disruption of infiltration and storage",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F121",
+    "F122",
+    "F123"
+   ],
+   "sources": [
+    "https://plaintextipcc.com/IPCC_AR6_WGI_Chapter_08.html"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Economic losses from floods globally 2024, USD billion, per WMO or Munich Re",
+   "why": "Risk with a number: extremes",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Economic losses from drought globally 2024, USD billion, per WMO or EM-DAT",
+   "why": "Risk with a number: dry extreme",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global population experiencing severe water scarcity at least one month per year, percent, per Mekonnen and Hoekstra 2016",
+   "why": "Scarcity risk exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Atmospheric water vapor total volume, km3, versus global total water 1,386 million km3, per USGS percentage",
+   "why": "Scale comparison: tiny atmosphere, fast flux",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Solar energy used to drive evaporation, global latent heat flux, W per m2, per NASA or IPCC AR6 energy budget",
+   "why": "Mechanism: sun powers the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global precipitation that falls over oceans, percent, per NASA GPCP or USGS",
+   "why": "Split exhibit ocean versus land",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Annual US average precipitation, inches, per NOAA NCEI 2025",
+   "why": "Familiar local benchmark for general audience",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "(harvest) every figure stated on the primary pages read",
+   "why": "extraction",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F124",
+    "F125",
+    "F126",
+    "F127",
+    "F128",
+    "F129",
+    "F130",
+    "F131",
+    "F132",
+    "F133",
+    "F134",
+    "F135",
+    "F136",
+    "F137",
+    "F138",
+    "F139",
+    "F140",
+    "F141",
+    "F142",
+    "F143",
+    "F144",
+    "F145",
+    "F146",
+    "F147",
+    "F148",
+    "F149",
+    "F150",
+    "F151",
+    "F152",
+    "F153",
+    "F154",
+    "F155",
+    "F156",
+    "F157",
+    "F158",
+    "F159",
+    "F160",
+    "F161",
+    "F162",
+    "F163",
+    "F164",
+    "F165",
+    "F166",
+    "F167",
+    "F168",
+    "F169",
+    "F170",
+    "F171",
+    "F172",
+    "F173",
+    "F174",
+    "F175",
+    "F176",
+    "F177",
+    "F178",
+    "F179",
+    "F180",
+    "F181",
+    "F182",
+    "F183",
+    "F184",
+    "F185",
+    "F186",
+    "F187",
+    "F188",
+    "F189",
+    "F190",
+    "F191",
+    "F192",
+    "F193",
+    "F194",
+    "F195",
+    "F196",
+    "F197",
+    "F198",
+    "F199",
+    "F200",
+    "F201",
+    "F202",
+    "F203",
+    "F204",
+    "F205",
+    "F206",
+    "F207",
+    "F208",
+    "F209",
+    "F210",
+    "F211",
+    "F212",
+    "F213"
+   ],
+   "sources": [],
+   "status": "found"
+  }
+ ],
+ "new_facts": 102,
+ "dropped_secondary": 3
+}

@@ -1,0 +1,321 @@
+{
+ "questions": [
+  {
+   "question": "Total volume of water on Earth, km\u00b3, USGS Water Science School (latest edition)",
+   "why": "Slide on scale of the water cycle: size of the global stock",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual evaporation from oceans, km\u00b3 per year, IPCC AR6 Chapter 8 water cycle budget",
+   "why": "Flux exhibit: ocean-to-atmosphere flow in the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual evaporation from land including evapotranspiration, km\u00b3 per year, IPCC AR6 Chapter 8",
+   "why": "Flux exhibit: land return flow to the atmosphere",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, km\u00b3 per year, IPCC AR6 Chapter 8",
+   "why": "Flux exhibit: rainfall over oceans balances the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over land, km\u00b3 per year, IPCC AR6 Chapter 8",
+   "why": "Flux exhibit: land rainfall feeding runoff and groundwater",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river runoff from land to oceans, km\u00b3 per year, IPCC AR6 or USGS",
+   "why": "Closes the budget: land-to-ocean flow in the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in the atmosphere, days, USGS or NASA",
+   "why": "Mechanism: how fast water turns over in the air",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18",
+    "F19",
+    "F20"
+   ],
+   "sources": [
+    "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+    "https://en.wikipedia.org/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in oceans, years, USGS Water Science School",
+   "why": "Mechanism: contrast of residence times across reservoirs",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice caps, years, USGS Water Science School",
+   "why": "Mechanism: slow reservoirs, residence time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of groundwater, years, USGS Water Science School",
+   "why": "Mechanism: slow reservoirs, residence time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of atmospheric water vapor in total Earth water, percent, USGS",
+   "why": "Stock split: how little water is in the atmosphere",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Clausius-Clapeyron rate: increase in atmospheric water vapor capacity per 1\u00b0C warming, percent, IPCC AR6",
+   "why": "Cause and effect: why warming intensifies the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F21",
+    "F22"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+    "https://en.wikipedia.org/wiki/Radiative_forcing"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global mean surface temperature anomaly 2025 vs 1850-1900, \u00b0C, WMO State of the Global Climate",
+   "why": "Trend: warming that is driving the cycle change",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F23",
+    "F24",
+    "F25"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_weather_records",
+    "https://wmo.int/publication-series/state-of-global-climate/state-of-global-climate-2024"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Increase in global atmospheric water vapor per decade since 1990s, percent, IPCC AR6 or NOAA",
+   "why": "Trend: observed intensification of the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global glacier mass loss 2000-2023, Gt per year, WGMS or Hugonnet et al. 2021 study",
+   "why": "Trend: ice reservoir shrinking, sea level link",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean sea level rise rate 2013-2023, mm per year, NASA or IPCC AR6",
+   "why": "Consequence: water moving from ice and land to oceans",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F26",
+    "F27"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sea_level_rise",
+    "https://www.ipcc.ch/srocc/"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global freshwater withdrawals used by agriculture, percent, FAO AQUASTAT latest year",
+   "why": "Human impact: split of water use by sector",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global freshwater withdrawals used by industry, percent, FAO AQUASTAT latest year",
+   "why": "Human impact: split of water use by sector",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global freshwater withdrawals used by households and municipal use, percent, FAO AQUASTAT latest year",
+   "why": "Human impact: split of water use by sector",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "US total water withdrawals 2015, billion gallons per day, USGS Circular 1441",
+   "why": "US use exhibit: size of human draw on the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "US thermoelectric power share of total water withdrawals 2015, percent, USGS Circular 1441",
+   "why": "US use split: largest withdrawal category",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Number of people living with severe water scarcity at least one month per year, billions, Mekonnen and Hoekstra 2016",
+   "why": "Risk with a number: scarcity exposure",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F28",
+    "F29",
+    "F30"
+   ],
+   "sources": [
+    "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/",
+    "https://en.wikipedia.org/wiki/Water_scarcity"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global population without safely managed drinking water 2022, percent, WHO/UNICEF JMP",
+   "why": "Risk: human stakes of water availability",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Increase in heavy precipitation event intensity per 1\u00b0C warming, percent, IPCC AR6 Chapter 11",
+   "why": "Cause and effect: floods and extremes under warming",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global land area in drought 2022 versus 1950s, percent, IPCC AR6 or UNCCD",
+   "why": "Trend: drought extent as the cycle shifts",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global groundwater depletion contributing to sea level, mm per year, Konikow 2011 or Wada et al.",
+   "why": "Precedent of human interference: groundwater pumping beyond recharge",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global dam reservoir storage capacity, km\u00b3, Global Reservoir and Dam database or Lehner et al. 2011",
+   "why": "Human alteration: storage built into the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global wetlands lost since 1970, percent, Ramsar Global Wetland Outlook 2025",
+   "why": "Human alteration: wetland drainage impact",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS",
+   "why": "Usable-water exhibit: tiny fraction available to people",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F31",
+    "F32",
+    "F33",
+    "F34",
+    "F35",
+    "F36",
+    "F37"
+   ],
+   "sources": [
+    "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+    "https://www.usgs.gov/water-science-school/science/where-earths-water",
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global water-related disaster share of weather and climate disasters 1970-2021, percent, WMO Atlas of Mortality and Economic Losses",
+   "why": "Risk with a number: floods and droughts toll",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 12,
+ "dropped_secondary": 8
+}

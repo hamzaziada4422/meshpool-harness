@@ -29,8 +29,18 @@ def _runs(par, content, size, color, bold):
         c=item[2] if len(item)>2 else color
         r=par.add_run(); r.text=t; f=r.font; f.size=Pt(size); f.bold=b; f.name=FONT; f.color.rgb=c
 
+def _enum(cls, v, default):
+    """An enum member from itself, a name or a word ('middle' -> MIDDLE, 'center' -> CENTER); the default otherwise."""
+    if v is None or isinstance(v, cls):
+        return v if v is not None else default
+    k = str(getattr(v, "name", v)).strip().upper().replace(" ", "_")
+    k = {"CENTRE": "CENTER", "MID": "MIDDLE"}.get(k, k)
+    return getattr(cls, k, default)
+
+
 def tb(slide,x,y,w,h,paras,size=14,color=NAVY,bold=False,align=PP_ALIGN.LEFT,anchor=MSO_ANCHOR.TOP,
        fill=None,bullet=False,space=4,margin=0.05,line=None):
+    anchor=_enum(MSO_ANCHOR,anchor,MSO_ANCHOR.TOP); align=_enum(PP_ALIGN,align,PP_ALIGN.LEFT)   # 'middle', 'center' as words are fine
     s=slide.shapes.add_textbox(Inches(x),Inches(y),Inches(w),Inches(h))
     if fill is not None:
         s.fill.solid(); s.fill.fore_color.rgb=fill
@@ -266,7 +276,10 @@ def football_field(sl, x, y, w, h, rows, mark=None, fmt='$0', fsize=12):
     s = pl.series[1]; s.format.fill.solid(); s.format.fill.fore_color.rgb = NAVY
     for j, (m, a, b) in enumerate(rows[::-1]):
         dl = s.points[j].data_label; dl.has_text_frame = True
-        dl.text_frame.text = f"{a:,.0f} - {b:,.0f}"; r = dl.text_frame.paragraphs[0].runs[0]
+        dec = 0 if hi >= 100 else (1 if hi >= 20 else 2)               # 6.26 - 7.98 must not read "6 - 8", nor "6 - 6"
+        while dec < 4 and f"{a:,.{dec}f}" == f"{b:,.{dec}f}" and a != b:
+            dec += 1
+        dl.text_frame.text = f"{a:,.{dec}f}" if a == b else f"{a:,.{dec}f} - {b:,.{dec}f}"; r = dl.text_frame.paragraphs[0].runs[0]
         r.font.size = Pt(fsize); r.font.bold = True; r.font.color.rgb = WHITE; dl.position = XL_LABEL_POSITION.CENTER
     if mark is not None:   # plot area is inset ~8% each side by PowerPoint; the line is a guide, the label states the value
         span = (hi + pad) - max(0, lo - pad)
@@ -317,7 +330,11 @@ def chevrons(sl, x, y, w, steps, h=0.85, size=12):
         s.fill.solid(); s.fill.fore_color.rgb = NAVY if i % 2 == 0 else BLUEG; s.line.fill.background(); s.shadow.inherit = False
         tf = s.text_frame; tf.word_wrap = True; tf.vertical_anchor = MSO_ANCHOR.MIDDLE
         tf.margin_left = Inches(0.3 if i else 0.12); tf.margin_right = Inches(0.25)
-        _runs(tf.paragraphs[0], st[0], size, WHITE, True)
+        fs = size
+        usable_pt = max(10.0, (cw + 0.12 - (0.55 if i else 0.37)) * 72)
+        while fs > 9 and (-(-len(str(st[0])) // max(4, int(usable_pt / (0.52 * fs))))) * fs * 1.2 / 72 > h - 0.1:
+            fs -= 1                                        # the heading must fit its arrow: shrink before it clips
+        _runs(tf.paragraphs[0], st[0], fs, WHITE, True)
         if len(st) > 1 and st[1]:
             tb(sl, x + i * cw, y + h + 0.08, cw - 0.1, 1.2, st[1], size=size - 1, color=NAVY)
 
@@ -486,14 +503,85 @@ def cover(prs, title, subtitle, footer="", logo=None, sections=None):
     return sl
 
 
+def _soft_circle(sl, x, y, d, fill=None, alpha=0.16):
+    """A translucent filled circle (the icon sits on it)."""
+    sh = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
+    sh.fill.solid(); sh.fill.fore_color.rgb = fill or ACC; sh.line.fill.background()
+    clr = sh.fill._xPr.find(qn("a:solidFill")).find(qn("a:srgbClr"))
+    a = etree.SubElement(clr, qn("a:alpha")); a.set("val", str(int(alpha * 100000)))
+    return sh
+
+
+def icon_list(sl, x, y, w, h, items, size=13, head=None, meanings=None):
+    """The default for a bullet page: one separated row per point, its icon in a translucent circle on the left and the
+    text on the right (consulting style). items: str or (bold lead, body); meanings: optional icon words per row."""
+    items = list(items)
+    top = y
+    if head:
+        tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1); top = y + 0.42
+    n = max(1, len(items)); rh = (y + h - top) / n; d = min(0.62, max(0.4, rh - 0.2))
+    for i, it in enumerate(items):
+        ry = top + i * rh
+        if i:
+            rect(sl, x, ry, w, 0.012, MG)
+        cx, cy = x + 0.05, ry + (rh - d) / 2
+        _soft_circle(sl, cx, cy, d)
+        words = (meanings[i] if meanings and i < len(meanings) else
+                 " ".join(re.sub(r"[^\w ]", " ", str(it[0] if isinstance(it, (tuple, list)) else it)).split()[:6]))
+        pad = d * 0.2
+        placed = icon(sl, words, cx + pad, cy + pad, d - 2 * pad, color=ACC)
+        if not placed:                                     # no honest icon for the phrase: try its content words, longest first
+            for w_ in sorted({w for w in re.findall(r"[A-Za-z]{4,}", words)}, key=len, reverse=True)[:4]:
+                if icon(sl, w_, cx + pad, cy + pad, d - 2 * pad, color=ACC):
+                    placed = True
+                    break
+        if not placed:                                     # a plain dot, never a numeral that reads as an error
+            _soft_circle(sl, cx + d * 0.36, cy + d * 0.36, d * 0.28, fill=ACC, alpha=0.9)
+        runs = [[(str(it[0]), True, NAVY), (" " + str(it[1]), False, GREY)]] if isinstance(it, (tuple, list)) else [str(it)]
+        tb(sl, x + d + 0.25, ry + 0.04, w - d - 0.3, rh - 0.08, runs, size=size, anchor=MSO_ANCHOR.MIDDLE)
+    return True
+
+
 def bullets(sl, x, y, w, h, items, size=13, head=None):
-    """items: list of str or [(text, bold, color)...] runs; an optional bold head line sits above."""
-    out = ([[(head, True, ACC)]] if head else []) + list(items)
+    """items: list of str or [(text, bold, color)...] runs; an optional bold head line sits above. Plain string points
+    with room for a row each become an icon list (translucent icon circle left, text right, rows separated)."""
+    items = list(items)
+    rows = h - (0.42 if head else 0)
+    if 2 <= len(items) <= 7 and rows / len(items) >= 0.62 and all(isinstance(i, (str, tuple)) for i in items):
+        return icon_list(sl, x, y, w, h, items, size=size, head=head)
+    out = ([[(head, True, ACC)]] if head else []) + items
     return tb(sl, x, y, w, h, out, size=size, bullet=True, space=5) if not head else \
-        (tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1), tb(sl, x, y + 0.38, w, h - 0.38, list(items), size=size, bullet=True, space=5))
+        (tb(sl, x, y, w, 0.35, [[(head, True, ACC)]], size=size + 1), tb(sl, x, y + 0.38, w, h - 0.38, items, size=size, bullet=True, space=5))
 
 
 # ------------------------------------------------------------------ lint
+BAD_SOURCE = re.compile(r"(?i)\\bbrief\\b|research (?:file|summary|notes?)|as cited in|analyst (?:judge?ment|view)|[a-z]+ judge?ment|internal|assumption|working (?:file|paper)|\\bfacts?\\b file|own estimate")
+META = re.compile(r"(?i)not in the facts|not in the (?:research|sources|data)|no (?:data|facts?|figures?) (?:found|available|provided)|"
+                  r"unsourced|source missing|sources? (?:not|n/a)|\bTODO\b|to be (?:confirmed|determined|sourced)|"
+                  r"verify against|the facts (?:do not|don't|provided)|figure (?:is )?missing|insert (?:figure|number)|placeholder")
+
+
+def _lines_needed(sh):
+    """(inches of height the text needs, inches the shape has) from the font size and width, or None when unknown.
+    Chars per line ~ width_pt / (0.5 * size); line height 1.2 * size; paragraph spacing counted."""
+    try:
+        tf = sh.text_frame
+        sizes = [r.font.size.pt for p in tf.paragraphs for r in p.runs if r.font.size]
+        if not sizes or not tf.text.strip() or not sh.width or not sh.height:
+            return None
+        size = max(set(sizes), key=sizes.count)
+        width_pt = max(10.0, sh.width / 12700 - 14)
+        per = max(4, int(width_pt / (0.5 * size)))
+        lines = 0
+        for p in tf.paragraphs:
+            tx = "".join(r.text for r in p.runs)
+            lines += max(1, -(-len(tx) // per)) if tx.strip() else 0
+        need = lines * size * 1.2 / 72 + 0.1
+        return need, sh.height / 914400
+    except Exception:                                      # noqa: BLE001
+        return None
+
+
 def lint(prs, min_words=45, max_title_words=30):
     """Problems a reviewer would raise, as plain strings: [(slide_no, text)]. Never raises."""
     bad = []
@@ -516,6 +604,10 @@ def lint(prs, min_words=45, max_title_words=30):
         for sh in sl.shapes:
             if sh.left is not None and (sh.left < -10 or sh.top < -10 or sh.left + sh.width > W + 20000 or sh.top + sh.height > H + 20000):
                 bad.append((i, f"a shape runs off the slide ({sh.shape_type})"))
+            if sh.has_text_frame and not sh.has_table if hasattr(sh, "has_table") else sh.has_text_frame:
+                need_ = _lines_needed(sh)
+                if need_ and need_[0] > need_[1] * 1.2 + 0.05:
+                    bad.append((i, f"text does not fit its shape ({need_[0]:.1f} in needed, {need_[1]:.1f} in available): '{sh.text_frame.text[:30]}...' - shorten it, enlarge the shape or shrink the font"))
             if sh.has_text_frame:
                 t = sh.text_frame.text; txts.append(t)
                 cap = (sh.width / 914400) * (sh.height / 914400) * 90     # ~words that fit at 12pt
@@ -529,6 +621,9 @@ def lint(prs, min_words=45, max_title_words=30):
         for w_ in re.findall(r"\b[A-Z]{5,}\b", t):
             if w_ not in ('EBITDA', 'EBITA', 'WACC', 'LTM', 'NTM', 'IFRS', 'CAGR', 'NOPAT', 'GAAP'): bad.append((i, f'all-caps word {w_}'))
         if re.search(r"(?i)lorem|\bTBD\b|\bXX+\b|\[GAP", t) and i > 1: bad.append((i, 'placeholder or open gap left in the text'))
+        m_ = META.search(t)
+        if m_ and i > 1:
+            bad.append((i, f"working-note text on a client page ('{m_.group(0)}'): find the figure or cut the claim, never print that it is missing"))
         first = [s for s in sl.shapes if s.has_text_frame and s.text_frame.text.strip()]
         ttl = first[0].text_frame.text if first else ''
         if i > 1:
@@ -536,6 +631,13 @@ def lint(prs, min_words=45, max_title_words=30):
             if len(ttl.split()) < 8: bad.append((i, 'title is not a full-sentence action title'))
             if wordcount(sl) < min_words: bad.append((i, f'only {wordcount(sl)} words: a reading slide carries more'))
             if not re.search(r"(?i)source", t): bad.append((i, 'no source line'))
+            for sh_ in sl.shapes:                              # a source line a client can check: publisher and year, not our working files
+                if sh_.has_text_frame and re.match(r"(?i)\s*sources?\s*:", sh_.text_frame.text):
+                    src_ = sh_.text_frame.text
+                    if BAD_SOURCE.search(src_):
+                        bad.append((i, f"the source line cites a working file or an unnamed basis ('{BAD_SOURCE.search(src_).group(0)}'): cite the publisher, document and year"))
+                    elif not re.search(r"(19|20)\d\d|FY\s?\d\d", src_):
+                        bad.append((i, "the source line has no year: give the edition or fiscal year of the figures, or the year it was accessed (accessed 2026) when the page carries no date"))
     titles = {}
     for i, sl in enumerate(prs.slides, 1):
         first = [x for x in sl.shapes if x.has_text_frame and x.text_frame.text.strip()]
@@ -558,6 +660,14 @@ def lint(prs, min_words=45, max_title_words=30):
                 if any(0 < abs(v) < top * 0.04 for v in vals) and ch.chart_type in (51, 52, 57, 58, 59):
                     bad.append((i, "a bar is under 4% of the tallest, so it is nearly invisible: show that value as a labelled number instead"))
             if len(set(cats)) != len(cats): bad.append((i, "a chart repeats a category"))
+            try:                                              # euros in the text, dollars on the axis (ferrari14/16)
+                fmts = re.findall(r'formatCode="([^"]*)"', etree.tostring(ch._chartSpace).decode())
+                page_ = " ".join(x.text_frame.text for x in sl.shapes if x.has_text_frame)
+                if any("$" in f_ for f_ in fmts) and re.search(r"€|\bEUR\b|\bGBP\b|£|\bCHF\b", page_) and not re.search(r"\$|\bUSD\b", page_):
+                    bad.append((i, "the chart's numbers are formatted in dollars but the page speaks in another currency: use that currency's format"))
+                if any(re.fullmatch(r"\s*([\d.,]+)\s*[-–]\s*\1\s*", str(c_)) for c_ in cats):
+                    bad.append((i, "a range label repeats one value (6 - 6): show the value, or give the real low and high"))
+            except Exception: pass
     for i, sl in enumerate(prs.slides, 1):                     # dead whitespace: the body must be mostly filled
         if i == 1: continue
         grid = [[False] * 24 for _ in range(10)]                # body 0.5-12.8 in wide, 1.45-6.1 in high, 0.5 in cells

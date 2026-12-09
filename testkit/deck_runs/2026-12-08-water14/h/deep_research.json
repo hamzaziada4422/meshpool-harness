@@ -1,0 +1,348 @@
+{
+ "questions": [
+  {
+   "question": "Global annual evaporation from oceans, km3 per year, latest USGS or peer-reviewed global water budget",
+   "why": "Evaporation flux exhibit on the cycle diagram page",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F15",
+    "F16"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual evaporation from land surfaces including evapotranspiration, km3 per year, Oki and Kanae or comparable budget",
+   "why": "Land versus ocean flux comparison",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual precipitation over oceans, km3 per year, from the global water budget",
+   "why": "Precipitation flux on the cycle diagram",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F17"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Rain"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global annual precipitation over land, km3 per year, from the global water budget",
+   "why": "Land flux and rainfall split",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global annual river and groundwater runoff from land to oceans, km3 per year",
+   "why": "Closing the cycle: land-to-ocean return flow",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F18",
+    "F19"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_rivers_by_discharge",
+    "https://en.wikipedia.org/wiki/Water_distribution_on_Earth"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Total volume of water on Earth, million km3, USGS Water Science School",
+   "why": "Size of the stock, reservoir split page",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of Earth's total water that is saltwater, percent, USGS Water Science School",
+   "why": "Reservoir split chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global freshwater held in glaciers and ice caps, percent, USGS",
+   "why": "Freshwater split chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F20",
+    "F21"
+   ],
+   "sources": [
+    "https://www.usgs.gov/water-science-school/science/ice-snow-and-glaciers-and-water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global freshwater held as groundwater, percent, USGS",
+   "why": "Freshwater split chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F22"
+   ],
+   "sources": [
+    "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global freshwater in lakes and rivers, percent of freshwater, USGS",
+   "why": "Accessible water scarcity point",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average atmospheric water residence time, days, from the global water budget",
+   "why": "Residence-time bar chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F23"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in oceans, years, USGS or NOAA",
+   "why": "Residence-time chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F24",
+    "F25",
+    "F26",
+    "F27"
+   ],
+   "sources": [
+    "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+    "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles",
+    "https://en.wikipedia.org/wiki/Water_cycle"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Average residence time of water in glaciers and ice caps, years, USGS",
+   "why": "Residence-time chart",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Average residence time of deep groundwater, years, USGS",
+   "why": "Residence-time chart",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F28",
+    "F29",
+    "F30"
+   ],
+   "sources": [
+    "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+    "https://en.wikipedia.org/wiki/Marine_biogeochemical_cycles"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Total water vapour held in the atmosphere, km3, global water budget",
+   "why": "Atmosphere stock versus flux explanation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Share of global ocean evaporation that falls back as rain over oceans, percent",
+   "why": "Mechanism: most water never reaches land",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Latent heat of vaporization of water at 20\u00b0C, kJ per kg, NIST",
+   "why": "Energy mechanism behind evaporation and condensation",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "search failed: dictionary changed size during iteration"
+  },
+  {
+   "question": "Global mean surface air temperature anomaly 2025, \u00b0C versus 1850-1900, WMO or NOAA",
+   "why": "Warming context for cycle intensification",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F31",
+    "F32"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/List_of_weather_records"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Increase in atmospheric water vapour capacity per 1\u00b0C warming, percent, Clausius-Clapeyron, IPCC AR6",
+   "why": "Cause-and-effect: warming intensifies the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F33",
+    "F34",
+    "F35"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_vapor",
+    "https://en.wikipedia.org/wiki/Effects_of_climate_change_on_the_water_cycle",
+    "https://en.wikipedia.org/wiki/Radiative_forcing"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Observed trend in global mean precipitation since 1950, percent per decade, IPCC AR6 WG1",
+   "why": "Trend evidence for climate change impact",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global water withdrawals for agriculture, share of total, percent, FAO AQUASTAT latest year",
+   "why": "Human interaction with the cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global groundwater extraction, km3 per year, latest IGRAC or peer-reviewed estimate",
+   "why": "Human impact on groundwater reservoir",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "People living with water scarcity at least one month per year, billions, UN World Water Development Report 2025",
+   "why": "Risk with a number for the so-what page",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F36",
+    "F37"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_scarcity",
+    "https://en.wikipedia.org/wiki/Water"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Global glacier mass loss 2000-2023, Gt per year, Hugonnet or WGMS study",
+   "why": "Cryosphere reservoir change",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global mean sea level rise rate 2014-2023, mm per year, NASA or WMO",
+   "why": "Consequence of cycle imbalance",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F38"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Sea_level_rise"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of ocean surface evaporation transported by atmospheric rivers to mid-latitudes, percent, NOAA",
+   "why": "Transport mechanism exhibit",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Annual global renewable freshwater resources, km3 per year, FAO AQUASTAT",
+   "why": "Link of cycle to usable supply",
+   "persona": "",
+   "where": "",
+   "facts": [
+    "F39",
+    "F40"
+   ],
+   "sources": [
+    "https://en.wikipedia.org/wiki/Water_footprint"
+   ],
+   "status": "found"
+  },
+  {
+   "question": "Share of global freshwater withdrawals that exceed environmental flow limits, percent, peer-reviewed study",
+   "why": "Sustainability threshold and call to action",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Percentage of global freshwater evaporated or transpired by plants, percent of land evapotranspiration, Jasechko 2013 Nature",
+   "why": "Biology role in cycle",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  },
+  {
+   "question": "Global terrestrial water storage trend 2002-2023, cm per year, NASA GRACE",
+   "why": "Evidence of land water change",
+   "persona": "",
+   "where": "",
+   "facts": [],
+   "sources": [],
+   "status": "nothing found"
+  }
+ ],
+ "new_facts": 26,
+ "dropped_secondary": 0
+}

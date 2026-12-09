@@ -1,0 +1,476 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "water",
+  "title": "The water cycle never stops, but only 0.014% of Earth's water is fresh and within easy reach",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "argument",
+  "insight": "The cycle renews water continuously, yet reachable freshwater is a tiny slice.",
+  "implication": "Readers should see scarcity as a storage problem, not a broken cycle.",
+  "why_it_matters": "It tells a general reader the answer before the detail.",
+  "evidence": [
+   "F8",
+   "F27",
+   "F28",
+   "F1",
+   "F2"
+  ],
+  "needs": "Title, subtitle 'An explainer on how water moves, where it sits and what is changing', date December 2026",
+  "dashes": [
+   "Cover dated December 2026 (F2)",
+   "Reachable freshwater 14,000 km3, 0.014% of all water (F27, F28)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.1",
+  "section": "The cycle renews water, but little is reachable and most is slow",
+  "section_no": "0",
+  "section_icon": "summary",
+  "title": "Water is never used up, yet only 0.014% is reachable, warming adds 7% more vapor per 1 \u00b0C, and diagrams omit people",
+  "archetype": "executive_summary",
+  "visual": "SCR executive summary with big numbers",
+  "intent": "argument",
+  "insight": "Four points carry the answer: scarcity is about storage, speed varies enormously, warming intensifies the cycle, and people are missing from the picture.",
+  "implication": "The reader leaves with one picture to replace the textbook loop.",
+  "why_it_matters": "Answer first for a read-density deck.",
+  "evidence": [
+   "F8",
+   "F19",
+   "F18",
+   "F27",
+   "F32",
+   "F38",
+   "F40",
+   "F13",
+   "F11",
+   "F45",
+   "F41"
+  ],
+  "needs": "One point per section in order, 1-2 evidence lines each, 3 metrics: 0.014% reachable, 86% of evaporation over ocean, 7% more vapor per 1 \u00b0C",
+  "dashes": [
+   "Section 1: freshwater is 3% of all water and reachable freshwater is 0.014% (F8, F28); an air molecule stays about 9 days, ocean water about 3,200 years (F19, F18)",
+   "Section 2: eight processes move water and 86% of evaporation is over the ocean (F3, F32)",
+   "Section 3: vapor rises about 7% per 1 \u00b0C, giving heavier storms and drying over some land (F40, F13)",
+   "Section 4: glacier loss rose from 231 to 314 Gt a year and agriculture takes 69% of withdrawals (F45, F41)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1.2",
+  "section": "The cycle renews water, but little is reachable and most is slow",
+  "section_no": "1",
+  "section_icon": "drop",
+  "title": "Scarcity is about storage: of all water, only 14,000 km3, or 0.014%, is fresh and easily accessible",
+  "archetype": "grid",
+  "visual": "big numbers page",
+  "intent": "part_whole",
+  "insight": "Most freshwater is frozen or deep underground, so people feel scarcity although the cycle keeps running.",
+  "implication": "Shortage means little water is within reach, not that the cycle is failing.",
+  "why_it_matters": "Explains why 'water is renewable' and 'water is scarce' are both true.",
+  "evidence": [
+   "F8",
+   "F25",
+   "F27",
+   "F28",
+   "F30"
+  ],
+  "needs": "Nested bars from 100% to 3% to 0.014% on a log scale; freshwater split 69% ice and snow, 30% groundwater, 1% lakes, rivers, air and life; one source used throughout, range noted in a footnote",
+  "dashes": [
+   "Freshwater is 3% of all water; slightly over two thirds of it is frozen (F8)",
+   "Freshwater split: 69% glaciers and permanent snow, 30% groundwater, 1% lakes, rivers, atmosphere and living things (F25)",
+   "Easily accessible freshwater is 14,000 km3, 0.014% of all water (F27, F28)",
+   "Another source puts freshwater at 2.5-2.75%, so the footnote quotes the range (F26)"
+  ],
+  "_viz": {
+   "intent": "part_whole",
+   "intent_from": "storyline",
+   "form": "big_numbers",
+   "pattern": "numbers:hero",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "big numbers page",
+   "confidence": 0.7,
+   "why": [
+    "part_whole fits big numbers page (0.30)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "part_whole fits a bar (0.60), shown as chart with its takeaway beside it"
+    },
+    {
+     "form": "chart_panel",
+     "kind": "stacked_bar",
+     "annotations": [
+      "highlight",
+      "totals"
+     ],
+     "label": "Stacked bar chart with the key item highlighted",
+     "visual": "chart_panel/stacked_bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "stacked_composition",
+     "why": "part_whole fits a stacked bar (0.50), shown as chart with its takeaway beside it"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "halves",
+   "parts": [
+    "stats",
+    "text"
+   ]
+  }
+ },
+ {
+  "node": "1.3",
+  "section": "The cycle renews water, but little is reachable and most is slow",
+  "section_no": "1",
+  "section_icon": "clock",
+  "title": "Water moves at very different speeds: about 9 days in the air, 3,200 years in the ocean",
+  "archetype": "grid",
+  "visual": "chart with 2-3 big figures",
+  "intent": "ranking",
+  "insight": "Slow stores hold water out of play for people, and the cycle is not a simple loop with one speed.",
+  "implication": "Water in ice and deep aquifers is not available on a human timescale.",
+  "why_it_matters": "Corrects the idea that water is used up or that every store refills quickly.",
+  "evidence": [
+   "F18",
+   "F19",
+   "F20",
+   "F21",
+   "F22",
+   "F23",
+   "F24"
+  ],
+  "needs": "Residence time is the average time a molecule spends in a store. Show ranges as written: rivers a few days, atmosphere about 9 days, small glaciers a few decades, ocean about 3,200 years, ice sheets hundreds of thousands of years, deep aquifers up to millions of years. Mark the gap arrow from atmosphere to ice sheets.",
+  "dashes": [
+   "Atmosphere about 9 days, rivers a few days (F19, F21)",
+   "Ocean about 3,200 years; small glaciers a few decades (F18, F22)",
+   "Continental ice sheets hundreds of thousands of years; deep aquifers up to millions (F22, F23)",
+   "Antarctic ice or deep groundwater can hold water for ten thousand years (F20); residence time is defined in F24"
+  ],
+  "_viz": {
+   "intent": "ranking",
+   "intent_from": "storyline",
+   "form": "chart_numbers",
+   "pattern": "chart+big-numbers",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with 2-3 big figures",
+   "confidence": 0.7,
+   "why": [
+    "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_panel",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with the key item highlighted",
+     "visual": "chart_panel/bar",
+     "pattern": "chart:2/3+panel",
+     "arch": "bar_takeaway",
+     "why": "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    },
+    {
+     "form": "chart_full",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart across the full page",
+     "visual": "chart_full/bar",
+     "pattern": "chart:full-width",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "chart",
+    "stats"
+   ]
+  }
+ },
+ {
+  "node": "2.1",
+  "section": "Eight processes move water, and the ocean is the engine room",
+  "section_no": "2",
+  "section_icon": "cycle",
+  "title": "Eight processes move water, and the ocean supplies 86% of global evaporation",
+  "archetype": "grid",
+  "visual": "process steps",
+  "intent": "process",
+  "insight": "The cycle is a network of eight flows with an ocean-centred source, not a four-step loop.",
+  "implication": "Readers should picture the ocean as the main source and soil and ice as slower side routes.",
+  "why_it_matters": "Gives the reader the true map before the evidence on change.",
+  "evidence": [
+   "F3",
+   "F4",
+   "F5",
+   "F31",
+   "F32",
+   "F33",
+   "F34",
+   "F36"
+  ],
+  "needs": "Ocean node large; eight labelled flows: evaporation, transpiration, condensation, precipitation, sublimation, infiltration, surface runoff, subsurface flow; one line on infiltration (water becomes soil moisture or groundwater); sun drives evaporation (about 70 kWh per 100 L) and the heat is released on condensation; colour by driver with a legend",
+  "dashes": [
+   "Eight named processes drive the fluxes (F3)",
+   "Of about 505,000 km3 evaporated each year, 434,000 km3 comes from the oceans, 86% (F31, F32)",
+   "Infiltration moves water from the surface into the ground, where it becomes soil moisture or groundwater (F5)",
+   "Evaporation takes about 70 kWh of solar energy per 100 L and releases it on condensation (F33, F34, F36)"
+  ],
+  "_viz": {
+   "intent": "process",
+   "intent_from": "storyline",
+   "form": "process",
+   "pattern": "process:steps",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "process steps",
+   "confidence": 0.7,
+   "why": [
+    "process fits process steps (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "roadmap",
+     "kind": null,
+     "annotations": [],
+     "label": "Roadmap",
+     "visual": "roadmap",
+     "pattern": "timeline:roadmap",
+     "arch": "grid",
+     "why": "process fits roadmap (0.35) (the storyline's own choice)"
+    },
+    {
+     "form": "layout:process_flow",
+     "kind": null,
+     "annotations": [],
+     "label": "Process flow",
+     "visual": "layout:process_flow",
+     "pattern": "layout:process_flow",
+     "arch": "layout",
+     "why": "process fits built-in layout (process flow) (0.70)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "process"
+   ]
+  }
+ },
+ {
+  "node": "3.1",
+  "section": "Warming intensifies the cycle: heavier storms in some places, drying in others",
+  "section_no": "3",
+  "section_icon": "thermometer",
+  "title": "Each 1 \u00b0C of warming adds about 7% more vapor, which brings heavier storms and, separately, drier land",
+  "archetype": "column_trend",
+  "visual": "chart with its takeaway beside it",
+  "intent": "driver_sensitivity",
+  "insight": "Heavier rain and drier soils are two effects in different places, not a uniformly wetter or drier world.",
+  "implication": "Expect more intense storms and more intense droughts, and do not expect one trend everywhere.",
+  "why_it_matters": "Shows the reader why weather will feel more extreme.",
+  "evidence": [
+   "F12",
+   "F13",
+   "F17",
+   "F34",
+   "F38",
+   "F39",
+   "F40"
+  ],
+  "needs": "Row 1 wetter storms: saturation vapor pressure rises 7% per 1 \u00b0C, total vapor about 7% per 1 \u00b0C (medium confidence, observed 1-2% per decade). Row 2 drier land: more evaporation, dry soils, intense droughts. Columns: physics or cause, evidence. The regional pattern is not given by the sources, so say so once in a footnote.",
+  "dashes": [
+   "Saturation vapor pressure rises 7% per 1 \u00b0C (F38, F39); total vapor is expected to rise about 7% per 1 \u00b0C, medium confidence (F40)",
+   "Models show rising temperatures intensify the cycle and increase evaporation (F12)",
+   "More evaporation means more frequent and intense storms, and drying over some land areas (F13)",
+   "WMO reports more heavy precipitation and flooding, and also more evaporation, dry soils and intense droughts (F17)"
+  ],
+  "_viz": {
+   "intent": "driver_sensitivity",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "tornado",
+   "annotations": [],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.4,
+   "why": [
+    "driver_sensitivity fits a tornado (0.95), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_cards",
+     "kind": "bar",
+     "annotations": [
+      "highlight"
+     ],
+     "label": "Bar chart with the argument in cards",
+     "visual": "chart_cards/bar",
+     "pattern": "chart+cards",
+     "arch": "exhibit_argument",
+     "why": "driver_sensitivity fits a bar (0.40), shown as chart with an argument in cards"
+    }
+   ]
+  },
+  "chart_kind": "tornado"
+ },
+ {
+  "node": "4.1",
+  "section": "Standard diagrams omit people, while ice loss and farm demand add strain",
+  "section_no": "4",
+  "section_icon": "people",
+  "title": "Textbook diagrams leave out people, while glacier loss rose 36% and farming takes 69% of withdrawals",
+  "archetype": "grid",
+  "visual": "one big chart across the page",
+  "intent": "deviation",
+  "insight": "The picture people carry is natural only, while a slow ice store is shrinking faster and agriculture, the largest user, depends on a shifting cycle.",
+  "implication": "A useful picture adds human use and a shrinking ice store to the loop.",
+  "why_it_matters": "Turns the facts into what the reader should take away.",
+  "evidence": [
+   "F10",
+   "F11",
+   "F14",
+   "F15",
+   "F16",
+   "F41",
+   "F44",
+   "F45",
+   "F46",
+   "F47",
+   "F50"
+  ],
+  "needs": "Chart: glacier loss -231 Gt a year (2000-2011) to -314 Gt a year (2012-2023), +36 \u00b1 10%, record 548 \u00b1 120 Gt in 2023; increased loss in 14 of 19 regions. Side panels: USGS diagram shows natural conditions only and Abbott et al. (2019) say human domination is absent from depictions; agriculture 69% of 3,918 km3 withdrawn in 2007; about 4 billion people face severe scarcity at least one month a year. Sea-level contribution 18 \u00b1 1 mm since 2000.",
+  "dashes": [
+   "The USGS diagram shows natural conditions only and omits human influence (F10); Abbott et al. (2019) say human domination is absent from depictions (F11)",
+   "Glacier loss rose 36 \u00b1 10% from 231 to 314 Gt a year, with a record 548 \u00b1 120 Gt in 2023, and loss increased in 14 of 19 regions (F45, F46, F14)",
+   "Agriculture took 69% of the 3,918 km3 withdrawn in 2007 (F41), and droughts, heat and extreme weather hurt it (F16)",
+   "About four billion people face severe scarcity at least one month a year (F50)"
+  ],
+  "_viz": {
+   "intent": "deviation",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "deviation fits a bar (0.60), shown as one big chart across the page (the storyline's own choice)",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_numbers",
+     "kind": "column",
+     "annotations": [
+      "value_line",
+      "deltas"
+     ],
+     "label": "Column chart with big figures beside it",
+     "visual": "chart_numbers/column",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures (the storyline's own choice)"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "chart"
+   ]
+  }
+ }
+]

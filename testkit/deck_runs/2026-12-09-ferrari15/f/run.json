@@ -1,0 +1,97 @@
+{
+ "key": "f",
+ "prompt": "Should Ferrari acquire Pirelli? A board paper for Ferrari's CEO, at most 15 pages. Page one answers: acquire, partner or walk away, and why. Cover: the strategic case for owning Pirelli rather than buying from it (full acquisition against a minority stake, a joint venture and an expanded supply and development agreement); the effect on Ferrari's valuation, margins, multiple and shareholders, and whether any synergy pays for it; the customer question (Pirelli supplies Ferrari's competitors and the whole Formula 1 grid); the path to control (who sells: Sinochem, Camfin, the market; terms; Italian golden power and antitrust approvals; timing); price and financing (a standalone valuation that reconciles, a realistic control premium, the walk-away price, how Ferrari pays, effect on EPS and the balance sheet); real comparables and precedent transactions. Every number tied to a filing or a dated source.",
+ "code": "~/mh-deckbench-ab/ferrari15/code/app",
+ "harness_version": "0.0.29",
+ "MH_SYNTHESIS": "(unset)",
+ "ok": true,
+ "answer": "Built deck.pptx: 14 slides, checked after rendering. Checks that did not fully pass: none (9894 items; the details are in qa.json next to the deck). Every figure on the slides is from the request or the web sources cited on the slides. Not in the deck although asked for: precedent transactions.",
+ "artifacts": [
+  "~/mh-deckbench-ab/ferrari15/out/2026-12-09-ferrari15/f/work/deck.pptx"
+ ],
+ "seconds": 608,
+ "spend_usd": 1.8162,
+ "calls": 71,
+ "tokens": {
+  "in": 277729,
+  "cached": 9312,
+  "cache_write": 268133,
+  "out": 53805,
+  "reasoning": 0
+ },
+ "cost_reported_usd": 1.8162,
+ "unpriced_calls": 0,
+ "by_model": {
+  "claude-sonnet-5-5": {
+   "calls": 71,
+   "cost": 1.8162,
+   "in": 277729,
+   "out": 53805
+  }
+ },
+ "totals_raw": {
+  "in": 277729,
+  "cached": 9312,
+  "cache_write": 268133,
+  "out": 53805,
+  "reasoning": 0,
+  "calls": 71,
+  "cost": 1.8162193500000003,
+  "unpriced_calls": 0,
+  "unreported_calls": 0,
+  "saved": -0.6063376500000001,
+  "list_calls": 71,
+  "est_calls": 0,
+  "est_cost": 0.0,
+  "unpublished_cache_calls": 0,
+  "peak_calls": 0,
+  "budget_cost": 1.8162193500000003
+ },
+ "deck_path": "~/mh-deckbench-ab/ferrari15/out/2026-12-09-ferrari15/f/work/deck.pptx",
+ "icons_per_slide": [
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0,
+  0
+ ],
+ "research": {
+  "companies": [
+   [
+    "Ferrari N.V.",
+    "RACE",
+    false
+   ],
+   [
+    "Pirelli & C. S.p.A.",
+    "PIRC.MI",
+    false
+   ],
+   [
+    "Sinochem Holdings Corporation Ltd.",
+    "",
+    false
+   ]
+  ],
+  "questions": 14,
+  "found": 8,
+  "facts": 15,
+  "failures": [
+   "{'what': 'https://carconfigurator.ferrari.com/en_US', 'why': 'too little text'}",
+   "{'what': 'https://store.ferrari.com/', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_EN', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_US', 'why': 'too little text'}",
+   "{'what': 'https://store.ferrari.com/', 'why': 'too little text'}",
+   "{'what': 'https://carconfigurator.ferrari.com/en_EN', 'why': 'too little text'}"
+  ]
+ }
+}

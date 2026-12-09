@@ -1,0 +1,189 @@
+{
+ "analysis": {
+  "question": "Should Ferrari acquire Pirelli, and if not, what is the best way to secure what it needs from Pirelli?",
+  "audience": "Ferrari's CEO and board. They want to protect the Ferrari brand, performance and exclusivity, and to avoid destroying the scarcity-driven multiple through a low-margin, cyclical, mass-market tyre business.",
+  "governing_thought": "Walk away from a full acquisition and partner instead: Pirelli's 16.0% adjusted EBIT margin and a likely multiple-times-larger capital outlay would dilute Ferrari's franchise for supply security a contract can deliver.",
+  "arguments": [
+   {
+    "claim": "Ferrari's value is exclusivity and pricing power, so a mass-market tyre maker would dilute the multiple rather than add to it.",
+    "evidence": [
+     "F13",
+     "F10",
+     "F29",
+     "F30",
+     "F45"
+    ],
+    "reasoning": "Ferrari's EBIT growth comes from mix and pricing on special models (F10). It deliberately keeps deliveries below an exclusivity cap (F30). Pirelli's 2025 adjusted EBIT margin was 16.0% on an industrial, volume-driven model (F45). Consolidating it would change what investors pay for. Ferrari's own margin and Pirelli's Ferrari-linked profit are not in the facts, so the size of the dilution is research needed.",
+    "implication": "Do not pursue the full acquisition unless a sourced margin and multiple bridge shows it is not dilutive."
+   },
+   {
+    "claim": "Control is not purchasable at a reasonable price or speed: the stake is split, Camfin is building towards 29.9%, and the Italian state is actively policing ownership.",
+    "evidence": [
+     "F56",
+     "F61",
+     "F63",
+     "F65",
+     "F69",
+     "F81",
+     "F71",
+     "F77",
+     "F74"
+    ],
+    "reasoning": "Sinochem fell from 34.1% to 13.6% (F69, F56) and is expected to sell the rest (F59). Camfin holds about 26.5% and plans 29.9% (F61, F63). The government has capped Sinochem's voting rights while its stake exceeds 9.99% (F81). Golden power treats tyre sensor data as critical technology (F74). A Ferrari bid needs Camfin to sell or a market offer, and faces golden power review. Outcome and timing cannot be sourced.",
+    "implication": "A bid cannot be assumed to succeed. Approach Camfin first, and only on terms the board has set in advance."
+   },
+   {
+    "claim": "Buying now means paying a control premium on a price that Sinochem's own sale shows the market already clears at a full level, and no sourced synergy exists to fund that premium, so the premium would transfer value from Ferrari holders to sellers.",
+    "evidence": [
+     "F58",
+     "F23",
+     "F24",
+     "F47",
+     "F46",
+     "F59"
+    ],
+    "reasoning": "Sinochem placed shares by accelerated bookbuilding at about \u20ac6.5 (F58), above the 6.26 close and inside a 5.55 to 6.98 52-week range (F23, F24); the quotes are shown in dollars for a euro listing, so currency needs checking. At 1,088.5m shares (F47, an aggregator, to verify against the filing) equity value is about \u20ac7.1bn, derived as 6.5 x 1,088.5m. On 2025 net income of \u20ac497.5m (F46) that is about 14 times earnings, derived. Any premium sits on top. Further Sinochem placements (F59) mean a block of shares will keep coming to market at market prices, so Ferrari can buy exposure without paying for control. No synergy figure is in the facts.",
+    "implication": "Set the walk-away price at or near the placement level until a synergy model exists; if Ferrari wants exposure, buy placed blocks rather than bid a premium."
+   },
+   {
+    "claim": "What Ferrari actually needs, F1 and product access, is already secured by contract and does not require ownership.",
+    "evidence": [
+     "F50",
+     "F53",
+     "F55"
+    ],
+    "reasoning": "Pirelli is the exclusive F1, F2 and F3 tyre supplier until the end of 2028 (F53), and has been sole supplier since 2011 (F55). Because Pirelli supplies the whole grid, owning it would create a conflict with rival teams, the FIA and Formula 1. An expanded development agreement gets the benefit without that conflict. Pirelli's disclosures on Ferrari's revenue share and OEM contracts could not be found.",
+    "implication": "Negotiate a multi-year co-development and priority-supply agreement, possibly with a small stake."
+   },
+   {
+    "claim": "An acquisition would compete with the buyback for scarce cash, and Ferrari's thin net cash and possibly temporary free cash flow mean it would have to be funded by debt or shares, weakening the per-share return the buyback is meant to deliver.",
+    "evidence": [
+     "F20",
+     "F44",
+     "F18",
+     "F8",
+     "F12",
+     "F22"
+    ],
+    "reasoning": "The \u20ac3.5bn buyback runs to 2030 (F20). Net industrial cash was only \u20ac388m at March 2026 after \u20ac226m of repurchases (F44), and undrawn lines are \u20ac550m (F18). Part of free cash flow came from customer advances that may reverse (F12), and Luce economics are unsourced (F8). An equity value near \u20ac7.1bn (derived above) is many times this cash, so it would need new debt or new shares; shares would dilute Exor and Piero Ferrari (F22) and offset the buyback.",
+    "implication": "Fund any stake from existing cash flow, keep the buyback intact and avoid equity issuance."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Ferrari's earnings growth comes from mix, pricing and personalisation, not volume.",
+     "evidence": [
+      "F10",
+      "F15"
+     ]
+    },
+    {
+     "point": "Pirelli's shareholder register is in flux and the governance rules are changing.",
+     "evidence": [
+      "F56",
+      "F65",
+      "F61"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Pirelli's 16.0% adjusted EBIT margin is the only margin available. Ferrari's margin and peer multiples are not in the facts, so the key comparison is research needed.",
+     "evidence": [
+      "F45"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "The Camfin-Sinochem pact ended because Pirelli's governance has to meet US requirements, and the state then curbed Sinochem.",
+     "evidence": [
+      "F66",
+      "F68",
+      "F81"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "If Camfin crosses 29.9%, or Sinochem's shares are placed with another strategic buyer, Ferrari's window closes. The golden power review could add conditions or a veto.",
+     "evidence": [
+      "F63",
+      "F59",
+      "F74"
+     ]
+    },
+    {
+     "point": "A Ferrari-owned Pirelli could lose F1 or rival OEM business if rivals distrust it.",
+     "evidence": [
+      "F53"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Partner: a supply and development agreement plus an optional minority stake. Low cost, low risk, keeps exclusivity.",
+     "evidence": [
+      "F53"
+     ]
+    },
+    {
+     "point": "Minority stake of 5-10% alongside Camfin: influence at moderate cost, but a financial stake with no control and little synergy.",
+     "evidence": [
+      "F61"
+     ]
+    },
+    {
+     "point": "Full bid: needs Camfin's agreement, a premium to a price already near the top of the range, golden power approval and new financing.",
+     "evidence": [
+      "F58",
+      "F24"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "The government's concern about Pirelli's sensor data suggests Italian authorities may see Ferrari as a safe Italian owner. That could be an advantage, but nothing in the facts says so.",
+     "evidence": [
+      "F74"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Sinochem is exiting and Camfin is stuck below 30%, so the unusual shareholder structure is a one-off chance to take control of a strategic Italian asset that rivals could buy.",
+   "answer": "The opportunity is real, but the facts show no synergy that pays a premium, and control would cost Ferrari its margin profile and its neutrality in F1. A contract and a small stake keep most of the option value, so the recommendation holds."
+  },
+  "recommendation": {
+   "action": "Walk away from a full acquisition. Partner through an expanded supply and development agreement, and keep a minority stake open with Camfin as a possible fallback.",
+   "conditions": "This changes if a sourced synergy model shows the deal is accretive at the walk-away price, if Camfin offers control on those terms, or if a third-party buyer threatens Ferrari's supply.",
+   "next_steps": [
+    "Commission a sourced synergy and margin-dilution model, using Pirelli's High Value share and Ferrari's revenue share from its filings.",
+    "Open talks with Camfin and Pirelli on a long-term co-development and priority-supply agreement.",
+    "Take legal advice on golden power and antitrust approval for any stake, including a 5-10% threshold.",
+    "Verify the share count, euro prices and placement price against Pirelli's filings, and gather peer multiples and precedent transactions.",
+    "Return to the board in Q1 2027 with a price ceiling and a financing plan that protects the buyback."
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "argument 3 (\"The price already looks full: Sinochem's placement at about \u20ac6.5 per share (F58) sits abov\") is a fact, not an insight: say why or so what",
+   "argument 5 (\"Ferrari's capital is better spent on its own plan: the \u20ac3.5bn buyback and the Luce launch \") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought is not backed by a number it can defend. It says a 'likely multiple-times-larger capital outlay' but never states the Ferrari market cap or enterprise value to compare against the roughly \u20ac7.1bn derived Pirelli equity value, so 'multiple-times-larger' is asserted. The only sourced figure, the 16.0% margin, has no Ferrari margin beside it, so the dilution claim has no comparison.",
+    "Argument 1 concedes its own core claim: 'the size of the dilution is research needed.' The headline reason to walk away (multiple dilution) is therefore an assertion. The one number (16.0%) is a Pirelli figure with no Ferrari figure to set it against. Margin, multiple and EPS effect, which the request asks for explicitly, are never computed.",
+    "The valuation rests on an unreliable base. Equity value of about \u20ac7.1bn is 6.5 x 1,088.5m shares, where the share count (F47) is flagged as an aggregator figure and the price is quoted in dollars for a euro listing. The brief forbids aggregator sources, and the \u20ac6.5 placement price is mixed with a \u20ac6.26 close and a \u20ac5.55-6.98 range of uncertain currency. The '14 times earnings' multiple inherits these errors. The standalone valuation does not reconcile, since there is no DCF, no peer multiples and no precedent transactions.",
+    "Required content is missing or deferred. There are no real comparables or precedent tyre or auto-supplier deals, no sourced control premium (the walk-away price is simply 'at or near the placement level'), no financing mix, and no EPS or leverage effect. Argument 5 says debt or shares would be needed but gives no net debt or pro forma leverage. Synergy is dismissed as 'none in the facts' rather than tested, so the question of whether any synergy pays for the deal goes unanswered."
+   ],
+   "change": "Rebuild the governing thought around a sourced number: put Ferrari's market cap, EBIT margin and multiple (from Ferrari's filings) next to Pirelli's filing-based equity value, using a verified share count and euro price. Compute an illustrative premium and walk-away price, funding mix, EPS and leverage effect, so that 'walk away and partner' follows from the arithmetic and not from assertion."
+  }
+ }
+}

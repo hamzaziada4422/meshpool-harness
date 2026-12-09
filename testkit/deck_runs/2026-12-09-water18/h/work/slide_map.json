@@ -1,0 +1,829 @@
+[
+ {
+  "slide": 1,
+  "title": "The water cycle: 2.5% of Earth's water is fresh, and warming",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "The water cycle: 2.5% of Earth's water is fresh, and warming"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "December 2026"
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": "In this deck"
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "1  Where Earth's water is: 2.5% fresh, 1.2% of that surface "
+   }
+  ]
+ },
+ {
+  "slide": 2,
+  "title": "Plan for floods and dry spells: warming loads the water cycl",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Plan for floods and dry spells: warming loads the water cycl"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: IPCC AR6 WGI Chapter 8; NOAA, 'The water cycle'; NAS"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "2"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "~7% vs 1-3%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "air moisture capacity against mean rainfall\ngain per 1\u00b0C of "
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "2.5%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "of all water is fresh\nbase: all water on Earth"
+   },
+   {
+    "id": 13,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "So what: the answer is to plan for variability, not a unifor"
+   }
+  ]
+ },
+ {
+  "slide": 3,
+  "title": "Only 2.5% of Earth's water is fresh, and just 1.2% of that f",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Only 2.5% of Earth's water is fresh, and just 1.2% of that f"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: USGS Water Science School, 'Where is Earth's Water?'"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "3"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "96.5%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "oceans\nshare of all water"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "2.5%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "fresh water\nshare of all water"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "0.9%"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "other saline water\nshare of all water"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "Share of freshwater, % (base: freshwater)"
+   },
+   {
+    "id": 18,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": "0.03%"
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "of all water is surface and other fresh water\nderived: 2.5% "
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": "Bases differ: cards are shares of all water, bars shares of "
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "text",
+    "text": "Rivers are 0.49% of surface freshwater, a share of a share"
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "text",
+    "text": "Scarcity is about access, so the cycle that refills the surf"
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": "So what: nearly all fresh water is ice or underground, so th"
+   }
+  ]
+ },
+ {
+  "slide": 4,
+  "title": "The atmosphere is a fast conveyor, not a store: a thousandth",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "The atmosphere is a fast conveyor, not a store: a thousandth"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: NASA Earth Observatory, 'The Water Cycle' (2010); sc"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "4"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "0.001%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "of all water is vapour\nbase: all water on Earth"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "8-10 days"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "global mean residence time of air moisture\nresearch confirms"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "~90%"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "of atmospheric moisture is evaporated\nfrom oceans, seas, lak"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": "Residence time of water, years"
+   },
+   {
+    "id": 18,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Air water turns over in 8-10 days; wetlands take about 5 yea"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 25,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": "That is about 200 times slower for wetlands and 700 times fo"
+   },
+   {
+    "id": 27,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 29,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 30,
+    "kind": "text",
+    "text": "Plants supply most of the remaining 10% of atmospheric moist"
+   },
+   {
+    "id": 31,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 32,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 33,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 34,
+    "kind": "text",
+    "text": "How much plant cover changes rainfall is not yet quantified"
+   },
+   {
+    "id": 35,
+    "kind": "text",
+    "text": "So what: rain is replaced within days, so the sky passes on "
+   }
+  ]
+ },
+ {
+  "slide": 5,
+  "title": "The water cycle is a network of at least six linked processe",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "The water cycle is a network of at least six linked processe"
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: NOAA, 'The water cycle'; 360library, 'Common Misconc"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "5"
+   },
+   {
+    "id": 5,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 8,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "shape",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "1  Oceans and lakes\n96.5% of all water is ocean"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "2  Evaporation\nWater becomes vapour"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": "3  Condensation\nVapour forms clouds"
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "4  Precipitation\nRain or snow"
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "5  Runoff and infiltration\nOver land and into soil"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "6  Rivers and groundwater flow\nWater returns to the sea"
+   },
+   {
+    "id": 17,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "Myth: only evaporation and condensation; reality: plants and"
+   },
+   {
+    "id": 21,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 23,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 24,
+    "kind": "text",
+    "text": "Runoff feeds the oceans; sea level rose about 17 cm in the t"
+   },
+   {
+    "id": 25,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 26,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 27,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 28,
+    "kind": "text",
+    "text": "Each process stores, delays or moves water"
+   },
+   {
+    "id": 29,
+    "kind": "text",
+    "text": "So what: the routes are linked, but how far land cover chang"
+   }
+  ]
+ },
+ {
+  "slide": 6,
+  "title": "Air holds about 7% more moisture per \u00b0C but mean rain rises ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Air holds about 7% more moisture per \u00b0C but mean rain rises "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: IPCC AR6 WGI Chapter 8 (about 7% per \u00b0C moisture cap"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "6"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": "Increase per 1\u00b0C of warming, %"
+   },
+   {
+    "id": 6,
+    "kind": "chart",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "What it means"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 9,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": "Daily precipitation is expected to rise close to the 7% per "
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 13,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": "Mean rain rises only 1-3% per \u00b0C, so expect redistribution, "
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 17,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": "Climate change already alters the location, frequency and se"
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 21,
+    "kind": "picture",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "Heavy rain and dryness indices rise less at 1.5\u00b0C than at 2\u00b0"
+   },
+   {
+    "id": 23,
+    "kind": "text",
+    "text": "So what: the gap between 7% and 1-3% is why the change arriv"
+   }
+  ]
+ },
+ {
+  "slide": 7,
+  "title": "Plan for floods and dry spells: warmer air delivers rain in ",
+  "shapes": [
+   {
+    "id": 2,
+    "kind": "text",
+    "text": "Plan for floods and dry spells: warmer air delivers rain in "
+   },
+   {
+    "id": 3,
+    "kind": "text",
+    "text": "Source: IPCC AR6 WGI Chapter 8 (moisture, precipitation, gro"
+   },
+   {
+    "id": 4,
+    "kind": "text",
+    "text": "7"
+   },
+   {
+    "id": 5,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 6,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 7,
+    "kind": "text",
+    "text": "+7%"
+   },
+   {
+    "id": 8,
+    "kind": "text",
+    "text": "moisture capacity per \u00b0C\nair, near surface"
+   },
+   {
+    "id": 9,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 10,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 11,
+    "kind": "text",
+    "text": "+1-3%"
+   },
+   {
+    "id": 12,
+    "kind": "text",
+    "text": "global mean rain per \u00b0C\nglobal mean"
+   },
+   {
+    "id": 13,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 14,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 15,
+    "kind": "text",
+    "text": "2 bn"
+   },
+   {
+    "id": 16,
+    "kind": "text",
+    "text": "people lack safe drinking water\nWorld Bank Atlas"
+   },
+   {
+    "id": 17,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 18,
+    "kind": "text",
+    "text": ""
+   },
+   {
+    "id": 19,
+    "kind": "text",
+    "text": "100-300 km3"
+   },
+   {
+    "id": 20,
+    "kind": "text",
+    "text": "groundwater depleted a year\nestimate, wide uncertainty"
+   },
+   {
+    "id": 21,
+    "kind": "table",
+    "text": ""
+   },
+   {
+    "id": 22,
+    "kind": "text",
+    "text": "So what: mean rain barely moves, so the risk is variability;"
+   }
+  ]
+ }
+]
