@@ -60,3 +60,26 @@ def test_icons_are_native_vectors_by_default_and_pictures_are_allowed(tmp_path):
     q = tmp_path / "b.pptx"
     prs.save(str(q))
     assert not [f for f in LC.findings(q) if "picture" in f[1]]      # pictures are allowed (Hamza, 9 Dec): nothing flags them
+
+
+def test_every_bar_is_named_a_repeated_chart_and_an_orphan_note_figure_are_found(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    prs = K.new_prs()
+    K.cover(prs, "T", "S")
+    cats = [f"Event {i}" for i in range(12)]
+    for n in (2, 3):
+        sl = K.frame(prs, "A page about event attendance that says something definite about the year", "Source: x", n, n)
+        K.chart(sl, 0.6, 1.5, 7, 4, cats, [("Attendees", list(range(10, 22)))])
+    prs.slides[2].notes_slide.notes_text_frame.text = "Mention the 183 who came."
+    p = tmp_path / "c.pptx"
+    prs.save(str(p))
+    import zipfile
+    xml = zipfile.ZipFile(p).read("ppt/charts/chart1.xml").decode() if "ppt/charts/chart1.xml" in zipfile.ZipFile(p).namelist() else \
+        "".join(zipfile.ZipFile(p).read(n).decode() for n in zipfile.ZipFile(p).namelist() if n.startswith("ppt/charts/chart"))
+    assert 'tickLblSkip val="1"' in xml
+    got = [t for _, t in LC.findings(p)]
+    assert any("same data" in t for t in got) and any("the 183" in t for t in got)

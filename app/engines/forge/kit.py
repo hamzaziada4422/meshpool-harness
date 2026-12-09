@@ -124,6 +124,16 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
     if maxv: va.maximum_scale=maxv
     va.minimum_scale=0
     ca=ch.category_axis; ca.tick_labels.font.size=Pt(fsize); ca.format.line.color.rgb=MG
+    try:                                           # every category is named: never let the renderer skip every second label
+        ax=ca._element
+        for tag in ("c:tickLblSkip","c:tickMarkSkip"):
+            for old in ax.findall(qn(tag)): ax.remove(old)
+        skip=etree.SubElement(ax, qn("c:tickLblSkip")); skip.set("val","1")
+        nol=ax.find(qn("c:noMultiLvlLbl"))
+        if nol is not None: nol.addprevious(skip)
+        if len(cats)>6 and not horizontal:
+            ca.tick_labels.font.size=Pt(max(8,fsize-2 if len(cats)<=10 else fsize-3))
+    except Exception: pass
     ca.has_major_gridlines=False
     pl=ch.plots[0]; pl.gap_width=gap
     if stacked: pl.overlap=100

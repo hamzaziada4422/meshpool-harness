@@ -64,6 +64,31 @@ def findings(path) -> list[tuple[int, str]]:
         return out
     mixes: list = []
     icon_last: dict = {}
+    seen_charts: dict = {}
+    for n, sl in enumerate(prs.slides, 1):                # the same chart data on two pages is one exhibit shown twice
+        for sh in sl.shapes:
+            if getattr(sh, "has_chart", False) and sh.has_chart:
+                try:
+                    ch = sh.chart
+                    key = (tuple(str(c) for c in ch.plots[0].categories),
+                           tuple((tuple(round(v or 0, 4) for v in s.values)) for s in ch.plots[0].series))
+                except Exception:  # noqa: BLE001
+                    continue
+                if key in seen_charts and seen_charts[key] != n:
+                    out.append((n, f"this chart shows the same data as the chart on page {seen_charts[key]}: show a different exhibit here (another cut of the data, a table or a library visual)"))
+                seen_charts.setdefault(key, n)
+    # a note may not cite a number the slides do not carry ("the 183")
+    import re as _re
+    for n, sl in enumerate(prs.slides, 1):
+        if not sl.has_notes_slide:
+            continue
+        note = sl.notes_slide.notes_text_frame.text if sl.notes_slide.notes_text_frame is not None else ""
+        body = " ".join(_text_of(s) or "" for s in _shapes(sl))
+        allt = " ".join(" ".join(_text_of(s) or "" for s in _shapes(x)) for x in prs.slides)
+        for m in _re.finditer(r"\bthe (\d[\d,.]*)\b", note):
+            v = m.group(1).rstrip(".,")
+            if len(v) > 1 and v not in allt:
+                out.append((n, f"the speaker note cites 'the {v}', which appears nowhere on the slides: state what it counts, with its source, or remove it"))
     for n, sl in enumerate(prs.slides, 1):
         if n == 1:
             continue
