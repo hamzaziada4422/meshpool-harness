@@ -1879,7 +1879,12 @@ def verify_numbers(answer: str, ledger: str = "", _leds: list | None = None) -> 
     ev = []
     for led in leds:
         for f in led["sources"]:
-            ev += [(v, f) for v, _, _ in _numbers(f["passage"] + " " + f.get("title", ""))]
+            txt = f["passage"] + " " + f.get("title", "")
+            heading = {_SCALE[u.rstrip("s")] for u in re.findall(r"\b(crores?|lakhs?|millions?|billions?|thousands?)\b", txt.lower())}
+            for v, _, unit in _numbers(txt):
+                ev.append((v, f))
+                if not unit and abs(v) >= 1000:          # a bare table cell takes the unit of its heading (Rs crore, millions)
+                    ev += [(v * h, f) for h in heading if h > 1]
     bad, ok = [], 0
     for v, raw, unit in _numbers(answer):
         decimals = len(raw.split(".")[1]) if "." in raw else 0

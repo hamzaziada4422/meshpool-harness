@@ -551,3 +551,15 @@ def test_a_page_about_another_company_of_the_group_is_skipped():
 def test_accents_and_hyphens_do_not_make_a_page_look_like_another_company():
     assert not W._is_other_entity("Nestle 2023 sales in CHF", "Nestlé annual review", "https://nestle.com/x", "Nestlé S.A. sales")
     assert not W._is_other_entity("Tata Motors revenue fiscal 2024", "", "https://x.com/tata-motors-results", "")
+
+
+def test_the_figure_check_reads_a_bare_table_cell_in_the_unit_of_its_heading():
+    src = {"sources": [{"passage": "Consolidated, Rs crore. Revenue from operations 73,303.08 65,757.33 437,927.77 345,966.97",
+                        "title": "", "url": "u", "at": "", "sha": "", "pages": ""}]}
+    ok = lambda a: W.verify_numbers(a, _leds=[src])  # noqa: E731
+    assert ok("Revenue was INR 4.38 lakh crore.").startswith("All 1")
+    assert ok("Revenue was Rs 4,37,928 crore.").startswith("All 1")
+    assert ok("Revenue was INR 4.379 trillion.").startswith("All 1")
+    assert "NOT found" in ok("Revenue was INR 9.9 lakh crore.")
+    plain = {"sources": [{"passage": "Revenue from operations 437,927.77", "title": "", "url": "u", "at": "", "sha": "", "pages": ""}]}
+    assert "NOT found" in W.verify_numbers("Revenue was INR 4.38 lakh crore.", _leds=[plain])   # no unit in the source: no leap of scale
