@@ -360,6 +360,51 @@ class _Ctx:
     notes_top = None
 
 
+def _tidy_placed(sl, before, box) -> bool:
+    """After a library layout is drawn: False (so the caller removes it and walks on) when it spills out of its box by more than
+    4% or covers under 35% of it; else every fill and line is recoloured to the deck palette by role, so a component keeps its
+    shape but never its source colours (purple, green, beige on one page)."""
+    import colorsys
+    from pptx.util import Emu
+    new = list(sl.shapes)[before:]
+    if not new:
+        return False
+    x0 = min(sh.left for sh in new) / 914400; y0 = min(sh.top for sh in new) / 914400
+    x1 = max(sh.left + sh.width for sh in new) / 914400; y1 = max(sh.top + sh.height for sh in new) / 914400
+    bx, by, bw, bh = box
+    pad = 0.04
+    if x0 < bx - pad * bw or y0 < by - pad * bh or x1 > bx + bw * (1 + pad) or y1 > by + bh * (1 + pad):
+        return False
+    if (x1 - x0) * (y1 - y0) < 0.35 * bw * bh:
+        return False
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+    def role(hexv):
+        r, g, b = (int(hexv[i:i + 2], 16) / 255 for i in (0, 2, 4))
+        h, l, sat = colorsys.rgb_to_hls(r, g, b)
+        if l > 0.9:
+            return None                       # white and near-white stay
+        if sat < 0.18:
+            return LG if l > 0.75 else (MG if l > 0.55 else GREY)
+        if l < 0.3:
+            return NAVY
+        if 0.05 < h < 0.14:
+            return ACC                        # orange stays the accent
+        return NAVY if l < 0.45 else BLUEG
+    roles = {"accent1": NAVY, "accent2": ACC, "accent3": BLUEG, "accent4": MG, "accent5": GREY, "accent6": BLUEG, "tx2": NAVY, "bg2": LG}
+    for sh in new:
+        for el in list(sh._element.iter(A + "schemeClr")):      # the source deck's theme colours: fixed to the deck's palette
+            c = roles.get(el.get("val"))
+            if c is not None:
+                el.tag = A + "srgbClr"
+                el.set("val", str(c))
+        for el in sh._element.iter(A + "srgbClr"):
+            c = role(el.get("val", "000000"))
+            if c is not None:
+                el.set("val", str(c))
+    return True
+
+
 def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
     """Library layout for these items; when none fits, the same items shortened (heading to 3 words, detail to 9) are tried
     before giving up, so a strict slot size does not push the page back to hand-drawn shapes."""
@@ -408,7 +453,7 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
             slots = {str(k): v["text"] for k, v in got["slots"].items()}
             before = len(sl.shapes)
             try:
-                if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1):
+                if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1) and _tidy_placed(sl, before, box):
                     USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
                     return row["id"]
             except Exception:                   # one layout that cannot be drawn must not end the walk
