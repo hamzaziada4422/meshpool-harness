@@ -344,7 +344,7 @@ def test_the_invented_material_check_flags_daniels_deck(r2_deck):
     assert 2 not in got and 5 not in got, got        # figures straight from the report pass
 
 
-def test_a_next_step_the_sources_name_no_owner_for_says_so(tmp_path):
+def test_a_next_step_the_sources_name_no_owner_for_leaves_the_cell_blank(tmp_path):
     from engines.forge.render import render
     from engines.forge.grounded import ground
     s = {"archetype": "closing", "title": "Approve one pilot line today",
@@ -361,7 +361,8 @@ def test_a_next_step_the_sources_name_no_owner_for_says_so(tmp_path):
     render(slides, str(out), fix_labels=False)
     sl = Presentation(str(out)).slides[0]
     when = {sh.name: sh.text_frame.text for sh in sl.shapes if sh.name.startswith("When")}
-    assert when == {"When1": "COO", "When2": "Owner to confirm", "When3": "Owner to confirm"}, when
+    assert when.get("When1") == "COO" and not when.get("When2") and not when.get("When3"), when     # blank, no placeholder
+    assert "to confirm" not in " ".join(sh.text_frame.text.lower() for sh in sl.shapes if sh.has_text_frame)
     assert "Owner" in [sh.text_frame.text for sh in sl.shapes if sh.name.startswith("role_subtitle_Head")]
 
 
