@@ -1,0 +1,1072 @@
+[
+ {
+  "id": "F1",
+  "text": "Here's a list of everything our student association (MADS) ran this year. I need to present to the department on what's working and what we should change next year. Build a short executive deck (6\u20138 slides) with a clear storyline: lead with the answer, back it with the attendance data, group the events in a way that shows a pattern, and end with recommendations. Use charts where the numbers support it. The attached PowerPoint is just a template: follow its design (colours, fonts, layouts, title style, page furniture), but none of its content. It has nothing to do with the association or its topic."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Report1_reconstructed.docx ---"
+ },
+ {
+  "id": "F4",
+  "text": "# Report1_reconstructed.docx"
+ },
+ {
+  "id": "F5",
+  "text": "## MADS events report 2026"
+ },
+ {
+  "id": "F6",
+  "text": "| Finomics | Flagship finance and economics conference with outside speakers | 200+ | Partner-hosted | Internal newsletter only |"
+ },
+ {
+  "id": "F7",
+  "text": "| Mathematics of Music seminar | Seminar on the mathematics of rhythm and harmony, slightly over room capacity | 93 | Partner-hosted (School of Music) | Internal newsletter only |"
+ },
+ {
+  "id": "F8",
+  "text": "| Research Competition sign-ups | Student research competition; sign-ups only, submissions not yet counted | 85 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F9",
+  "text": "| Industry Talk #2 | Second industry talk with an outside speaker | 70 | Outside speaker | Internal newsletter only |"
+ },
+ {
+  "id": "F10",
+  "text": "| Industry Talk #1 | First industry talk, no formal collaboration | 60 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F11",
+  "text": "| Curve Stitching Workshop | Hands-on workshop, room capped at 50 and full | 50 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F12",
+  "text": "| Alumni Dinner | Networking dinner with alumni | 50 | Partner-hosted (Alumni Engagement) | Internal newsletter only |"
+ },
+ {
+  "id": "F13",
+  "text": "| Actuarial Case Competition finals | Case competition final round | 40 | Partner-hosted (SOA) | External coverage |"
+ },
+ {
+  "id": "F14",
+  "text": "| GAP Workshop | Niche workshop, room capped at 40 and full | 40 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F15",
+  "text": "| MADS Orientation | Start-of-year orientation for new members | 40 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F16",
+  "text": "| Board Game Night #1 | Social night, first edition | 35 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F17",
+  "text": "| CineMADS | Film night | 25 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F18",
+  "text": "| MADS Study Cafe | Informal study session, no cap | 20 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F19",
+  "text": "| Board Game Night #2 | Social night, second edition, same format | 15 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F20",
+  "text": "0 slides"
+ },
+ {
+  "id": "F21",
+  "text": "From left to right, m=12,\u200530,\u2005100m=12,\\>30,\\>100. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p4",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F22",
+  "text": "Mary Everest Boole experimented in this same way almost 200 years ago. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p4",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F23",
+  "text": "For mm evenly spaced points around the circle labeled 00 through m\u22121m-1, connect pp to a\u200bpmodmap\\mod m with a directed chord. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p6",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F24",
+  "text": "An mm-sampling of \ud835\udcab\u2061(\u03b1,\u03b2)\\mathcal{P}(\\alpha,\\beta) is the finite set of chords for t=0,1m,2m,\u2026,m\u22121mt=0,\\frac{1}{m},\\frac{2}{m},\\dots,\\frac{m-1}{m}. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p33",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F25",
+  "text": "The blue lines depict y=32\u200bxy=\\frac{3}{2}x which corresponds with \ud835\udcab\u2061(2,3)\\mathcal{P}(2,3) and the orange lines depict y=9\u200bxy=9x which corresponds to \ud835\udcab\u2061(1,9)\\mathcal{P}(1,9). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p42",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F26",
+  "text": "If we set a=34a=34, then m=3\u22c534\u22122=100m=3\\cdot 34-2=100. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p74",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F27",
+  "text": "When we increase the sampling by a factor of 3 and plot \ud835\udcae3\u200bm\u200b(1,a)\\mathcal{S}_{3m}(1,a), we get the additional points in the picture. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p80",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F28",
+  "text": "| x=\u03b1t,y=\u03b2t,ory=\u03b2\u03b1xsince \u03b1\u22600x=\\alpha t,\\hskip 10.0pty=\\beta t,\\hskip 10.0pt\\text{or}\\hskip 10.0pty=\\tfrac{\\beta}{\\alpha}x\\hskip 10.0pt\\text{since }\\alpha\\neq 0 (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p82",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F29",
+  "text": "We can realize \ud835\udcaem\u200b(1,a)\\mathcal{S}_{m}(1,a) as a subgroup of \ud835\udcaed\u200bm\u200b(1,a)\\mathcal{S}_{dm}(1,a) generated by the point (dd\u200bm,a\u200bdd\u200bm)=(1m,am)(\\frac{d}{dm},\\frac{ad}{dm})~=~(\\frac{1}{m},\\frac{a}{m}). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p83",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F30",
+  "text": "Figure 16: Let qk=(kd\u200bm,a\u200bkd\u200bm)q_{k}=(\\frac{k}{dm},\\frac{ak}{dm}) and let q0=(1m,am)q_{0}=(\\frac{1}{m},\\frac{a}{m}). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p86",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F31",
+  "text": "Note that d=gcd\u2061(r,b)=gcd\u2061(m,b)d=\\gcd(r,b)=\\gcd(m,b) so we can write m=d\u200bm\u2032m=dm^{\\prime} for m\u2032\u2208\u2124>0m^{\\prime}\\in\\mathbb{Z}^{>0}. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p92",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F32",
+  "text": "https://onlinelibrary.wiley.com/doi/pdf/10.1111/j.1949-8594.1996.tb15852.x (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S5.p108",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F33",
+  "text": "GHG emissions have been converted using Global Warming Potentials from the sixth IPCC assessment report (AR6 GWP) (Forster, 2021[3]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p9",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F34",
+  "text": "Physical targets are adjusted to AR6 GWP by multiplying the original target by the ratio of the total 2023 GHG emissions (AR6) over the GHG emissions within the NDC scope. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p18",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F35",
+  "text": "Emissions for countries without a net-zero target were assumed to be at the same level as 2023, with a range of +/- 10% (e.g. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p19",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F36",
+  "text": "2030, 2035, and 2050 emissions consistent with 1.5\u00b0C and 2\u00b0C increase pathways are sourced from (UNEP, 2024[5]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p22",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F37",
+  "text": "For harmonisation between emissions and targets, all values were converted into AR6 GWP. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p23",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F38",
+  "text": "Nevertheless, the 46 years of historical data combined with 86 years of forward-looking projections offer the basis for a long-term analysis of climate change, highlighting the exposure of populations, croplands, forests, and urban areas to climate-related hazards. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p26",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F39",
+  "text": "The 97 jurisdictions account for around 81% of global GHG emissions including LULUCF. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p30",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F40",
+  "text": "It covers all OECD countries except the United States, all G20 countries and all countries that account for more than 1% of global GHG emissions. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p30",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F41",
+  "text": "The 87 climate actions and policies cover around 90% of policies listed in the latest IPCC report (IPCC, 2022[9]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p32",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F42",
+  "text": "This concerns 18% (16 of 87) of the policies captured by the CAPMF. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S6.p33",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F43",
+  "text": "The CAPMF tracks 56 climate actions and policies, which cover 75% of policies listed in the 2022 IPCC report, from 1990-2022 for 50 countries and the European Union. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17; https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html)",
+  "passage": "S7.p20",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17",
+  "url": "https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F44",
+  "text": "These countries are jointly responsible for over 63% of global GHG emissions. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17; https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html)",
+  "passage": "S7.p20",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17",
+  "url": "https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F45",
+  "text": "However, the two databases had varying thresholds for extensive disasters (low-intensity, high\u2011frequency), responsible for the majority of economic losses from disasters (68.5% between 2005\u20112017) and therefore extensive disasters were sometimes included in one database but not the other (UNDRR, 2019[136]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17; https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html)",
+  "passage": "S7.p31",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2023, 2023-11-17",
+  "url": "https://www.oecd.org/en/publications/the-climate-action-monitor-2023_60e338a2-en/full-report/component-9.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F46",
+  "text": "Over 40% of SDG indicators in OECD countries rely on outdated data, hampering real-time responses in key areas such as climate action (SDG 13), social equity (SDGs 5 and 10), and biodiversity (SDG 15). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p3",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F47",
+  "text": "For example, over 30% of targets in the Planet dimension lack sufficient data for either distance-to-target or trend analysis. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p6",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F48",
+  "text": "In 2017, OECD countries could assess just 57% of all SDG targets on average with wide variation across Goals and countries, and below 40% coverage in many cases. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p10",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F49",
+  "text": "Today, data coverage reaches 85% or more of SDG targets in some areas. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p10",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F50",
+  "text": "Over 20% of targets under key Goals such as gender equality (SDG 5), climate action (SDG 13), sustainable cities (SDG 11), and peace and justice (SDG 16) still lack sufficient data. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p18",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F51",
+  "text": "More than 30% of SDG indicators remain unmeasurable in several countries (Figure 2). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p19",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F52",
+  "text": "Countries like the UK, France, and Finland report on over 85% of SDG targets, whereas others (e.g. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p22",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F53",
+  "text": "Israel, Chile, and Colombia) fall below 75%. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p22",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F54",
+  "text": "In most OECD countries, over 40% of SDG data points are more than three years old, especially for environmental and agricultural Goals (Figure 3). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p23",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F55",
+  "text": "In total, 80 OECD data series were added to the 912 UN series, representing up to 33% of the data used for measuring SDG target distances depending on the Goal (Box 2). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p43",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F56",
+  "text": "After weighting for each target and indicator, these additional OECD data series represent between 4% and 33% of the total data, depending on the Goal (indicated by dark blue in Figure 5). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html)",
+  "passage": "S8.p47",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/2025/09/mind-the-sdg-data-gaps_5d197e96/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F57",
+  "text": "To close this gap, we have assembled a novel data set, encapsulating approximately 9 million print and online articles published in nine major and diverse newspapers in Germany over the course of the last three decades. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p11",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F58",
+  "text": "36% of the Germans inform themselves about the topic at least once per week via daily print newspapers. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p11",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F59",
+  "text": "39% use online news platforms like Google News, which cover news articles from multiple journalistic news media companies27. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p12",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F60",
+  "text": "In the context of the average weekly climate change coverage across the whole observation period, 1.56%, COPs increase climate change coverage by about 51% on average in the week of the conference start. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p19",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F61",
+  "text": "For example, assuming that climate change coverage is 1.56% (the average value across the whole time period), an increase of 0.4\u2009p.p. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p23",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F62",
+  "text": "corresponds to 26% more coverage of climate change. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p23",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F63",
+  "text": "Green shaded areas (a\u2013c) denote the 95% confidence intervals with standard errors clustered at the newspaper outlet-month interaction level. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p24",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F64",
+  "text": "Green and blue shaded areas indicate the 95% confidence intervals, with standard errors clustered at the newspaper outlet-month interaction level. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p30",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F65",
+  "text": "The 95% confidence intervals of the estimates are shown as bars. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p31",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F66",
+  "text": "The 95% confidence intervals of the estimates are shown as bars, with standard errors clustered at the newspaper outlet-month interaction level. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p35",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F67",
+  "text": "Instead, we aim to examine the coverage provided by newspaper outlets that cumulatively reach well over 12 million people, a substantial portion of newspaper consumers34. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p49",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F68",
+  "text": "Collectively, these nine newspapers have a readership exceeding 12 million people34. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p55",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F69",
+  "text": "articles that are at least 95% identical (Supplementary Note 2.9). (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p56",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F70",
+  "text": "One example is the flooding in Western Germany in 2021, which resulted from heavy rainfall that was made up to 19% more intense because of climate change41, devastating entire villages and regions42. (Source: nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germ, 2024-05-23; https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported)",
+  "passage": "S14.p68",
+  "source": "nature.com, Climate summits and protests have a strong impact on climate change media coverage in Germany - Communications Earth & Environment, 2024-05-23",
+  "url": "https://www.nature.com/articles/s43247-024-01434-3?code=6670b87e-1fa2-40ce-b14d-5fdb65d62bc7&error=cookies_not_supported",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F71",
+  "text": "Using 135 million news articles from 466 sources in 123 countries since 2016, we estimated cross-border reporting changes after disasters. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p8",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F72",
+  "text": "Our dataset includes 466 sources from 123 countries, amounting to over 135 million articles indexed since 2016. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p19",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F73",
+  "text": "The error bars show two-sided 95% CIs for the mean. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p23",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F74",
+  "text": "For inference, we tested whether each hazard-specific mean differs from zero using two-sided one-sample t-tests (null: E[\u03b2^]=0) and report 95% CIs and Cohen\u2019s d. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p23",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F75",
+  "text": "The solid lines are origin-constrained ordinary least squares fits, y = \u03b2x, estimated separately by hazard; the associated tests are two-sided t-tests of H0: \u03b2 = 0 with 95% CIs. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p24",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F76",
+  "text": "Hazard-wise slope P values are Holm-adjusted as a multiple-comparison family; exact slope estimates, standard errors, td.f., Holm-adjusted P values and 95% CIs are reported in Supplementary Table 1. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p24",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F77",
+  "text": "The solid curve is a LOESS smoother summarizing the conditional mean relationship; the shaded ribbon shows the associated two-sided 95% CI for the LOESS fit. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p26",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F78",
+  "text": "Formal bin-to-bin contrasts referenced in the text are based on two-sided Welch t-tests of differences in mean \u03b2^ between prespecified fatality categories, with Holm\u2013Bonferroni adjustment within the family of contrasts; exact td.f., adjusted P values and 95% CIs are reported in the Results. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p26",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F79",
+  "text": "The mean gradient across reporting countries was assessed using a two-sided one-sample t-test and is reported with td.f., exact P value, Cohen\u2019s d and 95% CI in the Results. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p27",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F80",
+  "text": "The points denote coefficient estimates; the horizontal error bars denote two-sided 95% CIs computed as estimate \u00b1 1.96\u2009s.e. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p31",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F81",
+  "text": "In contrast, the increase in coverage for droughts is not statistically significant (\u03b2\u2009=\u20090.0001; t7256 = 0.06; P = 0.952; d = 0.001; 95% CI, (\u22120.0036, 0.0039)). (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p36",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F82",
+  "text": "1a shows that they are also among the disasters with the largest estimated cross-border reporting increases (\u03b2\u2009=\u20090.0531; t245 = 5.75; P < 0.001; d = 0.367; 95% CI, (0.0349, 0.0713)), second only to earthquakes in point estimate. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p37",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F83",
+  "text": "The disaster-type rankings are highly similar across subsamples (Spearman \u03c1 = 0.933; P < 0.001; 95% CI, (0.708, 0.986); n = 9 hazards). (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p39",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F84",
+  "text": "Supplementary Table 1 reports the full no-intercept regression statistics for each hazard, including slope estimates, standard errors, t statistics, Holm-adjusted P values, 95% CIs and R2. (Source: pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14; https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/)",
+  "passage": "S15.p39",
+  "source": "pmc.ncbi.nlm.nih.gov, Uneven patterns of cross-border media coverage following natural disasters, 2026-08-14",
+  "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13781769/",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F85",
+  "text": "Using a dataset of 466 news sources from 123 countries, covering 135 million news articles since 2016, we apply an event study framework to measure cross-border media activity following natural disasters. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p3",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F86",
+  "text": "To check the robustness of these findings, Appendix Figure A2 explores a more flexible time window of -7 to +7 days relative to the start date of the natural disaster. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p21",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F87",
+  "text": "When we use only dyadic connectedness measures, the best cross-validated random forest explains about 0.5% of the variation in reporting increases. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p30",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F88",
+  "text": "Using only disaster characteristics\u2014namely, disaster type, number of fatalities, and disaster duration\u2014improves the explained variation to around 12%. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p30",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F89",
+  "text": "Combining both sets of predictors raises the R2R^{2} to about 19%. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p30",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F90",
+  "text": "Each source provides a consistent time series of articles from 2016 to 2023, yielding 134 million articles and allowing cross-country comparisons unaffected by source turnover. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p60",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F91",
+  "text": "Figure A6 tabulates the number of sources by language: about 22% of sources are in English, and the top 10 languages cover 72% of all sources. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p63",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F92",
+  "text": "In our case this dyadic dataset has dimensions 466466 news sources \u00d7\\times 123 countries \u00d78\\times 8 years \u00d7365\\times 365 days = 167,368,560. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p68",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F93",
+  "text": "For our main analysis, we focus on \u03c4=3\\tau=3 days, but we also consider alternative windows, such as \u03c4=7\\tau=7 or \u03c4=1\\tau=1, to examine how quickly reporting spikes and then decays. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p74",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F94",
+  "text": "We also restrict 90% of the \u03b2^i\u200bj\\widehat{\\beta}_{ij} observations to lie within the [\u22121,1][-1,1] range by trimming at the 5th and 95th percentiles. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p132",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F95",
+  "text": "For each natural disaster, ocurring in a country ii we construct a 7 day window around the disaster start and the disaster end date. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p171",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F96",
+  "text": "Panel A documents the average increase in news articles from sources j\u2061(s)j(s) within 3 days after a disaster hit country ii, relative to its news coverage of all other countries. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p172",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F97",
+  "text": "We first draw 100 samples, each containing 50% of the natural disasters recorded in EM-DAT. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p183",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F98",
+  "text": "We take the empirical distributions of the point estimates across the approaches to construct 95% confidence intervals around quantities such as the average increase in media reporting by disaster type. (Source: arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24; https://arxiv.org/html/2501.07615v1)",
+  "passage": "S16.p187",
+  "source": "arxiv.org, Social and Genetic Ties Drive Skewed Cross-Border Media Coverage of Disasters, 2026-08-24",
+  "url": "https://arxiv.org/html/2501.07615v1",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F99",
+  "text": "Over 40% of SDG indicators in OECD countries rely (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p2",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F100",
+  "text": "2017, OECD countries could assess just 57% of all SDG targets on average with wide variation across (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p7",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F101",
+  "text": "Goals and countries, and below 40% coverage in many cases. (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p7",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F102",
+  "text": "Over 20% of targets under key Goals such (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p14",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F103",
+  "text": "Countries like the UK, France, and Finland report on over 85% of (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p17",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F104",
+  "text": "In most OECD countries, over 40% of SDG data points are more than three years old, (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p18",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F105",
+  "text": "added to the 912 UN series, representing up to 33% of the data used for measuring SDG target distances (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p33",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F106",
+  "text": "indicator, these additional OECD data series represent between 4% and 33% of the total data, depending (Source: oecd.org, 9aff09e2-en.pdf, 2025-09-09; https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf)",
+  "passage": "S17.p35",
+  "source": "oecd.org, 9aff09e2-en.pdf, 2025-09-09",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2025/09/mind-the-sdg-data-gaps_5d197e96/9aff09e2-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F107",
+  "text": "Approximately 78% of NSOs have explicitly incorporated references (Source: unstats.un.org, bg-3d-report_of_the_10-year_review_on_the_use_of_big_data_and_data_science_for_official_st, 2024-01-29; https://unstats.un.org/UNSDWebsite/statcom/session_55/documents/BG-3d-Report_of_the_10-year_review_on_the_use_of_Big_Data_and_Data_Science_for_Official_Statistics-E.pdf)",
+  "passage": "S18.p18",
+  "source": "unstats.un.org, bg-3d-report_of_the_10-year_review_on_the_use_of_big_data_and_data_science_for_official_statistics-e.pdf, 2024-01-29",
+  "url": "https://unstats.un.org/UNSDWebsite/statcom/session_55/documents/BG-3d-Report_of_the_10-year_review_on_the_use_of_Big_Data_and_Data_Science_for_Official_Statistics-E.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F108",
+  "text": "changes are anticipated in the next 3-5 years, with some already formulating roadmaps and strategic (Source: unstats.un.org, bg-3d-report_of_the_10-year_review_on_the_use_of_big_data_and_data_science_for_official_st, 2024-01-29; https://unstats.un.org/UNSDWebsite/statcom/session_55/documents/BG-3d-Report_of_the_10-year_review_on_the_use_of_Big_Data_and_Data_Science_for_Official_Statistics-E.pdf)",
+  "passage": "S18.p32",
+  "source": "unstats.un.org, bg-3d-report_of_the_10-year_review_on_the_use_of_big_data_and_data_science_for_official_statistics-e.pdf, 2024-01-29",
+  "url": "https://unstats.un.org/UNSDWebsite/statcom/session_55/documents/BG-3d-Report_of_the_10-year_review_on_the_use_of_Big_Data_and_Data_Science_for_Official_Statistics-E.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F109",
+  "text": "example is the usage of an ARD dataset for the detection of water surfaces over a time span of 27 years (Source: unstats.un.org, ungwg_satellite_task_team_report_whitecover.pdf, 2018-03-01; https://unstats.un.org/bigdata/task-teams/earth-observation/UNGWG_Satellite_Task_Team_Report_WhiteCover.pdf)",
+  "passage": "S19.p14",
+  "source": "unstats.un.org, ungwg_satellite_task_team_report_whitecover.pdf, 2018-03-01",
+  "url": "https://unstats.un.org/bigdata/task-teams/earth-observation/UNGWG_Satellite_Task_Team_Report_WhiteCover.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F110",
+  "text": "LEO satellites typically fly between 400 and 800 km altitude in an orbit that goes across both poles (Source: unstats.un.org, ungwg_satellite_task_team_report_whitecover.pdf, 2018-03-01; https://unstats.un.org/bigdata/task-teams/earth-observation/UNGWG_Satellite_Task_Team_Report_WhiteCover.pdf)",
+  "passage": "S19.p21",
+  "source": "unstats.un.org, ungwg_satellite_task_team_report_whitecover.pdf, 2018-03-01",
+  "url": "https://unstats.un.org/bigdata/task-teams/earth-observation/UNGWG_Satellite_Task_Team_Report_WhiteCover.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ }
+]

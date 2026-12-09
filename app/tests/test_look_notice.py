@@ -24,3 +24,11 @@ def test_a_template_that_did_not_reach_the_file_is_said(tmp_path):
     assert "NOT used" in E.look_notice({"template": str(t)}, str(o), True)
     assert E.look_notice({"template": str(t)}, str(t), True) == ""
     assert E.look_notice({}, str(o), False) == ""
+
+
+def test_an_attached_deck_called_a_template_is_followed():
+    t = ("The attached PowerPoint is just a template: follow its design (colours, fonts, layouts, title style, page furniture), "
+         "but none of its content. It has nothing to do with the association or its topic.")
+    assert E.asks_for_look(t, ["/x/template.pptx"])
+    assert not E.asks_for_look(t, [])                                   # no deck attached: nothing to follow
+    assert not E.asks_for_look("Summarise the attached deck in five bullets", ["/x/a.pptx"])

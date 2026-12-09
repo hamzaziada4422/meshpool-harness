@@ -20,7 +20,30 @@ BLUEG=RGBColor(0x8A,0x96,0xA8)
 FONT='Calibri'
 
 def new_prs():
+    """A blank 13.333 x 7.5 deck, or the client's own master when KIT_TEMPLATE names a file of that size (its slides removed, its
+    masters, layouts, theme and logo kept) with the client's palette and font from KIT_THEME."""
+    import os, json
+    t=os.environ.get("KIT_TEMPLATE")
+    th=os.environ.get("KIT_THEME")
+    if th:
+        try: set_theme(**json.loads(th))
+        except Exception: pass
+    if t and os.path.isfile(t):
+        try:
+            p=Presentation(t)
+            if abs(p.slide_width-Inches(13.333))<Inches(0.3) and abs(p.slide_height-Inches(7.5))<Inches(0.3):
+                lst=p.slides._sldIdLst
+                for sid in list(lst):
+                    p.part.drop_rel(sid.rId); lst.remove(sid)
+                return p
+        except Exception: pass
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
+
+def _blank(prs):
+    """The layout with the fewest placeholders (the plain blank one in the default deck, the client's emptiest in a master)."""
+    ls=list(prs.slide_layouts)
+    named=[l for l in ls if "blank" in (l.name or "").lower()]
+    return named[0] if named else min(ls, key=lambda l: len(l.placeholders))
 
 def _runs(par, content, size, color, bold):
     if isinstance(content,str): content=[(content,bold)]
@@ -67,7 +90,7 @@ def rect(slide,x,y,w,h,fill,line=None):
     return s
 
 def frame(prs,title,source,page,total):
-    sl=prs.slides.add_slide(prs.slide_layouts[6])
+    sl=prs.slides.add_slide(_blank(prs))
     tb(sl,0.5,0.28,12.33,1.0,title,size=22,bold=True,anchor=MSO_ANCHOR.MIDDLE)
     tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
     tb(sl,12.1,6.95,0.8,0.3,f"{page}",size=10,color=GREY,align=PP_ALIGN.RIGHT)
@@ -141,7 +164,7 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
     for i,s in enumerate(pl.series):
         s.format.fill.solid(); s.format.fill.fore_color.rgb=(colors[i] if colors else NAVY)
         if labels:
-            s.data_labels.show_value=True; s.data_labels.number_format=fmt; s.data_labels.number_format_is_linked=False
+            s.data_labels.show_value=True; s.data_labels.number_format=(f"{fmt};-{fmt};;" if stacked else fmt); s.data_labels.number_format_is_linked=False   # a stacked zero shows no label
             s.data_labels.font.size=Pt(fsize); s.data_labels.font.bold=True
             if not stacked: s.data_labels.position=XL_LABEL_POSITION.OUTSIDE_END
             else:
@@ -629,7 +652,7 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
 
 
 def cover(prs, title, subtitle, footer="", logo=None, sections=None):
-    sl = prs.slides.add_slide(prs.slide_layouts[6])
+    sl = prs.slides.add_slide(_blank(prs))
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
     tb(sl, 0.8, 1.2, 11.6, 1.8, title, size=34, bold=True, color=WHITE, anchor=MSO_ANCHOR.BOTTOM)
     tb(sl, 0.8, 3.3, 11.6, 1.2, subtitle, size=18, color=RGBColor(0xDD, 0xE3, 0xEC))

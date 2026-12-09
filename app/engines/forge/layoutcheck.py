@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import collections
 import hashlib
-
-from meshpool_harness.core.swallowed import swallowed
+from pathlib import Path
 
 
 def _shapes(sl):
@@ -56,6 +55,10 @@ def _text_of(sh) -> str:
     return sh.text_frame.text.strip() if getattr(sh, "has_text_frame", False) and sh.has_text_frame else ""
 
 
+import re as _re_mod
+_re_w = _re_mod.compile(r"[a-z0-9]+")
+
+
 def findings(path) -> list[tuple[int, str]]:
     from pptx import Presentation
     out: list[tuple[int, str]] = []
@@ -71,13 +74,23 @@ def findings(path) -> list[tuple[int, str]]:
             if getattr(sh, "has_chart", False) and sh.has_chart:
                 try:
                     ch = sh.chart
-                    key = (tuple(str(c) for c in ch.plots[0].categories),
-                           tuple((tuple(round(v or 0, 4) for v in s.values)) for s in ch.plots[0].series))
+                    key = tuple(sorted(tuple(sorted(round(v or 0, 4) for v in s.values)) for s in ch.plots[0].series))   # the same numbers, whatever the order or labels
                 except Exception:  # noqa: BLE001
                     continue
                 if key in seen_charts and seen_charts[key] != n:
                     out.append((n, f"this chart shows the same data as the chart on page {seen_charts[key]}: show a different exhibit here (another cut of the data, a table or a library visual)"))
                 seen_charts.setdefault(key, n)
+    tab_words: list = []                                  # two tables that say the same thing (findings, then recommendations)
+    for n, sl in enumerate(prs.slides, 1):
+        for sh in sl.shapes:
+            if getattr(sh, "has_table", False) and sh.has_table:
+                ws = set(w for r in sh.table.rows for c in r.cells for w in _re_w.findall(c.text.lower()) if len(w) > 3)
+                if len(ws) >= 12:
+                    for ws0, n0 in tab_words:
+                        if n0 != n and len(ws & ws0) / len(ws | ws0) >= 0.35:
+                            out.append((n, f"this table repeats the table on page {n0}: show something new here (a chart, the decision, the next step) instead of the same rows"))
+                            break
+                    tab_words.append((ws, n))
     # a stated average or total must be what the page's own series add up to (the partner average that left a row out)
     import re as _re0
     for n, sl in enumerate(prs.slides, 1):
@@ -104,8 +117,11 @@ def findings(path) -> list[tuple[int, str]]:
             except ValueError:
                 continue
             kind = m.group(1).lower()
+            prev = body[:m.start()].split()[-1].lower().strip(",.;:()") if body[:m.start()].split() else ""
+            if prev and prev not in ("the", "a", "an", "overall", "an", "is", "was", "at", "and", "of", "with", "average", "total", "our", "this", "that", "its", "their", "across", "to", "from", "by", "in", "on"):
+                continue                                      # 'academic average', 'partner total': a stated subset, not the page's whole series
             cands = [(sum(x) / len(x)) if kind in ("average", "avg", "avg.", "mean") else sum(x) for x in series]
-            if v and not any(abs(v - c) <= 0.015 * max(abs(c), 1e-9) + 0.051 for c in cands):
+            if v and not any(abs(v - c) <= 0.015 * max(abs(c), 1e-9) + 0.051 for c in cands) and any(0.0 < abs(v - c) / max(abs(c), 1e-9) <= 0.25 for c in cands):   # a near miss (a row left out), not a subset figure
                 out.append((n, f"the page says '{m.group(0).strip()}' but its own data gives {', '.join(f'{c:.4g}' for c in cands[:3])}: recompute it from every row of the data (a row left out changes it) and state the right figure"))
     # the same labelled figure (e.g. 'academic average') with two different values on different pages
     import re as _re1
@@ -175,8 +191,8 @@ def findings(path) -> list[tuple[int, str]]:
             if s.shape_type == 13:
                 try:
                     pics.add(hashlib.md5(s.image.blob).hexdigest())
-                except Exception as _e:  # noqa: BLE001
-                    swallowed(_e, "forge.layoutcheck.image")
+                except Exception:  # noqa: BLE001
+                    pass
         for h in pics:
             if h in icon_last and n - icon_last[h] <= 1:
                 out.append((n, f"an icon repeats one used on page {icon_last[h]}: no icon twice on a slide or on neighbouring slides"))

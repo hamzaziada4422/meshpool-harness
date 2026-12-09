@@ -1,0 +1,1409 @@
+[
+ {
+  "id": "F1",
+  "text": "Here's a list of everything our student association (MADS) ran this year. I need to present to the department on what's working and what we should change next year. Build a short executive deck (6\u20138 slides) with a clear storyline: lead with the answer, back it with the attendance data, group the events in a way that shows a pattern, and end with recommendations. Use charts where the numbers support it. The attached PowerPoint is just a template: follow its design (colours, fonts, layouts, title style, page furniture), but none of its content. It has nothing to do with the association or its topic."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Report1_reconstructed.docx ---"
+ },
+ {
+  "id": "F4",
+  "text": "# Report1_reconstructed.docx"
+ },
+ {
+  "id": "F5",
+  "text": "## MADS events report 2026"
+ },
+ {
+  "id": "F6",
+  "text": "| Finomics | Flagship finance and economics conference with outside speakers | 200+ | Partner-hosted | Internal newsletter only |"
+ },
+ {
+  "id": "F7",
+  "text": "| Mathematics of Music seminar | Seminar on the mathematics of rhythm and harmony, slightly over room capacity | 93 | Partner-hosted (School of Music) | Internal newsletter only |"
+ },
+ {
+  "id": "F8",
+  "text": "| Research Competition sign-ups | Student research competition; sign-ups only, submissions not yet counted | 85 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F9",
+  "text": "| Industry Talk #2 | Second industry talk with an outside speaker | 70 | Outside speaker | Internal newsletter only |"
+ },
+ {
+  "id": "F10",
+  "text": "| Industry Talk #1 | First industry talk, no formal collaboration | 60 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F11",
+  "text": "| Curve Stitching Workshop | Hands-on workshop, room capped at 50 and full | 50 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F12",
+  "text": "| Alumni Dinner | Networking dinner with alumni | 50 | Partner-hosted (Alumni Engagement) | Internal newsletter only |"
+ },
+ {
+  "id": "F13",
+  "text": "| Actuarial Case Competition finals | Case competition final round | 40 | Partner-hosted (SOA) | External coverage |"
+ },
+ {
+  "id": "F14",
+  "text": "| GAP Workshop | Niche workshop, room capped at 40 and full | 40 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F15",
+  "text": "| MADS Orientation | Start-of-year orientation for new members | 40 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F16",
+  "text": "| Board Game Night #1 | Social night, first edition | 35 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F17",
+  "text": "| CineMADS | Film night | 25 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F18",
+  "text": "| MADS Study Cafe | Informal study session, no cap | 20 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F19",
+  "text": "| Board Game Night #2 | Social night, second edition, same format | 15 | MADS-run | Internal newsletter only |"
+ },
+ {
+  "id": "F20",
+  "text": "0 slides"
+ },
+ {
+  "id": "F21",
+  "text": "New recurring events follow a predictable growth curve: rapid early gains driven by novelty and initial marketing, a mid-series acceleration fueled by word-of-mouth as the series builds a reputation, and a plateau as the event reaches the organic ceiling of its current promotion level. (Source: functn.co, Recurring Event Profitability Benchmark | Functn, 2026-08-19; https://functn.co/blog/recurring-event-profitability-benchmark)",
+  "passage": "S3.p3",
+  "source": "functn.co, Recurring Event Profitability Benchmark | Functn, 2026-08-19",
+  "url": "https://functn.co/blog/recurring-event-profitability-benchmark",
+  "tier": 3,
+  "research": true,
+  "question": "Which event formats (flagship conference, partner-hosted, MADS-run workshop, social) actually drive attendance, and which are coasting on novelty?"
+ },
+ {
+  "id": "F22",
+  "text": "Registration count is a vanity metric \u2014 it measures interest, not commitment. (Source: knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24; https://knvilabs.com/stories/measuring-attendance/)",
+  "passage": "S19.p3",
+  "source": "knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24",
+  "url": "https://knvilabs.com/stories/measuring-attendance/",
+  "tier": 3,
+  "research": true,
+  "question": "Is the Research Competition's 85 sign-ups a leading indicator of engagement or a vanity metric given submissions are not yet counted?"
+ },
+ {
+  "id": "F23",
+  "text": "Registration count is a vanity metric. (Source: knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24; https://knvilabs.com/stories/measuring-attendance/)",
+  "passage": "S19.p7",
+  "source": "knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24",
+  "url": "https://knvilabs.com/stories/measuring-attendance/",
+  "tier": 3,
+  "research": true,
+  "question": "Is the Research Competition's 85 sign-ups a leading indicator of engagement or a vanity metric given submissions are not yet counted?"
+ },
+ {
+  "id": "F24",
+  "text": "Engagement is a leading indicator of attendance. (Source: knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24; https://knvilabs.com/stories/measuring-attendance/)",
+  "passage": "S19.p16",
+  "source": "knvilabs.com, Event Attendance Metrics That Actually Predict Show-Up Rates, 2026-10-24",
+  "url": "https://knvilabs.com/stories/measuring-attendance/",
+  "tier": 3,
+  "research": true,
+  "question": "Is the Research Competition's 85 sign-ups a leading indicator of engagement or a vanity metric given submissions are not yet counted?"
+ },
+ {
+  "id": "F25",
+  "text": "Over 40% of SDG indicators in OECD countries rely on outdated data, hampering real-time responses in key areas such as climate action (SDG 13), social equity (SDGs 5 and 10), and biodiversity (SDG 15). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p3",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F26",
+  "text": "For example, over 30% of targets in the Planet dimension lack sufficient data for either distance-to-target or trend analysis. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p6",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F27",
+  "text": "In 2017, OECD countries could assess just 57% of all SDG targets on average with wide variation across Goals and countries, and below 40% coverage in many cases. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p10",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F28",
+  "text": "Today, data coverage reaches 85% or more of SDG targets in some areas. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p10",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F29",
+  "text": "Over 20% of targets under key Goals such as gender equality (SDG 5), climate action (SDG 13), sustainable cities (SDG 11), and peace and justice (SDG 16) still lack sufficient data. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p18",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F30",
+  "text": "More than 30% of SDG indicators remain unmeasurable in several countries (Figure 2). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p19",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F31",
+  "text": "Countries like the UK, France, and Finland report on over 85% of SDG targets, whereas others (e.g. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p22",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F32",
+  "text": "Israel, Chile, and Colombia) fall below 75%. (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p22",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F33",
+  "text": "In most OECD countries, over 40% of SDG data points are more than three years old, especially for environmental and agricultural Goals (Figure 3). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p23",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F34",
+  "text": "In total, 80 OECD data series were added to the 912 UN series, representing up to 33% of the data used for measuring SDG target distances depending on the Goal (Box 2). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p43",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F35",
+  "text": "After weighting for each target and indicator, these additional OECD data series represent between 4% and 33% of the total data, depending on the Goal (indicated by dark blue in Figure 5). (Source: oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19; https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html)",
+  "passage": "S6.p47",
+  "source": "oecd.org, Full Report: Mind the SDG data gaps, 2025-09-19",
+  "url": "https://www.oecd.org/en/publications/mind-the-sdg-data-gaps_9aff09e2-en/full-report.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F36",
+  "text": "The surge in mobile phones in developing countries\u2014some 94 percent of urban (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p23",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F37",
+  "text": "Real world deployment of new Water clients and Three months after the event, 67% of participants continued to (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p57",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F38",
+  "text": "supported the event, providing in The tech camp attracted over 40 participants, with 85 percent hailing (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p106",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F39",
+  "text": "created, promoted, and widely used to knowledge captured in nearly 100 years of U.S. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p113",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F40",
+  "text": "Frites and Pepsi, contributed their (60% of registrants) project 3 months after the event (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p126",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F41",
+  "text": "7% Logistics & Popular among winning hacks were (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p132",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F42",
+  "text": "45% Hacking & some variation on mobile reporting (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p132",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F43",
+  "text": "10% Design malfunction, supported by a variety (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p132",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F44",
+  "text": "24% Problem Definitions mobile, database, crowdsourcing, (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p132",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F45",
+  "text": "of incubation and $2000 for expenses from TA Telecom. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p148",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F46",
+  "text": "teams continued to develop their products further, many decided against the original hackathon was 90 percent (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p148",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F47",
+  "text": "their application but, due to other commitments by team members, chose to 90 percent establishment. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p149",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F48",
+  "text": "Bangalore $32377 WSP: $18,377 Cash and in-kind sponsorships valued at $14,000. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p335",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F49",
+  "text": "Cairo $64,000 WPP: $2,000; CMU: $40,000 Cash and in-kind sponsorships valued at $22,000. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p335",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F50",
+  "text": "For more information on the hackathon challenge, the winners and participants of the 2025 European Big Data Hackathon and solutions they devised in the competition, please see below. (Source: cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS; https://cros.ec.europa.eu/2025EuropeanBigDataHackathon)",
+  "passage": "S9.p5",
+  "source": "cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS",
+  "url": "https://cros.ec.europa.eu/2025EuropeanBigDataHackathon",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F51",
+  "text": "The indicator can be at various geographical levels from 1km grid or NUTS3 which can be aggregated to country and even EU level. (Source: cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS; https://cros.ec.europa.eu/2025EuropeanBigDataHackathon)",
+  "passage": "S9.p10",
+  "source": "cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS",
+  "url": "https://cros.ec.europa.eu/2025EuropeanBigDataHackathon",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F52",
+  "text": "For the six teams that won the 2025 European Big Data Hackathon, and information on the winning applications, see below. (Source: cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS; https://cros.ec.europa.eu/2025EuropeanBigDataHackathon)",
+  "passage": "S9.p12",
+  "source": "cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS",
+  "url": "https://cros.ec.europa.eu/2025EuropeanBigDataHackathon",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F53",
+  "text": "EU Quokka - A Local Quality of Life Tracker for the EU; the team\u2019s dashboard that - based on Earth Observation data - provides indicators for the local quality of life, e.g., local access to greenery and local air pollution, with a very fine resolution (1km x 1km) (Source: cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS; https://cros.ec.europa.eu/2025EuropeanBigDataHackathon)",
+  "passage": "S9.p17",
+  "source": "cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS",
+  "url": "https://cros.ec.europa.eu/2025EuropeanBigDataHackathon",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F54",
+  "text": "Based on Earth Observation data, the Team's dashboard provides, with a very fine resolution (1km x 1km), indicators for the local quality of life, e.g., local access to greenery and local air pollution (Source: cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS; https://cros.ec.europa.eu/2025EuropeanBigDataHackathon)",
+  "passage": "S9.p41",
+  "source": "cros.ec.europa.eu, European Big Data Hackathon 2025 | Eurostat CROS",
+  "url": "https://cros.ec.europa.eu/2025EuropeanBigDataHackathon",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F55",
+  "text": "\u2022 one room per pair of single persons of the same sex between 12 and 17 years of age; (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p4",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F56",
+  "text": "\u2022 one room for each single person between 12 and 17 years of age and not included in the (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p4",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F57",
+  "text": "\u2022 one room per pair of children under 12 years of age. (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p4",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F58",
+  "text": "Fewer than 3% of households are considered (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p16",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F59",
+  "text": "Poland and T\u00fcrkiye, with overcrowding affecting at least 35% low-income households. (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p16",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F60",
+  "text": "households in the top quintile of the income distribution: in each country, over 20% of top-quintile (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p17",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F61",
+  "text": "At more than 15 percentage points, the greatest differences by income level for tenant (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p22",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F62",
+  "text": "In T\u00fcrkiye, more than seven in ten children (under 18 years of age) in low- (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p28",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F63",
+  "text": "% Below 18 18 to 64 years 65 or more years (Source: oecd.org, hc2-1-living-space.pdf, 2024-04-15; https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf)",
+  "passage": "S12.p29",
+  "source": "oecd.org, hc2-1-living-space.pdf, 2024-04-15",
+  "url": "https://www.oecd.org/content/dam/oecd/en/data/datasets/affordable-housing-database/hc2-1-living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F64",
+  "text": "highest rate of overcrowding, affecting at least 30% of all households. (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p17",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F65",
+  "text": "Japan, Malta, New Zealand and the United Kingdom, fewer than 3% of households are considered (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p17",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F66",
+  "text": "the Slovak Republic and T\u00fcrkiye, with overcrowding affecting at least 30% low-income households. (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p17",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F67",
+  "text": "contrast, fewer than 5% of low-income households live in overcrowded dwellings in Canada, Cyprus, (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p18",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F68",
+  "text": "At roughly 20 percentage points, the greatest differences by income level for tenant (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p22",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F69",
+  "text": "In T\u00fcrkiye, more than seven in ten children (under 18 years of age) in low-income (Source: webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02; https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf)",
+  "passage": "S13.p27",
+  "source": "webfs.oecd.org, hc2-1-living-space.pdf, 2025-10-02",
+  "url": "https://webfs.oecd.org/Els-com/Affordable_Housing_Database/HC2-1-Living-space.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F70",
+  "text": "GHG emissions have been converted using Global Warming Potentials from the sixth IPCC assessment report (AR6 GWP) (Forster, 2021[3]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p9",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F71",
+  "text": "Physical targets are adjusted to AR6 GWP by multiplying the original target by the ratio of the total 2023 GHG emissions (AR6) over the GHG emissions within the NDC scope. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p18",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F72",
+  "text": "Emissions for countries without a net-zero target were assumed to be at the same level as 2023, with a range of +/- 10% (e.g. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p19",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F73",
+  "text": "2030, 2035, and 2050 emissions consistent with 1.5\u00b0C and 2\u00b0C increase pathways are sourced from (UNEP, 2024[5]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p22",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F74",
+  "text": "For harmonisation between emissions and targets, all values were converted into AR6 GWP. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p23",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F75",
+  "text": "Nevertheless, the 46 years of historical data combined with 86 years of forward-looking projections offer the basis for a long-term analysis of climate change, highlighting the exposure of populations, croplands, forests, and urban areas to climate-related hazards. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p26",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F76",
+  "text": "The 97 jurisdictions account for around 81% of global GHG emissions including LULUCF. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p30",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F77",
+  "text": "It covers all OECD countries except the United States, all G20 countries and all countries that account for more than 1% of global GHG emissions. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p30",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F78",
+  "text": "The 87 climate actions and policies cover around 90% of policies listed in the latest IPCC report (IPCC, 2022[9]). (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p32",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F79",
+  "text": "This concerns 18% (16 of 87) of the policies captured by the CAPMF. (Source: oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06; https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html)",
+  "passage": "S14.p33",
+  "source": "oecd.org, Data gaps, methodology and limitations: The Climate Action Monitor 2025, 2025-11-06",
+  "url": "https://www.oecd.org/en/publications/2025/11/the-climate-action-monitor-2025_aed0c4bb/full-report/data-gaps-methodology-and-limitations_90d85489.html",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F80",
+  "text": "from human activities, has risen almost by 70% (European Envronment Agency, 2023[1]) increasing the (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p59",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F81",
+  "text": "and N2O is estimated to be 11.8 years and 109 years respectively (IPCC, 2021[2]). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p60",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F82",
+  "text": "In 2019, CO2 was responsible for 75% of all global net anthropogenic GHG emissions (Figure 2.4). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p98",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F83",
+  "text": "CH4, which mainly come from agriculture, waste, mining and flaring, contributed to 18% of the global (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p98",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F84",
+  "text": "F-gases constituted 2% of global net GHG emissions in the same year (IPCC, 2022[13]).5 (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p98",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F85",
+  "text": "European Union (EU), total GHG inventory emissions excluding LULUCF was 3 468 million tonnes (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p99",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F86",
+  "text": "3 665 million tonnes of CO2-equivalent (excluding CO2 emissions from biomass) (OECD, 2024[15]). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p99",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F87",
+  "text": "responsible for 75% of total inventory emissions excluding LULUCF, as energy fuel combustion in (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p99",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F88",
+  "text": "energy industries and fuel combustion for transport accounted for 24% and 23% of total (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p99",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F89",
+  "text": "industry accounted for the largest share of emissions (22%) followed by households (20%) and (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p100",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F90",
+  "text": "electricity, gas, steam and air conditioning supply industry (20%). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p100",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F91",
+  "text": "The dataset contains 63 countries and regions and 32 years from 1990 to 2021. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p139",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F92",
+  "text": "Aggregate GHG emissions data is available for 93% of observations and 85% for (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p139",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F93",
+  "text": "UNFCCC inventory data (70% of total observations) is complemented with data collected through the (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p147",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F94",
+  "text": "The linear model was most accurate for this specific event (8% error range). (Source: gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13; https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report)",
+  "passage": "S17.p33",
+  "source": "gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13",
+  "url": "https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F95",
+  "text": "The stronger model overall was the Ensemble model, which accurately predicted a wider range of races, even though its prediction for the Great North Run was worse \u2013 26% off the mark. (Source: gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13; https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report)",
+  "passage": "S17.p33",
+  "source": "gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13",
+  "url": "https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F96",
+  "text": "Additional data sources, such as weather, were accessed for less than \u00a3100 total. (Source: gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13; https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report)",
+  "passage": "S17.p38",
+  "source": "gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13",
+  "url": "https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F97",
+  "text": "Cost - 5 : Costs for social media aggregator subscriptions can be low (subject to the desired or required level of subscription), with costs in the low thousands (slightly more than c.\u00a31k per month) for this project. (Source: gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13; https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report)",
+  "passage": "S17.p56",
+  "source": "gov.uk, Capturing engagement numbers - strand 2 summary report, 2026-03-13",
+  "url": "https://www.gov.uk/government/publications/capturing-engagement-numbers-strand-2-summary-report/capturing-engagement-numbers-strand-2-summary-report",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F98",
+  "text": "algorithms (e.g., downscaling national fishery statistics to 500m grid data via CBAS\u2019 LingXi (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p85",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F99",
+  "text": "quality data sources tailored to SIDS\u2019 priorities: SDGSAT-1 (10\u201330m resolution for coastal (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p86",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F100",
+  "text": "monitoring), Sentinel-2 (10m imagery for marine ecosystems), and Landsat (30m long-time- (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p86",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F101",
+  "text": "and provide early warnings of ecological damage across at least 3.15 million square (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p100",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F102",
+  "text": "Provide consistent, multi-decadal datasets (e.g., global 30m land cover from 1985\u20132022) to (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p139",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F103",
+  "text": "Offer data at resolutions relevant to decision-making (e.g., 10m for local wetland mapping; (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p139",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F104",
+  "text": "1km for national cropland productivity). (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p139",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F105",
+  "text": "CASEarth\u2019s Africa coastal aquaculture pond dataset (10m resolution) supports local blue (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p140",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F106",
+  "text": "Dataset: Desert locust monitoring in Africa and Asia from 2018 to 2023 (500m resolution) (Source: sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%, 2025-12-02; https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf)",
+  "passage": "S21.p141",
+  "source": "sdgs.un.org, 2_key%20insights%20and%20recommendations%20from%20the%20webinar%20on%20big%20earth%20data%20for%20sdgs%20in%20sids.pdf, 2025-12-02",
+  "url": "https://sdgs.un.org/sites/default/files/2025-12/2_Key%20Insights%20and%20Recommendations%20from%20the%20Webinar%20on%20Big%20Earth%20Data%20for%20SDGs%20in%20SIDS.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F107",
+  "text": "About 70% of all workshop participants (excluding SSC and TSU members) attended one or other (Source: ipcc.ch, ipcc_ma_workshop-report.pdf, 2026-09-14; https://www.ipcc.ch/site/assets/uploads/2026/09/IPCC_MA_Workshop-Report.pdf)",
+  "passage": "S22.p56",
+  "source": "ipcc.ch, ipcc_ma_workshop-report.pdf, 2026-09-14",
+  "url": "https://www.ipcc.ch/site/assets/uploads/2026/09/IPCC_MA_Workshop-Report.pdf",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F108",
+  "text": "Lagos $5,038 WPP: $5,038 sponsorship, value unknown. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p336",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F109",
+  "text": "Lima $7,800 WPP: $2,500; CMU: $2,500; WSP: $2,500 (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p337",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F110",
+  "text": "Nairobi $9,117 WPP: $4067; ICT: $5,000; WSP: $50 (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p338",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F111",
+  "text": "Washington DC $13,000 WPP: $2,000; WSP: $9,500; ICT: 2500 In-kind venue sponsorship, value unknown. (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p339",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F112",
+  "text": "Global $65,395 WPP: $55395; ICT: $10,000 (Source: documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports; https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt)",
+  "passage": "S8.p340",
+  "source": "documents1.worldbank.org, 709750WP00PUBL0aterHackath... - Documents & Reports",
+  "url": "https://documents1.worldbank.org/curated/en/708041468322787781/txt/709750WP00PUBL0aterHackathon0Report.txt",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F113",
+  "text": "OECD questionnaire which adds an additional 9% of total observations and data from FAOSTAT makes (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p147",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F114",
+  "text": "However, 13% of observations are missing. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p147",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F115",
+  "text": "supplement the inventory data by extending data availability by 8% in the case of total greenhouse gas (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p148",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F116",
+  "text": "from LULUCF, by 7% in the case of total CO2 from LULUCF, by 6% in the case of total CH4 from LULUCF, (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p148",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F117",
+  "text": "and by 4% in the case of total N2O from LULUCF. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p148",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F118",
+  "text": "In addition, 8% of the data for total CO2 from LULUCF (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p148",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F119",
+  "text": "NACE-Rev.-2%29-to-Manual-for-Air-Emissions-Accounts-%282015-edition%29/). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p166",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F120",
+  "text": "explorer.oecd.org/vis?lc=en&fs[0]=Topic%2C1%7CEnvironment%23ENV%23%7CAir%20and (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p205",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F121",
+  "text": "0%2C&dq=.A.GHG (accessed on 5 March 2024). (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p205",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F122",
+  "text": "The commonly used time horizon is 100 years which was made operational in the (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p225",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F123",
+  "text": "\u2022 CH4-fossil is estimated to have a GWP of 29.8 \u00b1 11 over 100 years. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p226",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F124",
+  "text": "\u2022 CH4-non fossil is estimated to have a GWP of 27.0 \u00b1 11 over 100 years. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p226",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F125",
+  "text": "\u2022 N2O is estimated to have a GWP of 273 \u00b1 130 over 100 years. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p226",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F126",
+  "text": "between-CRF-NFR-NACE-Rev.-2%29-to-Manual-for-Air-Emissions-Accounts-%282015-edition%29/. (Source: oecd.org, b3e6c074-en.pdf, 2024-07-16; https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf)",
+  "passage": "S16.p260",
+  "source": "oecd.org, b3e6c074-en.pdf, 2024-07-16",
+  "url": "https://www.oecd.org/content/dam/oecd/en/publications/reports/2024/06/greenhouse-gas-emissions-data_57bb38a1/b3e6c074-en.pdf",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F127",
+  "text": "From left to right, m=12,\u200530,\u2005100m=12,\\>30,\\>100. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p4",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F128",
+  "text": "Mary Everest Boole experimented in this same way almost 200 years ago. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p4",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F129",
+  "text": "For mm evenly spaced points around the circle labeled 00 through m\u22121m-1, connect pp to a\u200bpmodmap\\mod m with a directed chord. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p6",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F130",
+  "text": "An mm-sampling of \ud835\udcab\u2061(\u03b1,\u03b2)\\mathcal{P}(\\alpha,\\beta) is the finite set of chords for t=0,1m,2m,\u2026,m\u22121mt=0,\\frac{1}{m},\\frac{2}{m},\\dots,\\frac{m-1}{m}. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p33",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F131",
+  "text": "The blue lines depict y=32\u200bxy=\\frac{3}{2}x which corresponds with \ud835\udcab\u2061(2,3)\\mathcal{P}(2,3) and the orange lines depict y=9\u200bxy=9x which corresponds to \ud835\udcab\u2061(1,9)\\mathcal{P}(1,9). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p42",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F132",
+  "text": "If we set a=34a=34, then m=3\u22c534\u22122=100m=3\\cdot 34-2=100. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p74",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F133",
+  "text": "When we increase the sampling by a factor of 3 and plot \ud835\udcae3\u200bm\u200b(1,a)\\mathcal{S}_{3m}(1,a), we get the additional points in the picture. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p80",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F134",
+  "text": "| x=\u03b1t,y=\u03b2t,ory=\u03b2\u03b1xsince \u03b1\u22600x=\\alpha t,\\hskip 10.0pty=\\beta t,\\hskip 10.0pt\\text{or}\\hskip 10.0pty=\\tfrac{\\beta}{\\alpha}x\\hskip 10.0pt\\text{since }\\alpha\\neq 0 (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p82",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F135",
+  "text": "We can realize \ud835\udcaem\u200b(1,a)\\mathcal{S}_{m}(1,a) as a subgroup of \ud835\udcaed\u200bm\u200b(1,a)\\mathcal{S}_{dm}(1,a) generated by the point (dd\u200bm,a\u200bdd\u200bm)=(1m,am)(\\frac{d}{dm},\\frac{ad}{dm})~=~(\\frac{1}{m},\\frac{a}{m}). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p83",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F136",
+  "text": "Figure 16: Let qk=(kd\u200bm,a\u200bkd\u200bm)q_{k}=(\\frac{k}{dm},\\frac{ak}{dm}) and let q0=(1m,am)q_{0}=(\\frac{1}{m},\\frac{a}{m}). (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p86",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F137",
+  "text": "Note that d=gcd\u2061(r,b)=gcd\u2061(m,b)d=\\gcd(r,b)=\\gcd(m,b) so we can write m=d\u200bm\u2032m=dm^{\\prime} for m\u2032\u2208\u2124>0m^{\\prime}\\in\\mathbb{Z}^{>0}. (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p92",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F138",
+  "text": "https://onlinelibrary.wiley.com/doi/pdf/10.1111/j.1949-8594.1996.tb15852.x (Source: arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18; https://arxiv.org/html/2511.14828)",
+  "passage": "S26.p108",
+  "source": "arxiv.org, Curve Stitching and Dancing Planets, 2025-11-18",
+  "url": "https://arxiv.org/html/2511.14828",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F139",
+  "text": "The adjusted response rate for the survey was 35 percent. (Source: pubs.usgs.gov, Evaluation of the National Gap Analysis Program (GAP): survey of users of GAP data: report, 2014; https://pubs.usgs.gov/publication/ofr20141166)",
+  "passage": "S27.p2",
+  "source": "pubs.usgs.gov, Evaluation of the National Gap Analysis Program (GAP): survey of users of GAP data: report to respondents, 2014",
+  "url": "https://pubs.usgs.gov/publication/ofr20141166",
+  "tier": 1,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F140",
+  "text": "Tickets include admission to the game, access to the Player's Club pre-game event with light bites, designated viewing area during pre-game warm ups, and a $20 food and beverage voucher for use in the arena! (Source: gcsu.edu, Alumni Events - Alumni Engagement; https://www.gcsu.edu/alumni/alumni-events)",
+  "passage": "S28.p5",
+  "source": "gcsu.edu, Alumni Events - Alumni Engagement",
+  "url": "https://www.gcsu.edu/alumni/alumni-events",
+  "tier": 2,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ },
+ {
+  "id": "F141",
+  "text": "In the 3 years with us, you will immerse yourselves in the creative (Source: file.for.edu.sg, madfop26.pdf, 2026-04-14; https://file.for.edu.sg/madfop26.pdf)",
+  "passage": "S37.p3",
+  "source": "file.for.edu.sg, madfop26.pdf, 2026-04-14",
+  "url": "https://file.for.edu.sg/madfop26.pdf",
+  "tier": 3,
+  "research": true,
+  "harvested": true,
+  "question": "(harvest)"
+ }
+]

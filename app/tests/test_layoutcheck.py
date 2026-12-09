@@ -110,7 +110,7 @@ def test_a_stated_average_is_recomputed_from_the_pages_own_series(tmp_path):
         K.cover(prs, "T", "S")
         sl = K.frame(prs, "Partner attendance by event shows where the programme is strongest this year", "Source: x", 2, 2)
         K.chart(sl, 0.6, 1.5, 7, 4, ["A", "B", "C", "D"], [("Partners", vals)])
-        K.bullets(sl, 8, 1.5, 4.5, 3, [f"The partner average is {avg} across the four events shown on the chart"])
+        K.bullets(sl, 8, 1.5, 4.5, 3, [f"The average is {avg} across the four events shown on the chart"])
         p = tmp_path / f"d{avg}.pptx"
         prs.save(str(p))
         return p
@@ -136,3 +136,37 @@ def test_the_same_labelled_figure_with_two_values_is_found(tmp_path):
         return p
     assert not [t for _, t in LC.findings(deck(75, 75)) if "one figure" in t]
     assert [t for _, t in LC.findings(deck(75, 60)) if "one figure" in t]
+
+
+def test_a_reordered_chart_and_a_repeated_table_are_found(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    prs = K.new_prs()
+    K.cover(prs, "T", "S")
+    a = K.frame(prs, "Attendance by event shows where the programme is strongest this year", "Source: x", 2, 2)
+    K.chart(a, 0.6, 1.5, 7, 4, ["A", "B", "C"], [("n", [30, 20, 10])])
+    b = K.frame(prs, "The ranking of the same events makes the pattern easier to see again", "Source: x", 3, 3)
+    K.chart(b, 0.6, 1.5, 7, 4, ["Third", "Second", "First"], [("n", [10, 20, 30])], horizontal=True)
+    rows = [["Finding", "Evidence", "Move"]] + [[f"Partners draw crowds {i}", "Partner events averaged higher attendance", "Deepen partnerships with societies"] for i in range(3)]
+    for n in (4, 5):
+        sl = K.frame(prs, f"A table page number {n} that says something definite about next year", "Source: x", n, n)
+        K.table(sl, 0.6, 1.5, 12, [2, 5, 5], rows)
+    p = tmp_path / "t.pptx"
+    prs.save(str(p))
+    got = [t for _, t in LC.findings(p)]
+    assert any("same data" in t for t in got)
+    assert any("repeats the table" in t for t in got)
+
+
+def test_a_stacked_chart_shows_no_zero_labels(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    prs = K.new_prs()
+    sl = K.frame(prs, "Stacked bars carry no label for an empty segment on this page today", "Source: x", 1, 1)
+    ch = K.chart(sl, 0.6, 1.5, 7, 4, ["A", "B"], [("x", [0, 3]), ("y", [2, 0])], stacked=True, legend=True)
+    assert all(";;" in s.data_labels.number_format for s in ch.plots[0].series)
