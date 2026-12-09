@@ -89,8 +89,8 @@ def contrast_findings(prs) -> list[tuple[int, str]]:
                 try:
                     if sh.fill.type == 1:
                         bg = str(sh.fill.fore_color.rgb); own = True
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "forge.layoutcheck.fill")
                 if bg is None:
                     cx, cy = sh.left + sh.width / 2, sh.top + sh.height / 2
                     for f, c in fills:
@@ -291,8 +291,8 @@ def findings(path) -> list[tuple[int, str]]:
                     try:
                         if not [v for pl in sh.chart.plots for se in pl.series for v in se.values if v is not None]:
                             continue
-                    except Exception:  # noqa: BLE001
-                        pass
+                    except Exception as _e:  # noqa: BLE001
+                        swallowed(_e, "forge.layoutcheck.chart_values")
                 for r_ in range(rows_):
                     for c_ in range(cols):
                         cx0, cy0 = gx0 + c_ * cw, gy0 + r_ * ch_
