@@ -461,7 +461,7 @@ def draws_slide_picture(command: str, asked: str, followup: bool = False) -> boo
     slide was a PNG drawn with PIL)."""
     try:
         from meshpool_harness.agent import claims as CL
-        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_image([asked]):
+        if not (followup or CL.asked_for_slides([asked])) or CL.asked_for_graphics([asked]):
             return False
     except Exception:  # noqa: BLE001
         return False

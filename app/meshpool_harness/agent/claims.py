@@ -65,8 +65,18 @@ def asked_for_slides(texts) -> bool:
     return False
 
 
+_GRAPHICS_ASK = re.compile(r"\b(?:with|include|including|add|use|using|insert|put|attach(?:ed)?|my|our|these|the)\s+(?:(?:some|a few|few|real|"
+                           r"actual|good|more|your)\s+)?(?:graphics?|photos?|photographs?|pictures?|images?|illustrations?|"
+                           r"artwork|screenshots?|logos?)\b", re.I)
+
+
 def asked_for_image(texts) -> bool:
     return any(_IMAGE_ASK.search(t) for t in texts)
+
+
+def asked_for_graphics(texts) -> bool:
+    """An image ask, or graphics, photos or pictures to go on the slides."""
+    return asked_for_image(texts) or any(_GRAPHICS_ASK.search(t) for t in texts)
 
 
 def wrong_kind(texts, made, root=None) -> str:

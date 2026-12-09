@@ -574,6 +574,10 @@ def is_blank(msg) -> bool:
     return bool(_BLANK.match(str(msg)))
 
 
+# judgement checks: said in the slide's notes and sent back to the writer, but they never mark a deck not ready
+SOFT_CONTENT = ("[restated]", "[read]", "[synthesis]")
+
+
 def gate_add_content(quality: dict, left: dict) -> dict:
     """quality (gate_report) with the slides that still carry a content blocker marked not ok and the summary redone."""
     q = {**quality, "slides": [dict(x) for x in quality.get("slides") or []]}
@@ -582,6 +586,8 @@ def gate_add_content(quality: dict, left: dict) -> dict:
         why = ["the slide is empty under its title"] if any(is_blank(m) for m in msgs) else []
         for m in msgs:
             for tag, words in CONTENT_BLOCKERS.items():
+                if tag in SOFT_CONTENT:
+                    continue
                 if str(m).startswith(tag) and words not in why:
                     why.append(words)
         if not why:

@@ -65,3 +65,18 @@ def test_no_libreoffice_run_when_no_formula_changed(tmp_path, monkeypatch):
     real = C._recalc_formulas
     monkeypatch.setattr(C, "_recalc_formulas", lambda *a, **k: calls.append(a) or real(*a, **k))
     assert _turn(tmp_path, OLD) == "" and calls == []
+
+
+@pytest.mark.parametrize("formula, err", [
+    ("=1/0", "#DIV/0!"), ("=FOO(1)", "#NAME?"), ("=NA()", "#N/A"), ("=SQRT(-1)", "#NUM!"),
+    ('="a"+1', "#VALUE!"), ("=NoSuchSheet!A1", "#REF!"), ("=A1:A2 B1:B2", "#NULL!")])
+def test_every_error_type_in_a_code_built_workbook_is_caught(tmp_path, formula, err):
+    """Zero errors in any sheet (Hamza, 9 Dec 2026): a fresh workbook written by a script is recalculated and every
+    error value, including one from a missing sheet or name, is sent back for repair."""
+    t0 = time.time() - 1
+    wb = openpyxl.Workbook()
+    wb.active["A1"], wb.active["A2"], wb.active["D4"] = 1, 2, formula
+    wb.save(tmp_path / "model.xlsx")
+    C._recent_office.__dict__.pop("cache", None)
+    msg = C._formula_result_miss("Build me a small model in Excel", tmp_path, t0)
+    assert "D4" in msg and "come out as errors" in msg, msg   # LibreOffice names some of these its own way

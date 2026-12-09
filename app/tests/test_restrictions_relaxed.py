@@ -42,3 +42,18 @@ def test_code_built_files_open_cleanly(tmp_path):
         r = subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path / "o"),
                             str(tmp_path / "d.pptx"), str(tmp_path / "m.xlsx")], capture_output=True, timeout=180)
         assert (tmp_path / "o" / "d.pdf").exists() and (tmp_path / "o" / "m.pdf").exists(), r.stderr
+
+
+def test_judgement_blockers_do_not_mark_a_deck_not_ready():
+    from engines.forge import critics
+    q = {"ready": True, "summary": "", "slides": [{"n": 1, "ok": True, "title": "", "problems": [], "codes": []}]}
+    soft = critics.gate_add_content(q, {1: ["[read] x", "[restated] y", "[synthesis] z"]})
+    assert soft["ready"] is True
+    hard = critics.gate_add_content(q, {1: ["[P13] a figure has no source"]})
+    assert hard["ready"] is False
+
+
+def test_graphics_ask_allows_picture_slides():
+    from meshpool_harness.office_intent import draws_slide_picture
+    cmd = "from PIL import Image, ImageDraw\nImageDraw.Draw(img)\nimg.save('slide1.png')"
+    assert not draws_slide_picture(cmd, "make a deck with some graphics and photos")

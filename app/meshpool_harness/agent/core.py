@@ -3357,7 +3357,7 @@ def _formula_result_miss(asked: str, root, since: float) -> str:
                     if old_forms.get(k, "").replace(" ", "") == form.replace(" ", ""):
                         continue                          # a formula the turn left alone is not its doing
                     old = base.get(k)
-                    if isinstance(val, str) and val.strip() in _XL_ERRORS:
+                    if isinstance(val, str) and (val.strip() in _XL_ERRORS or val.strip().startswith("Err:")):
                         errors.append(f"{f.name} {k[0]}!{k[1]} = {val.strip()}")
                     elif says_wrong and old is not None and val is not None and val == old[1]:
                         same.append(f"{f.name} {k[0]}!{k[1]} = {val!r}")
