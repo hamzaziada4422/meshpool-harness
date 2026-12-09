@@ -968,3 +968,16 @@ def test_a_spend_cap_during_repair_still_delivers_the_deck(tmp_path):
     res = CD.write(chat, "m", brief="b", analysis="", outline=[], facts=[{"id": "F1", "text": "x"}], out_dir=tmp_path,
                    rounds=2, review=review)
     assert res and os.path.exists(res["pptx"])
+
+
+def test_empty_pages_are_named_and_repaired_by_a_final_pass(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as C
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[0]).shapes.title.text = "cover"
+    p.slides.add_slide(p.slide_layouts[5]).shapes.title.text = "Empty"
+    f = tmp_path / "d.pptx"
+    p.save(str(f))
+    assert C.empty_pages(f) == [2]
