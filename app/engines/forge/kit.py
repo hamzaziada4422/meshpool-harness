@@ -128,9 +128,15 @@ def _pick_layout(prs, want_cover=False):
     if want_cover:
         c=[l for l in ls if any(k in ("CENTER_TITLE",) for k in kinds(l))] or [l for l in ls if re.search(r"(?i)cover|title slide|^title$", l.name or "")]
         if c: return c[0]
-    t=[l for l in ls if any(k in ("TITLE","CENTER_TITLE") for k in kinds(l)) and not re.search(r"(?i)cover|section|divider|closing|thank", l.name or "")]
+    skip=r"(?i)cover|section|divider|closing|thank|hidden|draft|disclaimer|agenda|quote|picture|kpi|legal"
+    t=[l for l in ls if any(k in ("TITLE","CENTER_TITLE") for k in kinds(l)) and not re.search(skip, l.name or "")]
+    # a real content layout: title plus a body or object placeholder, named like title+text/content; never a hidden/draft one
+    good=[l for l in t if any(k in ("OBJECT","BODY") for k in kinds(l))]
+    named=[l for l in good if re.search(r"(?i)title.{0,3}(and|\+|_)?.{0,3}(text|content|body)", l.name or "")]
+    if named: return named[0]
     only=[l for l in t if re.search(r"(?i)title only", l.name or "")]
     if only: return only[0]
+    if good: return min(good, key=lambda l: len(l.placeholders))
     if t: return min(t, key=lambda l: len(l.placeholders))
     return _blank(prs)
 

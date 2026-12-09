@@ -1407,6 +1407,11 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     try:
         ensure_closing(pptx, (look or {}).get("template"))
         answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
+        from engines.forge import layoutcheck as _LC
+        _lf = _LC.findings(pptx)
+        if _lf:
+            answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
+                       + (f" (and {len(_lf) - 4} more)" if len(_lf) > 4 else "") + ".")
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.verified")
     answer += figures_sentence(res)
