@@ -1,0 +1,464 @@
+{
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Scale the three formats that fill rooms and reach 3,500 through partnership, redesign the research competition, cut the socials",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Scale the formats that fill rooms and reach 3,500 through partnership, redesign the research competition, cut the socials",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F254",
+    "F251",
+    "F268",
+    "F267",
+    "F249",
+    "F250",
+    "F264"
+   ],
+   "needs": "The answer and the decision asked for, sized with the key numbers: three formats to scale, one to redesign, one to cut. Label 3,500 explicitly as Beltone AI Hackathon \u2014 MADS ushering only, not own-brand programming, and state the cost/effort (F267) next to it.",
+   "dashes": [
+    "Scale interdisciplinary seminars: 93 attendees, slightly over capacity (F258)",
+    "Scale industry talks: 60 and 70 attendees, above room capacity (F261, F263)",
+    "Scale partnership ushering: 3,500 students reached at near-zero programming cost (F268, F267)",
+    "Redesign research competition: 85 signed up, 14 participated, 84% drop-off (F254, F251)",
+    "Cut recurring socials: Board Game Night fell from ~35 to 15 (F247, F249); other socials drew 20 and 25 (F250, F264)"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Owned events run from 15 to 93, while partnership ushering reaches 3,500 at near-zero cost",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Owned events run from 15 to 93, while partnership ushering reaches 3,500 at near-zero cost",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F254",
+    "F255",
+    "F256",
+    "F247",
+    "F249",
+    "F250",
+    "F264",
+    "F268",
+    "F267"
+   ],
+   "needs": "A ranking of every MADS-owned event by attendance, with partnership reach shown as a separate bar, and the spread on owned events stated",
+   "dashes": [
+    "Top owned event: math-music seminar drew 93, slightly over capacity (F258)",
+    "Industry talks drew 60 and 70 (F261, F263)",
+    "Research competition signed up 85 (F254)",
+    "Two events hit full capacity at 50 and 40 (F255, F256)",
+    "Bottom owned events: Board Game Night #2 drew 15, other socials drew 20 and 25 (F249, F250, F264)",
+    "Owned-event spread: 93 minus 15 = 78 (F258, F249)",
+    "Partnership ushering reached 3,500 at near-zero programming cost (F268, F267)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "2.2",
+   "section": "Owned events run from 15 to 93, while partnership ushering reaches 3,500 at near-zero cost",
+   "section_no": "2",
+   "section_icon": "funnel",
+   "title": "The research competition fills the room with 85 sign-ups but loses 84% before participation",
+   "archetype": "funnel",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F254",
+    "F251",
+    "F252",
+    "F253",
+    "F277",
+    "F278"
+   ],
+   "needs": "A chart showing 85 sign-ups, 14 participants and 40 final-presentation attendees as distinct populations, with the 84% drop-off from sign-up to participation highlighted, and the multi-month gap named as the cause. State the numerator and denominator with fact ids: 85 sign-ups (F254) to 14 participants (F251), an 84% drop-off.",
+   "dashes": [
+    "85 signed up (F254)",
+    "14 participated (F251)",
+    "40 attended the final presentations (F252)",
+    "84% drop-off from sign-up to participation (F254, F251)",
+    "Presentations are in Spring 2026, a multi-month gap from sign-up (F253)",
+    "External free-event no-show runs 34-60% (F277, F278); MADS's 84% sign-up-to-participation exceeds that but tracks a different stage of the funnel"
+   ],
+   "_viz": {
+    "intent": "flow",
+    "intent_from": "storyline",
+    "form": "funnel",
+    "pattern": "diagram:funnel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "funnel",
+    "confidence": 0.7,
+    "why": [
+     "flow fits funnel (0.60)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "flow fits a bar (0.35), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "waterfall",
+      "annotations": [],
+      "label": "Bridge (waterfall) chart with big figures beside it",
+      "visual": "chart_numbers/waterfall",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "flow fits a waterfall (0.35), shown as chart with 2-3 big figures"
+     }
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "Partnership ushering reaches 3,500 students at near-zero programming cost, reframing what MADS counts as success",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Partnership ushering reached 3,500 students at near-zero programming cost, reframing what MADS counts as success",
+   "archetype": "grid",
+   "visual": "named proof points with logos",
+   "intent": "named_proof",
+   "evidence": [
+    "F268",
+    "F267",
+    "F265",
+    "F245"
+   ],
+   "needs": "A comparison of partnership reach (3,500) against MADS's largest owned event (200+), showing the cost-to-reach advantage, with the 3,500 clearly labelled as a partner's footfall, not MADS-owned attendance. Label 3,500 explicitly as Beltone AI Hackathon \u2014 MADS ushering only, not own-brand programming, and state the cost/effort (F267) next to it.",
+   "dashes": [
+    "Beltone AI Hackathon ushering reached 3,500 students (F268)",
+    "MADS heavily supported organization at near-zero programming cost (F267)",
+    "Largest MADS-owned event drew 200+ (F245, F265)",
+    "Difference of >3,300 additional students reached (F268, F245)"
+   ],
+   "_viz": {
+    "intent": "named_proof",
+    "intent_from": "storyline",
+    "form": "evidence",
+    "pattern": "evidence:named",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "named proof points with logos",
+    "confidence": 0.7,
+    "why": [
+     "named_proof fits named proof points with logos (0.85)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "named_proof fits rows of issues with evidence (0.30)"
+     },
+     {
+      "form": "layout:quote_callout",
+      "kind": null,
+      "annotations": [],
+      "label": "Big quote",
+      "visual": "layout:quote_callout",
+      "pattern": "layout:quote_callout",
+      "arch": "layout",
+      "why": "named_proof fits built-in layout (quote callout) (0.30)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "evidence",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "3.2",
+   "section": "Partnership ushering reaches 3,500 students at near-zero programming cost, reframing what MADS counts as success",
+   "section_no": "3",
+   "section_icon": "scale",
+   "title": "Three of four formats justify defence in 2027; the research competition needs staged milestones before it scales",
+   "archetype": "grid",
+   "visual": "roadmap",
+   "intent": "decision",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F254",
+    "F251",
+    "F268",
+    "F267",
+    "F255",
+    "F256"
+   ],
+   "needs": "A decision table weighing the four flagship formats against reach, conversion and relative cost, with the recommended row boxed and the cost criterion labelled as relative where no cost figure exists. Name the four formats and the threshold (e.g., 'fills or exceeds room capacity'): interdisciplinary seminar (93, F258), Industry Talks (60/70, F261/F263), partnership ushering (3,500, F268), research competition (85 sign-ups, 84% drop-off, F254/F251). State which three pass and on what number.",
+   "dashes": [
+    "Interdisciplinary seminars: 93 attendees, over capacity, low-medium relative cost (F258)",
+    "Industry talks: 60 and 70 attendees, above room capacity, low relative cost (F261, F263)",
+    "Research competition: 85 sign-ups, 14 participants, 84% drop-off, high relative cost (F254, F251)",
+    "Partnership ushering: 3,500 students reached, near-zero programming cost (F268, F267)",
+    "Two events hit full capacity at 50 and 40, capping the best events (F255, F256)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "title",
+    "form": "roadmap",
+    "pattern": "timeline:roadmap",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "roadmap",
+    "confidence": 0.7,
+    "why": [
+     "plan fits roadmap (0.90) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "gantt",
+      "kind": null,
+      "annotations": [],
+      "label": "Gantt",
+      "visual": "gantt",
+      "pattern": "diagram:gantt",
+      "arch": "gantt",
+      "why": "plan fits gantt (0.75)"
+     },
+     {
+      "form": "process",
+      "kind": null,
+      "annotations": [],
+      "label": "Process steps",
+      "visual": "process",
+      "pattern": "process:steps",
+      "arch": "grid",
+      "why": "plan fits process steps (0.50) (the storyline's own choice)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "timeline"
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Beltone's 3,500 is partner venue, not MADS-owned; the 50/40 rooms cap the best events; the research leak worsens if scaled unfixed",
+   "section_no": "4",
+   "section_icon": "shield",
+   "title": "Beltone's 3,500 is partner venue, not MADS-owned; the 50/40 rooms cap the best events; the research leak worsens if scaled unfixed",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix",
+   "intent": "risk",
+   "evidence": [
+    "F268",
+    "F267",
+    "F245",
+    "F265",
+    "F255",
+    "F256",
+    "F254",
+    "F251",
+    "F249",
+    "F250",
+    "F264"
+   ],
+   "needs": "A risk and sensitivity page listing the four questions the committee will ask, each with its evidence and the answer. Add one scenario line: at current 84% drop-off, scaling sign-ups to N yields M participants at \u00a3___/participant; at a 50% drop-off (staged milestones), M' at \u00a3___/participant. Tie both to the budget figure.",
+   "dashes": [
+    "If Beltone does not repeat, MADS's reach falls back to 200+ (F268, F267, F245, F265)",
+    "The 50 and 40 full-capacity rooms cap the best events; venue booking is the lever (F255, F256)",
+    "Research competition is the only event with a measured conversion leak; scaling it without fixing milestones gets worse (F254, F251)",
+    "Cut target: 2 of 3 social formats on the 15-25 attendance band (F249, F250, F264)"
+   ],
+   "_viz": {
+    "intent": "risk",
+    "intent_from": "storyline",
+    "form": "risk_matrix",
+    "pattern": "diagram:risk",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "risk matrix",
+    "confidence": 0.4,
+    "why": [
+     "risk fits risk matrix (0.90)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+     },
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "risk fits table with one row in focus (0.30)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "2027 plan: scale the 93, 60/70 and 3,500-reach formats, redesign the research competition with staged milestones, cut the 15-25 socials",
+   "section_no": "5",
+   "section_icon": "calendar",
+   "title": "2027 plan: scale the 93, 60/70 and 3,500-reach formats, redesign the research competition with staged milestones, cut the 15-25 socials",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F254",
+    "F251",
+    "F268",
+    "F267",
+    "F249",
+    "F250",
+    "F264"
+   ],
+   "needs": "The 2027 calendar with three decision columns (Scale, Redesign, Cut), the budget reallocation and the decision dates, with no numbers repeated from earlier pages. Add the reallocation: \u00a3X freed from socials (F249/F250/F264) \u2192 \u00a3Y to larger venues for Industry Talks and the research competition redesign. State net event count 2026 vs. 2027 and the per-event cost of the scaled formats.",
+   "dashes": [
+    "Scale interdisciplinary seminars: 93 attendees, over capacity (F258)",
+    "Scale industry talks: 60 and 70 attendees, above room capacity (F261, F263)",
+    "Scale partnership ushering: 3,500 students reached at near-zero programming cost (F268, F267)",
+    "Redesign research competition with staged milestones before scaling (F254, F251)",
+    "Cut recurring socials: Board Game Night fell from ~35 to 15 (F247, F249); other socials drew 20 and 25 (F250, F264)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}
