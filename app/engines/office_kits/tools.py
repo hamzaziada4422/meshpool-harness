@@ -364,7 +364,11 @@ def deck_check(path: str, template: str | None = None, baseline: str | None = No
         parts.append(f"== harness check_deck: {'PROBLEMS' if f else 'ok'}\n{t}")
     except Exception as e:  # noqa: BLE001
         parts.append(f"== harness gates: not run ({type(e).__name__}: {e})")
-    return "\n\n".join(parts), bad
+    body = "\n\n".join(parts)
+    if bad:
+        body = ("deck_check ran and found problems (the tool worked; this is the report). Fix the /content ones in the "
+                "deck, run deck_fill or the edit again on the same file, then deck_check once more; at most twice.\n\n" + body)
+    return body, bad
 
 
 def deck_search(text: str = "", category: str | None = None, scope: str | None = None,
@@ -382,6 +386,13 @@ def deck_search(text: str = "", category: str | None = None, scope: str | None =
     if scope:
         args += ["--scope", scope]
     t, rc = _run(DECKKIT, args)
+    if rc == 0 and not t.strip("() \n").replace("no output", ""):
+        return ("No library piece matched. The library is searched by category, not by words: call again with "
+                "category (chart, table, process, timeline, kpi, matrix, ...) and scope (full_slide or shape), "
+                "and leave `text` empty."), False
+    if rc == 0:
+        t += ("\nTo use a piece: deck_place with component = its file path from this list. Do not open or render the "
+              "library files themselves; they are meshpool's own files.")
     return _result(t, rc)
 
 

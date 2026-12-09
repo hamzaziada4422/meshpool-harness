@@ -379,3 +379,9 @@ def test_deck_structure_lists_the_shapes_to_fill(tmp_path):
     text, failed = KT.deck_structure(str(tmp_path / "t.pptx"), "1,1")
     assert not failed, text
     assert "slide 1:" in text and "slide 2:" in text and "Sample title" in text
+
+
+def test_deck_search_without_a_match_says_how_to_search(monkeypatch):
+    monkeypatch.setattr(KT, "_run", lambda *a, **k: ("(no output)", 0))
+    text, failed = KT.deck_search("revenue growth")
+    assert not failed and "category" in text
