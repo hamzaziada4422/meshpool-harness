@@ -1,0 +1,14 @@
+{
+  "company": "Example Software Co",
+  "currency": "USD", "unit": "mn", "base_year": 2025, "hold_years": 5,
+  "base_revenue": 120.5, "base_ebitda": 27.0, "base_nwc": 6.0,
+  "entry_multiple": 7.9, "exit_multiple": 8.5, "fees_pct": 0.02, "min_cash": 5.0, "tax_rate": 0.25, "cash_rate": 0.03,
+  "tranches": [
+    {"name": "Term loan A", "x_ebitda": 2.0, "rate": 0.085, "amort": 0.10, "sweep": true},
+    {"name": "Senior notes", "x_ebitda": 1.0, "rate": 0.105, "amort": 0.0, "sweep": false}
+  ],
+  "operating": {"growth": [0.08, 0.09, 0.10, 0.10, 0.09], "ebitda_margin": [0.22, 0.23, 0.24, 0.25, 0.255],
+                "da_pct": [0.03, 0.03, 0.03, 0.03, 0.03], "capex_pct": [0.035, 0.035, 0.035, 0.035, 0.035],
+                "nwc_pct": [0.05, 0.05, 0.05, 0.05, 0.05]},
+  "sens_step": 1.0
+}

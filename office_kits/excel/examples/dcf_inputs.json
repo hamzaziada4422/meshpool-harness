@@ -1,0 +1,33 @@
+{
+  "company": "Example Foods Co",
+  "currency": "EGP",
+  "unit": "mn",
+  "valuation_date": "2026-12-31",
+  "base_year": 2026,
+  "price": 20.80,
+  "shares": 2083.5,
+  "base_revenue": 25000.0,
+  "base_nwc": 1500.0,
+  "tax_rate": 0.225,
+  "stub": 1.0,
+  "mid_year": true,
+  "notes": {"price": "Example input. In a real model: exchange close and date", "tax_rate": "Egypt corporate income tax 22.5%"},
+  "scenarios": {
+    "Base": {"growth": [0.22, 0.18, 0.15, 0.13, 0.12, 0.11, 0.10], "ebitda_margin": [0.19, 0.19, 0.188, 0.186, 0.184, 0.182, 0.18],
+             "da_pct": [0.026, 0.027, 0.028, 0.029, 0.03, 0.03, 0.03], "capex_pct": [0.07, 0.06, 0.052, 0.048, 0.046, 0.045, 0.045],
+             "nwc_pct": [0.06, 0.06, 0.06, 0.06, 0.06, 0.06, 0.06]},
+    "Bear": {"growth": [0.15, 0.12, 0.10, 0.09, 0.08, 0.08, 0.08], "ebitda_margin": [0.17, 0.165, 0.165, 0.165, 0.165, 0.165, 0.165],
+             "da_pct": [0.026, 0.027, 0.028, 0.029, 0.03, 0.03, 0.03], "capex_pct": [0.075, 0.065, 0.055, 0.05, 0.048, 0.047, 0.047],
+             "nwc_pct": [0.07, 0.07, 0.07, 0.07, 0.07, 0.07, 0.07]},
+    "Bull": {"growth": [0.26, 0.22, 0.18, 0.15, 0.13, 0.12, 0.11], "ebitda_margin": [0.20, 0.205, 0.205, 0.205, 0.205, 0.205, 0.205],
+             "da_pct": [0.026, 0.027, 0.028, 0.029, 0.03, 0.03, 0.03], "capex_pct": [0.065, 0.055, 0.05, 0.046, 0.045, 0.044, 0.044],
+             "nwc_pct": [0.055, 0.055, 0.055, 0.055, 0.055, 0.055, 0.055]}
+  },
+  "wacc": {"rf": 0.20, "beta": 0.85, "erp": 0.055, "crp": 0.0, "size": 0.0, "kd": 0.24, "debt_weight": 0.125,
+           "rf_note": "Judgment: long-run EGP risk-free rate", "beta_note": "Judgment: peer median, relevered", "erp_note": "Judgment: mature-market ERP"},
+  "terminal": {"g": 0.09, "exit_multiple": 7.0, "method": "growth", "g_note": "Judgment: nominal EGP long-run growth"},
+  "bridge": {"debt": 2315.1, "leases": 243.5, "cash": 1515.0, "nci": 22.6, "other": 0.0},
+  "sources": [
+    {"input": "All inputs in this example", "source": "Illustrative values for the kit's tests, shaped like a real Egyptian consumer company DCF"}
+  ]
+}

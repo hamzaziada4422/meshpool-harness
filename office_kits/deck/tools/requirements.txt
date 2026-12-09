@@ -1,0 +1,5 @@
+python-pptx>=1.0
+lxml
+Pillow
+defusedxml
+# system: LibreOffice (soffice), poppler-utils (pdftoppm), fontconfig (fc-match), librsvg2-bin (rsvg-convert)

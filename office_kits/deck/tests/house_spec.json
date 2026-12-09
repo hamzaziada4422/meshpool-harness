@@ -1,0 +1,232 @@
+{
+ "slides": [
+  {
+   "slide": 1,
+   "text": {
+    "5": "Colocation market entry",
+    "3": "Saudi Arabia market assessment",
+    "2": "Steering committee discussion document",
+    "4": "December 2026"
+   },
+   "delete": [
+    6
+   ]
+  },
+  {
+   "slide": 2,
+   "text": {
+    "44": [
+     {
+      "runs": [
+       [
+        "Saudi colocation capacity tripled since 2015",
+        {
+         "bold": true
+        }
+       ],
+       [
+        ", growing about 12% a year, and hyperscale demand now drives most new builds",
+        {}
+       ]
+      ]
+     }
+    ],
+    "14": "02",
+    "4": [
+     "Installed colocation IT capacity, Saudi Arabia",
+     " MW, 2015-2025E"
+    ],
+    "23": "2015",
+    "25": "2016",
+    "26": "2017",
+    "27": "2018",
+    "28": "2019",
+    "29": "2020",
+    "30": "2021",
+    "31": "2022",
+    "32": "2023",
+    "33": "2024E",
+    "18": "2025E",
+    "43": "+12%",
+    "223": [
+     {
+      "runs": [
+       [
+        "Capacity grew from 62 MW to about 205 MW",
+        {
+         "bold": true
+        }
+       ],
+       [
+        " over ten years; the 2016 step reflects two carrier-neutral sites opening in Riyadh.",
+        {}
+       ]
+      ]
+     },
+     {
+      "runs": [
+       [
+        "Hyperscale demand",
+        {
+         "bold": true
+        }
+       ],
+       [
+        " accounts for roughly 60% of capacity under construction, up from under 20% in 2019.",
+        {}
+       ]
+      ]
+     },
+     {
+      "runs": [
+       [
+        "Data residency rules",
+        {
+         "bold": true
+        }
+       ],
+       [
+        " keep regulated workloads in country, which favors local operators with certified Tier III sites.",
+        {}
+       ]
+      ]
+     },
+     {
+      "runs": [
+       [
+        "Pricing held flat",
+        {
+         "bold": true
+        }
+       ],
+       [
+        " despite the build-out, which points to demand still running ahead of supply.",
+        {}
+       ]
+      ]
+     }
+    ],
+    "11": "Source: Illustrative test data",
+    "36": "Insights",
+    "209": "     Leading operators",
+    "1035": "Operator A",
+    "1031": "Operator B",
+    "1032": "Operator C",
+    "1033": "Operator D",
+    "1034": "Operator E",
+    "1036": "Operator F",
+    "78": "     Demand drivers",
+    "86": "Cloud regions opening in Riyadh and Dammam",
+    "5": "Three regions since 2023",
+    "87": "Government digital programs move workloads in country",
+    "7": "Residency rules cover 70% of public data",
+    "85": "Power available at industrial tariffs",
+    "6": "(about 0.05 USD per kWh)",
+    "88": "AI training clusters need high-density halls",
+    "13": "Hypothesis status:",
+    "10": "Validated",
+    "12": "Not validated",
+    "19": "Hypothesis: demand for colocation in the Kingdom will outpace new supply through 2028"
+   },
+   "chart": {
+    "21": {
+     "categories": [
+      "2015",
+      "2016",
+      "2017",
+      "2018",
+      "2019",
+      "2020",
+      "2021",
+      "2022",
+      "2023",
+      "2024E",
+      "2025E"
+     ],
+     "series": {
+      "Capacity (MW)": [
+       62,
+       88,
+       80,
+       92,
+       104,
+       118,
+       135,
+       151,
+       168,
+       186,
+       205
+      ]
+     },
+     "label_format": "#,##0"
+    }
+   }
+  },
+  {
+   "slide": 3,
+   "text": {
+    "7": [
+     {
+      "runs": [
+       [
+        "Riyadh scores highest on demand and readiness",
+        {
+         "bold": true
+        }
+       ],
+       [
+        ", so a phased entry starting with one 10 MW hall there carries the least risk",
+        {}
+       ]
+      ]
+     }
+    ],
+    "5": "03",
+    "96": "Long list of 12 cities with any data center activity",
+    "97": "Score each city on demand and readiness, 1-5 per criterion, weighted",
+    "98": "Validate scores with 14 interviews",
+    "99": "Place cities on the demand and readiness matrix",
+    "95": "Pick the entry city and the build phasing; the remaining cities stay on a watch list reviewed each year",
+    "74": "Demand",
+    "2": "1-5",
+    "84": "Hyperscale demand",
+    "87": "Committed cloud regions and announced hyperscale halls",
+    "114": "40%",
+    "85": "Enterprise shift",
+    "88": "Share of large firms moving workloads off premises",
+    "115": "35%",
+    "86": "Residency rules",
+    "89": "Regulated sectors that must keep data in the city's zone",
+    "116": "25%",
+    "75": "Readiness",
+    "210": "1-5",
+    "195": "Power supply",
+    "198": "Firm grid capacity available to new sites by 2027",
+    "203": "30%",
+    "196": "Power cost",
+    "199": "Industrial tariff and cooling cost per kW",
+    "204": "25%",
+    "197": "Land and permits",
+    "200": "Serviced plots and time to permit a new site",
+    "205": "25%",
+    "201": "Talent pool",
+    "202": "Data center engineers and technicians in the city",
+    "206": "20%",
+    "32": "Demand",
+    "31": "Readiness",
+    "134": "High",
+    "132": "Low",
+    "133": "High",
+    "56": "Build ahead",
+    "64": "Secure land and power now; enter when readiness improves.",
+    "58": "Enter now",
+    "65": "Strong demand and ready sites: the first hall goes here.",
+    "62": "Deprioritize",
+    "67": "Watch list only",
+    "60": "Opportunistic",
+    "68": "Serve through partners or edge sites if a client asks."
+   }
+  }
+ ],
+ "_note": "Fill spec for a deck built from house_neutral.pptx slides 1,5,11,19 (make_house.keep_slides). Illustrative test data."
+}

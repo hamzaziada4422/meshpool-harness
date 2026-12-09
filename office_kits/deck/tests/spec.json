@@ -1,0 +1,18 @@
+{
+  "slides": [
+    {"slide": 1, "text": {"2": "The region can double IT exports by 2030 if it fixes talent first", "3": "Steering committee | 9 December 2026"}},
+    {"slide": 2,
+     "text": {"2": "Three of eight service lines produce 70 percent of export revenue",
+              "3": [{"runs": [["Concentration: ", {"bold": true}], ["CX, software and engineering services lead", {}]]},
+                    "Growth since 2022 came from existing clients, not new logos",
+                    "The other five lines are below scale"]},
+     "table": {"4": [["Line", "Revenue", "Owner"], ["CX", "1.9 bn", "Agency A"], ["Software", "1.6 bn", "Ministry B"], ["Engineering", "1.2 bn", "Agency A"]]},
+     "chart": {"5": {"categories": ["CX", "Software", "Engineering", "Other"], "series": {"Revenue (USD bn)": [1.9, 1.6, 1.2, 2.0]}}}},
+    {"slide": 3,
+     "text": {"2": "Talent supply, not cost, now limits growth in every line we looked at across the market and this title is far too long for its box to hold",
+              "3": ["Wage gap to India narrowed", "Senior engineers are the bottleneck"]},
+     "chart": {"5": {"categories": ["2022", "2024", "2026"], "series": {"Open roles (k)": [12, 18, 26]}}},
+     "delete": [4]},
+    {"slide": 4, "text": {"2": "Thank you"}}
+  ]
+}
