@@ -1,0 +1,134 @@
+{
+ "type": "json_object",
+ "governing_thought": "MADS's reach is carried by a few high-capacity and partner-supported formats (the music seminar at 93, industry talks at 60 and 70, and partner events where MADS ushered over 200) while the free social series fell 57% from 35 to 15 and the research competition converted only 16% of 85 sign-ups into 14 participants, so 2027 should expand the capacity-filling and partner-supported formats and restructure the social series and the research competition, with cost per attendee confirmed before any cut.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Partner-supported events drew the largest rooms, so 2027 should expand them",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Partner-supported events drew the largest rooms: 3,500+ at the hackathon and 200+ MADS ushers",
+   "archetype": "grid",
+   "visual": "from-to rows",
+   "intent": "from_to",
+   "evidence": [
+    "F266",
+    "F267",
+    "F268",
+    "F265",
+    "F258",
+    "F261",
+    "F263"
+   ],
+   "needs": "From-to rows comparing self-hosted events (MADS-direct contacts 60 to 93) against partner-supported events (MADS ushered over 200 at the hackathon, over 3500 students attended); callout stating the 2027 partner-support mandate on MADS-direct contacts",
+   "dashes": [
+    "Beltone AI Hackathon drew over 3,500 students with MADS ushering over 200 (F267, F268)",
+    "MADS was not officially involved but heavily supported the organisation (F266)",
+    "MADS-direct contacts at partner events (200+) exceed the best self-hosted event (93) by more than 2x (F265, F258)",
+    "Target two to three external events in 2027 where MADS supplies ushers and promotion (F265, F266)"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "Three of the best-attended events ran at or over capacity, so larger venues are the cheapest reach gain",
+   "section_no": "2",
+   "section_icon": "door",
+   "title": "Three of the best-attended events ran at or over capacity, so larger venues are the cheapest reach gain",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "deviation",
+   "evidence": [
+    "F258",
+    "F255",
+    "F256",
+    "F246",
+    "F248"
+   ],
+   "needs": "Bar chart showing attendance against room capacity for the music seminar (93, slightly over capacity), two events at full capacity (50 and 40), and the social nights with space remaining (15); argument panel explaining that the marginal attendee is lost to room size, not interest",
+   "dashes": [
+    "Music seminar drew 93 against a room already slightly over capacity (F258)",
+    "Two further events hit full capacity at 50 and 40 (F255, F256)",
+    "The social nights had the same rooms and still fell to 15 (F246, F248), so space was not the issue",
+    "The highest-return 2027 action is larger venues or repeat sessions for the capacity-constrained formats (F258, F255, F256)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "The research competition converted 16% of 85 sign-ups into 14 participants",
+   "section_no": "3",
+   "section_icon": "funnel",
+   "title": "The research competition converted 16% of 85 sign-ups into 14 participants; the final drew 40",
+   "archetype": "grid",
+   "visual": "two bars",
+   "intent": "flow",
+   "evidence": [
+    "F254",
+    "F251",
+    "F252",
+    "F253",
+    "F258"
+   ],
+   "needs": "Two bars (85 signed up vs 14 participated) with 40 final-presentation attendees noted separately as an audience figure; side panel with the 16% conversion rate and the implication to restructure or fold into the seminar series; state that a cost comparison is research needed before any cut",
+   "dashes": [
+    "85 signed up but only 14 participated, a 16% conversion (F254, F251)",
+    "Final presentations drew 40, less than half the 93 the music seminar drew (F252, F258)",
+    "Sign-up overstates commitment by roughly six times (F254, F251)",
+    "Restructure with a shorter format and tighter funnel, or fold into the seminar series (F253)"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "The social series is the only recurring format with a measured decline, falling 57% from 35 to 15",
+   "section_no": "4",
+   "section_icon": "calendar",
+   "title": "The social series is the only recurring format with a measured decline, falling 57% from 35 to 15",
+   "archetype": "column_trend",
+   "visual": "column chart",
+   "intent": "growth",
+   "evidence": [
+    "F246",
+    "F247",
+    "F248",
+    "F249",
+    "F250",
+    "F264"
+   ],
+   "needs": "Column chart showing Board Game Night #1 at ~35 and #2 at 15, with other social events at 15 to 25; takeaway panel stating the decline is edition-1-to-edition-2 within 2026 and that other formats ran once",
+   "dashes": [
+    "Board Game Night fell 57% from ~35 to 15 between its two 2026 editions (F246, F248)",
+    "Other free social and workshop events drew 15 to 25 (F249, F250, F264)",
+    "The decline is edition-1-to-edition-2 within 2026; other formats ran once (F246, F248)",
+    "Cut standalone social nights and attach networking to professional events (F246, F248)"
+   ]
+  },
+  {
+   "node": "5.1",
+   "section": "Expand the capacity-filling and partner-supported formats and restructure the social series and research competition",
+   "section_no": "5",
+   "section_icon": "target",
+   "title": "Expand the capacity-filling and partner-supported formats and restructure the social series and research competition",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F258",
+    "F255",
+    "F256",
+    "F267",
+    "F268",
+    "F254",
+    "F251",
+    "F246",
+    "F248"
+   ],
+   "needs": "Two-column closing: Expand (larger or repeat venues for the music seminar, partner-support mandate for 2 to 3 external events, networking hour appended to career events) and Cut or restructure (social series, research competition), with owner and timing as explicit TBDs; state that cost per attendee is research needed before any cut is funded",
+   "dashes": [
+    "Secure larger venues or repeat sessions for the music seminar and other capacity-constrained formats (F258, F255, F256)",
+    "Formalise a partner-support mandate targeting two to three external events (F267, F268)",
+    "Restructure the research competition with a shorter format and tighter sign-up-to-participation funnel (F254, F251)",
+    "Cut standalone social nights and attach networking to professional events (F246, F248)"
+   ]
+  }
+ ]
+}

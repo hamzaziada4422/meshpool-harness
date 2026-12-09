@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering. Checks that did not fully pass: every number has a source; blocks line up and fill the page; labels, lines and markers sit clear of text (3 items; the details are in qa.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout, the closing slide is on its closing layout. Open in the file (15): slide 2: about half of the page body is empty: fill it with the exhibit it is meant to hold or resize the other content to use the space; slide 2: figures 16% are in no fact and the page shows no arithmetic: use the fact's own value, or compute it in the script from fact values and show the sum in the Source line; slide 3: the word 'supported' is broken across two lines in the render: widen its box, shorten the label or lower its font size; slide 4: the text '93, slightly over the room's capacity' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit; slide 4: the text '50, the room full' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit (and 2 more like it); slide 5: the texts '85' and 'sign-ups for 14 participa' overlap: move one clear of the other; slide 6: the speaker note cites 'the 2027', which appears nowhere on the slides: state what it counts, with its source, or remove it; slide 6: the texts 'The repeat fell\nBoard Gam' and '01' overlap: move one clear of the other; and 7 more. Storyboard: 2 review rounds before any slide was written, not signed off; research answered 2 of 14 reviewer questions with 75 sourced facts. Review panel after 2 rounds: Senior partner 5.3/10: revise, top issue: The audience stated they care about 'reach per event and per pound of budget', but no page carries any cost data. Every recommendation is qualitative: slide 6 s (slide 1 and slide 6); MD 5.4/10: revise, top issue: Slide 2 headline says 'Partnering, not hosting, is how MADS reaches students at scale' and the page attributes the 3,500+ and 200+ to MADS's reach, while slide  (slide 2 vs slides 3 and 4). Not signed off: 14 open issues (6 blocking), among them slide 1 and slide 6: The audience stated they care about 'reach per event and per pound of budget', but no page carries any cost data. Every recommendation is qualitative: slide 6 says 'Fund the formats', 'Book a larger venue', 'Restructure the research competition', with no allocation, no cost and no reach-per-pound. Slide 4's own footnote admits 'A cost comparison is research needed before any cut.'; slide 4: The page claims the competition is the low-return asset and recommends restructuring before funding, but its own number \u2014 '40 attended the final presentations' \u2014 is higher than the 15\u201325 social events it is being cut against. With no cost shown, the 'weakest-return' claim contradicts the deck's numbers. Confirmed machine flag: no thesis up front; slide 2 vs slides 3 and 4: Slide 2 headline says 'Partnering, not hosting, is how MADS reaches students at scale' and the page attributes the 3,500+ and 200+ to MADS's reach, while slide 2's own footnote says 'the hackathon figure is the organiser's student count, not MADS-direct contacts.' Slide 3 then ranks 'the best-attended events' on a 0-93 scale that excludes the 3,500+ entirely. Two different denominators are being used for 'reach' and neither page says so; slide 1: The agenda is not an executive summary. The title is a truncated topic fragment, and every line is cut off mid-sentence: 'Three of the best-attended events ran', 'The research competition converted 16% of 85', 'The social series is the only recurring'. Reader cannot tell what the deck argues. The rest are in qa.json.",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-b8-fixes-5bd02335/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 631,
+ "spend_usd": 0.1268,
+ "calls": 64,
+ "cost_reported_usd": 0.1268
+}
