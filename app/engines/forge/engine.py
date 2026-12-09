@@ -102,6 +102,89 @@ def asks_for_look(task: str, decks: list | None) -> bool:
 LOOK_PROBLEM: dict = {"why": None}      # why a requested company look could not be applied (said plainly in the reply)
 
 
+def verify_deck(pptx: str, template: str | None) -> dict:
+    """What is true of the saved file, read from the file: empty pages, the template's own cover and closing layouts, and its
+    theme colours. The reply states these and nothing the model claimed (Hamza, 9 Dec: 'said it used the template when it
+    didn't', 'half the slides were empty and he called it done')."""
+    out = {"empty": [], "cover_on_template": None, "closing_on_template": None, "template_layouts": None, "theme_match": None}
+    try:
+        from pptx import Presentation
+        prs = Presentation(str(pptx))
+        for i, sl in enumerate(prs.slides, 1):
+            body = 0
+            for sh in sl.shapes:
+                if sh.is_placeholder and sh.placeholder_format.type is not None and "TITLE" in str(sh.placeholder_format.type):
+                    continue
+                if sh.name == "ov_Logo":
+                    continue
+                if getattr(sh, "has_chart", False) and sh.has_chart or getattr(sh, "has_table", False) and sh.has_table or sh.shape_type == 13:
+                    body += 99
+                elif sh.has_text_frame:
+                    body += len(sh.text_frame.text.split())
+                elif sh.shape_type == 6:
+                    body += 10
+            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact", sl.slide_layout.name or ""):
+                out["empty"].append(i)
+        if template:
+            tp = Presentation(str(template))
+            want = {l.name for l in tp.slide_layouts if l.name}
+            got = {l.name for l in prs.slide_layouts if l.name}
+            out["template_layouts"] = bool(want and want <= got)
+            slides = list(prs.slides)
+            if slides:
+                out["cover_on_template"] = slides[0].slide_layout.name in want
+                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
+    except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
+        swallowed(e, "forge.engine.verify_deck")
+    return out
+
+
+def ensure_closing(pptx: str, template: str | None) -> bool:
+    """A deck built on a client's master ends on the master's own closing layout (a layout named closing, thank you, end or
+    contact) when it has one. True when a closing slide was added."""
+    if not template:
+        return False
+    try:
+        from pptx import Presentation
+        prs = Presentation(str(pptx))
+        sl = list(prs.slides)
+        pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover")
+        if not sl or pat.search(sl[-1].slide_layout.name or ""):
+            return False
+        want = {l.name for l in Presentation(str(template)).slide_layouts}
+        lay = [l for l in prs.slide_layouts if pat.search(l.name or "") and l.name in want]
+        if not lay:
+            return False
+        ns = prs.slides.add_slide(lay[0])
+        for ph in list(ns.placeholders):
+            if "TITLE" in str(ph.placeholder_format.type):
+                ph.text_frame.text = "Thank you"
+            elif ph.has_text_frame and not ph.text_frame.text.strip():
+                ph._element.getparent().remove(ph._element)
+        prs.save(str(pptx))
+        return True
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "forge.engine.ensure_closing")
+        return False
+
+
+def verified_sentence(v: dict, template: str | None) -> str:
+    """The reply's statement about the file, from verify_deck only."""
+    bits = []
+    if v.get("empty"):
+        bits.append("NOT DONE: slide%s %s ha%s a title and no content" % ("s" if len(v["empty"]) > 1 else "", ", ".join(map(str, v["empty"])), "ve" if len(v["empty"]) > 1 else "s"))
+    if template:
+        ok = []
+        if v.get("template_layouts"): ok.append("the template's layouts are in the file")
+        if v.get("cover_on_template"): ok.append("the cover is on its cover layout")
+        if v.get("closing_on_template"): ok.append("the closing slide is on its closing layout")
+        miss = [m for m, k in (("the template's layouts", "template_layouts"), ("a cover on the template's cover layout", "cover_on_template"),
+                               ("a closing slide on the template's closing layout", "closing_on_template")) if v.get(k) is False]
+        if ok: bits.append("Checked in the file: " + ", ".join(ok))
+        if miss: bits.append("Not found in the file: " + ", ".join(miss))
+    return (" " + ". ".join(bits) + ".") if bits else ""
+
+
 def look_notice(look: dict | None, pptx: str | None, asked_look: bool) -> str:
     """The shared layer every document maker goes through: a requested template or company look is never dropped silently.
     '' when it was applied (the output's slide layouts come from the template's master), else one plain sentence."""
@@ -1315,14 +1398,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
               + (f"{len(expect)} chart page{'s' if len(expect) != 1 else ''} computed from "
                  f"{', '.join(dict.fromkeys(e['file'] for e in expect))}, "
                  if expect else "")
-              + (f"in the {prof.get('name') or 'company'} look ("
-                 + ("its slide master, " if look.get("template") else "") + "colours, fonts"
-                 + (", logo" if (look.get("brand") or {}).get("logo") else "") + "), " if prof else "")
+              + (f"for the {prof.get('name') or 'company'} look (see the checks on the file below), " if prof else "")
               + checked_phrase(res)
               + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
+    try:
+        ensure_closing(pptx, (look or {}).get("template"))
+        answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.engine.verified")
     answer += figures_sentence(res)
     from engines.forge import trace as TR
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question
