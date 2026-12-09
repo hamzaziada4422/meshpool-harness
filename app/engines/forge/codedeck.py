@@ -339,8 +339,8 @@ def structured_checks(path: Path, brief: str = "", chat=None) -> list[tuple[int,
     try:
         from engines.forge import layoutcheck as _LC
         found += _LC.findings(path)
-    except Exception:  # noqa: BLE001 - a check that cannot run is skipped, never a finding
-        pass
+    except Exception as _e:  # noqa: BLE001 - a check that cannot run is skipped, never a finding
+        swallowed(_e, "forge.codedeck.layoutcheck")
     runs = [CON.check, B.repeat_checks, B.date_checks, B.tie_checks, B.arith_checks]
     if SY.checks_on():
         runs.append(SY.deck_checks)

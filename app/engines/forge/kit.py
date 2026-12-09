@@ -366,7 +366,6 @@ def _tidy_placed(sl, before, box) -> bool:
     4% or covers under 35% of it; else every fill and line is recoloured to the deck palette by role, so a component keeps its
     shape but never its source colours (purple, green, beige on one page)."""
     import colorsys
-    from pptx.util import Emu
     new = list(sl.shapes)[before:]
     if not new:
         return False
@@ -472,8 +471,8 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
                 keyed += SI.lookup(r_, job, len(items), part=box[2] * box[3] < 30)[:7] if r_ else []
             seen_ = set(keyed)
             rows = [{"id": i} for i in keyed] + [r for r in rows if r["id"] not in seen_]
-        except Exception:
-            pass
+        except Exception as _e:
+            SKIPPED.append(repr(_e)[:200])
         for row in rows:
             if row["id"] in LP.DENY:
                 continue
@@ -489,8 +488,8 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
                 if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1) and _tidy_placed(sl, before, box):
                     USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
                     return row["id"]
-            except Exception:                   # one layout that cannot be drawn must not end the walk
-                pass
+            except Exception as _e:             # one layout that cannot be drawn must not end the walk
+                SKIPPED.append(repr(_e)[:200])
             for sh in list(sl.shapes)[before:]:
                 sh._element.getparent().remove(sh._element)
     except Exception as _e:
