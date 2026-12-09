@@ -1,0 +1,187 @@
+{
+ "analysis": {
+  "question": "How does the water cycle work, why is the water people can actually use so scarce, and what is changing it, so that a general reader knows what to take from it?",
+  "audience": "General public, non-specialists reading a 7-slide navy-themed explainer (read density), cover dated December 2026. They want to understand a familiar idea and why it matters; they fear it is abstract or alarmist.",
+  "governing_thought": "Water is never lost, but the usable share is tiny (rivers and lakes are about 1/150th of one percent of all water), so warming and human use that shift where and when it arrives are what matter.",
+  "arguments": [
+   {
+    "claim": "The cycle is three linked movements (air, land surface, underground), not a single circle of rain.",
+    "evidence": [
+     "F3",
+     "F4",
+     "F5"
+    ],
+    "reasoning": "Evaporation, evapotranspiration and precipitation move water between air and surface. Snowmelt, runoff and streamflow carry it across land. Infiltration and recharge send it underground, where it can return through springs or discharge into rivers and oceans.",
+    "implication": "Explain the cycle as three loops that feed each other, so readers see that a drop of rain can end up in several stores and that every later change (warming, use) acts on one of these loops."
+   },
+   {
+    "claim": "Scarcity is a problem of access, not of volume: almost all water is salty or frozen, and the lakes and rivers people mainly use are about 1/150th of one percent of the total.",
+    "evidence": [
+     "F6",
+     "F7",
+     "F32",
+     "F33",
+     "F37"
+    ],
+    "reasoning": "Oceans hold 96.5% of water (F6). Freshwater is 2.5% (F32), and 68.7% of that is ice and 30.1% groundwater (F7). Surface water is under one-fourth of a percent of freshwater (F37), roughly 1/150th of one percent of total water (F33). Yet that sliver is what people mainly use (F37).",
+    "implication": "This is the number a general reader will remember. It answers the 'closed loop, so no problem' objection: the loop conserves water, but the usable slice is thin and easy to disturb."
+   },
+   {
+    "claim": "Fast renewal is what makes the usable slice workable: atmospheric water turns over in about 9-10 days, so rain refills rivers and lakes quickly, while deep aquifers can hold water for millions of years and cannot be refilled on human timescales.",
+    "evidence": [
+     "F18",
+     "F19"
+    ],
+    "reasoning": "The atmosphere has one of the shortest residence times (F18); the range reaches millions of years in deep confined aquifers (F19). Surface supply depends on the fast end of the range, so it responds quickly to changes in rainfall. Water drawn from the slow end is effectively spent. Research could not supply residence times for rivers, lakes, ice or oceans, so only the two endpoints can be shown.",
+    "implication": "Readers should see that fast-cycling water can be managed through timing, while slow-cycling groundwater is a stock to be spent carefully. Flag the middle reservoirs as unsourced."
+   },
+   {
+    "claim": "Warming makes the cycle more extreme rather than simply wetter: more rain on average, but longer gaps between rainfalls and drier dry regions.",
+    "evidence": [
+     "F9",
+     "F10",
+     "F11",
+     "F25"
+    ],
+    "reasoning": "Warmer air evaporates more and holds more vapor (F9), so precipitation rises on average (F11). The result is longer dry intervals and heavier rainfalls (F9), and drought-prone places are expected to dry further (F10). 2024 was likely the first year above 1.5\u00b0C (F25).",
+    "implication": "The counter-intuitive point: more total rain does not mean more water where and when it is needed. Present this as a shift in timing and place, not a loss of water, which also keeps the tone from being alarmist."
+   },
+   {
+    "claim": "People already act on every loop of the cycle, and the pressure lands on the thin usable slice: we redirect, dam, drain, use and pollute it, and four billion people face severe scarcity.",
+    "evidence": [
+     "F12",
+     "F13",
+     "F14",
+     "F28",
+     "F37"
+    ],
+    "reasoning": "We redirect rivers, dam them and drain wetlands (F12), and use water for homes, farming and industry (F13). Irrigation and rain wash fertilizer and pesticides into rivers and groundwater (F14). Because surface water is the main source for people (F37) and is so small (F33), these actions hit the scarcest store. Hoekstra (2016) puts severe scarcity at four billion people (F28).",
+    "implication": "Human choices are the part of the cycle readers can influence, unlike the climate drivers. Close with public data from USGS and NOAA (F15, F16) so readers can follow how water is used and moves."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Temperature drives evaporation, which sets the pace of the whole cycle.",
+     "evidence": [
+      "F9",
+      "F11"
+     ]
+    },
+    {
+     "point": "Human withdrawals and land changes alter where and when water is available.",
+     "evidence": [
+      "F12",
+      "F13"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Ocean 96.5% vs freshwater 2.5% vs surface water about 1/150th of 1% of total; most freshwater is ice (68.7%) or groundwater (30.1%).",
+     "evidence": [
+      "F6",
+      "F7",
+      "F33"
+     ]
+    },
+    {
+     "point": "Residence time spans about 9 days (atmosphere) to millions of years (deep aquifers).",
+     "evidence": [
+      "F18",
+      "F19"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "Warmer air holds more vapor, so rain arrives in fewer, heavier events with longer dry spells between them.",
+     "evidence": [
+      "F9"
+     ]
+    },
+    {
+     "point": "Human withdrawals and pollution fall on surface water because it is the main source for people yet tiny in volume.",
+     "evidence": [
+      "F13",
+      "F14",
+      "F37"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Drought-prone regions are expected to get drier. This bites if warming continues, since 2024 already passed 1.5\u00b0C.",
+     "evidence": [
+      "F10",
+      "F25"
+     ]
+    },
+    {
+     "point": "Fertilizer and pesticide runoff degrades the small usable share.",
+     "evidence": [
+      "F14"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "No evidence supports quantified scenarios; only the direction is sourced. Continued warming means a faster cycle with more extremes (F10, F11). Research needed for any numbers."
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Rivers are only about 0.49% of surface freshwater, yet they are central to human use.",
+     "evidence": [
+      "F36",
+      "F37"
+     ]
+    },
+    {
+     "point": "Source figures differ slightly: ocean share is 96.5% (F6) vs 97.2% including inland seas (F8). Cite each with its source, do not mix them.",
+     "evidence": [
+      "F6",
+      "F8"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "The cycle is a closed loop, so water is never lost and the scarcity story is overstated.",
+   "answer": "Total water is conserved, but usable water in the right place and time is not. Only about 1/150th of one percent is in rivers and lakes (F33), and warming shifts timing and location (F9, F10). The recommendation stands."
+  },
+  "recommendation": {
+   "action": "Build the 7-slide explainer in this order: cover, three-loop cycle, where Earth's water is, speed of the cycle, warming effects, human influence, and what to watch and do.",
+   "conditions": "Use only sourced figures. Show residence times only for the atmosphere and deep aquifers, and flag the rest as research needed. Use one ocean share per chart (96.5% from NOAA, or 97.2% from USGS), labelled by source.",
+   "next_steps": [
+    "Cover dated December 2026; slide 2 is a labelled cycle diagram of the three movements (F3-F5)",
+    "Slide 3: nested bars or a funnel from all water to 2.5% freshwater to surface water (F6, F7, F33)",
+    "Slide 4: timeline of 9 days vs millions of years, with a note that other reservoirs are unsourced (F18, F19)",
+    "Slide 5: warming effects as expectations vs outcomes (F9-F11); slide 6: human uses and impacts (F12-F14, F28)",
+    "Slide 7: where to track the data (F15, F16) and a source footer on every slide"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "the governing thought describes instead of answering (\"The water cycle is a fast, continuous loop that moves a tiny usable share of Earth's water (about 1/\"): state the answer and its so-what",
+   "argument 3 (\"The cycle moves at very different speeds: atmospheric water turns over in about 9-10 days,\") is a fact, not an insight: say why or so what",
+   "argument 5 (\"People are now a direct part of the cycle: we redirect, store, use and contaminate water, \") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [
+   "argument 5 (\"People already act on every loop of the cycle, and the pressure lands on the thin usable s\") is a fact, not an insight: say why or so what"
+  ],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought does not answer 'how does it work, why is usable water scarce, what is changing it' with a number that holds together. It leads with '1/150th of one percent', but the analysis itself shows inconsistency: F37 says surface water is 'under one-fourth of a percent of freshwater' and 'rivers are only about 0.49% of surface freshwater', and 'rivers and lakes' is used interchangeably with 'surface water'. Without the arithmetic (2.5% x ~0.3% is about 0.0075%, roughly 1/130th of 1%), a reader cannot verify 1/150th, and the figure is not clearly sourced as F33's own number.",
+    "Argument 3 is built on evidence the facts do not give. It claims fast renewal 'is what makes the usable slice workable' and that rain 'refills rivers and lakes quickly', but the only data are two endpoints (atmosphere 9-10 days, deep aquifers millions of years). The analysis admits residence times for rivers and lakes are unsourced, so the claim about surface supply rests on inference. It also asserts 'water drawn from the slow end is effectively spent', which is not a sourced figure, and no slide should carry a middle-range claim.",
+    "Argument 4 states 'more rain on average, but longer gaps and drier dry regions' as fact, then adds 'drought-prone places are expected to dry further' without any magnitude, and uses 2024 above 1.5\u00b0C (F25) as a risk trigger, though a single year above 1.5\u00b0C is not the same as long-term warming. That is thin support for 'what is changing it'. The deck also names no scenario numbers, which is honest, but then the governing thought's 'warming ... are what matter' is asserted, not shown.",
+    "Argument 5's 'four billion people face severe scarcity' (Hoekstra 2016, F28) is dated, and the analysis uses it as present tense in a deck dated December 2026. It is also an alarm figure in an explainer whose audience fears alarmism, with no definition of 'severe' or the time window (Hoekstra's is at least one month a year)."
+   ],
+   "change": "Rewrite the governing thought around one verified number: state the usable-water share with its exact calculation from F32, F37 and F33 (reconcile 'under one-fourth of a percent' with '1/150th of one percent'), and drop or explicitly mark as unsourced the Argument 3 claim that surface water is refilled quickly, so every slide's claim is backed by a named fact and nothing is inferred."
+  }
+ }
+}

@@ -1,0 +1,355 @@
+[
+ {
+  "id": "F1",
+  "text": "Brief: density: read; 7 slides; navy theme."
+ },
+ {
+  "id": "F2",
+  "text": "(Today is 09 December 2026. Date the cover December 2026 unless the brief gives another date.)"
+ },
+ {
+  "id": "F3",
+  "text": "Water moves between the atmosphere and the Earth\u2019s surface through evaporation, evapotranspiration, and precipitation. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p8",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be explained simply?"
+ },
+ {
+  "id": "F4",
+  "text": "Water moves across the land surface through snowmelt, runoff, and streamflow. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p8",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be explained simply?"
+ },
+ {
+  "id": "F5",
+  "text": "Through infiltration and groundwater recharge, water moves into the ground. When underground, groundwater flows within aquifers and can return to the surface through springs or from natural groundwater discharge into rivers and oceans. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p8",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What are the main stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) and how should each be explained simply?"
+ },
+ {
+  "id": "F6",
+  "text": "The first shows all of Earth's water divided into oceans (96.5%), freshwater (2.5%), and other saline water (0.9%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p10",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the best-sourced figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is readily available freshwater?"
+ },
+ {
+  "id": "F7",
+  "text": "The second shows all freshwater divided into glaciers and ice caps (68.7%), groundwater (30.1%), and surface and other freshwater (1.2%). (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p10",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "What are the best-sourced figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is readily available freshwater?"
+ },
+ {
+  "id": "F8",
+  "text": "97.2% is in the oceans and inland seas 2.1% is in glaciers 0.6% is in groundwater and soil moisture less than 1% is in the atmosphere less than 1% is in lakes and rivers (Source: usgs.gov, Is glacier ice a type of rock?; https://www.usgs.gov/faqs/glacier-ice-a-type-rock)",
+  "passage": "S27.p7",
+  "source": "usgs.gov, Is glacier ice a type of rock?",
+  "url": "https://www.usgs.gov/faqs/glacier-ice-a-type-rock",
+  "tier": 1,
+  "research": true,
+  "question": "What are the best-sourced figures for how Earth's water is distributed (oceans, ice, groundwater, freshwater, atmosphere) and how much is readily available freshwater?"
+ },
+ {
+  "id": "F9",
+  "text": "Warmer air causes more evaporation and can hold more water vapor before it is saturated and condenses into precipitation. This means there can be longer intervals between rainfalls, and rainfalls may be more intense. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p32",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/NOAA sources?"
+ },
+ {
+  "id": "F10",
+  "text": "Warmer temperatures cause more evaporation, turning water into vapor in the air, and causing drought in some areas of the world. Places prone to drought are expected to become even drier over the next century. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+  "passage": "S7.p7",
+  "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+  "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+  "tier": 2,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/NOAA sources?"
+ },
+ {
+  "id": "F11",
+  "text": "Climate change is likely causing parts of the water cycle to speed up as warming global temperatures increase the rate of evaporation worldwide. More evaporation is causing more precipitation, on average. (Source: scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education; https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change)",
+  "passage": "S7.p2",
+  "source": "scied.ucar.edu, The Water Cycle and Climate Change | Center for Science Education",
+  "url": "https://scied.ucar.edu/learning-zone/climate-change-impacts/water-cycle-climate-change",
+  "tier": 2,
+  "research": true,
+  "question": "How is climate change altering the water cycle (rainfall intensity, drought, snowpack and glacier melt, evaporation rates), according to IPCC or NASA/NOAA sources?"
+ },
+ {
+  "id": "F12",
+  "text": "We redirect rivers, build dams to store water, and drain water from wetlands for development. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p9",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What everyday examples and human impacts (water use, dams, groundwater pumping, urbanisation) will make the cycle relatable for a non-expert audience?"
+ },
+ {
+  "id": "F13",
+  "text": "We use that water (1) to supply our homes and communities; (2) for agricultural irrigation and grazing livestock; and (3) in industrial activities like thermoelectric power generation, mining, and aquaculture. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p9",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What everyday examples and human impacts (water use, dams, groundwater pumping, urbanisation) will make the cycle relatable for a non-expert audience?"
+ },
+ {
+  "id": "F14",
+  "text": "In agricultural and urban areas, irrigation and precipitation wash fertilizers and pesticides into rivers and groundwater. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p10",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "What everyday examples and human impacts (water use, dams, groundwater pumping, urbanisation) will make the cycle relatable for a non-expert audience?"
+ },
+ {
+  "id": "F15",
+  "text": "The USGS provides historic and recent water use data for the United States including the District of Columbia, Puerto Rico, and the U.S. (Source: usgs.gov, Water Availability and Use; https://www.usgs.gov/mission-areas/water-resources/science/science-topics/water-availability-and-use)",
+  "passage": "S13.p21",
+  "source": "usgs.gov, Water Availability and Use",
+  "url": "https://www.usgs.gov/mission-areas/water-resources/science/science-topics/water-availability-and-use",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) offer reliable diagrams and data that can be cited for a general audience?"
+ },
+ {
+  "id": "F16",
+  "text": "NOAA and other government agencies collect data on the pools and fluxes of the water cycle using a variety methods and in multiple scales, from satellite imagery to rain gages and stream gages. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p20",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) offer reliable diagrams and data that can be cited for a general audience?"
+ },
+ {
+  "id": "F17",
+  "text": "GISS analysis based on GHCN v4 (updated each month) ... NOAA/NCEI's Extended Reconstructed Sea Surface Temperature (ERSST) (Source: data.giss.nasa.gov, Data.GISS: GISS Surface Temperature Analysis (v4): Global Maps; https://data.giss.nasa.gov/gistemp/maps/)",
+  "passage": "S24.p4",
+  "source": "data.giss.nasa.gov, Data.GISS: GISS Surface Temperature Analysis (v4): Global Maps",
+  "url": "https://data.giss.nasa.gov/gistemp/maps/",
+  "tier": 1,
+  "research": true,
+  "question": "Which authoritative sources (USGS, NASA, NOAA, UNESCO) offer reliable diagrams and data that can be cited for a general audience?"
+ },
+ {
+  "id": "F18",
+  "text": "Water vapor in the atmosphere has one of the shortest residence times of any reservoir \u2013 approximately 9 to 10 days. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S19.p5",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in the atmosphere, days, USGS or NASA"
+ },
+ {
+  "id": "F19",
+  "text": "The range of residence times across Earth\u2019s water reservoirs is staggering \u2013 spanning from roughly 9 days in the atmosphere to potentially millions of years in deep, confined aquifers. (Source: evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studie, 2025-12-12; https://evs.institute/earth-processes/water-residence-time-in-reservoirs/)",
+  "passage": "S19.p4",
+  "source": "evs.institute, Water's Residence Time: How Long Does Water Stay in Each Reservoir? \u2022 Environmental Studies (EVS) Institute, 2025-12-12",
+  "url": "https://evs.institute/earth-processes/water-residence-time-in-reservoirs/",
+  "tier": 3,
+  "research": true,
+  "question": "Average residence time of water in the atmosphere, days, USGS or NASA"
+ },
+ {
+  "id": "F25",
+  "text": "2024 was likely the first calendar year to be more than 1.5\u00b0C above the pre-industrial era, with a global mean near-surface temperature of 1.55 \u00b1 0.13 \u00b0C above the 1850-1900 average (WMO State of the Global Climate 2024, given for comparison). (Source: wmo.int, State of the Global Climate 2024, 2025-03-14; https://wmo.int/publication-series/state-of-global-climate/state-of-global-climate-2024)",
+  "passage": "S48.p2",
+  "source": "wmo.int, State of the Global Climate 2024, 2025-03-14",
+  "url": "https://wmo.int/publication-series/state-of-global-climate/state-of-global-climate-2024",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean surface temperature anomaly 2025 vs 1850-1900, \u00b0C, WMO State of the Global Climate"
+ },
+ {
+  "id": "F27",
+  "text": "GMSL from tide gauges and altimetry observations increased from 1.4 mm yr\u20131 over the period 1901\u20131990 to 2.1 mm yr\u20131 over the period 1970\u20132015 to 3.2 mm yr\u20131 over the period 1993\u20132015 to 3.6 mm yr\u20131 over the period 2006\u20132015 (high confidence). (Source: ipcc.ch, Special Report on the Ocean and Cryosphere in a Changing Climate \u2014; https://www.ipcc.ch/srocc/)",
+  "passage": "S11.p80",
+  "source": "ipcc.ch, Special Report on the Ocean and Cryosphere in a Changing Climate \u2014",
+  "url": "https://www.ipcc.ch/srocc/",
+  "tier": 3,
+  "research": true,
+  "question": "Global mean sea level rise rate 2013-2023, mm per year, NASA or IPCC AR6"
+ },
+ {
+  "id": "F28",
+  "text": "Hoekstra, 2016: Four billion people facing severe water scarcity. (Source: ipcc.ch, Chapter 8: Water Cycle Changes; https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/)",
+  "passage": "S46.p538",
+  "source": "ipcc.ch, Chapter 8: Water Cycle Changes",
+  "url": "https://www.ipcc.ch/report/ar6/wg1/chapter/chapter-8/",
+  "tier": 3,
+  "research": true,
+  "question": "Number of people living with severe water scarcity at least one month per year, billions, Mekonnen and Hoekstra 2016"
+ },
+ {
+  "id": "F31",
+  "text": "Only 1.3% of all freshwater (which was only 2.5% of all water) is surface water, such as lakes and rivers, which serves most of life's needs. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S4.p2",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F32",
+  "text": "Only 2.5% of all Earth's water is freshwater, which is what life needs to survive. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S4.p2",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F33",
+  "text": "Fresh surface-water sources, such as rivers and lakes, only constitute about 22,300 cubic miles (93,100 cubic kilometers), which is about 1/150th of one percent of total water. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S3.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F34",
+  "text": "Of the total freshwater, over 68 percent is locked up in ice and glaciers. Another 30 percent of freshwater is in the ground. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S3.p11",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F35",
+  "text": "Most of surface freshwater is locked up in ice, and another 20% is in lakes. Notice the 0.46% of surface freshwater that is in rivers. (Source: water.usgs.gov, USGS Water Science School; https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html)",
+  "passage": "S4.p3",
+  "source": "water.usgs.gov, USGS Water Science School",
+  "url": "https://water.usgs.gov/edu/gallery/watercyclekids/earth-water-distribution.html",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F36",
+  "text": "Most of this water is locked up in ice, and another 20.9% is found in lakes. Rivers make up 0.49% of surface freshwater. (Source: usgs.gov, Where is Earth's Water?; https://www.usgs.gov/water-science-school/science/where-earths-water)",
+  "passage": "S3.p13",
+  "source": "usgs.gov, Where is Earth's Water?",
+  "url": "https://www.usgs.gov/water-science-school/science/where-earths-water",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F37",
+  "text": "Despite accounting for only about one-fourth of a percent of freshwater, surface water like lakes, rivers, and wetlands are the most important sources of water for use by people. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p9",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Share of Earth's freshwater that is accessible surface water in lakes and rivers, percent, USGS"
+ },
+ {
+  "id": "F38",
+  "text": "Diagram of the water cycle showing the movement of water through the atmosphere, surface, and underground. Arrows illustrate key processes including evaporation from oceans and lakes, condensation forming clouds, precipitation as rain or snow, runoff from land and mountains into rivers, infiltration and percolation into soil, groundwater flow, plant uptake and transpiration, sublimation from ice and snow, and deposition. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p4",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F39",
+  "text": "Water moves between the atmosphere and the Earth\u2019s surface through evaporation, evapotranspiration, and precipitation. Water moves across the land surface through snowmelt, runoff, and streamflow. Through infiltration and groundwater recharge, water moves into the ground. (Source: usgs.gov, The Water Cycle (PNG); https://www.usgs.gov/media/images/water-cycle-png)",
+  "passage": "S36.p8",
+  "source": "usgs.gov, The Water Cycle (PNG)",
+  "url": "https://www.usgs.gov/media/images/water-cycle-png",
+  "tier": 1,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F40",
+  "text": "The water cycle is often taught as a simple, circular cycle of evaporation, condensation, and precipitation. Although this can be a useful model, the reality of the cycle is much more complicated. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p1",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "Which stages of the water cycle (evaporation, transpiration, condensation, precipitation, runoff, infiltration, groundwater flow) must be covered, and in what order for a lay reader?"
+ },
+ {
+  "id": "F41",
+  "text": "97.2% is in the oceans and inland seas 2.1% is in glaciers 0.6% is in groundwater and soil moisture less than 1% is in the atmosphere less than 1% is in lakes and rivers less than 1% is in all living plants and animals. (Source: usgs.gov, Is glacier ice a type of rock?; https://www.usgs.gov/faqs/glacier-ice-a-type-rock)",
+  "passage": "S27.p7",
+  "source": "usgs.gov, Is glacier ice a type of rock?",
+  "url": "https://www.usgs.gov/faqs/glacier-ice-a-type-rock",
+  "tier": 1,
+  "research": true,
+  "question": "What authoritative figures show where Earth's water is stored (oceans, ice, groundwater, lakes, atmosphere) and the share that is fresh and accessible?"
+ },
+ {
+  "id": "F42",
+  "text": "Warmer temperatures lead to more water being stored in the atmosphere, and that influences extreme weather events such as droughts, heavy precipitation, and hurricanes. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p31",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?"
+ },
+ {
+  "id": "F43",
+  "text": "Water that is stored as ice in pools, like glaciers and sea ice, melt and move to liquid pools, like the ocean. (Source: noaa.gov, The water cycle; https://www.noaa.gov/education/resource-collections/freshwater/water-cycle)",
+  "passage": "S5.p31",
+  "source": "noaa.gov, The water cycle",
+  "url": "https://www.noaa.gov/education/resource-collections/freshwater/water-cycle",
+  "tier": 1,
+  "research": true,
+  "question": "How is climate change altering the water cycle (more intense rainfall, droughts, snow and ice melt, higher atmospheric moisture), with evidence from IPCC or NASA/USGS?"
+ },
+ {
+  "id": "F44",
+  "text": "Changes can be caused by direct human intervention in the water cycle (e.g., storage of water in reservoirs by building dams in rivers, groundwater extraction from groundwater reservoirs for consumption and irrigation, or deforestation). (Source: ipcc.ch, ipcc_ar6_wgi_annexvii.pdf; https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf)",
+  "passage": "S100.p191",
+  "source": "ipcc.ch, ipcc_ar6_wgi_annexvii.pdf",
+  "url": "https://www.ipcc.ch/report/ar6/wg1/downloads/report/IPCC_AR6_WGI_AnnexVII.pdf",
+  "tier": 3,
+  "research": true,
+  "question": "What human influences (dams, irrigation, groundwater pumping, urbanization, deforestation) affect the cycle, and what can individuals or communities do?"
+ },
+ {
+  "id": "F45",
+  "source": "build note",
+  "text": "Research found only 18 sourced figures for this deck. Use only the figures given; where a figure is missing say what would be measured and by when. Invent nothing."
+ }
+]

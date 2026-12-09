@@ -1,0 +1,736 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 6.5,
+    "proof": 5.5,
+    "visuals": 4.5,
+    "craft": 6.0,
+    "language": 6.5
+   },
+   "overall": 5.75,
+   "calibrated": 5.75,
+   "verdict": "revise",
+   "headline": "The answer is on page 2 and the titles are real claims, but the deck proves almost none of them with a chart, its flow diagrams run the wrong way, and slide 4 undercuts the 0.03% it is built on.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 6",
+     "issue": "Agree with the machine check. The title \"People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water\" is not proved. The table covers only land-surface and underground loops, so \"every loop\" is false. The page itself concedes \"The sources do not size what each action removes or pollutes\", so \"pressure falls on\" the 0.03% is asserted. The title also fuses the 0.03% share with the 4 billion people figure, which the card calls \"a separate measure\".",
+     "fix": "Retitle with a claim the table proves, e.g. \"People change water on land and underground, and how we use and protect it is the part we can control\". Drop 0.03% from the title. Either add a row showing an action on the air loop or stop saying \"every loop\". Delete the \"sources do not size\" line, or reduce it to a short caveat on the so-what.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "cover, slides 5 and 7",
+     "issue": "The thesis calls 0.03% the \"usable\" slice (cover subtitle \"why usable water is scarce\", slide 7 \"the usable slice is tiny\", slide 5 \"less usable\"). Slide 4 says \"Groundwater at 0.75% of all water is about 25x the 0.03% slice and is tapped by wells, so 0.03% measures surface and other supply, not all usable water.\" The deck contradicts its own headline number.",
+     "fix": "Use one label everywhere. Either \"surface freshwater is 0.03%\", or say that wells reach about 0.75% and make the point \"only about 0.8% of all water is easily reachable\" from numbers already on slide 4. Remove \"usable\" from the cover subtitle and the slide 7 title unless it is defined.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3",
+     "issue": "The flow diagram is not true. It has no ocean node, though oceans hold 96.5% (slide 4). Arrows run Underground straight back to \"Air and surface\", which is not how water moves. The \"loops\" are three boxes in a triangle, and a floating \"Water cycle\" label sits in the middle. Navy and grey boxes have no legend.",
+     "fix": "Redraw with an ocean node and real paths: ocean/land to air by evaporation, air to land by precipitation, land to underground by infiltration, underground to rivers and oceans by discharge. Remove the floating label. Use one colour, or add a legend. Fix the \"Air and surface\" vs \"Land surface\" overlap in the names.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 5",
+     "issue": "The four-box circle implies longer dry gaps cause warmer air, which is false and is not what the title argues. The navy and grey boxes have no legend. The \"Objection\" and \"Limit of the evidence\" boxes are about half empty. The \"Limit of the evidence\" box concedes the evidence is thin on the page that carries the central insight. No exhibit shows heavier falls or longer dry spells.",
+     "fix": "Replace the circle with a straight chain: warmer air, more vapour, more total rain, fewer and heavier falls, longer dry gaps. Fold the caveat into one line under the so-what. Shrink or remove the half-empty boxes. Ask research for a sourced magnitude so the page has a number.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 4",
+     "issue": "The 0.03% in the title appears only as a table row, not as a visual. The three large figures emphasise 96.5%, 0.9% and 97.2%. The 0.9% and 97.2% are not in the title and add clutter. The scale contrast the title claims, 96.5% against 0.03% against 0.0067%, is never drawn. The so-what \"so small disturbances matter\" is unsupported.",
+     "fix": "Replace the cards with a log-scale bar chart, or a stacked 100% bar with callouts, running oceans, freshwater, ice, groundwater, surface and other freshwater, rivers and lakes. Make 0.03% the big figure. Keep 97.2% as a footnote on the different base. Change the so-what to what the contrast shows: \"almost all water is out of reach, and the reachable part is a sliver\".",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4",
+     "issue": "\"Surface and other freshwater\" is never defined. \"Other\" is a residual (100 \u2212 68.7 \u2212 30.1 = 1.2%) shown as \"2.5% x 1.2%, derived\" without being called a residual. Titles on slides 1, 2, 4 and 6 repeat this clumsy term.",
+     "fix": "Define the slice once on slide 4, in words a general reader can use. Mark the 1.2% as \"residual: 100 \u2212 68.7 \u2212 30.1\". Use one short name in titles, e.g. \"surface freshwater\", if the research confirms it is accurate.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7 (outline) and slide 2",
+     "issue": "Machine check on slide 2: I disagree. Slide 2 opens with the answer and one card per argument, so it works as the summary. Slide 7's title does tell readers what to do (\"track where and when it arrives and how it is used\"). I cannot judge the page itself. The outline shows no owners, dates or named data sources for that tracking. The ask also needs the two or three figures that carry it as large numbers.",
+     "fix": "On slide 7 show big figures (0.03%, 4 billion), then three actions: what to track, where to follow it (USGS and NOAA, US coverage only, so say so), and one line on what would change the picture. Owners and dates only if the facts allow.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 2",
+     "issue": "The card header \"Surface and other freshwater is the slice of all water\" is a topic label, not a claim. \"More, but fewer\" is cryptic as a headline figure. The cover title and the slide 2 title say nearly the same thing.",
+     "fix": "Header: \"Surface freshwater is 0.03% of all water; rivers and lakes are 0.0067%\". Left figure: \"Fewer, heavier falls\". Give the cover a short topic title and keep the claim on slide 2.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 3",
+     "issue": "The fourth icon row (\"The textbook circle...\") is a caveat, not a place where change enters, so the cloud-sun icon is decorative. The text crowds the divider above it. The so-what \"then spreads to the others\" is unproved.",
+     "fix": "Delete the fourth row or move it to a footnote. Use plain numbered markers tied to loops 1-3. Change the so-what to \"warming acts on the air loop, human use on land and underground\", which the three rows show.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 6",
+     "issue": "The Source column repeats \"USGS\" three times. The orange highlight on the pollution row has no stated meaning. The so-what \"climate is beyond a reader's reach\" is fatalistic and gives the reader no action.",
+     "fix": "Move the source to the footer. Highlight a row only if you say why. Change the so-what to a human lever the table supports.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1",
+     "issue": "The orange rule starts left of the title text and sits tight under the second line. The lower half of the cover is empty.",
+     "fix": "Align the rule's left edge to the title and add spacing below the title. Leave the empty space, which is acceptable on a cover.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7, left cycle diagram (boxes '1 Check use', '2 Check flows', '3 Check warming', '4 Act on use')",
+     "issue": "A closed loop of arrows is a sequence graphic used for items that are not a sequence. Nobody checks warming and then acts on use, and the arrow from 4 back to 1 means nothing. The boxes alternate navy and grey with no legend. 'Follow and act' floats in the middle of dead space. The diagram says the same thing as the four bullets on the right, which says it a third time in the 'So what' bar.",
+     "fix": "Delete the loop. Replace it with one table of three rows: what to follow, source and scope, and what it tells you. Use one colour. Or keep a diagram only if each box carries a distinct action with a named owner. Remove 'Follow and act'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, 'What to do and watch' bullets: 'Readers: watch the monthly NASA GISS temperature maps for the warming that speeds the cycle'",
+     "issue": "Watching a temperature map is not an action. Three of the four items ask the reader to look at data. The page never says what a reader would do differently after seeing it. The only real action, 'Communities: cut fertilizer and pesticide runoff', is pollution, yet the diagram labels step 4 'Act on use'. The actions do not match the diagram and none has a target or trigger.",
+     "fix": "Make each action change something and tie it to a slide's finding. For example: 'Check basin or local water use against USGS data and press for cuts where use is high', and 'Cut fertilizer and pesticide runoff, which reaches rivers and groundwater'. Drop the temperature-map item, or move it to the source line. Name who acts (readers, local utilities, communities). A date or trigger is needed only where the facts support one; do not invent them.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, title: 'Water is conserved but the usable slice is tiny'; stat card: '0.03% of all water is surface and other freshwater'",
+     "issue": "'Usable' is an evaluative label the deck's own figures do not support. Groundwater is 30.1% of freshwater, and wells reach it. The card says 'surface and other freshwater', but the title says 'usable', so one quantity has two names. The title also joins two facts with 'but' and 'so': conservation, and a recommendation to track.",
+     "fix": "Retitle: 'Water is conserved, but only 0.03% of it is surface and other freshwater: follow use and flows in public data and cut runoff'. Use 'surface and other freshwater' on every page. Drop 'usable' unless you define it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, stat cards '0.03%' and '4 billion face severe scarcity'",
+     "issue": "Two measures with different sources, definitions and periods sit side by side as if one proves the other. The 4 billion carries no period (Hoekstra counts people facing scarcity at least one month a year). The 0.03% is a share of volume and the 4 billion is people, so one is not the denominator of the other. The source line 'NOAA, USGS' is crammed under the first card's label and nearly touches its edge.",
+     "fix": "Label the second card with what Hoekstra measures: 'about 4 billion people face severe water scarcity for at least one month a year (Hoekstra 2016)', and confirm the wording against the source. Add a small caption that the two figures are separate measures. Give each card its own source line with clear space above the card's bottom edge.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7, deck close",
+     "issue": "The machine check says there is no recommendation. I disagree: the title does give one ('track where and when it arrives and how it is used'). But it is a weak ask, with no owner and no next step. For a general reader the close reads as 'monitor data', which does not answer the fear that this is abstract. The 'So what' bar repeats the title.",
+     "fix": "Close on a two-part ask: one thing readers can do, and one thing communities or utilities do. Keep the two big numbers, add a short action list with who acts, and delete the repeated 'So what' bar. Say plainly that USGS and NOAA data cover the US only and that global use is not covered. The page already notes USGS covers 'the US, DC and Puerto Rico'; keep that.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, title: 'People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water'",
+     "issue": "The machine check is right that this title mostly describes. It states that people act and that pressure falls on a small store, but not what that means or what to do. It also repeats the 0.03% for the fifth time (slides 1, 2, 4, 6, 7). The claim that pressure 'falls on' surface water rests on an inference from size and use. No withdrawal-versus-supply figure is shown on the page I can infer.",
+     "fix": "Retitle to the insight, for example 'Because we draw mainly on surface water, which is tiny, use and runoff have outsized effects, and they are the part people can change'. Show a figure with a denominator if one exists. Drop the 0.03% from this title.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, four circular icons (tick, cloud, watch, waves)",
+     "issue": "The icons are decorative. The watch for 'monthly maps' and the waves for runoff carry no distinct meaning. They add visual noise to a page that is already repeating itself.",
+     "fix": "Replace them with plain numbers 1 to 3, or delete them and use the width for the action text.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "slides 1 and 2",
+     "issue": "The cover title and slide 2 title are nearly identical, and slide 2 is the real answer page. The reader gets the same sentence twice before any argument. The machine check for an executive summary is wrong here. Slide 2's title already states the answer, and a 7-page explainer does not need a separate summary page.",
+     "fix": "Keep the cover as a short topic line with the date. Leave the full answer on slide 2 and do not add a summary page.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What does the 1.2% of freshwater called \"surface and other freshwater\" contain (lakes, soil moisture, wetlands, rivers, atmosphere), and what is each part's share?",
+     "why": "The slice is the centre of the thesis and \"other\" is undefined. A reader cannot trust a number they cannot decompose."
+    },
+    {
+     "question": "What magnitude do IPCC or NOAA give for the rise in heavy-rainfall intensity and the lengthening of dry spells per degree of warming?",
+     "why": "Slide 5's title rests on direction only. One sourced number would let the page prove its claim and let the caveat shrink."
+    },
+    {
+     "question": "What share of human withdrawals comes from groundwater and what share from surface water, globally?",
+     "why": "Slide 6 says pressure falls on surface water. The deck's own figures put groundwater at about 25x the volume and tapped by wells. This data decides whether the claim holds."
+    },
+    {
+     "question": "Is there a sourced figure for withdrawals as a share of renewable supply, or per-person use, for the US or globally?",
+     "why": "Slide 6 claims the pressure falls on the small store, but no denominator shows how large human use is against supply."
+    },
+    {
+     "question": "What exactly does Hoekstra (2016) measure for the '4 billion' figure: the scarcity threshold, the period of the year and the year of data?",
+     "why": "Slide 7 labels it 'severe scarcity' without a period, and it sits beside a volume share measured differently."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 6.5,
+    "consistency": 5.0,
+    "sourcing": 6.0,
+    "rigour": 5.0,
+    "honesty": 5.5,
+    "polish": 5.5
+   },
+   "overall": 5.58,
+   "calibrated": 5.58,
+   "verdict": "revise",
+   "headline": "The arithmetic on 0.03% ties, but the deck calls 0.03% 'the usable slice' while slide 4 concedes that wells tap groundwater at 25x that share, and slides 3 and 5 draw cycles that break the physics; revise.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slides 1, 2, 4, 7 (cover subtitle 'why usable water is scarce'; slide 7 title 'the usable slice is tiny')",
+     "issue": "The deck's central label contradicts its own figures. Slide 4 states 'Groundwater at 0.75% of all water is about 25x the 0.03% slice and is tapped by wells, so 0.03% measures surface and other supply, not all usable water.' Slide 7's title still says 'the usable slice is tiny', and the cover and slide 2 frame 0.03% as what 'decides who has enough'. The thesis rests on a label the deck itself disowns.",
+     "fix": "Name the measure for what it counts everywhere: 'surface and other freshwater, 0.03% of all water'. Delete 'usable' from slide 7's title and the cover subtitle, or restate it as 'easily reached surface water'. Add one line on slide 2 saying groundwater (0.75%) is also drawn on, and that deep groundwater refills over very long timescales.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 6 title and table",
+     "issue": "The title says 'People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water'. The table contradicts it twice. No row acts on the air loop, so 'every loop' is not shown. Rows 2 and 3 act on 'Land and underground' and on 'Quality of rivers and groundwater', which is the 0.75% store, not the 0.03% slice. The page also says 'The sources do not size what each action removes or pollutes', so 'the pressure falls on' is asserted. The title describes the data rather than stating an insight. I confirm the machine check on this slide.",
+     "fix": "Retitle to what the table supports, e.g. 'Human use acts on the land and underground loops, and the pressure on groundwater and surface water is not yet sized'. Or add the evidence: withdrawals as a share of renewable supply for a named period and source. Drop '0.03%' from the title, since groundwater is also hit.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 3 diagram",
+     "issue": "The diagram has no ocean node, though the oceans hold 96.5% of water (slide 4). Its arrows run 1\u21922\u21923\u21921, so underground water goes straight back to 'Air and surface' with no river or ocean step. That breaks the physics and the box's own text ('discharge to rivers and oceans'). Three boxes in one ring also contradict the title's claim of 'three linked loops' and the 'not a single circle' argument. The floating 'Water cycle' label is not a node, and navy/grey alternate with no legend.",
+     "fix": "Add an Ocean box carrying 96.5%. Redraw the arrows to match the real flow: ocean/land \u2192 evaporation \u2192 vapor \u2192 precipitation \u2192 runoff and infiltration \u2192 groundwater \u2192 springs and discharge \u2192 rivers and ocean. Draw three visibly distinct loops or lanes. Give colour one stated meaning or use one colour. Delete the floating label.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 5 diagram",
+     "issue": "The four boxes form a closed causal loop: '4 Longer dry gaps' \u2192 '1 Warmer air'. Nothing in the sources says dry gaps cause warmer air, so this is an invented feedback labelled 'Faster cycle'. Box 3 reads 'Rain, on average, rises' but its subtitle is 'Fewer, heavier falls'. The title says 'rather than scarcer', yet box 4 says drought-prone places will dry further.",
+     "fix": "Replace the loop with a linear chain: warmer air \u2192 more vapor held \u2192 more rain on average, falling in fewer, heavier events \u2192 longer dry gaps. Remove the arrow back to box 1. Qualify the title: 'less usable in drought-prone places', or drop 'rather than scarcer'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4",
+     "issue": "The slide's title number, 0.03%, appears only as a table cell, and 0.0067% is an invisible sliver against 96.5%. There is no exhibit showing the scale contrast. The 'Share of its parent store' column breaks in the last row, which says 'of all water'. The cards '96.5%', '0.9%' and '97.2%' sit side by side, so the reader sees 96.5 + 0.9 \u2260 97.2 with no reconciliation. The so-what ('tiny against 96.5% in the oceans, so small disturbances matter') compares to the saline ocean and asserts the 'small disturbances' point.",
+     "fix": "Replace the table with a log-scale bar, or a stacked 100% bar with callouts, ordered by size: oceans 96.5, glaciers 1.72, groundwater 0.75, surface and other freshwater 0.03, rivers and lakes 0.0067. Use one colour per measure. Put the 97.2% inland-seas base in a footnote, not a headline card, and drop the unexplained 0.9% card. Add the derived ratio 0.0067/0.03 \u2248 22% so the reader sees rivers and lakes are about a fifth of the slice. Rewrite the so-what to compare with groundwater, not the ocean.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 2 and 7 (machine checks: 'no thesis up front', 'no recommendation')",
+     "issue": "I disagree that slide 2 has no thesis. Its title and 'So what' do state the answer, and it works as a summary. But the deck has no action. The slide 2 summary lists four facts and no ask. Slide 7's title says 'track where and when it arrives and how it is used', which gives no owner, no metric, no target and no trigger. A reader cannot act on 'track'. I confirm that the close does not yet recommend anything checkable. I judge slide 7 from its title only.",
+     "fix": "Add a fifth row on slide 2 for 'what to do'. On slide 7, show two or three large figures (0.03%, 0.75%, 4 billion) above a short action list that names who does what and which public data to use. Scope the data sources honestly, e.g. 'US water use can be followed in USGS data; global use and pollution are not covered here'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 rows 2 and 4; slide 6 card 3",
+     "issue": "Row 2's heading is garbled: 'Surface and other freshwater is the slice of all water'. Row 4 sets '4 billion face severe scarcity (Hoekstra 2016)' directly under a title linked with 'so where and when it arrives decides who has enough'. It is a different source, definition and period from the 0.03% stock figure. Slide 6 labels it 'a separate measure', but slide 2 does not. The page also has no denominator for scale (withdrawals as a share of renewable supply).",
+     "fix": "Rewrite row 2's heading as 'Surface and other freshwater is 0.03% of all water'. Label row 4 on slide 2 'separate measure, Hoekstra 2016, different basis'. Add the period and definition of 'severe scarcity' to the footnote, or ask research for withdrawals as a share of renewable supply.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5 (headline, 1.55 \u00b0C card, source line)",
+     "issue": "The headline claim, 'more in total, but in fewer, heavier falls with longer dry gaps', has no magnitude. The slide admits 'the sources give direction, not sized scenarios'. The hero figure, 1.55 \u00b0C for a single year, says nothing about rainfall, and the slide itself says 'One year is not a trend'. The WMO 'State of the Global Climate 2024 (14 Mar 2025)' source looks stale on a cover dated December 2026. The 'Objection' and 'Limit' boxes are half empty.",
+     "fix": "Keep the caveat but pair it with a sourced magnitude on precipitation intensity or dry-spell length, e.g. from IPCC AR6 WG1 ch. 8. Demote 1.55 \u00b0C to a footnote or relabel it 'warming context, one year'. Check whether a newer WMO report exists and cite it. Shrink the two boxes to fit their text.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 3, right-hand panel",
+     "issue": "The panel is titled 'Where change enters each loop' but has four icon rows. The fourth ('The textbook circle... is a useful model') is a caveat, not a point of entry, and its sun-cloud icon does not match it. The three genuine entry points map to loops only loosely, and slide 3's title says 'any of them' while only warming\u2192air and human\u2192land/underground are shown. Rows 3 and 4 are cramped, with text almost touching the divider.",
+     "fix": "Make the panel three rows, one per loop, each with a fitting icon and a plain label: air (warming), land (dams, drained wetlands), underground (pollution via infiltration). Move the textbook caveat to a footnote. Add spacing between rows.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 4 source line and table basis column",
+     "issue": "The sources include 'USGS, Is glacier ice a type of rock?', which is odd for a store-share claim. The '1.2% of freshwater' row is bold and labelled 'derived', but 1.2 appears to be a residual (100 \u2212 68.7 \u2212 30.1) unless NOAA states it. The deck should say which.",
+     "fix": "Cite the page that states 1.2%, or label it 'residual, not itemised'. Replace the glacier-ice source with the one that gives the store shares.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 1",
+     "issue": "The cover repeats the slide 2 headline almost word for word. It has half a page of dead space and no author, source or scope line beyond 'Explainer for a general audience'.",
+     "fix": "Use a shorter cover title, and keep the long claim for slide 2. Add the author and a one-line source note.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, title and left card: 'the usable slice is tiny' / '0.03% of all water is surface and other freshwater'",
+     "issue": "'Usable' is an evaluative label the deck's own figures do not support. The deck says freshwater is 2.5% of water, 30.1% of that is groundwater (about 0.75% of all water), and people draw on groundwater as well. Slide 4 gives rivers and lakes as 0.0067%, while this page gives 0.03%. The reader sees two 'tiny' numbers for the 'usable' slice, a factor of about 4.5 apart, and 'surface and other' is never defined. The 0.03% is also about 1.2% of freshwater, the base the MD flagged as garbled.",
+     "fix": "Retitle to 'Water is conserved but surface freshwater is only 0.03% of the total, so track where and when it arrives and how it is used'. Drop 'usable'. Add one line on the card defining 'other' (and saying 0.0067% is the rivers-and-lakes part), consistent with slides 2 and 4.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, right-hand actions: 'USGS covers the US, DC and Puerto Rico'; 'NOAA rain and stream gages'",
+     "issue": "The scope of the sources does not match the audience or the claim. The deck is a global explainer, with 4 billion people and global shares, but the 'check use' and 'check flows' tools are US-only datasets. A non-US reader has no action. The page admits the US scope and then does not say what a global reader should use or that global use data are not covered.",
+     "fix": "State plainly: 'US water use and stream flow can be followed in USGS and NOAA; global use and pollution are not covered by these sources.' Add a global source for use (research request) or reword the actions as 'where your country publishes equivalents'.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7, 'What to do and watch' and 'So what'",
+     "issue": "The recommendation is 'follow public data'. It has no target, trigger, owner or date, and none of the four metrics measures the action named. Watching GISS temperature maps does not change anything a reader controls. 'Cut fertilizer and pesticide runoff' is assigned to 'Communities' with no size and no evidence on the page that runoff is material. 'Act on use' is a bare box ('Homes, farms, industry, runoff') with no action.",
+     "fix": "Replace the monitoring list with three actions that each carry a number from the deck: (1) what to compare use against, using the 4 billion / months-a-year figure and the 0.03% denominator; (2) a stated trigger, e.g. act when local stream gages show longer dry gaps; (3) the pollution action with its mechanism sourced to slide 6. Name who acts (household, utility, farm) and a time frame.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "layout",
+     "where": "slide 7, left diagram: four boxes, alternating navy and grey, arrows in a loop, floating label 'Follow and act'",
+     "issue": "A true-sequence graphic is used for items that are not a sequence. Checking use, flows and warming are parallel watch items, and 'act' is the only step that follows from them. The navy/grey alternation has no legend. 'Follow and act' floats unattached in the middle of the loop. The diagram repeats the right-hand list with less information.",
+     "fix": "Delete the loop. Use one 'Watch / Act' panel with three parallel source cards (what, dataset, scope, update frequency) and one action card. Use one colour, with a second colour only for 'act', and put it in a legend.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7, right-hand card '4 billion face severe scarcity, Hoekstra 2016'",
+     "issue": "The figure has no denominator, period or definition. It does not say 4 billion of how many (about 8 billion), nor 'for at least one month a year', which is the stated basis of the Hoekstra measure. It sits next to 0.03% with no comparison, so a reader will fuse two measures that differ in source, definition and period. The source footer cites 'IPCC AR6 WG1 ch. 8 (Hoekstra 2016)'. I doubt that pairing, since the Hoekstra scarcity figure is not a WG1 chapter 8 finding.",
+     "fix": "Write '4 billion people (about half the world population) face severe water scarcity at least one month a year (Hoekstra et al. 2016)', and label it as a separate measure from the 0.03%. Verify the exact citation chapter for the footer.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slide 7, left stat card: '...surface and other freshwater / NOAA, USGS'",
+     "issue": "The source text runs straight on from the label and touches the bottom edge of the card, so the card is cramped while the lower right is airy. The 0.03% is attributed to 'NOAA, USGS' but the footer has no entry for it (the ocean and freshwater shares come from other sources). The icons are mismatched: a wristwatch for temperature maps, and a generic wave glyph for runoff.",
+     "fix": "Give the cards a separate source line and enlarge them. Cite the actual source of 0.03% in the footer. Use a thermometer for temperature and a drop-and-field pictogram for runoff, or plain numbered markers.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "storyline",
+     "where": "storyline, slides 2 and 7 (machine checks)",
+     "issue": "I do not agree that the deck has no thesis. The cover and slide 2 state it ('No water is lost, but only 0.03%...'), and slide 7 does close on a so-what. The real gap is that there is no summary page tying the three drivers (loops, warming, people) to one decision, and the close is a monitoring list, not a conclusion.",
+     "fix": "Keep slide 2 as the thesis page and add one line to it naming the three things the deck proves. On slide 7, restate the thesis answer in the so-what and add the stated risk that the effect of human use is not sized here.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "research",
+     "where": "slide 7, footer 'NASA GISS ... (updated monthly)'",
+     "issue": "A live dataset is cited with no access date, and the deck is dated December 2026.",
+     "fix": "Add 'accessed [date]' to the USGS, NOAA and GISS entries.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the correct citation and chapter for the Hoekstra 2016 figure of 4 billion people facing severe water scarcity, and what is its exact definition (months per year, population base)?",
+     "why": "The footer attaches it to IPCC AR6 WG1 ch. 8, which looks wrong, and the card gives no definition."
+    },
+    {
+     "question": "Is there a global dataset for water withdrawals and water quality (for example FAO AQUASTAT) that a non-US reader can follow?",
+     "why": "USGS and NOAA cover the US only, so the closing actions do not work for a global audience."
+    },
+    {
+     "question": "Where does the 0.03% figure for surface and other freshwater come from, and what does 'other' include (swamps, soil moisture, permafrost)?",
+     "why": "The figure is not reconcilable with the 0.0067% for rivers and lakes, and the stat card cites only 'NOAA, USGS'."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6",
+   "issue": "Agree with the machine check. The title \"People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water\" is not proved. The table covers only land-surface and underground loops, so \"every loop\" is false. The page itself concedes \"The sources do not size what each action removes or pollutes\", so \"pressure falls on\" the 0.03% is asserted. The title also fuses the 0.03% share with the 4 billion people figure, which the card calls \"a separate measure\".",
+   "fix": "Retitle with a claim the table proves, e.g. \"People change water on land and underground, and how we use and protect it is the part we can control\". Drop 0.03% from the title. Either add a row showing an action on the air loop or stop saying \"every loop\". Delete the \"sources do not size\" line, or reduce it to a short caveat on the so-what.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slides 1, 2, 4, 7 (cover subtitle 'why usable water is scarce'; slide 7 title 'the usable slice is tiny')",
+   "issue": "The deck's central label contradicts its own figures. Slide 4 states 'Groundwater at 0.75% of all water is about 25x the 0.03% slice and is tapped by wells, so 0.03% measures surface and other supply, not all usable water.' Slide 7's title still says 'the usable slice is tiny', and the cover and slide 2 frame 0.03% as what 'decides who has enough'. The thesis rests on a label the deck itself disowns.",
+   "fix": "Name the measure for what it counts everywhere: 'surface and other freshwater, 0.03% of all water'. Delete 'usable' from slide 7's title and the cover subtitle, or restate it as 'easily reached surface water'. Add one line on slide 2 saying groundwater (0.75%) is also drawn on, and that deep groundwater refills over very long timescales.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 6 title and table",
+   "issue": "The title says 'People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water'. The table contradicts it twice. No row acts on the air loop, so 'every loop' is not shown. Rows 2 and 3 act on 'Land and underground' and on 'Quality of rivers and groundwater', which is the 0.75% store, not the 0.03% slice. The page also says 'The sources do not size what each action removes or pollutes', so 'the pressure falls on' is asserted. The title describes the data rather than stating an insight. I confirm the machine check on this slide.",
+   "fix": "Retitle to what the table supports, e.g. 'Human use acts on the land and underground loops, and the pressure on groundwater and surface water is not yet sized'. Or add the evidence: withdrawals as a share of renewable supply for a named period and source. Drop '0.03%' from the title, since groundwater is also hit.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 3 diagram",
+   "issue": "The diagram has no ocean node, though the oceans hold 96.5% of water (slide 4). Its arrows run 1\u21922\u21923\u21921, so underground water goes straight back to 'Air and surface' with no river or ocean step. That breaks the physics and the box's own text ('discharge to rivers and oceans'). Three boxes in one ring also contradict the title's claim of 'three linked loops' and the 'not a single circle' argument. The floating 'Water cycle' label is not a node, and navy/grey alternate with no legend.",
+   "fix": "Add an Ocean box carrying 96.5%. Redraw the arrows to match the real flow: ocean/land \u2192 evaporation \u2192 vapor \u2192 precipitation \u2192 runoff and infiltration \u2192 groundwater \u2192 springs and discharge \u2192 rivers and ocean. Draw three visibly distinct loops or lanes. Give colour one stated meaning or use one colour. Delete the floating label.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 5 diagram",
+   "issue": "The four boxes form a closed causal loop: '4 Longer dry gaps' \u2192 '1 Warmer air'. Nothing in the sources says dry gaps cause warmer air, so this is an invented feedback labelled 'Faster cycle'. Box 3 reads 'Rain, on average, rises' but its subtitle is 'Fewer, heavier falls'. The title says 'rather than scarcer', yet box 4 says drought-prone places will dry further.",
+   "fix": "Replace the loop with a linear chain: warmer air \u2192 more vapor held \u2192 more rain on average, falling in fewer, heavier events \u2192 longer dry gaps. Remove the arrow back to box 1. Qualify the title: 'less usable in drought-prone places', or drop 'rather than scarcer'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "cover, slides 5 and 7",
+   "issue": "The thesis calls 0.03% the \"usable\" slice (cover subtitle \"why usable water is scarce\", slide 7 \"the usable slice is tiny\", slide 5 \"less usable\"). Slide 4 says \"Groundwater at 0.75% of all water is about 25x the 0.03% slice and is tapped by wells, so 0.03% measures surface and other supply, not all usable water.\" The deck contradicts its own headline number.",
+   "fix": "Use one label everywhere. Either \"surface freshwater is 0.03%\", or say that wells reach about 0.75% and make the point \"only about 0.8% of all water is easily reachable\" from numbers already on slide 4. Remove \"usable\" from the cover subtitle and the slide 7 title unless it is defined.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3",
+   "issue": "The flow diagram is not true. It has no ocean node, though oceans hold 96.5% (slide 4). Arrows run Underground straight back to \"Air and surface\", which is not how water moves. The \"loops\" are three boxes in a triangle, and a floating \"Water cycle\" label sits in the middle. Navy and grey boxes have no legend.",
+   "fix": "Redraw with an ocean node and real paths: ocean/land to air by evaporation, air to land by precipitation, land to underground by infiltration, underground to rivers and oceans by discharge. Remove the floating label. Use one colour, or add a legend. Fix the \"Air and surface\" vs \"Land surface\" overlap in the names.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 5",
+   "issue": "The four-box circle implies longer dry gaps cause warmer air, which is false and is not what the title argues. The navy and grey boxes have no legend. The \"Objection\" and \"Limit of the evidence\" boxes are about half empty. The \"Limit of the evidence\" box concedes the evidence is thin on the page that carries the central insight. No exhibit shows heavier falls or longer dry spells.",
+   "fix": "Replace the circle with a straight chain: warmer air, more vapour, more total rain, fewer and heavier falls, longer dry gaps. Fold the caveat into one line under the so-what. Shrink or remove the half-empty boxes. Ask research for a sourced magnitude so the page has a number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 4",
+   "issue": "The 0.03% in the title appears only as a table row, not as a visual. The three large figures emphasise 96.5%, 0.9% and 97.2%. The 0.9% and 97.2% are not in the title and add clutter. The scale contrast the title claims, 96.5% against 0.03% against 0.0067%, is never drawn. The so-what \"so small disturbances matter\" is unsupported.",
+   "fix": "Replace the cards with a log-scale bar chart, or a stacked 100% bar with callouts, running oceans, freshwater, ice, groundwater, surface and other freshwater, rivers and lakes. Make 0.03% the big figure. Keep 97.2% as a footnote on the different base. Change the so-what to what the contrast shows: \"almost all water is out of reach, and the reachable part is a sliver\".",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "\"Surface and other freshwater\" is never defined. \"Other\" is a residual (100 \u2212 68.7 \u2212 30.1 = 1.2%) shown as \"2.5% x 1.2%, derived\" without being called a residual. Titles on slides 1, 2, 4 and 6 repeat this clumsy term.",
+   "fix": "Define the slice once on slide 4, in words a general reader can use. Mark the 1.2% as \"residual: 100 \u2212 68.7 \u2212 30.1\". Use one short name in titles, e.g. \"surface freshwater\", if the research confirms it is accurate.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7 (outline) and slide 2",
+   "issue": "Machine check on slide 2: I disagree. Slide 2 opens with the answer and one card per argument, so it works as the summary. Slide 7's title does tell readers what to do (\"track where and when it arrives and how it is used\"). I cannot judge the page itself. The outline shows no owners, dates or named data sources for that tracking. The ask also needs the two or three figures that carry it as large numbers.",
+   "fix": "On slide 7 show big figures (0.03%, 4 billion), then three actions: what to track, where to follow it (USGS and NOAA, US coverage only, so say so), and one line on what would change the picture. Owners and dates only if the facts allow.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7, left cycle diagram (boxes '1 Check use', '2 Check flows', '3 Check warming', '4 Act on use')",
+   "issue": "A closed loop of arrows is a sequence graphic used for items that are not a sequence. Nobody checks warming and then acts on use, and the arrow from 4 back to 1 means nothing. The boxes alternate navy and grey with no legend. 'Follow and act' floats in the middle of dead space. The diagram says the same thing as the four bullets on the right, which says it a third time in the 'So what' bar.",
+   "fix": "Delete the loop. Replace it with one table of three rows: what to follow, source and scope, and what it tells you. Use one colour. Or keep a diagram only if each box carries a distinct action with a named owner. Remove 'Follow and act'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, 'What to do and watch' bullets: 'Readers: watch the monthly NASA GISS temperature maps for the warming that speeds the cycle'",
+   "issue": "Watching a temperature map is not an action. Three of the four items ask the reader to look at data. The page never says what a reader would do differently after seeing it. The only real action, 'Communities: cut fertilizer and pesticide runoff', is pollution, yet the diagram labels step 4 'Act on use'. The actions do not match the diagram and none has a target or trigger.",
+   "fix": "Make each action change something and tie it to a slide's finding. For example: 'Check basin or local water use against USGS data and press for cuts where use is high', and 'Cut fertilizer and pesticide runoff, which reaches rivers and groundwater'. Drop the temperature-map item, or move it to the source line. Name who acts (readers, local utilities, communities). A date or trigger is needed only where the facts support one; do not invent them.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, title: 'Water is conserved but the usable slice is tiny'; stat card: '0.03% of all water is surface and other freshwater'",
+   "issue": "'Usable' is an evaluative label the deck's own figures do not support. Groundwater is 30.1% of freshwater, and wells reach it. The card says 'surface and other freshwater', but the title says 'usable', so one quantity has two names. The title also joins two facts with 'but' and 'so': conservation, and a recommendation to track.",
+   "fix": "Retitle: 'Water is conserved, but only 0.03% of it is surface and other freshwater: follow use and flows in public data and cut runoff'. Use 'surface and other freshwater' on every page. Drop 'usable' unless you define it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, stat cards '0.03%' and '4 billion face severe scarcity'",
+   "issue": "Two measures with different sources, definitions and periods sit side by side as if one proves the other. The 4 billion carries no period (Hoekstra counts people facing scarcity at least one month a year). The 0.03% is a share of volume and the 4 billion is people, so one is not the denominator of the other. The source line 'NOAA, USGS' is crammed under the first card's label and nearly touches its edge.",
+   "fix": "Label the second card with what Hoekstra measures: 'about 4 billion people face severe water scarcity for at least one month a year (Hoekstra 2016)', and confirm the wording against the source. Add a small caption that the two figures are separate measures. Give each card its own source line with clear space above the card's bottom edge.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7, deck close",
+   "issue": "The machine check says there is no recommendation. I disagree: the title does give one ('track where and when it arrives and how it is used'). But it is a weak ask, with no owner and no next step. For a general reader the close reads as 'monitor data', which does not answer the fear that this is abstract. The 'So what' bar repeats the title.",
+   "fix": "Close on a two-part ask: one thing readers can do, and one thing communities or utilities do. Keep the two big numbers, add a short action list with who acts, and delete the repeated 'So what' bar. Say plainly that USGS and NOAA data cover the US only and that global use is not covered. The page already notes USGS covers 'the US, DC and Puerto Rico'; keep that.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title: 'People act on every loop, and the pressure falls on surface and other freshwater, 0.03% of all water'",
+   "issue": "The machine check is right that this title mostly describes. It states that people act and that pressure falls on a small store, but not what that means or what to do. It also repeats the 0.03% for the fifth time (slides 1, 2, 4, 6, 7). The claim that pressure 'falls on' surface water rests on an inference from size and use. No withdrawal-versus-supply figure is shown on the page I can infer.",
+   "fix": "Retitle to the insight, for example 'Because we draw mainly on surface water, which is tiny, use and runoff have outsized effects, and they are the part people can change'. Show a figure with a denominator if one exists. Drop the 0.03% from this title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4",
+   "issue": "The slide's title number, 0.03%, appears only as a table cell, and 0.0067% is an invisible sliver against 96.5%. There is no exhibit showing the scale contrast. The 'Share of its parent store' column breaks in the last row, which says 'of all water'. The cards '96.5%', '0.9%' and '97.2%' sit side by side, so the reader sees 96.5 + 0.9 \u2260 97.2 with no reconciliation. The so-what ('tiny against 96.5% in the oceans, so small disturbances matter') compares to the saline ocean and asserts the 'small disturbances' point.",
+   "fix": "Replace the table with a log-scale bar, or a stacked 100% bar with callouts, ordered by size: oceans 96.5, glaciers 1.72, groundwater 0.75, surface and other freshwater 0.03, rivers and lakes 0.0067. Use one colour per measure. Put the 97.2% inland-seas base in a footnote, not a headline card, and drop the unexplained 0.9% card. Add the derived ratio 0.0067/0.03 \u2248 22% so the reader sees rivers and lakes are about a fifth of the slice. Rewrite the so-what to compare with groundwater, not the ocean.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2 and 7 (machine checks: 'no thesis up front', 'no recommendation')",
+   "issue": "I disagree that slide 2 has no thesis. Its title and 'So what' do state the answer, and it works as a summary. But the deck has no action. The slide 2 summary lists four facts and no ask. Slide 7's title says 'track where and when it arrives and how it is used', which gives no owner, no metric, no target and no trigger. A reader cannot act on 'track'. I confirm that the close does not yet recommend anything checkable. I judge slide 7 from its title only.",
+   "fix": "Add a fifth row on slide 2 for 'what to do'. On slide 7, show two or three large figures (0.03%, 0.75%, 4 billion) above a short action list that names who does what and which public data to use. Scope the data sources honestly, e.g. 'US water use can be followed in USGS data; global use and pollution are not covered here'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 rows 2 and 4; slide 6 card 3",
+   "issue": "Row 2's heading is garbled: 'Surface and other freshwater is the slice of all water'. Row 4 sets '4 billion face severe scarcity (Hoekstra 2016)' directly under a title linked with 'so where and when it arrives decides who has enough'. It is a different source, definition and period from the 0.03% stock figure. Slide 6 labels it 'a separate measure', but slide 2 does not. The page also has no denominator for scale (withdrawals as a share of renewable supply).",
+   "fix": "Rewrite row 2's heading as 'Surface and other freshwater is 0.03% of all water'. Label row 4 on slide 2 'separate measure, Hoekstra 2016, different basis'. Add the period and definition of 'severe scarcity' to the footnote, or ask research for withdrawals as a share of renewable supply.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5 (headline, 1.55 \u00b0C card, source line)",
+   "issue": "The headline claim, 'more in total, but in fewer, heavier falls with longer dry gaps', has no magnitude. The slide admits 'the sources give direction, not sized scenarios'. The hero figure, 1.55 \u00b0C for a single year, says nothing about rainfall, and the slide itself says 'One year is not a trend'. The WMO 'State of the Global Climate 2024 (14 Mar 2025)' source looks stale on a cover dated December 2026. The 'Objection' and 'Limit' boxes are half empty.",
+   "fix": "Keep the caveat but pair it with a sourced magnitude on precipitation intensity or dry-spell length, e.g. from IPCC AR6 WG1 ch. 8. Demote 1.55 \u00b0C to a footnote or relabel it 'warming context, one year'. Check whether a newer WMO report exists and cite it. Shrink the two boxes to fit their text.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 3, right-hand panel",
+   "issue": "The panel is titled 'Where change enters each loop' but has four icon rows. The fourth ('The textbook circle... is a useful model') is a caveat, not a point of entry, and its sun-cloud icon does not match it. The three genuine entry points map to loops only loosely, and slide 3's title says 'any of them' while only warming\u2192air and human\u2192land/underground are shown. Rows 3 and 4 are cramped, with text almost touching the divider.",
+   "fix": "Make the panel three rows, one per loop, each with a fitting icon and a plain label: air (warming), land (dams, drained wetlands), underground (pollution via infiltration). Move the textbook caveat to a footnote. Add spacing between rows.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, title and left card: 'the usable slice is tiny' / '0.03% of all water is surface and other freshwater'",
+   "issue": "'Usable' is an evaluative label the deck's own figures do not support. The deck says freshwater is 2.5% of water, 30.1% of that is groundwater (about 0.75% of all water), and people draw on groundwater as well. Slide 4 gives rivers and lakes as 0.0067%, while this page gives 0.03%. The reader sees two 'tiny' numbers for the 'usable' slice, a factor of about 4.5 apart, and 'surface and other' is never defined. The 0.03% is also about 1.2% of freshwater, the base the MD flagged as garbled.",
+   "fix": "Retitle to 'Water is conserved but surface freshwater is only 0.03% of the total, so track where and when it arrives and how it is used'. Drop 'usable'. Add one line on the card defining 'other' (and saying 0.0067% is the rivers-and-lakes part), consistent with slides 2 and 4.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, right-hand actions: 'USGS covers the US, DC and Puerto Rico'; 'NOAA rain and stream gages'",
+   "issue": "The scope of the sources does not match the audience or the claim. The deck is a global explainer, with 4 billion people and global shares, but the 'check use' and 'check flows' tools are US-only datasets. A non-US reader has no action. The page admits the US scope and then does not say what a global reader should use or that global use data are not covered.",
+   "fix": "State plainly: 'US water use and stream flow can be followed in USGS and NOAA; global use and pollution are not covered by these sources.' Add a global source for use (research request) or reword the actions as 'where your country publishes equivalents'.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7, 'What to do and watch' and 'So what'",
+   "issue": "The recommendation is 'follow public data'. It has no target, trigger, owner or date, and none of the four metrics measures the action named. Watching GISS temperature maps does not change anything a reader controls. 'Cut fertilizer and pesticide runoff' is assigned to 'Communities' with no size and no evidence on the page that runoff is material. 'Act on use' is a bare box ('Homes, farms, industry, runoff') with no action.",
+   "fix": "Replace the monitoring list with three actions that each carry a number from the deck: (1) what to compare use against, using the 4 billion / months-a-year figure and the 0.03% denominator; (2) a stated trigger, e.g. act when local stream gages show longer dry gaps; (3) the pollution action with its mechanism sourced to slide 6. Name who acts (household, utility, farm) and a time frame.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "layout",
+   "where": "slide 7, left diagram: four boxes, alternating navy and grey, arrows in a loop, floating label 'Follow and act'",
+   "issue": "A true-sequence graphic is used for items that are not a sequence. Checking use, flows and warming are parallel watch items, and 'act' is the only step that follows from them. The navy/grey alternation has no legend. 'Follow and act' floats unattached in the middle of the loop. The diagram repeats the right-hand list with less information.",
+   "fix": "Delete the loop. Use one 'Watch / Act' panel with three parallel source cards (what, dataset, scope, update frequency) and one action card. Use one colour, with a second colour only for 'act', and put it in a legend.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7, right-hand card '4 billion face severe scarcity, Hoekstra 2016'",
+   "issue": "The figure has no denominator, period or definition. It does not say 4 billion of how many (about 8 billion), nor 'for at least one month a year', which is the stated basis of the Hoekstra measure. It sits next to 0.03% with no comparison, so a reader will fuse two measures that differ in source, definition and period. The source footer cites 'IPCC AR6 WG1 ch. 8 (Hoekstra 2016)'. I doubt that pairing, since the Hoekstra scarcity figure is not a WG1 chapter 8 finding.",
+   "fix": "Write '4 billion people (about half the world population) face severe water scarcity at least one month a year (Hoekstra et al. 2016)', and label it as a separate measure from the 0.03%. Verify the exact citation chapter for the footer.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 2",
+   "issue": "The card header \"Surface and other freshwater is the slice of all water\" is a topic label, not a claim. \"More, but fewer\" is cryptic as a headline figure. The cover title and the slide 2 title say nearly the same thing.",
+   "fix": "Header: \"Surface freshwater is 0.03% of all water; rivers and lakes are 0.0067%\". Left figure: \"Fewer, heavier falls\". Give the cover a short topic title and keep the claim on slide 2.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 3",
+   "issue": "The fourth icon row (\"The textbook circle...\") is a caveat, not a place where change enters, so the cloud-sun icon is decorative. The text crowds the divider above it. The so-what \"then spreads to the others\" is unproved.",
+   "fix": "Delete the fourth row or move it to a footnote. Use plain numbered markers tied to loops 1-3. Change the so-what to \"warming acts on the air loop, human use on land and underground\", which the three rows show.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 6",
+   "issue": "The Source column repeats \"USGS\" three times. The orange highlight on the pollution row has no stated meaning. The so-what \"climate is beyond a reader's reach\" is fatalistic and gives the reader no action.",
+   "fix": "Move the source to the footer. Highlight a row only if you say why. Change the so-what to a human lever the table supports.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1",
+   "issue": "The orange rule starts left of the title text and sits tight under the second line. The lower half of the cover is empty.",
+   "fix": "Align the rule's left edge to the title and add spacing below the title. Leave the empty space, which is acceptable on a cover.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, four circular icons (tick, cloud, watch, waves)",
+   "issue": "The icons are decorative. The watch for 'monthly maps' and the waves for runoff carry no distinct meaning. They add visual noise to a page that is already repeating itself.",
+   "fix": "Replace them with plain numbers 1 to 3, or delete them and use the width for the action text.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "slides 1 and 2",
+   "issue": "The cover title and slide 2 title are nearly identical, and slide 2 is the real answer page. The reader gets the same sentence twice before any argument. The machine check for an executive summary is wrong here. Slide 2's title already states the answer, and a 7-page explainer does not need a separate summary page.",
+   "fix": "Keep the cover as a short topic line with the date. Leave the full answer on slide 2 and do not add a summary page.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 4 source line and table basis column",
+   "issue": "The sources include 'USGS, Is glacier ice a type of rock?', which is odd for a store-share claim. The '1.2% of freshwater' row is bold and labelled 'derived', but 1.2 appears to be a residual (100 \u2212 68.7 \u2212 30.1) unless NOAA states it. The deck should say which.",
+   "fix": "Cite the page that states 1.2%, or label it 'residual, not itemised'. Replace the glacier-ice source with the one that gives the store shares.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 1",
+   "issue": "The cover repeats the slide 2 headline almost word for word. It has half a page of dead space and no author, source or scope line beyond 'Explainer for a general audience'.",
+   "fix": "Use a shorter cover title, and keep the long claim for slide 2. Add the author and a one-line source note.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slide 7, left stat card: '...surface and other freshwater / NOAA, USGS'",
+   "issue": "The source text runs straight on from the label and touches the bottom edge of the card, so the card is cramped while the lower right is airy. The 0.03% is attributed to 'NOAA, USGS' but the footer has no entry for it (the ocean and freshwater shares come from other sources). The icons are mismatched: a wristwatch for temperature maps, and a generic wave glyph for runoff.",
+   "fix": "Give the cards a separate source line and enlarge them. Cite the actual source of 0.03% in the footer. Use a thermometer for temperature and a drop-and-field pictogram for runoff, or plain numbered markers.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "storyline",
+   "where": "storyline, slides 2 and 7 (machine checks)",
+   "issue": "I do not agree that the deck has no thesis. The cover and slide 2 state it ('No water is lost, but only 0.03%...'), and slide 7 does close on a so-what. The real gap is that there is no summary page tying the three drivers (loops, warming, people) to one decision, and the close is a monitoring list, not a conclusion.",
+   "fix": "Keep slide 2 as the thesis page and add one line to it naming the three things the deck proves. On slide 7, restate the thesis answer in the so-what and add the stated risk that the effect of human use is not sized here.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "research",
+   "where": "slide 7, footer 'NASA GISS ... (updated monthly)'",
+   "issue": "A live dataset is cited with no access date, and the deck is dated December 2026.",
+   "fix": "Add 'accessed [date]' to the USGS, NOAA and GISS entries.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What does the 1.2% of freshwater called \"surface and other freshwater\" contain (lakes, soil moisture, wetlands, rivers, atmosphere), and what is each part's share?",
+   "why": "The slice is the centre of the thesis and \"other\" is undefined. A reader cannot trust a number they cannot decompose."
+  },
+  {
+   "question": "What magnitude do IPCC or NOAA give for the rise in heavy-rainfall intensity and the lengthening of dry spells per degree of warming?",
+   "why": "Slide 5's title rests on direction only. One sourced number would let the page prove its claim and let the caveat shrink."
+  },
+  {
+   "question": "What share of human withdrawals comes from groundwater and what share from surface water, globally?",
+   "why": "Slide 6 says pressure falls on surface water. The deck's own figures put groundwater at about 25x the volume and tapped by wells. This data decides whether the claim holds."
+  },
+  {
+   "question": "Is there a sourced figure for withdrawals as a share of renewable supply, or per-person use, for the US or globally?",
+   "why": "Slide 6 claims the pressure falls on the small store, but no denominator shows how large human use is against supply."
+  },
+  {
+   "question": "What exactly does Hoekstra (2016) measure for the '4 billion' figure: the scarcity threshold, the period of the year and the year of data?",
+   "why": "Slide 7 labels it 'severe scarcity' without a period, and it sits beside a volume share measured differently."
+  },
+  {
+   "question": "What is the correct citation and chapter for the Hoekstra 2016 figure of 4 billion people facing severe water scarcity, and what is its exact definition (months per year, population base)?",
+   "why": "The footer attaches it to IPCC AR6 WG1 ch. 8, which looks wrong, and the card gives no definition."
+  },
+  {
+   "question": "Is there a global dataset for water withdrawals and water quality (for example FAO AQUASTAT) that a non-US reader can follow?",
+   "why": "USGS and NOAA cover the US only, so the closing actions do not work for a global audience."
+  },
+  {
+   "question": "Where does the 0.03% figure for surface and other freshwater come from, and what does 'other' include (swamps, soil moisture, permafrost)?",
+   "why": "The figure is not reconcilable with the 0.0067% for rivers and lakes, and the stat card cites only 'NOAA, USGS'."
+  }
+ ],
+ "scores": {
+  "partner": 5.75,
+  "md": 5.58
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}
