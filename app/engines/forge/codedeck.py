@@ -45,6 +45,8 @@ each title (chart, table, waterfall, football field, KPI cards, process, two-col
   "So what" bar. The exhibit follows the content: a chart ONLY when the page has a real data series (three or more comparable
   numbers) that proves its point; otherwise a library layout, framework, process, cycle, icon list, table or timeline. Never
   a chart for the sake of a chart, never a chart of two numbers. Never a slide of bullets alone, never a half-empty slide.
+- CONTRAST: text on any filled shape must reach a 4.5:1 contrast ratio against that fill: white on dark fills, dark navy on light
+  fills, never grey on grey or dark on navy. Check every label placed over a coloured shape.
 - Each title is a full-sentence action title stating what the page proves; titles read in order tell the whole story.
 - Every number comes from the facts below or from arithmetic on them shown in a footnote or the Source line. A figure
   the facts do not give is left out or written as a labelled assumption; never invent a number, owner, date or source.

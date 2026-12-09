@@ -3039,6 +3039,20 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
                     dossier["peers"] = pused
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
+    from engines.forge import thin as _THIN
+    if _THIN.on(client, insert, start, fixed_pages, revise, template, house_rules):
+        _stage("writing the deck (thin path)")
+        try:                                   # answer first, then the pages in parallel; any failure falls through to the full pipeline
+            _res = _THIN.run(client, os.environ.get("MH_DECK_WRITER_MODEL") or MODEL, brief, facts, out, task_id,
+                             lambda sy_, us_, mt_: _call(client, STORY_MODEL, sy_, us_, f"{task_id}-answer", mt_),
+                             theme=json.dumps(theme or brand or {}) if (theme or brand) else "")
+            if _res:
+                _res["density"] = density
+                return _res
+            TLN.fallback("thin deck path", "no deck came out; the full pipeline took over")
+        except Exception as _te:  # noqa: BLE001 - a file always comes out
+            swallowed(_te, "forge.build.thin")
+            TLN.fallback("thin deck path", f"{type(_te).__name__}: the full pipeline took over")
     from engines.forge import synthesis as SY
     if not insert and not start and not fixed_pages and dossier and len(subjects) == 1 and SY.on(client):
         try:                                     # filings, guidance, street targets, news with source and date (packfacts.py)

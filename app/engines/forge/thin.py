@@ -1,0 +1,71 @@
+"""THE THIN DECK PATH (Hamza, 9 Dec 2026): the in-app default. The research dossier stays (sourced facts, capped); everything between the
+facts and the file collapses into: answer-first plan (one small call) -> an outline of cover, summary, one page per conclusion, closing ->
+page writers in parallel against kit.py and the slide/icon/chart libraries -> deterministic checks and repairs. No synthesis stages, no
+storyline stage, no review panel (the bench: the same quality for 1/16 of the cost and 1/7 of the time). build() falls back to the old
+pipeline when this returns None, so a file always comes out. MH_DECK_THIN=0 turns it off."""
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+
+def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None) -> bool:
+    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise or template or house_rules:
+        return False
+    return client is not None and os.environ.get("MH_DECK_MODE", "code") == "code"
+
+
+def outline_from(plan: dict, brief: str) -> list[dict]:
+    cs = plan.get("conclusions") or []
+    o = [{"archetype": "cover", "title": (brief.strip().splitlines() or ["Deck"])[0][:80]},
+         {"archetype": "exec_summary", "title": plan.get("governing_thought") or "The answer", "dashes": [c["claim"] for c in cs]}]
+    o += [{"archetype": "content", "title": c["claim"], "dashes": c.get("numbers") or [], "so_what": c["claim"]} for c in cs]
+    o.append({"archetype": "closing", "title": "What to do next, and why", "dashes": [c["claim"] for c in cs]})
+    return o
+
+
+def make_chat(client, model: str, task_id: str):
+    def chat(system, user, mt):
+        long_ = {"_call_s": 600} if client.__class__.__name__ == "GuardedClient" else {}
+        msgs = [{"role": "system", "content": system}, {"role": "user", "content": user}]
+        got = ""
+        for part in range(3):
+            r = client.chat(model=model, messages=msgs, max_tokens=mt, temperature=0.2, task_id=f"{task_id}-thin" + (f"-c{part}" if part else ""),
+                            role="worker", **long_)
+            ch = r["choices"][0]
+            got += ch["message"].get("content") or ""
+            if ch.get("finish_reason") != "length":
+                break
+            msgs = msgs[:2] + [{"role": "assistant", "content": got}, {"role": "user", "content":
+                  "The reply stopped at the length limit. Continue exactly where it stopped, no repetition, and close the code block."}]
+        return got
+    return chat
+
+
+def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, ask_json, theme: str = "", rounds: int = 2) -> dict | None:
+    """ask_json(system, user, max_tokens) -> dict (one JSON model call). Returns build()'s result dict, or None (then the old path runs)."""
+    from engines.forge import codedeck as CDK, research as RS
+    plan = RS.answer_plan(ask_json, brief, "deck")
+    (out / "answer_plan.json").write_text(json.dumps(plan, indent=1))
+    outline = outline_from(plan, brief) if plan.get("conclusions") else []
+    if not outline:
+        return None
+    cd = CDK.write(make_chat(client, model, task_id), model, brief=brief, analysis=RS.answer_text(plan), outline=outline, facts=facts,
+                   out_dir=out, theme=theme, rounds=rounds, review=None, want_slides=len(outline))
+    if not cd:
+        return None
+    (out / "code_deck.json").write_text(json.dumps(cd, indent=1, default=str))
+    (out / "facts.json").write_text(json.dumps(facts, indent=1))
+    (out / "slides.json").write_text(json.dumps(outline, indent=1))
+    (out / "storyline.json").write_text(json.dumps({"slides": outline}, indent=1))
+    try:
+        from engines.forge import deckedit as DE
+        (out / "slide_map.json").write_text(json.dumps(DE.Deck(cd["pptx"]).slide_map(), indent=1))
+    except Exception:  # noqa: BLE001 - a convenience
+        pass
+    return {"pptx": cd["pptx"], "calls": cd["calls"] + 1, "rounds": 0, "rules": {}, "density": None, "not_checked": [],
+            "unresolved": {f"slide {n}": t for n, t in cd["issues"]}, "review": None, "panel": None, "trace": None, "quality": None,
+            "slides": len(outline), "design": None, "illustrative": [], "illustrative_some": [], "sizing": None,
+            "source_files": False, "web_sources": any("http" in str(f.get("text") or "") for f in facts if isinstance(f, dict)),
+            "content_failed": [], "mode": "thin"}
