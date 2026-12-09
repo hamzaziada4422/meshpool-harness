@@ -129,9 +129,24 @@ def _running_instance() -> str | None:
     return None
 
 
+def _background_launch() -> bool:
+    """True when something other than the person started this copy: a script, a bench run, a tool. A terminal has a tty
+    and a click in Finder or the Dock comes from launchd (parent 1); anything else must not pull the running app to the
+    front (on another Space that switches the person away from what they are doing)."""
+    if os.environ.get("MH_BACKGROUND_LAUNCH") == "1":
+        return True
+    if os.name == "nt":
+        return False
+    try:
+        return not sys.stdin.isatty() and os.getppid() != 1
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
 def _show_running(url: str) -> bool:
     try:
-        req = urllib.request.Request(url + "show", data=b"{}", method="POST",
+        req = urllib.request.Request(url + "show", data=json.dumps({"background": _background_launch()}).encode(),
+                                     method="POST",
                                      headers={"Content-Type": "application/json"})
         with urllib.request.urlopen(req, timeout=3) as r:
             return bool(json.loads(r.read()).get("native"))
@@ -445,7 +460,7 @@ def run() -> int:
             time.sleep(0.5)
             url = _running_instance()
     if url:
-        if not _show_running(url):
+        if not _show_running(url) and not _background_launch():
             open_window(url)
         return 0
     from meshpool_harness.ui import server as SV
