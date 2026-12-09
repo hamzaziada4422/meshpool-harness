@@ -324,6 +324,16 @@ def plan(messages, tools):
     return ("text", "Hello from the mock model. I read your message: " + utext[:80])
 
 
+def _fault(messages):
+    """Fault injection: the last user message holds FAULT:<kind> (429, 402, 401, 500, slow, stall, cutnostop)."""
+    for m in reversed(messages):
+        if m.get("role") == "user":
+            c = m.get("content"); t = c if isinstance(c, str) else " ".join(x.get("text", "") for x in c if isinstance(x, dict))
+            import re as _re
+            k = _re.search(r"FAULT:(\w+)", t or ""); return k.group(1) if k else ""
+    return ""
+
+
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -351,6 +361,20 @@ class H(BaseHTTPRequestHandler):
                                 "style": (lambda t: t.split("Writing style for your replies: ", 1)[1][:160] if "Writing style for your replies: " in t else "")(json.dumps(body))}) + "\n")
         if self.headers.get("Authorization") != "Bearer test-key-1234":
             self.send_response(401); self.end_headers(); self.wfile.write(b'{"error":"bad key"}'); return
+        fault = _fault(body["messages"])
+        if fault in ("429", "402", "401", "500"):                       # provider errors, plain JSON bodies
+            msgs = {"429": "rate limit exceeded", "402": "insufficient credits: spend cap reached", "401": "invalid api key", "500": "internal error"}
+            self.send_response(int(fault)); self.send_header("Content-Type", "application/json"); self.end_headers()
+            self.wfile.write(json.dumps({"error": {"message": msgs[fault]}}).encode()); return
+        if fault == "slow":                                             # a long wait before the first token
+            time.sleep(float(__import__("os").environ.get("MOCK_FAULT_SLOW", "45")))
+        if fault in ("stall", "cutnostop") and body.get("stream"):
+            self.send_response(200); self.send_header("Content-Type", "text/event-stream"); self.end_headers()
+            for w in ("Here ", "is ", "half "):
+                self.wfile.write(b"data: " + json.dumps({"id": "x", "choices": [{"index": 0, "delta": {"content": w}}]}).encode() + b"\n\n"); self.wfile.flush()
+            if fault == "stall":                                        # the stream goes silent, connection open
+                time.sleep(float(__import__("os").environ.get("MOCK_FAULT_STALL", "300")))
+            self.close_connection = True; return                       # cutnostop: closed with no finish_reason and no [DONE]
         time.sleep(float(__import__("os").environ.get("MOCK_LLM_DELAY", "0") or 0))   # a slower model, for screenshots
         p = plan(body["messages"], body.get("tools"))
         if p[0] == "text" and str(p[1]).startswith("SLOW:"):
