@@ -87,6 +87,12 @@ def _cache_put(key: str, text: str) -> None:
         pass
 
 
+import logging as _logging
+
+for _n in ("pypdf", "pypdf._reader", "pdfminer"):          # a damaged or oddly fonted PDF logs hundreds of lines of warnings;
+    _logging.getLogger(_n).setLevel(_logging.ERROR)         # the text is read anyway, so only real errors are shown
+
+
 def extract(path: str | Path, max_chars: int = MAX, sheet: str | None = None, pages: str | None = None,
             lang: str = "auto", ocr: str = "auto") -> str:
     """ocr: "auto" reads scanned pages and pictures with OCR, "always" also OCRs pages that have some text

@@ -54,6 +54,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--out", default="research_bench_out")
     ap.add_argument("--limit", type=int, default=0)
+    ap.add_argument("--mode", choices=("deep", "research"), default="deep", help="deep: web.deep_research (default); research: the one-shot web.research")
     ap.add_argument("--pause", type=float, default=4.0, help="seconds between questions (engines throttle fast clients)")
     a = ap.parse_args()
     home = tempfile.mkdtemp(prefix="mp-research-bench-")
@@ -80,7 +81,7 @@ def main():
     for i, (tag, q, terms) in enumerate(qs):
         t0 = time.time()
         try:
-            text = W.research(q)
+            text = W.deep_research(q, budget_s=120) if a.mode == "deep" else W.research(q)
             err = ""
         except Exception as e:  # noqa: BLE001 - a bench records, it does not stop
             text, err = "", str(e)[:200]
@@ -88,13 +89,22 @@ def main():
         urls = [l.strip() for l in text.splitlines() if l.strip().startswith("http")]
         hosts = {urllib.parse.urlparse(u).netloc.removeprefix("www.") for u in urls}
         sources = sum(1 for l in text.splitlines() if l[:1] == "[" and "]" in l[:4])
+        pubs = {W._pub(u) for u in urls}
+        corroborated = "Corroborated by" in text and "not corroborated" not in text.split("Corroborated by", 1)[0][-40:]
+        pdfs = sum(1 for u in urls if u.lower().split("?")[0].endswith(".pdf"))
         found = any(t in text.lower() for t in terms)
         out.append({"tag": tag, "question": q, "sources": sources, "sites": len(hosts), "terms_found": found,
-                    "seconds": round(dt, 1), "hit": sources >= 2 and found, "error": err, "urls": urls[:8]})
-        print(f"{i + 1:2}/{len(qs)} {'HIT ' if out[-1]['hit'] else 'MISS'} {sources} src {len(hosts)} sites {dt:5.1f}s  {tag}", flush=True)
+                    "seconds": round(dt, 1), "hit": sources >= 1 and found if a.mode == "deep" else sources >= 2 and found,
+                    "publishers": len(pubs), "corroborated": corroborated, "pdfs": pdfs, "error": err, "urls": urls[:8],
+                    "head": text[:600] if not (sources and found) else ""})
+        print(f"{i + 1:2}/{len(qs)} {'HIT ' if out[-1]['hit'] else 'MISS'} {sources} src {len(pubs)} publishers {'corroborated' if corroborated else 'single/none'} {pdfs} pdf {dt:5.1f}s  {tag}", flush=True)
+        if not out[-1]["hit"]:
+            print("      why:", (err or text[:300]).replace("\n", " | ")[:300], flush=True)
         time.sleep(a.pause)
     hit = sum(o["hit"] for o in out)
-    summary = {"questions": len(out), "hits": hit, "hit_rate": round(hit / max(1, len(out)), 2),
+    summary = {"mode": a.mode, "questions": len(out), "hits": hit, "hit_rate": round(hit / max(1, len(out)), 2),
+               "corroborated": sum(o["corroborated"] for o in out), "with_pdf": sum(o["pdfs"] > 0 for o in out),
+               "median_publishers": statistics.median(o["publishers"] for o in out) if out else 0,
                "with_2_sources": sum(o["sources"] >= 2 for o in out),
                "median_seconds": round(statistics.median(o["seconds"] for o in out), 1) if out else 0,
                "median_sources": statistics.median(o["sources"] for o in out) if out else 0,
