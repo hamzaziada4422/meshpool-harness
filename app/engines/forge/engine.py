@@ -1425,6 +1425,23 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
     try:
+        _src_t = ((look or {}).get("brand") or {}).get("template_file")
+        if _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
+            from engines.forge import template_ends as _TE
+            from pptx import Presentation as _P3
+            _titles = []
+            for _s in list(_P3(str(pptx)).slides):
+                try:
+                    _titles.append(_s.shapes.title.text if _s.shapes.title is not None else "")
+                except Exception:  # noqa: BLE001
+                    _titles.append("")
+            def _cw(sy, us, mt):
+                _r = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or model or os.environ.get("FORGE_MODEL") or "",
+                                 messages=[{"role": "system", "content": sy}, {"role": "user", "content": us}], max_tokens=mt,
+                                 temperature=0.2, task_id=f"{task_id}-coverwords", role="worker")
+                return _r["choices"][0]["message"].get("content") or ""
+            _ttl, _sub = _TE.cover_words(_cw, [t for t in _titles if t], brief_text)
+            _TE.apply(pptx, _src_t, _ttl, _sub)
         ensure_closing(pptx, ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template"))
         try:                                                   # the count in the reply is the file's count after every final step
             from pptx import Presentation as _P2

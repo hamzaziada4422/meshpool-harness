@@ -380,3 +380,38 @@ def test_the_kit_builds_on_the_attached_deck_not_the_learned_master():
     assert B.kit_template("/tmp/learned/master.pptx", {"template_file": "/tmp/attached.pptx"}) == "/tmp/attached.pptx"
     assert B.kit_template("/tmp/learned/master.pptx", {}) == "/tmp/learned/master.pptx"
     assert B.kit_template(None, None) is None
+
+
+def test_template_ends_are_cloned_into_any_finished_deck_with_their_pictures(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import template_ends as TE
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20), (200, 30, 30)).save(buf, "PNG")
+    t = Presentation()
+    t.slide_width, t.slide_height = Inches(13.333), Inches(7.5)
+    for i in range(3):
+        s = t.slides.add_slide(t.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = f"Template words on page {i}"
+        if i in (0, 2):
+            s.shapes.add_picture(io.BytesIO(buf.getvalue()), Inches(10), Inches(1), Inches(1), Inches(1))
+    tp = tmp_path / "t.pptx"
+    t.save(str(tp))
+    d = Presentation()
+    d.slide_width, d.slide_height = Inches(13.333), Inches(7.5)
+    d.slides.add_slide(d.slide_layouts[5]).shapes.title.text = "A body page"
+    dp = tmp_path / "d.pptx"
+    d.save(str(dp))
+    got = TE.apply(dp, tp, "MADS review", "December 2026")
+    assert got == {"cover": True, "closing": True}
+    q = Presentation(str(dp))
+    sl = list(q.slides)
+    assert len(sl) == 3 and sl[1].shapes.title.text == "A body page"
+    assert any(x.shape_type == 13 for x in sl[0].shapes) and any(x.shape_type == 13 for x in sl[-1].shapes)
+    assert "MADS review" in " ".join(x.text_frame.text for x in sl[0].shapes if x.has_text_frame)
+    assert "Template words" not in " ".join(x.text_frame.text for s in sl for x in s.shapes if x.has_text_frame)
+    import zipfile
+    names = zipfile.ZipFile(str(dp)).namelist()
+    assert len(names) == len(set(names))

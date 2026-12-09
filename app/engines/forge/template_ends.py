@@ -1,0 +1,107 @@
+"""The template's own cover and closing slides, put into a finished deck after the build (whatever path built it).
+
+The kit keeps them while it builds when it can; this is the guarantee for the paths that cannot (a writer that never called K.cover, a
+fallback that built on the default design): the template's first slide is cloned in front, its last slide at the end, pictures and all, and
+only their words are replaced (Hamza, 9 Dec 2026: 'the exact same landing page, only the title changed')."""
+from __future__ import annotations
+
+import copy
+import re
+import sys
+from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
+
+R = "{http://schemas.openxmlformats.org/officeDocument/2006/relationships}"
+A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+
+
+def _clone(src_slide, dst_prs, layout):
+    """A copy of src_slide inside dst_prs: shapes (pictures re-embedded), background, on the given layout."""
+    new = dst_prs.slides.add_slide(layout)
+    for ph in list(new.placeholders):
+        ph._element.getparent().remove(ph._element)
+    for el in list(new.shapes._spTree):
+        if el.tag.endswith("}sp") or el.tag.endswith("}pic") or el.tag.endswith("}grpSp") or el.tag.endswith("}cxnSp"):
+            new.shapes._spTree.remove(el)
+    for el in src_slide.shapes._spTree:
+        if el.tag.endswith(("}sp", "}pic", "}grpSp", "}cxnSp", "}graphicFrame")):
+            new.shapes._spTree.append(copy.deepcopy(el))
+    def remap(root, src_part, dst_part):
+        for node in root.iter():
+            for attr in (R + "embed", R + "link"):
+                rid = node.get(attr)
+                if rid and rid in src_part.rels:
+                    rel = src_part.rels[rid]
+                    if rel.is_external:
+                        continue
+                    try:
+                        _, nrid = dst_part.get_or_add_image_part(__import__("io").BytesIO(rel.target_part.blob))
+                        node.set(attr, nrid)
+                    except Exception as e:  # noqa: BLE001
+                        swallowed(e, "forge.template_ends.remap")
+    remap(new.shapes._spTree, src_slide.part, new.part)
+    bg = src_slide._element.cSld.find("{http://schemas.openxmlformats.org/presentationml/2006/main}bg")
+    if bg is not None:
+        nb = copy.deepcopy(bg)
+        remap(nb, src_slide.part, new.part)
+        new._element.cSld.insert(0, nb)
+    return new
+
+
+def _move(prs, slide, to_index):
+    lst = prs.slides._sldIdLst
+    for sid in list(lst):
+        if prs.part.related_part(sid.rId) is slide.part:
+            lst.remove(sid)
+            lst.insert(to_index, sid) if to_index < len(lst) else lst.append(sid)
+            return
+
+
+def apply(pptx, template, title: str, subtitle: str = "") -> dict:
+    """Make sure the deck opens on the template's cover and ends on its closing. Returns what was done."""
+    done = {"cover": False, "closing": False}
+    try:
+        from pptx import Presentation
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        import kit as K
+        tpl = Presentation(str(template))
+        prs = Presentation(str(pptx))
+        ts = list(tpl.slides)
+        if not ts:
+            return done
+        names = [s._element.cSld.get("name") for s in prs.slides]
+        layout = next((l for l in prs.slide_layouts if (l.name or "").lower() == "blank"), None) or min(prs.slide_layouts, key=lambda l: len(l.placeholders))
+        if "ov_cover" not in names:
+            cv = _clone(ts[0], prs, layout)
+            K._set_texts(cv, title, subtitle or None)
+            cv._element.cSld.set("name", "ov_cover")
+            _move(prs, cv, 0)
+            done["cover"] = True
+        if "ov_closing" not in names and len(ts) >= 2:
+            cl = _clone(ts[-1], prs, layout)
+            K._set_texts(cl, "Thank you")
+            cl._element.cSld.set("name", "ov_closing")
+            _move(prs, cl, len(prs.slides._sldIdLst))
+            done["closing"] = True
+        if done["cover"] or done["closing"]:
+            prs.save(str(pptx))
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "forge.template_ends")
+        print(f"template ends could not be added: {type(e).__name__}: {e}", file=sys.stderr)
+    return done
+
+
+def cover_words(chat, titles: list[str], brief: str) -> tuple[str, str]:
+    """A short cover title and subtitle from the deck's own titles (one cheap call); falls back to the first words of the first title."""
+    fallback = ((titles[0] if titles else "Overview")[:70].rstrip(" ,;:-"), "")
+    try:
+        got = chat("You write cover slides. Reply with exactly two lines: line 1 the cover title (at most 8 words, no full stop), line 2 the subtitle "
+                   "(at most 14 words: audience and date if the brief gives them). No numbers that are not in the brief.",
+                   "BRIEF:\n" + brief[:1200] + "\n\nTHE DECK'S SLIDE TITLES:\n" + "\n".join(f"- {t}" for t in titles[:10]), 200)
+        lines = [re.sub(r"^\W+|\W+$", "", x) for x in str(got).strip().splitlines() if x.strip()]
+        if lines:
+            return lines[0][:90], (lines[1][:120] if len(lines) > 1 else "")
+    except Exception as e:  # noqa: BLE001
+        swallowed(e, "forge.template_ends.words")
+    return fallback
