@@ -91,7 +91,7 @@ def test_the_thin_path_builds_on_the_clients_master(tmp_path, monkeypatch):
         l.name = f"Den VC {i}"
     prs.slides.add_slide(prs.slide_layouts[0])
     prs.save(str(t))
-    assert thin.template_ok(t) and thin.on(object(), template=str(t)) and not thin.on(object(), template=str(t), strict=True)
+    assert thin.template_ok(t) and thin.on(object(), template=str(t)) and thin.on(object(), template=str(t), strict=True)   # a strict master stays on the fast path
     small = tmp_path / "small.pptx"
     Presentation().save(str(small))          # 4:3: the kit cannot build on it, the full pipeline keeps it
     assert not thin.template_ok(small) and not thin.on(object(), template=str(small))
@@ -207,3 +207,32 @@ def test_the_full_pipelines_code_writer_also_builds_on_the_clients_master(live, 
     B.build(FP.BRIEF, str(out), slides_wanted=4, client=S(lambda w, t_, x, n: FP._signoff(w, t_, x, n)), rules=live,
             task_id="t", density="read", template=str(t))
     assert "HRC_0" in {l.name for l in Presentation(str(out / "deck.pptx")).slide_layouts}
+
+
+def test_a_frame_on_the_clients_master_fills_its_title_placeholder(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import thin
+    t = tmp_path / "m.pptx"
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    prs.slides.add_slide(prs.slide_layouts[1]).shapes.title.text = "Den VC lecture four product roadmap"
+    prs.save(str(t))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    out = K.new_prs()
+    assert K.MASTER and len(out.slides) == 0                                  # every slide of the template is gone
+    K.cover(out, "MADS review 2026", "What worked")
+    K.frame(out, "A conclusion that fits the title placeholder of the client's master today", "Source: x", 2, 2)
+    o = tmp_path / "o.pptx"
+    out.save(str(o))
+    got = Presentation(str(o))
+    assert len(got.slides) == 2 and got.slides[1].shapes.title.text.startswith("A conclusion")
+    assert not [sh for sl in got.slides for sh in sl.placeholders if not sh.text_frame.text.strip()]   # no empty 'click to add' boxes
+    assert thin.template_leftovers(t, o) == []
+    assert thin.template_leftovers(t, t) != []                                # the check catches copied template text
+    assert thin.on(object(), template=str(t), strict=True, house_rules="rules")
+    K.MASTER = False
