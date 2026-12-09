@@ -1,0 +1,483 @@
+{
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Capped and industry-linked formats fill the room while socials and the research competition run at a fraction of it",
+   "section_no": "1",
+   "section_icon": "ticket",
+   "title": "Shift 60% of the 2027 budget (EGP 120,000) into industry talks and capped seminars, targeting 500 attendees at EGP 240 each",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F264",
+    "F247",
+    "F249",
+    "F250",
+    "F251",
+    "F252",
+    "F254",
+    "F265",
+    "F266",
+    "F267",
+    "F268",
+    "F275",
+    "F318",
+    "F321",
+    "F322",
+    "F323"
+   ],
+   "needs": "The answer and the decision asked for, with the reallocation sized in EGP and attendees, the format pattern shown, and the funding condition stated with thresholds",
+   "dashes": [
+    "Reallocate EGP 120,000 (60% of the 2027 events budget) from socials and the research competition to industry talks and capacity-capped seminars, targeting 500 attendees at EGP 240 per attendee",
+    "Capped and industry-linked formats fill or exceed the room: 93 at the music-mathematics seminar (F258), 50 and 40 at full capacity (F255, F256), and 50 to 70 across three of four industry talks (F259, F261, F263)",
+    "Socials and the research competition run small: Board Game Night #2 drew ~35 (F247), the music session 20 (F250), and the research competition 14 participants against 85 sign-ups (F251, F254)",
+    "Partner events add reach at no MADS cost: over 3,500 students ushered at Beltone's AI Hackathon and over 200 at another partner event (F268, F265)",
+    "No MADS cost, attendance-rate or satisfaction data exists, so 2027 funding is conditional on reporting cost per attendee and a post-event satisfaction score within 30 days of each event (F275, F318, F321, F322, F323)"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Ranked by format, capped seminars and industry talks fill the room while socials and the research competition run at a fraction of it",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Capped seminars and industry talks fill the room; socials and the research competition run at a fraction of it",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F264",
+    "F247",
+    "F249",
+    "F250",
+    "F251",
+    "F252",
+    "F254",
+    "F265",
+    "F266",
+    "F267",
+    "F268"
+   ],
+   "needs": "One bar per format (capped seminar, industry talk, partner ushering, social, research competition) with the average and the range labelled, and the industry-talk range annotated 25 to 70 so the one low session is visible",
+   "dashes": [
+    "Capped seminars: 93 at the music-mathematics seminar, slightly over capacity, and 50 and 40 at full capacity (F258, F255, F256)",
+    "Industry talks: 60 and 70 in two sessions, 50 in a third and 25 in the fourth, a range of 25 to 70 (F261, F263, F259, F264)",
+    "Socials: Board Game Night #2 drew ~35, Board Game Night #1 drew 15 and the music session 20 (F247, F249, F250)",
+    "Research competition: 85 signed up but only 14 participated, a 16% conversion (F254, F251)",
+    "Partner ushering: over 3,500 students at Beltone's AI Hackathon and over 200 at another partner event, at no MADS cost (F268, F265, F267)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "3.1",
+   "section": "Partner events reach 3,500 students at no MADS cost, but that is exposure MADS facilitated, not MADS attendance",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Partner events reach 3,500 students at no MADS cost, 38x MADS's best own-event draw of 93",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "deviation",
+   "evidence": [
+    "F265",
+    "F266",
+    "F267",
+    "F268",
+    "F258"
+   ],
+   "needs": "Two separate measures side by side: MADS-owned attendance (best 93) and partner-event exposure MADS facilitated (over 3,500), labelled as exposure, not MADS attendance, with the 38x multiple drawn as the gap and a footnote that the denominator is MADS's best own event",
+   "dashes": [
+    "MADS ushered over 3,500 students at Beltone's 2nd AI Hackathon, which MADS did not run (F268, F267)",
+    "MADS also ushered over 200 people at another partner event (F265)",
+    "MADS's best own-event draw was 93 at the music-mathematics seminar (F258)",
+    "The cost and effort sit with the partner, so the 38x is a cost-efficiency claim, not a like-for-like attendance comparison (F267)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "column",
+    "annotations": [
+     "deltas",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "deviation fits a column (0.45), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_numbers",
+      "kind": "column",
+      "annotations": [
+       "deltas",
+       "highlight"
+      ],
+      "label": "Column chart with big figures beside it",
+      "visual": "chart_numbers/column",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a column (0.45), shown as chart with 2-3 big figures"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "The research competition converted 85 sign-ups into 14 participants, a 16% conversion that is the realised result, not a forward-looking risk",
+   "section_no": "4",
+   "section_icon": "funnel",
+   "title": "The research competition converted 85 sign-ups into 14 participants, a 16% conversion",
+   "archetype": "funnel",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F251",
+    "F252",
+    "F254",
+    "F253"
+   ],
+   "needs": "A funnel from 85 sign-ups to 14 participants to 40 at final presentations, with the 16% conversion labelled as the realised result and the submission count left out because the record does not give it",
+   "dashes": [
+    "85 students signed up for the research competition (F254)",
+    "Only 14 participated, a 16% sign-up-to-participation conversion (F251)",
+    "40 attended the final presentations (F252)",
+    "The competition was structured with presentations due in Spring 2026, and the record gives no final submission count (F253, F254)"
+   ],
+   "_viz": {
+    "intent": "flow",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "funnel:",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "funnel",
+    "confidence": 1.0,
+    "why": [
+     "the storyline's own form is kept"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "Concentrating on proven formats beats spreading evenly or keeping all formats with caps and a fee, and it is the only option testable on today's evidence",
+   "section_no": "5",
+   "section_icon": "decision",
+   "title": "Concentrating on proven formats beats spreading evenly or keeping all formats with caps and a fee",
+   "archetype": "grid",
+   "visual": "options against criteria",
+   "intent": "decision",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F264",
+    "F247",
+    "F249",
+    "F250",
+    "F251",
+    "F252",
+    "F254",
+    "F265",
+    "F266",
+    "F267",
+    "F268",
+    "F275",
+    "F318",
+    "F321",
+    "F322",
+    "F323"
+   ],
+   "needs": "A grid comparing three funding options against criteria such as proven demand, reach, cost efficiency and measurability, with the recommended option highlighted and cost efficiency and measurability scored as unknown for every option because MADS has no cost data",
+   "dashes": [
+    "Option A: Concentrate on capacity-capped and industry-linked formats (recommended)",
+    "Option B: Spread budget evenly across all formats",
+    "Option C: Keep all formats but add capacity caps and a paid registration fee to socials and research",
+    "Criteria: proven demand, reach, cost efficiency, measurability; cost efficiency and measurability are unknown for every option because MADS has no cost data (F275, F318, F321, F322, F323)"
+   ],
+   "_viz": {
+    "intent": "options",
+    "intent_from": "title",
+    "form": "harvey",
+    "pattern": "grid:harvey",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "options against criteria",
+    "confidence": 0.7,
+    "why": [
+     "options fits options against criteria (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "options fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "layout:comparison",
+      "kind": null,
+      "annotations": [],
+      "label": "Side-by-side comparison",
+      "visual": "layout:comparison",
+      "pattern": "layout:comparison",
+      "arch": "layout",
+      "why": "options fits built-in layout (comparison) (0.60)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "6.1",
+   "section": "MADS cannot yet prove value for money, so the attendance pattern is the only evidence and 2027 funding is conditional on new KPIs",
+   "section_no": "6",
+   "section_icon": "scale",
+   "title": "MADS cannot yet prove value for money, so 2027 funding is conditional on cost per attendee and satisfaction",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "problem_list",
+   "evidence": [
+    "F275",
+    "F318",
+    "F321",
+    "F322",
+    "F323"
+   ],
+   "needs": "A matrix of the four measurement gaps, each with the benchmark metric MADS should be using and the evidence that it is missing, and a bridging line that the attendance pattern is the only evidence today, with thresholds for the funding condition",
+   "dashes": [
+    "No cost-per-attendee data exists, though the benchmark is $250 per attendee for a $50,000 event drawing 200 (F323)",
+    "No attendance-rate data exists, though the in-person norm is 60-80% (F322)",
+    "No registration-conversion data exists, though the benchmark is 5% (F318)",
+    "No satisfaction or retention data exists, though retention rate is a standard event KPI (F275)",
+    "Absent cost and satisfaction data, the attendance pattern is the only evidence, so funding is conditional on new KPIs from 2027: cost per attendee \u2264 EGP 240 and satisfaction \u2265 4/5, measured at the 2027 mid-year review (F275, F318, F321, F322, F323)"
+   ],
+   "_viz": {
+    "intent": "problem_list",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "problem_list fits rows of issues with evidence (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "problem_list fits table with one row in focus (0.35)"
+     },
+     {
+      "form": "twocol",
+      "kind": null,
+      "annotations": [],
+      "label": "Two columns of words",
+      "visual": "twocol",
+      "pattern": "text:two-column",
+      "arch": "comparison",
+      "why": "problem_list fits two columns of words (0.35)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "7.1",
+   "section": "MADS should fund industry talks and capped seminars, formalise partner ushering, restructure the research competition and report cost per attendee",
+   "section_no": "7",
+   "section_icon": "check",
+   "title": "Fund industry talks and capped seminars, formalise partner ushering, and restructure the research competition",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F264",
+    "F247",
+    "F249",
+    "F250",
+    "F251",
+    "F252",
+    "F254",
+    "F265",
+    "F266",
+    "F267",
+    "F268",
+    "F275",
+    "F318",
+    "F321",
+    "F322",
+    "F323"
+   ],
+   "needs": "The decision and the next steps with owners, dates and decision gates, using only the metrics already cited",
+   "dashes": [
+    "Shift marginal calendar, room and staff time from social and research formats into industry talks and capacity-capped seminars, where each seat is already contested (F255, F256, F258, F261, F263)",
+    "Negotiate a standing series with employers rather than ad hoc invitations, because the talk format is the only one that reliably fills seats across multiple editions (F259, F261, F263, F264)",
+    "Formalise partner ushering as a deliberate low-cost reach channel, rather than counting it as incidental support (F265, F266, F267, F268)",
+    "Restructure the research competition into a shorter, milestone-based format with deadlines that force commitment, or fold it into the industry-talk series as a single showcase (F251, F252, F253, F254)",
+    "Make 2027 funding conditional on MADS reporting cost per attendee and a post-event satisfaction score within 30 days of each event (F275, F318, F321, F322, F323)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}
