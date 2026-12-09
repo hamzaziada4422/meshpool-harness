@@ -1268,7 +1268,15 @@ class Handler(BaseHTTPRequestHandler):
             # browser's cross-site request carries an Origin that is not this app (the second launch sends none).
             if not self._json_type() or not self._origin_ok():
                 return self._send(403, {"error": "forbidden"})
+            try:
+                body = self._json() or {}
+            except ValueError:
+                body = {}
+            if body.get("background"):         # a script or tool started the app a second time: nobody asked to see it,
+                return self._send(200, {"ok": True, "native": True, "background": True})   # so no raise, no Space switch
             shown = any(fn() for fn in list(ON_SHOW))
+            if not shown and DESKTOP and NATIVE[0]:    # the app's own window exists (maybe closing, or on another Space):
+                return self._send(200, {"ok": True, "native": True})   # a browser copy of the app is never the answer
             if not shown and HTTPD[0] is not None:     # no window of ours: this instance opens one with its own key
                 webbrowser.open(open_url(HTTPD[0].server_address[1]))   # (the second launch never learns the key)
                 shown = True
