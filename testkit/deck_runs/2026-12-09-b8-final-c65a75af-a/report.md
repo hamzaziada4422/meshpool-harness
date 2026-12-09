@@ -1,0 +1,12 @@
+# 2026-12-09-b8-final-c65a75af-a: Meshpool engine @ c65a75af (Deck workflow saved in the deck kit docs and served through office_find; skills point at it [skip ci])
+## Prompt used (verbatim). Attachments: Report 1.docx and AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx
+Here's a list of everything our student association (MADS) ran this year. I need to present to the department on what's working and what we should change next year. Build a short executive deck (6–8 slides) with a clear storyline: lead with the answer, back it with the attendance data, group the events in a way that shows a pattern, and end with recommendations. Use charts where the numbers support it. The attached PowerPoint is just a template: follow its design (colours, fonts, layouts, title style, page furniture), but none of its content. It has nothing to do with MADS.
+
+No deck was produced.
+
+## Result
+- ok=False, mode=None, harness_version=0.0.29, time 7 s, ledger US$0.0 (0 calls). DeepSeek only, no Anthropic key.
+- ERROR: RuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.
+- Path: no fallback recorded (thin path or none)
+- Reply (exact): None
+

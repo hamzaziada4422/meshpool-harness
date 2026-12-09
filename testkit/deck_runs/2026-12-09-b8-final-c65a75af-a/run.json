@@ -1,0 +1,14 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": false,
+ "error": "RuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.",
+ "traceback": "Traceback (most recent call last):\n  File \"~/mh-deckbench-ab/runs/2026-12-09-b8-final-c65a75af-a/runner.py\", line 16, in <module>\n    res = E.solve(prompt, workdir=str(work), task_id=name, files=files)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/runs/2026-12-09-b8-final-c65a75af-a/code/app/engines/forge/integrity.py\", line 169, in run\n    res = fn(*a, **kw)\n          ^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/runs/2026-12-09-b8-final-c65a75af-a/code/app/engines/forge/engine.py\", line 1402, in solve\n    res = build(brief_text, workdir, wanted, client=client, task_id=task_id, **kw_)\n          ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\n  File \"~/mh-deckbench-ab/runs/2026-12-09-b8-final-c65a75af-a/code/app/engines/forge/build.py\", line 3276, in build\n    raise RuntimeError(f\"storyline came back empty from {STORY_MODEL}: {why or 'no slides'}\")\nRuntimeError: storyline came back empty from deepseek-v4.1-flash: meshpool HTTP 429: llm.meshpool.ai is limiting requests or your quota is used up (429). Wait a minute and try again, and check your plan's limits and balance.\n",
+ "seconds": 7,
+ "spend_usd": 0.0,
+ "calls": 0,
+ "cost_reported_usd": 0.0
+}
