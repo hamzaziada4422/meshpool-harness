@@ -492,3 +492,27 @@ def test_the_ground_truth_scorer_matches_to_the_rounding_in_any_unit():
     assert rb.matches(3.8, 3.8, "percent") and rb.matches(3.9, 3.8, "percent") and not rb.matches(4.5, 3.8, "percent")
     items = json.loads((Path(__file__).resolve().parents[2] / "testkit" / "research_truth.json").read_text(encoding="utf-8"))["items"]
     assert len(items) >= 12 and all(i["kind"] in ("money", "percent") and i["source_hint"] and i["verified"] == "" for i in items)
+
+
+def test_empty_or_null_series_payloads_do_not_crash_a_country_question(monkeypatch):
+    O = _macro_fixture(monkeypatch)
+    real = O._get_text
+
+    def get_text(url, timeout=12):
+        if "datamapper/api/v1/GGXWDG_NGDP/EGY" in url:
+            return json.dumps({"values": {"GGXWDG_NGDP": {"EGY": None}}})      # the IMF has no data for the country
+        if "/country/EGY/indicator/GC.DOD" in url:
+            return json.dumps([{"page": 1}, None])                            # the World Bank answers with no rows
+        return real(url, timeout)
+    monkeypatch.setattr(O, "_get_text", get_text)
+    monkeypatch.setattr(W, "search", lambda *a, **k: [])
+    assert O.render_series("https://www.imf.org/external/datamapper/api/v1/GGXWDG_NGDP/EGY") == ""
+    assert O.render_series("https://api.worldbank.org/v2/country/EGY/indicator/GC.DOD.TOTL.GD.ZS?format=json&mrv=8") == ""
+    out = W.deep_research("Egypt government debt share of GDP", budget_s=20)      # names what it could not read, never raises
+    assert "Egypt" in out
+
+
+def test_indian_crore_and_lakh_figures_are_read_in_rupees():
+    vals = {round(v) for v, _, _ in W._numbers("Total revenue was Rs 4,37,928 crore; PAT 0.31 lakh crore; ten lakh units 10,00,000 lakh")}
+    assert 4379280000000 in vals and 310000000000 in vals
+    assert W.verify_numbers("Revenue was INR 4.38 lakh crore.", _leds=[{"sources": [{"passage": "Total revenue Rs 4,37,928 crore", "title": "", "url": "u", "at": "", "sha": "", "pages": ""}]}]).startswith("All 1")
