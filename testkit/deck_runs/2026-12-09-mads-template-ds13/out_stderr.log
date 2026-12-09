@@ -1,0 +1,3 @@
+/Applications/Meshpool.app/Contents/Resources/python/lib/python3.12/site-packages/pypdfium2/_helpers/textpage.py:80: UserWarning: get_text_range() call with default params will be implicitly redirected to get_text_bounded()
+  warnings.warn("get_text_range() call with default params will be implicitly redirected to get_text_bounded()")
+thin deck path: 6 blocking findings left after the repair rounds, e.g. slide 7: the page says 'average adds 3,197' but its own data gives 2181, 3024, 799: recompute it from every row of the data (a ro

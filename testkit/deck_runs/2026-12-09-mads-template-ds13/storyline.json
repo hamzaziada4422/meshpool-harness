@@ -1,0 +1,473 @@
+{
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Capped professional and partner formats fill rooms while free social nights do not",
+   "section_no": "1",
+   "section_icon": "ticket",
+   "title": "Fund capped professional and partner formats, cap social nights, and capture spend per event before any budget is moved",
+   "archetype": "executive_summary",
+   "visual": "big numbers",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F265",
+    "F268",
+    "F251",
+    "F254",
+    "F252",
+    "F278",
+    "F284"
+   ],
+   "needs": "The answer and the decision asked for, with the numbers that size it and the ask stated as a verb; the cost-per-attendee ranking is a condition of next year's reallocation, not the reallocation itself",
+   "dashes": [
+    "Ask: fund capped professional and partner formats, cap social nights, and capture spend per event before any budget is moved (F278, F284)",
+    "Capped professional and interdisciplinary events drew 40-93 and filled or beat capacity (F255, F256, F258, F259, F261, F263)",
+    "Social nights drew 15, ~35 and 20 on the same student base (F249, F247, F250)",
+    "MADS reached 3,500+ through a partner event but capped out at 93 on its own (F268, F258)",
+    "The research competition converted 85 sign-ups into 14 participants, an 84% loss (F254, F251)"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "summary",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "executive_summary",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "2.1",
+   "section": "Capped professional and partner formats fill rooms while free social nights do not",
+   "section_no": "1",
+   "section_icon": "handshake",
+   "title": "Partner events put MADS in front of 3,500+ students, 38x our own best of 93, so own events are depth and partner events are scale",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F265",
+    "F267",
+    "F268",
+    "F258"
+   ],
+   "needs": "Two panels with different axis labels and units: MADS-owned events, attendees (93 high) and partner events, total reach MADS was present at (200+, 3,500+), with the range 200 to 3,500 shown and the partner risk flagged",
+   "dashes": [
+    "Partner events, total reach MADS was present at: 3,500+ and 200+ (F268, F265)",
+    "MADS-owned events, attendees: 93 high (F258)",
+    "MADS supported Beltone's AI Hackathon 2nd edition without official involvement, so the reach came from Beltone's audience (F267)",
+    "Risk: the channel relies on an external host, so if Beltone withdraws, reach reverts to MADS's 93 ceiling (F267, F268)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "2.2",
+   "section": "Capped professional and partner formats fill rooms while free social nights do not",
+   "section_no": "1",
+   "section_icon": "ticket",
+   "title": "Capped professional events filled to capacity (63 avg) while uncapped social nights under-filled (23 avg); format and room size are the visible constraint, awareness is untested",
+   "archetype": "grid",
+   "visual": "chart with 2-3 big figures",
+   "intent": "ranking",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250"
+   ],
+   "needs": "One bar chart with two groups, capped professional (40-93) and social (15-35), each group averaged, with the group gap drawn as a delta and the individual event bars behind the groups; the title states the capacity constraint and flags awareness as untested",
+   "dashes": [
+    "Capped professional group: 93, 70, 60, 50, 50, 40, average 63 (F258, F263, F261, F255, F259, F256)",
+    "Social group: ~35, 20, 15, average 23 (F247, F250, F249)",
+    "Group gap 2.7x, drawn as a delta on the chart (F258, F263, F261, F255, F259, F256 against F247, F250, F249)",
+    "Music seminar drew 93, slightly over its 90 capacity, the single best-attended MADS event (F258)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_numbers",
+    "pattern": "chart+big-numbers",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with 2-3 big figures",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_full",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart across the full page",
+      "visual": "chart_full/bar",
+      "pattern": "chart:full-width",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as one big chart across the page"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "bar",
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "chart",
+     "stats"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The research competition is MADS's strongest pipeline asset but its funnel leaks 84%",
+   "section_no": "2",
+   "section_icon": "funnel",
+   "title": "The research competition lost 84% of sign-ups before participation, and the current cycle's 85 sign-ups are untested",
+   "archetype": "funnel",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F251",
+    "F252",
+    "F253",
+    "F254"
+   ],
+   "needs": "A funnel chart from 85 sign-ups to 14 participants, with the 84% drop drawn on it, and the 40 final-presentation attendees shown as a separate bar because they are a different measure; the funnel fix is labelled a pilot with a measured conversion target and its cost stated",
+   "dashes": [
+    "85 students signed up for the research competition (F254)",
+    "Only 14 participated, an 84% drop from sign-up (F251)",
+    "40 attended the final presentations in Spring 2026, a separate measure from the 14 participants (F252)",
+    "The competition runs a long Spring 2026 runway with no interim milestone, letting sign-ups decay (F253)"
+   ],
+   "_viz": {
+    "intent": "flow",
+    "intent_from": "storyline",
+    "form": "funnel",
+    "pattern": "diagram:funnel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "funnel",
+    "confidence": 0.7,
+    "why": [
+     "flow fits funnel (0.60)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "stacked_bar",
+      "annotations": [
+       "totals"
+      ],
+      "label": "Stacked bar chart with totals on top",
+      "visual": "chart_panel/stacked_bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "stacked_composition",
+      "why": "flow fits a stacked bar (0.40), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "flow fits a bar (0.35), shown as chart with its takeaway beside it"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "The weakest event of the year sits in December, a timing hypothesis that needs event dates",
+   "section_no": "3",
+   "section_icon": "calendar",
+   "title": "Board Game Night #2 drew 15, 57% below #1, a timing hypothesis that needs the event dates to confirm",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "deviation",
+   "evidence": [
+    "F249",
+    "F247",
+    "F286",
+    "F285",
+    "F273"
+   ],
+   "needs": "A column chart showing Board Game Night #1 at ~35 against #2 at 15, with the December decline and exam-week risk annotated as a hypothesis, not a cause; the slide tests timing rather than asserting a fix",
+   "dashes": [
+    "Board Game Night #1 drew ~35 and #2 drew 15, a 57% drop (F247, F249)",
+    "Hypothesis: December shows the sharpest attendance decline of the year, but the event dates for both nights are not in the data (F286)",
+    "Hypothesis: exam-week clashes can cut attendance 40-60%, a second competing explanation (F285)",
+    "Mid-week, Tuesday to Thursday, is the strongest window with Wednesday a consistent peak, which supports testing social nights in peak weeks (F273)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "column",
+    "annotations": [
+     "value_line",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "deviation fits a column (0.45), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "deviation fits a bar (0.60), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "column",
+      "annotations": [
+       "value_line",
+       "deltas"
+      ],
+      "label": "Column chart with a target line",
+      "visual": "chart_panel/column",
+      "pattern": "chart:2/3+panel",
+      "arch": "column_trend",
+      "why": "deviation fits a column (0.45), shown as chart with its takeaway beside it (the storyline's own choice)"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "6.1",
+   "section": "The 3,500-reach channel lives outside MADS, so institutionalise partner events or the ceiling reverts to 93",
+   "section_no": "5",
+   "section_icon": "shield",
+   "title": "The 3,500-reach channel lives outside MADS, so institutionalise partner events or the ceiling reverts to 93",
+   "archetype": "challenge_matrix",
+   "visual": "rows of issues with evidence",
+   "intent": "risk",
+   "evidence": [
+    "F267",
+    "F268",
+    "F247",
+    "F249",
+    "F250",
+    "F278",
+    "F284"
+   ],
+   "needs": "Three risk rows, each with a trigger and a mitigation, and the base case and one downside shown as a delta on the partner reach",
+   "dashes": [
+    "Partner withdrawal: 3,500 of MADS's reach rests on Beltone, so qualify a second and third partner before the autumn term (F267, F268)",
+    "Social-cut backlash: keep one low-commitment social night per term and track whether it feeds membership, after social nights drew 15, ~35 and 20 (F249, F247, F250)",
+    "No cost data: the one-page cost-per-attendee and satisfaction return is a precondition for the reallocation, not a parallel item (F278, F284)",
+    "Base case: reallocate two of four social nights; downside: partner withdrawal reverts reach to MADS's 93 ceiling (F268, F258)"
+   ],
+   "_viz": {
+    "intent": "risk",
+    "intent_from": "storyline",
+    "form": "icon_rows",
+    "pattern": "rows:icons",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "rows of issues with evidence",
+    "confidence": 0.7,
+    "why": [
+     "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "risk fits table with one row in focus (0.30)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "7.1",
+   "section": "Fund capped professional and partner events, fix the competition funnel, test social-night timing",
+   "section_no": "6",
+   "section_icon": "rocket",
+   "title": "Fund capped professional and partner events, pilot the research competition funnel, and test social-night timing",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F259",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F268",
+    "F251",
+    "F254",
+    "F252",
+    "F278",
+    "F284",
+    "F286",
+    "F285",
+    "F273",
+    "F267"
+   ],
+   "needs": "Three to five next steps with owners, dates and decision gates, each tied to the evidence, with the cost-per-attendee return first as a precondition and the research competition funded in the first step; the timing step is a test, not a fix",
+   "dashes": [
+    "Fund the research competition and require a midpoint deliverable to convert the 85 sign-ups into participants (F254, F251, F252)",
+    "Move two of the four social nights to capped professional formats for the autumn 2027 term, owner MADS president, decision gate re-rank the portfolio on cost per attendee at the end of the term (F255, F256, F258, F259, F261, F263, F247, F249, F250)",
+    "Institutionalise two to three partner events per year as the primary reach channel, and qualify a second and third partner before the autumn term (F268, F267)",
+    "Test social formats in mid-week windows in the March-May and September-November peaks, away from December and exam weeks (F286, F285, F273)",
+    "Require a one-page cost-per-attendee and satisfaction return for every event before next year's allocation, the precondition for the reallocation (F278, F284)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}
