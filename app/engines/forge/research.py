@@ -683,6 +683,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     qs = [q if isinstance(q, dict) else {"question": str(q), "why": ""} for q in questions][:int(cp["max_questions"])]
     folder = Path(out_dir or ".") / ".research"
     corpus = Corpus(str(folder), search_fn=search_fn, fetch_fn=fetch_fn)
+    corpus.qbudget = int(os.environ.get("MH_DECK_SEARCH_BUDGET") or corpus.qbudget or 0)   # free engines block a computer after ~50
     budget = float(cp["time_budget_s"])
     k = int(cp["facts_per_question"])
     n_src = int(cp["max_sources_per_question"])
@@ -832,7 +833,7 @@ def investigate(questions: list[dict | str], facts: list[dict], *, client=None, 
     return {"facts": new_facts, "questions": log, "seconds": round(time.time() - t0, 1),
             "budget": {"max_questions": cp["max_questions"], "time_budget_s": budget,
                        "dropped_questions": max(0, len(questions) - len(qs))},
-            "failures": corpus.failures[-10:]}
+            "failures": corpus.failures[-10:], "searches": corpus.qcount, "search_budget": corpus.qbudget}
 
 
 _QTY = re.compile(r"(?i)(\d[\d,.]*\s*(?:%|percent|per cent|km3|km\u00b3|gwh|twh|mwh|kwh|gw|mw|mt|kt|tonnes?|tons?|million|billion|trillion|"

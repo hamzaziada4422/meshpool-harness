@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import os
 import re
 import threading
 import time
@@ -309,6 +310,7 @@ class Corpus:
     def __init__(self, folder: str = ".", search_fn=None, fetch_fn=None, now: str | None = None):
         self.folder = Path(folder)
         self.path = self.folder / STORE
+        self.qcount, self.qbudget = 0, int(os.environ.get("MH_RESEARCH_QUERY_BUDGET", "0") or 0)   # searches sent (cache hits are free); 0 = no cap
         self._lock = threading.RLock()                         # questions are read in parallel: one writer at a time
         self.sources: dict[str, Source] = {}
         self.passages: dict[str, Passage] = {}
@@ -433,6 +435,11 @@ class Corpus:
         hit = None if self._search else _C.get("search", f"{query}|{site}|{recency}", _C.SEARCH_TTL)
         if hit:
             return hit
+        if self.qbudget and self.qcount >= self.qbudget and not self._search:
+            self.failures.append({"what": f"search: {query}", "why": f"search budget of {self.qbudget} used: read known pages instead"})
+            return []
+        with self._lock:
+            self.qcount += 1
         err = None
         for attempt in range(3):                                 # every free engine "resting": wait for the cool-down, then ask again
             try:

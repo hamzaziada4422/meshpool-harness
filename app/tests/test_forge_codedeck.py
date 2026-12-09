@@ -815,3 +815,16 @@ def test_football_field_labels_keep_decimals_for_small_prices():
     from lxml import etree
     txt = "".join(etree.tostring(sh.chart._chartSpace).decode() for sh in sl.shapes if getattr(sh, "has_chart", False) and sh.has_chart)
     assert "5.10 - 7.90" in txt and "6.26 - 6.31" in txt and ">6 - 6<" not in txt
+
+
+def test_search_budget_counts_only_real_searches(tmp_path, monkeypatch):
+    from engines.research import library as L
+    monkeypatch.setenv("MH_RESEARCH_CACHE_DIR", str(tmp_path / "rc"))
+    calls = []
+
+    def ws(q, n=8, recency="", region="", site=""):
+        calls.append(q)
+        return [{"url": "https://usgs.gov/" + q.replace(" ", "")}]
+    monkeypatch.setattr(L, "_web", lambda: type("W", (), {"search": staticmethod(ws)}))
+    c = L.Corpus(str(tmp_path)); c.qbudget = 2
+    assert c.search("a") and c.search("a") and c.search("b") and c.search("c") == [] and c.qcount == 2 and len(calls) == 2
