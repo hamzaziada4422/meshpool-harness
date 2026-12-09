@@ -1,0 +1,490 @@
+{
+ "slides": [
+  {
+   "node": "0.1",
+   "section": "",
+   "title": "Agenda",
+   "archetype": "agenda",
+   "evidence": [],
+   "_viz": {
+    "intent": "argument",
+    "intent_from": "default",
+    "form": null,
+    "pattern": "agenda",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "agenda",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  },
+  {
+   "node": "1.1",
+   "section": "Content formats filled rooms while social nights fell to 15-20",
+   "section_no": "1",
+   "section_icon": "users",
+   "title": "Content formats drew 60-93 attendees each while social nights fell from ~35 to 15-20",
+   "archetype": "bar_takeaway",
+   "visual": "chart with its takeaway beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F246",
+    "F248"
+   ],
+   "needs": "Ranked bar chart of every MADS-owned event by attendance, content formats highlighted, social nights muted, with the seminar-to-social gap drawn as a delta arrow and a callout box carrying the 74 vs 25 average",
+   "dashes": [
+    "Interdisciplinary seminar drew 93, slightly over capacity (F258)",
+    "Industry talks drew 60 and 70 (F261, F263)",
+    "Board Game Night #1 drew ~35 and #2 drew 15-20 (F247, F249, F250)",
+    "The seminar (93) drew 4.6-6.2x the two Board Game Nights (15-20); the industry talks (60-70) drew 3-4x (F258, F249, F250)",
+    "Content events averaged 74 attendees (93+60+70)/3 against 25 for the two social nights (F258, F261, F263, F247, F249, F250)"
+   ],
+   "_viz": {
+    "intent": "ranking",
+    "intent_from": "storyline",
+    "form": "chart_panel",
+    "pattern": "chart:2/3+panel",
+    "kind": "bar",
+    "annotations": [
+     "highlight",
+     "deltas"
+    ],
+    "layout": null,
+    "label": "chart with its takeaway beside it",
+    "confidence": 0.7,
+    "why": [
+     "ranking fits a bar (0.95), shown as chart with its takeaway beside it (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "chart_cards",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with the argument in cards",
+      "visual": "chart_cards/bar",
+      "pattern": "chart+cards",
+      "arch": "exhibit_argument",
+      "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+     }
+    ]
+   },
+   "chart_kind": "bar"
+  },
+  {
+   "node": "2.1",
+   "section": "Three events hit capacity, so venue size caps the demand we already have",
+   "section_no": "2",
+   "section_icon": "door",
+   "title": "Three events hit or exceeded capacity, so the constraint is venue size, not demand",
+   "archetype": "grid",
+   "visual": "one big chart across the page",
+   "intent": "deviation",
+   "evidence": [
+    "F258",
+    "F255",
+    "F256",
+    "F257"
+   ],
+   "needs": "Capacity table (event, venue, seats, attendees, utilisation) for the three constrained events, with the seminar row highlighted and a takeaway on the unmet demand",
+   "dashes": [
+    "Math-music seminar drew 93, slightly over capacity, in Gerhart Theatre 5-8PM (F258, F257)",
+    "Two events hit full capacity at 50 and 40 (F255, F256)",
+    "Demand exceeds supply at the strongest formats (F258, F255, F256)",
+    "Seat counts and turned-away numbers are not in the source list, so the venue size to book is a research request (F255, F256, F258)"
+   ],
+   "_viz": {
+    "intent": "deviation",
+    "intent_from": "storyline",
+    "form": "chart_full",
+    "pattern": "chart:full-width",
+    "kind": "column",
+    "annotations": [
+     "deltas",
+     "highlight"
+    ],
+    "layout": null,
+    "label": "one big chart across the page",
+    "confidence": 0.4,
+    "why": [
+     "deviation fits a column (0.45), shown as one big chart across the page",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": "bar",
+      "annotations": [
+       "highlight",
+       "deltas"
+      ],
+      "label": "Bar chart with big figures beside it",
+      "visual": "chart_numbers/bar",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "deviation fits a bar (0.60), shown as chart with 2-3 big figures"
+     },
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "deviation fits table with one row in focus (0.35) (the storyline's own choice)"
+     }
+    ]
+   },
+   "chart_kind": "column",
+   "grid": {
+    "layout": "full",
+    "parts": [
+     "chart"
+    ]
+   }
+  },
+  {
+   "node": "3.1",
+   "section": "The research competition drew 85 sign-ups and 40 finalists, the strongest content format",
+   "section_no": "3",
+   "section_icon": "funnel",
+   "title": "The research competition drew 85 sign-ups and 40 finalists, the strongest content format",
+   "archetype": "funnel",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F254",
+    "F252",
+    "F253",
+    "F251"
+   ],
+   "needs": "Funnel from 85 sign-ups to 40 finals attendees to 14 participants, each stage labelled with its population and denominator, with the 53% sign-up-to-finals drop labelled and the Spring 2026 timing stated",
+   "dashes": [
+    "85 students signed up for the research competition (F254)",
+    "40 attended the final presentations, 47% of sign-ups (F252)",
+    "14 students participated, 16% of sign-ups and 35% of finals attendees (F251)",
+    "Presentations are scheduled for Spring 2026, so the finals date and the data cut must be confirmed (F253)"
+   ],
+   "_viz": {
+    "intent": "flow",
+    "intent_from": "storyline",
+    "form": "funnel",
+    "pattern": "diagram:funnel",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "funnel",
+    "confidence": 0.7,
+    "why": [
+     "flow fits funnel (0.60)"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_panel",
+      "kind": "stacked_bar",
+      "annotations": [
+       "totals"
+      ],
+      "label": "Stacked bar chart with totals on top",
+      "visual": "chart_panel/stacked_bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "stacked_composition",
+      "why": "flow fits a stacked bar (0.40), shown as chart with its takeaway beside it"
+     },
+     {
+      "form": "chart_panel",
+      "kind": "bar",
+      "annotations": [
+       "highlight"
+      ],
+      "label": "Bar chart with the key item highlighted",
+      "visual": "chart_panel/bar",
+      "pattern": "chart:2/3+panel",
+      "arch": "bar_takeaway",
+      "why": "flow fits a bar (0.35), shown as chart with its takeaway beside it"
+     }
+    ]
+   }
+  },
+  {
+   "node": "4.1",
+   "section": "Reallocate promotion and volunteer time to the three content formats",
+   "section_no": "4",
+   "section_icon": "scale",
+   "title": "Reallocate promotion and volunteer time to the three content formats and larger venues",
+   "archetype": "grid",
+   "layout": "halves",
+   "visual": "options against criteria",
+   "intent": "options",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F255",
+    "F256"
+   ],
+   "needs": "Options table comparing keep and expand, restructure, cut or redesign and book larger venues across attendance, capacity utilisation and promotion and volunteer time, with the recommended rows highlighted; budget allocation shown as an open item for the department",
+   "dashes": [
+    "Keep and expand: interdisciplinary seminar (93) and industry talks (60, 70) (F258, F261, F263)",
+    "Restructure: research competition to lift the 16% sign-up conversion (F254, F252, F251)",
+    "Cut or redesign: Board Game Nights fell from ~35 to 15-20 (F247, F249, F250)",
+    "Book larger venues: three events hit capacity at 50, 40 and 93 (F255, F256, F258)",
+    "Event budgets and social-night spend are not in the source list, so the budget split is an open item for the department (F247, F249, F250)"
+   ],
+   "_viz": {
+    "intent": "options",
+    "intent_from": "storyline",
+    "form": "harvey",
+    "pattern": "grid:harvey",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "options against criteria",
+    "confidence": 0.7,
+    "why": [
+     "options fits options against criteria (0.85) (the storyline's own choice)"
+    ],
+    "alternatives": [
+     {
+      "form": "matrix2x2",
+      "kind": null,
+      "annotations": [],
+      "label": "2x2 matrix with a so-what",
+      "visual": "matrix2x2",
+      "pattern": "matrix:2x2",
+      "arch": "grid",
+      "why": "options fits 2x2 matrix with a so-what (0.80) (the storyline's own choice)"
+     },
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "options fits table with one row in focus (0.35)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "main_side",
+    "parts": [
+     "harvey",
+     "callout"
+    ]
+   }
+  },
+  {
+   "node": "5.1",
+   "section": "The recommended mix reaches 74 per content event against 25 per social night",
+   "section_no": "5",
+   "section_icon": "coins",
+   "title": "The recommended mix reaches 74 per content event against 25 per social night",
+   "archetype": "grid",
+   "layout": "main_side",
+   "visual": "big numbers page",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F255",
+    "F256"
+   ],
+   "needs": "Big numbers showing average attendance per content event (74) against social nights (25), the 3x gap, the 223 aggregate content attendances plus 40 at the finals, and the capacity upside, with the arithmetic shown (93+60+70)/3 and (35+15)/2",
+   "dashes": [
+    "Content events averaged 74 attendees, the simple average of 93, 60 and 70 (F258, F261, F263)",
+    "Social nights averaged 25 attendees across two editions (F247, F249, F250)",
+    "The three content formats drew 223 attendances plus 40 at the competition finals (F258, F261, F263, F252)",
+    "Three content events hit capacity, so the upside is capped only by venue size (F255, F256, F258)",
+    "Cost per attendee is not tracked in 2026, so the budget split cannot be sized until MADS reports it (F276, F277)"
+   ],
+   "_viz": {
+    "intent": "headline_numbers",
+    "intent_from": "storyline",
+    "form": "big_numbers",
+    "pattern": "numbers:hero",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "big numbers page",
+    "confidence": 0.7,
+    "why": [
+     "headline_numbers fits big numbers page (0.90) (the storyline's own choice)",
+     "hero page opens the section"
+    ],
+    "alternatives": [
+     {
+      "form": "chart_numbers",
+      "kind": null,
+      "annotations": [],
+      "label": "Chart with 2-3 big figures",
+      "visual": "chart_numbers",
+      "pattern": "chart+big-numbers",
+      "arch": "grid",
+      "why": "headline_numbers fits chart with 2-3 big figures (0.60) (the storyline's own choice)"
+     },
+     {
+      "form": "layout:kpi_metrics",
+      "kind": null,
+      "annotations": [],
+      "label": "Key figures in tiles",
+      "visual": "layout:kpi_metrics",
+      "pattern": "layout:kpi_metrics",
+      "arch": "layout",
+      "why": "headline_numbers fits built-in layout (kpi metrics) (0.80)"
+     }
+    ]
+   },
+   "grid": {
+    "layout": "halves",
+    "parts": [
+     "stats",
+     "text"
+    ]
+   }
+  },
+  {
+   "node": "6.1",
+   "section": "Venue cost and partner willingness are the two risks the department will raise",
+   "section_no": "6",
+   "section_icon": "shield",
+   "title": "Venue cost and partner willingness are the two risks the department will raise",
+   "archetype": "risk_matrix",
+   "visual": "risk matrix",
+   "intent": "risk",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F265",
+    "F268",
+    "F266",
+    "F267",
+    "F247",
+    "F249",
+    "F250"
+   ],
+   "needs": "Risk matrix with two rows (venue cost, partner co-branding) each with likelihood and impact, plus the mitigation and the data request; a third row on social-night backlash",
+   "dashes": [
+    "Venue cost: three events hit capacity at 50, 40 and 93, so larger rooms are needed but no cost data exists (F255, F256, F258)",
+    "Partner co-branding: MADS ushered over 3,500 students at Beltone's AI Hackathon but did not officially own it (F268, F266, F267)",
+    "Social-night backlash: Board Game Nights fell from ~35 to 15-20, so cutting them risks losing the community that still attends (F247, F249, F250)",
+    "Mitigation: confirm venue pricing and partner terms before the Spring 2027 calendar is set (F255, F256, F258, F268)"
+   ],
+   "_viz": {
+    "intent": "risk",
+    "intent_from": "storyline",
+    "form": "risk_matrix",
+    "pattern": "diagram:risk",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "risk matrix",
+    "confidence": 0.4,
+    "why": [
+     "risk fits risk matrix (0.90)"
+    ],
+    "alternatives": [
+     {
+      "form": "icon_rows",
+      "kind": null,
+      "annotations": [],
+      "label": "Rows of issues with evidence",
+      "visual": "icon_rows",
+      "pattern": "rows:icons",
+      "arch": "challenge_matrix",
+      "why": "risk fits rows of issues with evidence (0.30) (the storyline's own choice)"
+     },
+     {
+      "form": "table_panel",
+      "kind": null,
+      "annotations": [],
+      "label": "Table with one row in focus",
+      "visual": "table_panel",
+      "pattern": "table:panel",
+      "arch": "table_focus",
+      "why": "risk fits table with one row in focus (0.30)"
+     }
+    ]
+   }
+  },
+  {
+   "node": "7.1",
+   "section": "Approve the reallocation and book larger venues for the three content formats",
+   "section_no": "7",
+   "section_icon": "calendar",
+   "title": "Approve the reallocation and book larger venues for the three content formats",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F258",
+    "F261",
+    "F263",
+    "F247",
+    "F249",
+    "F250",
+    "F255",
+    "F256",
+    "F254",
+    "F252"
+   ],
+   "needs": "Roadmap with four steps: approve the reallocation, book larger venues, restructure the competition, add cost-per-attendee reporting, each with owner and month",
+   "dashes": [
+    "Approve the reallocation from social nights to content formats by January 2027 (F247, F249, F250, F258, F261, F263)",
+    "Book larger venues for the seminar and industry talks by February 2027 to capture unmet demand (F255, F256, F258)",
+    "Restructure the research competition into staged milestones by March 2027 to lift the 16% conversion (F254, F252)",
+    "Add cost per attendee to event reporting from the first Spring 2027 event (F276, F277)"
+   ],
+   "_viz": {
+    "intent": "plan",
+    "intent_from": "storyline",
+    "form": null,
+    "pattern": "closing",
+    "kind": null,
+    "annotations": [],
+    "layout": null,
+    "label": "closing",
+    "confidence": 1.0,
+    "why": [
+     "fixed page"
+    ],
+    "alternatives": []
+   }
+  }
+ ]
+}

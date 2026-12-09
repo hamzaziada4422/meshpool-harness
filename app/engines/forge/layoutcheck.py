@@ -241,6 +241,16 @@ def findings(path) -> list[tuple[int, str]]:
             else:
                 continue
             break
+        # 1e. a chart frame with no drawn data (a chart that did not draw leaves half the page empty)
+        for f in frames:
+            try:
+                if getattr(f, "has_chart", False) and f.has_chart:
+                    vals = [v for pl in f.chart.plots for se in pl.series for v in se.values if v is not None]
+                    if not vals or not any(abs(float(v)) > 0 for v in vals):
+                        out.append((n, "a chart on the page has no data to draw: give it its series or replace it with a table or a visual"))
+                        break
+            except Exception:  # noqa: BLE001
+                continue
         # 1d. a big filled box with nothing in it
         for sh in shapes:
             try:

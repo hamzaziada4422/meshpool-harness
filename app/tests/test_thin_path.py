@@ -326,3 +326,31 @@ def test_the_templates_own_cover_and_closing_slides_are_kept_with_new_text(tmp_p
     assert titles[0] == "MADS review" and titles[1] == "A body title" and titles[-1] == "Thank you"
     assert any(sh.shape_type == 1 for sh in q.slides[0].shapes)
     assert not any("Template" in x for x in titles)
+
+
+def test_a_smaller_16_9_template_is_scaled_to_the_kit_with_its_slides_kept(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    from engines.forge import kit, thin
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(10), Inches(5.625)
+    for i in range(3):
+        s = p.slides.add_slide(p.slide_layouts[6])                    # Blank: the design lives in the slides
+        tb = s.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1))
+        tb.text_frame.text = f"Template page number {i} words here"
+        tb.text_frame.paragraphs[0].runs[0].font.size = Pt(20)
+    t = tmp_path / "small169.pptx"
+    p.save(str(t))
+    assert thin.template_ok(t)
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    q = kit.new_prs()
+    assert abs(q.slide_width - Inches(13.333)) < Inches(0.01)
+    sh = [x for x in q.slides[0].shapes if x.has_text_frame][0]
+    assert abs(sh.left - Inches(1.3333)) < Inches(0.02)
+    kit.cover(q, "MADS review", "December 2026")
+    sl = kit.frame(q, "A body title on a slide based template", "Source: x", 2, 3)
+    assert any("A body title" in x.text_frame.text for x in sl.shapes if x.has_text_frame)   # no title placeholder: drawn
+    kit.finalize(q)
+    o = tmp_path / "o.pptx"
+    q.save(str(o))
+    assert len(Presentation(str(o)).slides) == 3                       # cover, body, closing

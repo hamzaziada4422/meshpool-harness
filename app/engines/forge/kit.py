@@ -21,6 +21,37 @@ FONT='Calibri'
 
 MASTER=False      # True once new_prs() opened the client's own master: frames and covers then use its layouts and placeholders
 
+def scale_to_kit(p):
+    """A 16:9 template of another size (10 x 5.625 in is common) is scaled to the kit's 13.333 x 7.5: every position, size, font size, margin
+    and table dimension of its slides, layouts and masters is multiplied, so the client's design carries over at the kit's coordinates."""
+    w,h=p.slide_width,p.slide_height
+    if abs(w-Inches(13.333))<Inches(0.05): return False
+    f=Inches(13.333)/w
+    if abs((w/h)-(13.333/7.5))>0.03*(13.333/7.5): return False
+    from lxml import etree as _et
+    A="{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    P="{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    def scale_el(root):
+        for el in root.iter():
+            tag=el.tag
+            if not isinstance(tag,str): continue
+            if tag in (A+"off",A+"chOff"):
+                for a in ("x","y"):
+                    if el.get(a) is not None: el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"ext",A+"chExt") and el.get("cx") is not None:
+                for a in ("cx","cy"): el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"rPr",A+"defRPr",A+"endParaRPr") and el.get("sz"):
+                el.set("sz",str(max(600,int(round(int(el.get("sz"))*f)))))
+            elif tag==A+"bodyPr":
+                for a in ("lIns","tIns","rIns","bIns"):
+                    if el.get(a) is not None: el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"gridCol",) and el.get("w"): el.set("w",str(int(round(int(el.get("w"))*f))))
+            elif tag==A+"tr" and el.get("h"): el.set("h",str(int(round(int(el.get("h"))*f))))
+    parts=[s.part for s in p.slides]+[l.part for l in p.slide_layouts]+[m.part for m in p.slide_masters]
+    for pt in parts: scale_el(pt._element)
+    p.slide_width=Inches(13.333); p.slide_height=Inches(7.5)
+    return True
+
 def new_prs():
     """A blank 13.333 x 7.5 deck, or the client's own master when KIT_TEMPLATE names a file of that size (its slides removed, its
     masters, layouts, theme and logo kept) with the client's palette and font from KIT_THEME."""
@@ -34,6 +65,8 @@ def new_prs():
     if t and os.path.isfile(t):
         try:
             p=Presentation(t)
+            try: scale_to_kit(p)
+            except Exception as _e: SKIPPED.append("scale "+repr(_e)[:200])
             if abs(p.slide_width-Inches(13.333))<Inches(0.3) and abs(p.slide_height-Inches(7.5))<Inches(0.3):
                 lst=p.slides._sldIdLst
                 _keep_template_ends(p)
@@ -245,6 +278,8 @@ def _fill_master_slide(prs, layout, title, subtitle=None):
 def frame(prs,title,source,page,total):
     if MASTER:
         sl=_fill_master_slide(prs,_pick_layout(prs),title)
+        if sl.shapes.title is None:                          # a slide-based template (all layouts Blank): the title is drawn in the template's font and colour
+            tb(sl,0.5,0.28,12.33,1.0,title,size=24,bold=True,anchor=MSO_ANCHOR.MIDDLE)
         tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
         return sl
     sl=prs.slides.add_slide(_blank(prs))

@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Note: the deck has 7 slides, not the 8 asked for. Built deck.pptx: 7 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout. Not found in the file: a closing slide on the template's closing layout. Layout problems still open in the file: slide 5: this page draws the same graphic as page 2: a deck never shows one visual twice; use a different layout, chart or map here; slide 6: the text 'What the department will raise' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit; slide 6: the text 'Venue cost: three events hit capacity at' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit; slide 6: the table is taller than its frame (about 3.8 in once cells wrap) and runs under the text 'What the department will raise': shorten the cells, drop a row or move the text.",
+ "artifacts": [
+  "~/mh-deckbench-ab/ds8/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 540,
+ "spend_usd": 0.0661,
+ "calls": 37,
+ "cost_reported_usd": 0.0661
+}
