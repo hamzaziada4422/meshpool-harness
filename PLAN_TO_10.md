@@ -30,7 +30,7 @@ Milestone 1 is done when WP-A0 through WP-A6 are green on their acceptance tests
 
 ## 1. What 10/10 means
 
-Each line says the bar, how it is measured, and who can measure it. Agent means a coding agent with this repo and pytest. Hamza means a person who can open the primary source, sign a certificate, or accept a client deliverable. Mac means a real Apple computer running the built app, not Chromium in CI. Windows means a real Windows machine.
+Each line says the bar, how it is measured, and who can measure it. Agent means a coding agent with this repo and pytest. Hamza means a person who can open the primary source or accept a client deliverable. Mac means a real Apple computer running the built app, not Chromium in CI. Windows means a real Windows machine. Code signing and notarization, on Apple and on Windows, are out of this plan. They are not part of any 10/10 bar, and an unsigned build does not lower a rating.
 
 A rating of 7, 9, or 10 uses the same definition. The milestone floors in section 5 say which part of the bar is required at each step. Do not award 10 for a unit test that only covers part of the bar.
 
@@ -118,14 +118,14 @@ Hard rule, already the product rule: a user never enters a search API key and ne
 
 10/10:
 
-- Mac arm64 and Intel dmgs are Developer ID signed and notarized. `spctl` and `stapler` accept the dmg. Windows `Meshpool-Setup.exe` passes `signtool verify /pa /v`.
-- On a clean Mac account and a clean Windows account: install, no extra warning after the signature, paste a key or run `meshpool shadow --sample`, send one message, produce one file. The log is stored with the version and the date.
+- On a clean Mac account: install the arm64 dmg and the Intel dmg from the release build, paste a key or run `meshpool shadow --sample`, send one message, produce one file. On a clean Windows account: the same with `Meshpool-Setup.exe`. The log is stored with the version and the date.
 - `install.ps1` on that Windows machine: a failed install exits non-zero, a good install reports ready from the config file setup writes, and the README `irm` line with `MESHPOOL_APP=1` installs the app.
-- The download page only offers builds that have this pass. An unsigned build is not described as signed.
+- The download page only offers builds that have this pass.
+- Signing and notarization are not in this bar. Do not withhold a point because the build is unsigned.
 
-7/10: still unsigned is allowed, the README and the first screen say so, unit tests in `app/tests/test_install_firstrun_audit.py` are green, and Hamza has recorded one Mac dmg launch and one Windows `install.ps1` run from a release build. This container cannot build the installer. Do not treat a missing local build as a failure of the script. Do not treat a green unit test as the recorded run.
+7/10: unit tests in `app/tests/test_install_firstrun_audit.py` are green, and Hamza has recorded one Mac dmg launch and one Windows `install.ps1` run from a release build. This container cannot build the installer. Do not treat a missing local build as a failure of the script. Do not treat a green unit test as the recorded run.
 
-9/10: the Gatekeeper and SmartScreen steps in `docs/SETUP.md` have been walked on a clean account and the screenshots match the current build.
+9/10: the clean-account script above has been walked once on Mac and once on Windows, and the README install steps match that run.
 
 ### Spend, pricing, privacy
 
@@ -202,7 +202,7 @@ These builder functions are called from `app/engines/sheets/engine.py` prompt te
 
 No completed release-model DCF run after the late fixes was found as a recorded green result. Do not treat r5 or r9 transcripts as that run.
 
-Install, owner 5.0. Verified by reading: `install.sh` and `install.ps1` exist. README states the terminal install cannot recalculate Excel or render decks, and states the app is not signed. `.github/workflows/release.yml` signs the Mac build only when Apple secrets are present. Otherwise the sign script is ad hoc. This container did not build an installer. `install.ps1` was not executed. `app/tests/test_install_firstrun_audit.py` has 28 tests (not re-run).
+Install, owner 5.0. Verified by reading: `install.sh` and `install.ps1` exist. README states the terminal install cannot recalculate Excel or render decks. This container did not build an installer. `install.ps1` was not executed. `app/tests/test_install_firstrun_audit.py` has 28 tests (not re-run). The 5.0 is for those missing real-installer runs. Signing and notarization are ignored and do not hold this rating down.
 
 Spend, owner 6.5. Verified in code: `DEFAULT_BUDGET_USD = 5.0` in `app/meshpool_harness/core/usage.py`. `MH_BUDGET_USD` default `"5"` in `config.py` and `app/defaults/meshpool.config`. Only an explicit 0 is unlimited. Peak hours set `peak_hour` on the record and the summary says peak is about double. The stored cost stays the off-peak list (`usage.py` around the `peak_hour` assignment). `MH_SCRUB_PERSONAL` empty or 1 scrubs email, phone, SSN, card, and paths (`core/wire.py`, `redact.py`). Mode 2 is SSN and card only. `OWNER_ACTIONS.md` still says the empty default hides only SSN and card and that emails stay readable. The code and the tests disagree with that paragraph. Gateway masking in `docs/DATA.md` is still "(to be confirmed)". `MH_GATEWAY_PRICING_INFO` defaults off. Test file sizes, not re-run: `test_audit_spend_pricing_fixes.py` 34, `test_audit_spend_round2.py` 13, `test_audit_repro.py` 11.
 
@@ -291,7 +291,7 @@ Ranked by how much they change what a client feels, then by how much they move t
 4. Harbor M19 is `review`, so the one test that stops a split terminal value from passing is red. Fix the file or the reader. Do not change the assertion.
 5. Research on the default path calls Parallel and Exa, which the owner says are not licensed for client volume. Truth keys are unverified, so 11/14 cannot be trusted.
 6. Random quits and the HANDOFF scroll are not reproduced and have no reason code. The Mac the owner uses is the only place this becomes a 7 or a 10.
-7. Install is unsigned, and no real installer acceptance is recorded. `install.ps1` is tested as text, not on Windows.
+7. No real installer acceptance is recorded. `install.ps1` is tested as text, not on Windows. Signing is not part of this gap.
 8. Gateway privacy rows are unconfirmed. The app must not imply masking it cannot show.
 9. File save and the WKWebView look have no real Mac run. CI is Chromium.
 10. Slide body edit is still global. "Owner to confirm" is still printed. Hard rules are only two of the check ids.
@@ -390,7 +390,7 @@ Dependency order. S, M, L, Owner are estimates.
 
 ### Milestone 1, from 5 to 7
 
-Ship rule: every area at least 7, except where the floor in section 1 says a Mac or a model run is the 7. Those stay open until the Owner line is done. Agents land the code and stop. A release at 7 is allowed while the app is unsigned, the gateway rows are still unconfirmed, and the MD floor is raw 7 rather than anchored 9.
+Ship rule: every area at least 7, except where the floor in section 1 says a Mac or a model run is the 7. Those stay open until the Owner line is done. Agents land the code and stop. A release at 7 is allowed while the gateway rows are still unconfirmed, and the MD floor is raw 7 rather than anchored 9. Signing is not a reason to hold the release.
 
 **WP-A0. Regression gate script.** Goal: one command agents run before and after. Files: `testkit/regression_gate.sh` only. Acceptance: the script exits 0 on the fast tests on a machine with pytest, and exits 2 with a printed reason when LibreOffice is missing and the area is `office`. No product code. Risk: low. Effort: S. Do this first.
 
@@ -436,7 +436,7 @@ Milestone 2 owner stops: B1 tick, B2 run, B4 and B5 keys, B6 and B7 Mac passes, 
 
 **WP-C2. Real-stream frames.** Run `testkit/wk_motion.py` against the real app, not `mock_llm_long.py`. Record p95. Pass: under 16.7 ms and the scroll counters at 0. If over, report and stop. Owner.
 
-**WP-C3. Sign, notarize, install once.** Follow `OWNER_ACTIONS.md` items 1 to 6 and the checklist in `docs/RELEASING.md`. Agents do not create certificates. After secrets exist, the release workflow is the build. Pass: `spctl`, `stapler`, `signtool verify /pa /v`, plus the clean-account script (install, shadow sample, one message, one file) on Mac and Windows. Bump `__version__` in this package only, together with `packaging/release-notes.md`. Owner.
+**WP-C3. Real installer, once.** The release workflow builds the dmgs and the exe. Agents do not build the installer in this container, and they do not add signing or notarization. Pass: Hamza runs the clean-account script (install, shadow sample, one message, one file) on Mac arm64, Mac Intel, and Windows, and runs `install.ps1` success and failure on Windows. Store the log with the version and the date. Bump `__version__` in this package only, together with `packaging/release-notes.md`. Owner. Do not follow `OWNER_ACTIONS.md` items 1 to 6.
 
 **WP-C4. Windows full suite as a required check.** Today `windows-full` has `continue-on-error: true`. Add a required job, or remove that flag, only after a dispatch is green. Do not make main red in order to look strict. Flag the workflow edit. Effort: S once the suite is green, Owner to start the dispatch.
 
@@ -487,6 +487,7 @@ Rules:
 14. If the full suite was not run, say so. pr-fast is not the full suite.
 15. Leave Egypt and Gulf scanned filings working when you change the US path.
 16. If `ci_skips.py` would fail, fix the install or the skip. Do not add the skip reason to an allow list.
+17. Do not add code signing or notarization. Do not cite an unsigned build as a reason the Install rating is short of its floor.
 
 ---
 
@@ -505,17 +506,16 @@ Recommended defaults are what agents should assume if Hamza does not answer, exc
 | D7 | Jina Reader as a last-resort fetch. The gateway spec rejected third-party fetch proxies. | Do not add it. | Yes. |
 | D8 | Wikipedia as a default source. Code leaves it off on purpose. | Leave `MH_WIKIPEDIA` default 0. Do not use it to pad the truth bench. | Yes, before changing the default. |
 | D9 | Mojeek HTML in the default tier. | Off (`MH_MOJEEK=0`) after a fresh check. Keep the function. | No, if the flag default is off and tests pass. |
-| D10 | Signing certificates. | Milestone 1 and 2 may ship unsigned, with the existing warnings. Milestone 3 does not. | Yes, for any claim that a build is signed. |
-| D11 | Reviewer calibration in the product. | Leave the product offset as it is. The new harness is the release gate. Switch the product only after he trusts the harness. | Yes, before changing `passes()`. |
-| D12 | Second and third reviewer models, and the second reference deck and workbook. | He names them. Until then the harness records `anchors: 1` and cannot be a 10. | Yes. |
-| D13 | Gateway retention, zero data retention, EU region, PII masking per key. | Leave "(to be confirmed)" until he writes the sentence. Do not claim masking. | Yes. |
-| D14 | think-cell library. | Already decided: keep it bundled. Do not move it. | Yes, before any deletion. |
-| D15 | Download file names `Meshpool.dmg` and `Meshpool-Setup.exe`. | Already decided: keep them. Prose stays lowercase. | Yes. |
-| D16 | Windows on ARM. | Do not offer it until a build exists. x86_64 only is honest. | No. |
-| D17 | Real Mac soak, WK checklist, file-save permission, installer acceptance, `install.ps1` on Windows. | He runs the scripts the agents add. Agents do not mark these passed. | Yes. |
-| D18 | Truth-set `verified` ticks. | A person who opened the filing sets the field. | Yes. |
+| D10 | Reviewer calibration in the product. | Leave the product offset as it is. The new harness is the release gate. Switch the product only after he trusts the harness. | Yes, before changing `passes()`. |
+| D11 | Second and third reviewer models, and the second reference deck and workbook. | He names them. Until then the harness records `anchors: 1` and cannot be a 10. | Yes. |
+| D12 | Gateway retention, zero data retention, EU region, PII masking per key. | Leave "(to be confirmed)" until he writes the sentence. Do not claim masking. | Yes. |
+| D13 | think-cell library. | Already decided: keep it bundled. Do not move it. | Yes, before any deletion. |
+| D14 | Download file names `Meshpool.dmg` and `Meshpool-Setup.exe`. | Already decided: keep them. Prose stays lowercase. | Yes. |
+| D15 | Windows on ARM. | Do not offer it until a build exists. x86_64 only is honest. | No. |
+| D16 | Real Mac soak, WK checklist, file-save permission, installer acceptance, `install.ps1` on Windows. | He runs the scripts the agents add. Agents do not mark these passed. | Yes. |
+| D17 | Truth-set `verified` ticks. | A person who opened the filing sets the field. | Yes. |
 
-Out of scope for this plan, already tracked in `OWNER_ACTIONS.md`: Apple and Azure certificate creation steps, security mailbox, private vulnerability reporting, Arabic native review, meshpool sign-in endpoints, ACP checks inside Zed and JetBrains. Do not fold them into a deck package. Sign-in stays off, so the first live model use still needs a key, and `meshpool shadow --sample` stays the keyless first result. Say that on the first screen. It is already the README.
+Out of scope for this plan: code signing and notarization on Apple and on Windows. Do not add them to a work package, a milestone, or an owner decision, and do not lower Install and first run because a build is unsigned. Also out of scope, already tracked in `OWNER_ACTIONS.md`: security mailbox, private vulnerability reporting, Arabic native review, meshpool sign-in endpoints, ACP checks inside Zed and JetBrains. Do not fold them into a deck package. Sign-in stays off, so the first live model use still needs a key, and `meshpool shadow --sample` stays the keyless first result. Say that on the first screen. It is already the README.
 
 ---
 
