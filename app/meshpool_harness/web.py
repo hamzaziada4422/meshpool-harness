@@ -1169,6 +1169,61 @@ def _sharp_retry(status: int, body: bytes, text_len: int | None = None) -> bool:
 PAGE_LIMIT = int(os.environ.get("MH_PAGE_LIMIT", "80000000"))    # annual reports run to tens of MB; 8 MB cut them in half
 
 
+def _keep_file(body: bytes, ext: str) -> str:
+    """Write a downloaded document under the cache folder (named by its content, the newest 40 kept) and return its path."""
+    import hashlib
+    from meshpool_harness import config
+    d = config.home() / "cache" / "docs"
+    d.mkdir(parents=True, exist_ok=True)
+    fp = d / (hashlib.sha1(body[:1_000_000] + str(len(body)).encode()).hexdigest()[:20] + ext)
+    if not fp.exists():
+        fp.write_bytes(body)
+    try:
+        old = sorted(d.iterdir(), key=lambda p: p.stat().st_mtime, reverse=True)[40:]
+        for p in old:
+            p.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return str(fp)
+
+
+def pdf_best_pages(path: str, terms: list[str], k: int = 12) -> list[int]:
+    """1-based numbers of the pages of a PDF that best match the terms, wherever they sit in it: the text layer of every page
+    is read (fast, no OCR), pages are ranked by how many of the terms they contain and how much of them is figures
+    (the financial statements of an annual report are mostly past page 80). Pages without any text layer (scans) come last."""
+    from meshpool_harness import pdfium_lock
+    tset = set(terms)
+    scored, blank = [], []
+    with pdfium_lock.document(path) as doc:
+        for i in range(len(doc)):
+            page = doc[i]
+            tp = page.get_textpage()
+            try:
+                t = tp.get_text_range() or ""
+            finally:
+                tp.close()
+                page.close()
+            if len(t.strip()) < 50:
+                blank.append(i + 1)
+                continue
+            hits = len(tset & set(_terms(t)))
+            figures = len(re.findall(r"\d[\d,.]*\d", t))
+            if hits:
+                scored.append((hits * 3 + min(figures, 120) / 20, i + 1))
+    scored.sort(reverse=True)
+    picks = [p for _, p in scored[:k]]
+    return sorted(picks + blank[: max(0, k - len(picks))])
+
+
+def pdf_read_best(path: str, terms: list[str], k: int = 12) -> str:
+    """Text (OCR where a page has no text layer) of the pages pdf_best_pages picks."""
+    from meshpool_harness import docread
+    pages = pdf_best_pages(path, terms, k)
+    if not pages:
+        return ""
+    return docread.extract(path, max_chars=120_000, pages=",".join(str(p) for p in pages))
+
+
 def _wayback(url: str):
     """(final url, body) of the Internet Archive's copy of a page the site refuses to serve to scripts, or None.
     Public, keyless, and the archive is allowed to be read by programs."""
@@ -1253,15 +1308,14 @@ def fetch(url: str, refresh: bool = False) -> dict:
     res = {"url": final, "status": st, "type": ctype.split(";")[0], "title": "", "date": "", "description": "", "links": []}
     if "pdf" in ctype or body[:5] == b"%PDF-" or path.endswith(DOC_EXT) or "officedocument" in ctype or "ms-excel" in ctype:
         ext = _doc_ext(ctype, body, path)
-        with tempfile.TemporaryDirectory() as td:
-            fp = os.path.join(td, "doc" + ext)
-            with open(fp, "wb") as fh:
-                fh.write(body)
-            try:
-                from meshpool_harness import docread
-                res["text"] = docread.extract(fp, max_chars=400_000)
-            except Exception as e:                     # noqa: BLE001 - report any reader failure to the agent
-                raise WebError(f"could not read the {ext} file at {url}: {e}")
+        fp = _keep_file(body, ext)                      # kept, so deep research can come back for the right pages
+        try:
+            from meshpool_harness import docread
+            res["text"] = docread.extract(fp, max_chars=400_000)
+        except Exception as e:                         # noqa: BLE001 - report any reader failure to the agent
+            raise WebError(f"could not read the {ext} file at {url}: {e}")
+        if ext == ".pdf":
+            res["pdf_path"] = fp
         res["title"] = os.path.basename(path)
     elif "json" in ctype:
         txt = _decode(body, ctype)
@@ -1697,6 +1751,11 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                         swallowed(_e, "web.deep")
                         continue
                     hit = _answered(st["q"], page.get("text") or "", terms)
+                    if not hit and page.get("pdf_path") and os.path.exists(page["pdf_path"]):
+                        try:                                      # a long report: the pages that match, wherever they are
+                            hit = _answered(st["q"], pdf_read_best(page["pdf_path"], terms), terms)
+                        except Exception as _e:                  # noqa: BLE001 - an unreadable PDF is skipped
+                            swallowed(_e, "web.deep.pdf")
                     if hit and len(st["found"]) < max_sources:
                         st["found"].append({"url": page["url"], "title": page.get("title") or futs[f], "passage": hit,
                                             "date": (page.get("date") or "")[:10], "via": page.get("via", "")})

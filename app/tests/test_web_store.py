@@ -142,7 +142,7 @@ price increases across the portfolio. Management said exports to Algeria and Sau
 
 
 def test_trafilatura_reads_the_main_text_and_keeps_tables():
-    pytest.importorskip("trafilatura")
+    import trafilatura  # noqa: F401 - a requirement
     r = W.html_to_text(ARTICLE, "https://example.com/news/edita")
     assert "EGP 21.4 billion" in r["text"] and "Cakes" in r["text"] and "9,800" in r["text"]
     assert "Cookie policy" not in r["text"] and r["title"].startswith("Edita posts")
@@ -155,7 +155,7 @@ def test_the_lxml_routine_reads_the_page_when_trafilatura_finds_too_little(monke
 
 
 def test_trafilatura_can_fail_without_failing_the_fetch(monkeypatch):
-    trafilatura = pytest.importorskip("trafilatura")
+    import trafilatura
 
     def boom(*a, **k):
         raise RuntimeError("bad html")
@@ -292,3 +292,33 @@ def test_wikipedia_is_not_a_source_by_default(monkeypatch):
     monkeypatch.setattr(W, "_edgar", lambda *a, **k: [])
     rows, _ = W._extra_sources("Edita Food Industries revenue 2025", ["edita revenue"], True)
     assert "_wikipedia" not in called
+
+
+def _long_pdf(path, pages=150, at=120):
+    from reportlab.pdfgen import canvas
+    c = canvas.Canvas(str(path))
+    for i in range(1, pages + 1):
+        c.drawString(72, 760, f"Chairman message page {i}: we thank our people, customers and partners for the year.")
+        if i == at:
+            c.drawString(72, 700, "Consolidated income statement: revenue 21,400 million, gross profit 6,634 million, net profit 2,310 million.")
+            c.drawString(72, 680, "Revenue 2024 17,250 million; gross profit 5,170 million; net profit 1,820 million.")
+        c.showPage()
+    c.save()
+
+
+def test_the_pages_that_match_are_found_wherever_they_sit_in_a_long_pdf(tmp_path):
+    fp = tmp_path / "ar.pdf"
+    _long_pdf(fp)
+    assert 120 in W.pdf_best_pages(str(fp), W._terms("revenue gross profit net profit income statement"), k=5)
+    out = W.pdf_read_best(str(fp), W._terms("revenue gross profit net profit income statement"), k=5)
+    assert "21,400 million" in out
+
+
+def test_deep_research_reads_the_right_pages_of_a_long_report(monkeypatch, tmp_path):
+    fp = tmp_path / "ar.pdf"
+    _long_pdf(fp)
+    monkeypatch.setattr(W, "search", lambda q, n=8, recency="", region="", site="": [{"title": "ar", "url": "https://edita.com/ar.pdf", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: {"url": u, "title": "ar", "date": "", "pdf_path": str(fp),
+                                                                "text": "Chairman message page 1: we thank our people, customers and partners for the year."})
+    out = W.deep_research("Edita revenue gross profit net profit income statement", budget_s=60)
+    assert "21,400 million" in out and "1 of 1 sub-questions have an answering source" in out
