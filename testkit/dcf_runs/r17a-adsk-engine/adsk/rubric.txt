@@ -1,0 +1,42 @@
+DCF MD rubric: 3.0/10, 6 blocking, NOT YET (docs/dcf/MD_RUBRIC.md)
+- M1 FAIL [blocking] revenue_build: revenue is last year's grown at Revenue growth (driver): one rate, no operating drivers. Build it from operating drivers (volume x price, customers x ARPU, capacity x utilisation x price) or from the reported segments, each driver sourced (DCF!A8)
+- M2 ok [blocking] sources: 36 inputs sourced
+- M3 ok [blocking] margins: EBITDA margin (%) (DCF!A10)
+- M4 ok [blocking] da: Depreciation and amortisation (USD m, negative) (DCF!A12)
+- M5 ok [blocking] capex: Capex (USD m, negative) (DCF!A16)
+- M6 ok [blocking] nwc: Investment in working capital (USD m, negative) (DCF!A17)
+- M7 ok [blocking] ufcf: from capex (usd m, negative) | investment in working capital (usd m, negative) | ebitda (usd m) | tax on ebit (usd m, negative; none on losses) (DCF!A18)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (Summary!A11)
+- M8 ok [blocking] wacc_build: tax counted once, the cost of debt above the risk-free rate, the WACC between its parts (DCF!A32)
+- M9 FAIL [major] beta_source: beta source does not name a peer set or published data: 'Given by the user Given by the user, sourced: Levered beta 1.24 (stockanalysis.c' (Inputs!A49)
+- M10 ok [blocking] tv_gordon: Upside / (downside) to the market, Gordon value (Summary!A7)
+- M11 ok [blocking] tv_exit: Terminal value, exit multiple (USD m) (DCF!A52)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A54)
+- M13 ok [blocking] mid_year: Discount period (years from the last year end, mid-year convention) (DCF!A19)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A67)
+- M15 ok [blocking] per_share: Value per share, Gordon growth on Diluted shares (m) (Summary!A4)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 25 live cells (DCF!A75)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (DCF!A83)
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 FAIL [major] sanity: the Gordon value implies 9.3x EBITDA against a 20.0x exit multiple: the two terminal values disagree by more than half; source the exit multiple from a named peer set (answers exit_multiple and exit_multiple_source) or move terminal growth, and say which is right
+- M20 ok [major] scenarios: base / bull / bear behind the scenario switch
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given
+- M23 FAIL [blocking] units: value per share 3.807e+04 against a market price of 240.1: a scale factor is wrong (statements read in the wrong unit, or a conversion applied twice)
+- M24 ok [blocking] bridge_ties: debt and cash tie to the statements
+- M25 FAIL [blocking] shares_sourced: 1.0m shares is 'not read': source it (filing, date, basic plus dilution) or tie it to the statements' count (Inputs!B33)
+- M26 FAIL [blocking] terminal_reconcile: Gordon implies 9.3x against a 20.0x exit multiple (54% apart): reconcile them or say which one the value rests on and why
+- M27 ok [blocking] exit_peers: 10 peers named (Inputs!B53)
+- M28 ok [blocking] rf_consistent: risk-free 5.24% on every tab (Inputs!B46)
+- M29 ok [blocking] research_sourced: every headline assumption carries a source on the research tab
+- M30 FAIL [blocking] own_gates: the engine's own release gate blocked this model (1): BLOCK: gate_market_extreme
+- M31 ok [blocking] history_tie: D&A and capex tie to the historical base
+- M32 ok [blocking] gap_explained: within 25% of the market, or no market price given
+- M33 FAIL [blocking] spread_filled: the historical spread is empty or zero for: working capital: every core line needs its filed figures for each historical year
+- M34 ok [blocking] market_driven: revenue growth starts from a sourced market view (Inputs!B14)
+- M35 ok [blocking] stale_data: last actual FY2026, valuation date 2026-12-09
+- M36 FAIL [major] structure: the workbook lacks a multiples or comps tab
+- M37 FAIL [major] primary_method: the summary does not name a primary method with its reason
+- M38 FAIL [major] football_complete: the football field lacks trading comps, precedents, the 52-week range
+- M40 REVIEW [major] reference_depth: Summary (summary) lacks primary method; Spread (historicals) lacks receivables, payables, debt; Historicals (historicals) lacks receivables, payables, debt
+- M41 ok [blocking] real_rates: terminal WACC 10.2% is 8.1% real against inflation 1.9%; terminal growth is 1.8% real

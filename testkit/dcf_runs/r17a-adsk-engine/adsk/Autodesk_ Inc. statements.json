@@ -1,0 +1,41 @@
+{
+ "currency": "USD",
+ "units": "millions",
+ "fiscal_year_end": "2026-01-31",
+ "years": {
+  "2025": {
+   "revenue": 6131,
+   "gross_profit": 5553,
+   "operating_income": 1354,
+   "da": 180,
+   "income_tax": 272,
+   "pretax_income": 1384,
+   "net_income": 1112,
+   "capex": 40,
+   "sbc": 683,
+   "cfo": 1607,
+   "accounts_receivable": 1008,
+   "inventory": 0,
+   "accounts_payable": 242,
+   "deferred_revenue": 4128,
+   "cash": 1599
+  },
+  "2026": {
+   "revenue": 7206,
+   "gross_profit": 6556,
+   "operating_income": 1578,
+   "da": 195,
+   "income_tax": 479,
+   "pretax_income": 1603,
+   "net_income": 1124,
+   "capex": 43,
+   "sbc": 788,
+   "cfo": 2452,
+   "accounts_receivable": 1439,
+   "inventory": 0,
+   "accounts_payable": 422,
+   "deferred_revenue": 4693,
+   "cash": 2249
+  }
+ }
+}

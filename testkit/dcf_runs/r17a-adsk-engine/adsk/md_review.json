@@ -1,0 +1,17 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "unparsed",
+  "verdict": "revise",
+  "overall": null,
+  "scores": {},
+  "issues": [],
+  "research_requests": [],
+  "headline": "",
+  "strengths": [],
+  "to_8": [],
+  "raw": "```json\n{\n  \"persona\":"
+ }
+}
