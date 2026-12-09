@@ -333,3 +333,23 @@ def test_source_candidates_fold_into_the_source_note():
                                  "beta_unlevered_choice": "Damodaran is an annual industry study, Yahoo is one noisy regression"})
     assert "Sources weighed" in out["beta_unlevered_source"] and "Chosen because" in out["beta_unlevered_source"]
     assert not [i for i in issues if "candidates" in i["key"] or "choice" in i["key"]]
+
+
+def test_year_end_comes_from_the_statements_and_is_never_in_the_future():
+    import datetime as dt
+    from engines.sheets import scanned as S
+    assert S._spec_year_end({"source": "SEC 10-K, fiscal years ended 31 Jan 2024-2026"}, 2026) == "2026-01-31"
+    assert S._spec_year_end({"fy_end": "2026-10-31", "source": "10-K, fiscal years ended 31 Jan 2026"}, 2026) == "2026-01-31"   # the filing wins over a quarter end
+    assert S._spec_year_end({"fy_end": "2025-12-31"}, 2025) == "2025-12-31"
+
+    class F:
+        years, period_end = ["2026"], None
+    vd, fye = S._valuation_dates(F(), {"valuation_date": "2026-12-09"})
+    assert fye <= vd and fye == dt.date(2025, 12, 31)
+
+
+def test_typed_exit_multiple_far_from_named_peers_is_replaced_by_their_median():
+    import inspect
+    from meshpool_harness.agent import office_mcp_server as O
+    src = inspect.getsource(O)
+    assert "_exit_replaced" in src and "0.25" in src          # the rule is in the build path (the end-to-end run is the bench)

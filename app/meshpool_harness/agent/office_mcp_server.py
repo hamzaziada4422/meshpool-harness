@@ -1206,6 +1206,16 @@ def _dcf_from_scanned_now(path: str | None = None, filename: str | None = None, 
                 given[k_] = v_
         pm_ = [x for x in (ans0.get("peer_multiples") or []) if isinstance(x, dict) and isinstance(x.get("ev_ebitda"), (int, float))
                and x.get("name")]
+        if len(pm_) >= 3 and ans0.get("exit_multiple") not in (None, "") and "exit_multiple" not in (ans0.get("_user_given") or ()):
+            import statistics as _ST0
+            med_ = _ST0.median(float(x["ev_ebitda"]) for x in pm_)      # a typed multiple far from its own peers, with no reason, is the peers'
+            try:
+                far_ = abs(float(ans0["exit_multiple"]) / med_ - 1) > 0.25
+            except (TypeError, ValueError, ZeroDivisionError):
+                far_ = False
+            if far_ and len(str(ans0.get("exit_multiple_source", "") or "").strip()) < 60:
+                ans0["_exit_replaced"] = f"typed {ans0['exit_multiple']}x replaced by the peer median {med_:.1f}x"
+                ans0["exit_multiple"] = None
         if len(pm_) >= 3 and ans0.get("exit_multiple") in (None, ""):      # the exit multiple IS the named peer set's median
             import statistics as _ST
             ans0["exit_multiple"] = round(_ST.median(float(x["ev_ebitda"]) for x in pm_), 2)

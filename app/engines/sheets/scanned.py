@@ -392,6 +392,33 @@ SPEC_FORMAT = ('financials={"currency": "USD", "unit": "m", "source": "<filing, 
                '"payables": ..., "shares": ..., "interest_expense": ...}, "2025": {...}}, "line_sources": {"<line>": "<where>"}}')
 
 
+_MONTHS = {m: i for i, m in enumerate(["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"], 1)}
+
+
+def _spec_year_end(spec: dict, last_year, src: str = ""):
+    """The year end of the last statement year, as an ISO date: the spec's own fy_end when it is a real date inside that
+    fiscal year, else the day and month a source line names ("fiscal years ended 31 Jan 2024-2026"), else None (the
+    caller falls back to 31 December). A company whose year ends in January must not be discounted from December."""
+    import datetime as _dt
+    try:
+        ly = int(str(last_year)[:4])
+    except ValueError:
+        return None
+    m = re.search(r"(?i)(?:year|years|fy)\s+ended\s+(\d{1,2})\s+([A-Za-z]{3})", str(src or "") + " " + str(spec.get("source") or ""))
+    if m and m.group(2)[:3].lower() in _MONTHS:
+        try:
+            return _dt.date(ly, _MONTHS[m.group(2)[:3].lower()], int(m.group(1))).isoformat()
+        except ValueError:
+            return None
+    try:
+        d = _dt.date.fromisoformat(str(spec.get("fy_end") or spec.get("period_end") or "")[:10])
+        if ly <= d.year <= ly + 1 and (d.year == ly or d.month <= 6):
+            return d.isoformat()
+    except ValueError:
+        pass
+    return None
+
+
 def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | None, list]:
     """Financials from researched statements (an agent's or a user's), so the DCF engine builds a company with no
     scanned report: {"currency", "unit" ("m", "k" or "units"), "source", "years": {"2024": {line: value}},
@@ -454,6 +481,7 @@ def financials_from_spec(spec: dict, path: str | Path) -> tuple[Financials | Non
     fin = Financials(path=str(path), years=ys, cells=cells, currency=str(spec.get("currency") or ""),
                      unit_words=words, scale=mult, share_scale=mult)
     fin.notes.append(f"Statements researched from {src}; not read from a scanned page.")
+    fin.period_end = _spec_year_end(spec, ys[-1], src)      # the last year's own end date, never a guessed 31 December
     if dropped_lines:
         fin.notes.append("Lines with no row in the engine were left out: " + ", ".join(dropped_lines) + ".")
     if len(ys) < 2:
@@ -2627,6 +2655,8 @@ def _valuation_dates(fin, market: dict) -> tuple:
         vd = _dt.date.fromisoformat(str(market.get("valuation_date"))[:10]) if market.get("valuation_date") else _dt.date.today()
     except ValueError:
         vd = _dt.date.today()
+    while fye > vd:                       # a year end still to come is no balance-sheet date: the last one that has passed
+        fye = _dt.date(fye.year - 1, fye.month, min(fye.day, 28 if fye.month == 2 else fye.day))
     return vd, fye
 
 
