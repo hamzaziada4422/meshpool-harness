@@ -162,9 +162,9 @@ def test_render_in_the_company_look(home, decks, tmp_path):
     out = tmp_path / "forge.pptx"
     B.sample_deck(dict(p, template_mode="forge"), str(out))
     pages = _shapes(str(out))
-    assert not any(n == "ov_Logo" for pg in pages for n, _ in pg)         # zero images: a raster logo is left out
+    assert any(n == "ov_Logo" for pg in pages for n, _ in pg)             # pictures are allowed by default (9 Dec 2026): the logo shows
     import os
-    os.environ["MH_ALLOW_PICTURES"] = "1"                                 # a deck that allows pictures shows it
+    os.environ["MH_ALLOW_PICTURES"] = "1"
     try:
         B.sample_deck(dict(p, template_mode="forge"), str(out))
     finally:
