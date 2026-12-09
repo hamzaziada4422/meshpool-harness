@@ -185,9 +185,14 @@ def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dic
         msg = (_facts_for_page(user, pages[i]) + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
                + f"\n\nYOUR PAGE ({nn} of {total}):\n" + json.dumps({k: v for k, v in pages[i].items()
                                                                     if k in ("title", "dashes", "archetype", "so_what", "exhibit")}) + extra)
+        _fd = _f_dict(canon)
+        fnote = ("\n\nF HOLDS EXACTLY THESE KEYS: " + json.dumps(_fd)[:1800] if _fd else
+                 "\n\nF IS EMPTY: do not read it. Copy every number from the FACTS above as a literal in your code (parse a fact's own number, "
+                 "never a guessed key such as 'F6').") + (" Never default a missing figure to 0 or divide by a sum you did not check: "
+                 "a missing number is read from the facts, not zero.")
         for attempt in (0, 1):
             try:
-                code = _code(chat(system + PAGE_MODE.format(nn=nn, total=total), msg, 12000))
+                code = _code(chat(system + PAGE_MODE.format(nn=nn, total=total) + fnote, msg, 12000))
                 got = _functions(code)
                 if name in got:
                     head = code.split(f"def {name}(")[0]
@@ -691,8 +696,77 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
     if best is None:
         return None
     pptx.write_bytes(best)
+    try:
+        best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log)
+    except Exception as _e:  # noqa: BLE001
+        swallowed(_e, "forge.codedeck.empty_pass")
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
             "score": best_score, "usage": {**best_usage, "skill_asks": skill.count("- page ")}}
+
+
+def empty_pages(pptx: Path) -> list[int]:
+    """Slide numbers (after the cover) that carry a title and no body: no chart, table, picture or twelve words of text."""
+    from pptx import Presentation as _P
+    out = []
+    for i, sl in enumerate(_P(str(pptx)).slides, 1):
+        if i == 1:
+            continue
+        body = 0
+        for sh in sl.shapes:
+            if sh.is_placeholder and "TITLE" in str(sh.placeholder_format.type):
+                continue
+            if sh.name == "ov_Logo":
+                continue
+            if (getattr(sh, "has_chart", False) and sh.has_chart) or (getattr(sh, "has_table", False) and sh.has_table) or sh.shape_type == 13:
+                body += 99
+            elif sh.has_text_frame:
+                body += len(sh.text_frame.text.split())
+            elif sh.shape_type == 6:
+                body += 10
+        if body < 12 and not re.search(r"(?i)closing|thank|contact", sl.slide_layout.name or ""):
+            out.append(i)
+    return out
+
+
+def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log) -> list:
+    """Empty pages are repaired by name, whatever else is still open: up to two passes that rewrite only those pages, each with
+    its title, its facts and the reason (MADS ds4: 3 of 6 pages shipped title-only after the repair rounds ran out)."""
+    best_code = out_dir / "deck_best.py"
+    if not best_code.exists():
+        return issues
+    code = best_code.read_text()
+    for _pass in range(2):
+        bad = empty_pages(pptx)
+        if not bad:
+            break
+        fns = _functions(code)
+        fix = {}
+        for n in bad:
+            nm = f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}"
+            if nm in fns:
+                fix[nm] = ("- this page came out as a title and no content: draw its exhibit and its supporting points from the facts "
+                           "(copy numbers from the facts as literals; if a figure is missing say so on the page, never default it to 0)")
+        if not fix:
+            break
+        log(f"code deck: empty pages {bad}: rewriting them (pass {_pass + 1})")
+        fns_ = write_pages_parallel(chat, system, user, outline, canon, log, only=fix, current=code)
+        new = code
+        for nm_, src_ in fns_.items():
+            old_ = _functions(new).get(nm_)
+            if old_:
+                new = new.replace(old_, src_.rstrip() + "\n", 1)
+        if new == code:
+            break
+        script.write_text(new)
+        ok, err = _run(script, pptx)
+        if not ok:
+            script.write_text(code)
+            _run(script, pptx)
+            break
+        code = new
+        best_code.write_text(code)
+    left = empty_pages(pptx)
+    return [(n, t) for n, t in issues if not re.search(r"title and no body", str(t))] + [(n, "the page has a title and no body") for n in left]
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

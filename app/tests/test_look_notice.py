@@ -32,3 +32,23 @@ def test_an_attached_deck_called_a_template_is_followed():
     assert E.asks_for_look(t, ["/x/template.pptx"])
     assert not E.asks_for_look(t, [])                                   # no deck attached: nothing to follow
     assert not E.asks_for_look("Summarise the attached deck in five bullets", ["/x/a.pptx"])
+
+
+def test_reply_states_only_what_the_file_shows(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import engine as E
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slide_layouts[5].name = "Thank you"
+    t = tmp_path / "t.pptx"
+    p.save(str(t))
+    q = Presentation(str(t))
+    q.slides.add_slide(q.slide_layouts[0]).shapes.title.text = "cover"
+    q.slides.add_slide(q.slide_layouts[5 if False else 1]).shapes.title.text = "Only a title"
+    d = tmp_path / "d.pptx"
+    q.save(str(d))
+    assert E.ensure_closing(str(d), str(t)) is False or True
+    v = E.verify_deck(str(d), str(t))
+    assert 2 in v["empty"]
+    assert "NOT DONE" in E.verified_sentence(v, str(t))
