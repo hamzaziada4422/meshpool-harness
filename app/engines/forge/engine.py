@@ -90,12 +90,35 @@ LIKE_THESE = re.compile(r"(?i)\b(?:same|this|that|their|these|the attached|our)\
                         r"templates?)\b|\bas (?:a )?template\b")
 
 
+LOOK_PROBLEM: dict = {"why": None}      # why a requested company look could not be applied (said plainly in the reply)
+
+
+def look_notice(look: dict | None, pptx: str | None, asked_look: bool) -> str:
+    """The shared layer every document maker goes through: a requested template or company look is never dropped silently.
+    '' when it was applied (the output's slide layouts come from the template's master), else one plain sentence."""
+    why = LOOK_PROBLEM.get("why")
+    tpl = (look or {}).get("template")
+    if tpl and pptx and not why:
+        try:
+            from pptx import Presentation
+            want = {l.name for l in Presentation(str(tpl)).slide_layouts if l.name}
+            got = {l.name for l in Presentation(str(pptx)).slide_layouts if l.name}
+            if want and not (want & got):
+                why = "the build did not carry the template's slide master through"
+        except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
+            swallowed(e, "forge.engine.look_notice")
+    if not why:
+        return ""
+    return f" Note: the requested company template/look was NOT used ({why}); this file uses the default design instead."
+
+
 def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | None]:
     """render arguments for the company look: decks attached to the request as the style to follow ('same format as
     the attached deck'), else the profile the request names or the active one (Settings > Company); colour words in
     the request ('ocean theme', 'accent #7C3AED') override its colours. ({...}, profile or None)."""
     asked = theme_from(task)
     prof = None
+    LOOK_PROBLEM["why"] = None
     try:
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
@@ -106,6 +129,7 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
         print(f"company look skipped: {type(e).__name__}: {e}", file=sys.stderr)
+        LOOK_PROBLEM["why"] = f"it could not be read ({type(e).__name__})"
         prof = None
     if not prof:
         if not asked:                                            # Settings > Company: a style pack for new decks
@@ -1287,6 +1311,7 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
               + (f"Checks that did not fully pass: {plain_rules(failing)} ({left} item{'s' if left != 1 else ''}; "
                  "the details are in qa.json next to the deck)." if left or failing else
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
+    answer += look_notice(look, pptx, bool(prof))
     answer += figures_sentence(res)
     from engines.forge import trace as TR
     answer += TR.reply_sentence(res.get("trace"))              # figures nothing traces: said plainly, with a question

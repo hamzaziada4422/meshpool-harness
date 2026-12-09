@@ -125,6 +125,16 @@ def _chart_impl(sl,x,y,w,h,cats,series,colors=None,fmt='0.0',stacked=False,horiz
     if maxv: va.maximum_scale=maxv
     va.minimum_scale=0
     ca=ch.category_axis; ca.tick_labels.font.size=Pt(fsize); ca.format.line.color.rgb=MG
+    try:                                           # every category is named: never let the renderer skip every second label
+        ax=ca._element
+        for tag in ("c:tickLblSkip","c:tickMarkSkip"):
+            for old in ax.findall(qn(tag)): ax.remove(old)
+        skip=etree.SubElement(ax, qn("c:tickLblSkip")); skip.set("val","1")
+        nol=ax.find(qn("c:noMultiLvlLbl"))
+        if nol is not None: nol.addprevious(skip)
+        if len(cats)>6 and not horizontal:
+            ca.tick_labels.font.size=Pt(max(8,fsize-2 if len(cats)<=10 else fsize-3))
+    except Exception: pass
     ca.has_major_gridlines=False
     pl=ch.plots[0]; pl.gap_width=gap
     if stacked: pl.overlap=100
@@ -601,11 +611,17 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         shp = R.draw_icon(sl, name, x, y, d, tc, str(meaning))
         if shp is None:
             return False
-        if tc == TC.ACCENT_1 and want not in ("1B2A4A",):
-            try:
-                shp.fill.fore_color.rgb = RGBColor.from_string(want)
-            except Exception as _e:
-                SKIPPED.append(repr(_e)[:200])
+        rgb = RGBColor.from_string(want)           # the deck's (template's) colour baked in as hex, whatever the theme slot says
+        try:
+            if shp.fill.type is not None:
+                shp.fill.solid(); shp.fill.fore_color.rgb = rgb
+        except Exception as _e:
+            SKIPPED.append(repr(_e)[:200])
+        try:
+            if shp.line.fill.type is not None:
+                shp.line.color.rgb = rgb
+        except Exception as _e:
+            SKIPPED.append(repr(_e)[:200])
         USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:

@@ -8,7 +8,7 @@
 - running chrome: client and advisor logos in the header, "Strictly Private & Confidential" and a DRAFT tag in the top
   row, optional tracker tabs at the foot that show the current section.
 Options come from the brand dict of render() (brand.render_kwargs, or chrome_look() from the request's words); defaults
-are the banker's: confidentiality mark on, draft off, tracker off, no dividers unless the deck is long or asked for.
+are the banker's: confidentiality mark off unless the request, template or brand asks for it, draft off, tracker off, no dividers unless the deck is long or asked for.
 Arabic decks: apply_rtl mirrors every shape of a slide whose title is Arabic; mirrored_align() fixes the text alignment
 of the shapes drawn here so right-aligned numbers hug the new edge.
 """
@@ -36,7 +36,7 @@ CONF_TEXT_AR = "سري للغاية"
 DRAFT_TEXT = "DRAFT"
 DRAFT_TEXT_AR = "مسودة"
 STYLES = ("dark", "diagonal", "band", "photo")
-DEFAULTS = {"confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+DEFAULTS = {"confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
             "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 MARK_PT = 10                                    # overlay text is never below 10 pt (the diagram rule)
 TRACK_Y, TRACK_H = 7.24, 0.22                    # tracker tabs: below the source line, above the slide's edge
