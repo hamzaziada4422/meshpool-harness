@@ -5426,6 +5426,13 @@ class Agent(GuardsMixin):
                             "[meshpool] Your reply was cut off at the output limit. Continue exactly where it "
                             "stopped, without repeating anything.")})
                         continue
+                    if cut_off and content and g.get("cont", 0) >= 3:
+                        # still cut after three continuations: never end silently on half an answer
+                        note = ("\n\n(This reply was cut off at the model's output limit and could not be continued "
+                                "further. Send \"continue\", or ask for it in smaller parts.)")
+                        final += note
+                        self.messages[-1]["content"] = (self.messages[-1].get("content") or "") + note
+                        self.emit({"type": "assistant", "text": note, "streamed": False, "has_tools": False})
                     if self.has_steers():           # the user added something while this reply was written
                         continue
                     if g.get("cut_pending") and not tools_off and not self._pace_wrapped and g.get("cut_nudges", 0) < 3:

@@ -75,8 +75,13 @@ def from_responses(p: dict) -> dict:
     msg = {"role": "assistant", "content": "".join(text) or None}
     if calls:
         msg["tool_calls"] = calls
+    # status "incomplete" (incomplete_details.reason max_output_tokens) is a reply cut at the limit: say "length", or the
+    # chat ends on half an answer with nothing to tell the user or the continuation logic
+    cut = p.get("status") == "incomplete" and (p.get("incomplete_details") or {}).get("reason") in (
+        "max_output_tokens", "max_tokens")
     return normalize_reply({"id": p.get("id"), "choices": [{"index": 0, "message": msg,
-                                                            "finish_reason": "tool_calls" if calls else "stop"}],
+                                                            "finish_reason": "length" if cut else (
+                                                                "tool_calls" if calls else "stop")}],
                             "usage": {"prompt_tokens": u.get("input_tokens", 0),
                                       "completion_tokens": u.get("output_tokens", 0),
                                       "prompt_tokens_details": {"cached_tokens": cached},
