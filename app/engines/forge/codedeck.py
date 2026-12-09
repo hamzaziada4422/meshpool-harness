@@ -120,6 +120,22 @@ def _assemble(fns: dict, total: int, F: dict) -> str:
             "prs.save(os.environ['DECK_OUT'])\n")
 
 
+def _facts_for_page(user: str, page: dict, cap: int = 45) -> str:
+    """A page writer needs its own facts, not all of them: the FACTS list is cut to the lines that share words (and numbers)
+    with the page, so each parallel call carries a fraction of the input (water20: 47k tokens a call, 9 calls = US$1.35)."""
+    head, sep, tail = user.partition("\n\nFACTS:\n")
+    if not sep:
+        return user
+    facts, _, rest = tail.partition("\n\n")
+    lines = [x for x in facts.split("\n") if x.strip()]
+    if len(lines) <= cap:
+        return user
+    want = set(re.findall(r"[a-z]{4,}|\d[\d.,]*", json.dumps(page, default=str).lower()))
+    scored = sorted(range(len(lines)), key=lambda i: (-len(want & set(re.findall(r"[a-z]{4,}|\d[\d.,]*", lines[i].lower()))), i))
+    keep = sorted(scored[:cap])
+    return head + sep + "\n".join(lines[i] for i in keep) + ("\n\n" + rest if rest else "")
+
+
 def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dict, log=print, only: dict | None = None,
                          current: str = "") -> dict:
     """One writer call per page, all at once (a 15-page deck in the time of one page): {slide_NN: function source}.
@@ -138,7 +154,7 @@ def write_pages_parallel(chat, system: str, user: str, outline: list, canon: dic
         if only is not None and name in old:
             extra = (f"\n\nTHE CURRENT FUNCTION:\n```python\n{old[name]}\n```\nA reviewer found these problems on it; fix each "
                      f"(change the layout or exhibit where the problem is a weak visual):\n{only[name]}")
-        msg = (user + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
+        msg = (_facts_for_page(user, pages[i]) + "\n\nTHE WHOLE STORY, TITLES IN ORDER:\n" + "\n".join(f"{j + 1}. {x.get('title')}" for j, x in enumerate(pages))
                + f"\n\nYOUR PAGE ({nn} of {total}):\n" + json.dumps({k: v for k, v in pages[i].items()
                                                                     if k in ("title", "dashes", "archetype", "so_what", "exhibit")}) + extra)
         for attempt in (0, 1):

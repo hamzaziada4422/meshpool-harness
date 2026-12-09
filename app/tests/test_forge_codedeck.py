@@ -920,3 +920,11 @@ def test_answer_first_plan_turns_conclusions_into_atomic_research_questions():
     qs = R.answer_questions(plan)
     assert [q["question"] for q in qs] == ["Pirelli FY2025 EBITDA, EUR m", "Pirelli net debt, EUR m"] and qs[0]["why"].startswith("Pirelli is worth")
     assert "Governing thought: Walk away" in R.answer_text(plan) and R.answer_plan(lambda *a: 1 / 0, "x") == {}
+
+
+def test_page_writer_gets_only_its_facts():
+    from engines.forge import codedeck as C
+    facts = "\n".join(f"- fact {i} about topic{i % 7} value {i}  [source: s]" for i in range(200))
+    user = "BRIEF\n\nFACTS:\n" + facts + "\n\nCLIENT LOOK: x"
+    got = C._facts_for_page(user, {"title": "topic3 value", "dashes": []}, 20)
+    assert got.count("\n- fact") + 1 <= 21 and "topic3" in got and got.endswith("CLIENT LOOK: x")
