@@ -107,6 +107,12 @@ def _lean_work_on() -> bool:
     return os.environ.get("MH_LEAN_WORK", "1") != "0"
 
 
+def _hand_guard_on() -> bool:
+    """Off by default: a deck or workbook written in code (python-pptx, openpyxl) is allowed; the file checks still run on
+    it. MH_HAND_GUARD=1 brings back the old refusal that sent every build through the engines."""
+    return os.environ.get("MH_HAND_GUARD", "0") == "1"
+
+
 def _office_direct_on() -> bool:
     """On by default (MH_OFFICE_DIRECT=0 turns it off): a lean Work chat does office-file edits and small files itself
     with python-docx, openpyxl or python-pptx, as Codex does, and gets the office engines only for a new deck, report
@@ -8472,7 +8478,7 @@ class Agent(GuardsMixin):
                         "with tracked_replace (find, replace), tracked_delete or tracked_insert_after: it writes real "
                         "revisions Word can accept or reject, in one call.")
             return ""
-        m = self._HANDMADE.search(text)
+        m = self._HANDMADE.search(text) if _hand_guard_on() else None
         if not m:
             return ""
         deck = any(k in m.group(0) for k in ("Presentation", "slide", "pptx", "Pptx"))
@@ -8544,7 +8550,7 @@ class Agent(GuardsMixin):
         followup = bool(getattr(self, "deck_followup", ""))
         from meshpool_harness.office_intent import draws_slide_picture
         from meshpool_harness.office_intent import builds_deck_by_hand
-        if not followup and builds_deck_by_hand(text, asked):
+        if not followup and _hand_guard_on() and builds_deck_by_hand(text, asked):
             return ("Not run: the user asked for slides, and slides are built by the slides engine, not with "
                     "python-pptx or pptxgenjs. Call make_deck with the user's request in their own words (add_slides "
                     "to add pages to a deck they have). It plans the storyline, draws the charts and tables, and "
@@ -8554,7 +8560,7 @@ class Agent(GuardsMixin):
                     + ("Use revise_slides to change the deck this chat built. " if followup else
                        "Use make_deck (one slide: slides=1) with what the slide must show. ")
                     + "If the user wants an image of it, make the .pptx first, then export it with convert_document.")
-        if not followup:
+        if not followup or not _hand_guard_on():
             return ""
         if re.search(r"\bpptx\b|Presentation\(", text) and self._SHAPE_EDIT.search(text) and re.search(
                 r"\.save\(|writestr|\bzip\s+-\w*[urf]|ZipFile\([^)]*['\"][wa]['\"]", text):   # a write, not a read

@@ -1,0 +1,44 @@
+"""Restrictions audit (9 Dec 2026): style limits are off by default, and what is built still opens cleanly."""
+import shutil
+import subprocess
+import zipfile
+
+import pytest
+
+from meshpool_harness.agent.core import Agent
+
+
+def _agent(asked):
+    a = Agent.__new__(Agent)
+    a._asked_text = asked
+    a.profile = "work"
+    a.deck_followup = ""
+    return a
+
+
+def test_deck_written_in_code_is_not_refused():
+    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
+    assert Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code) == ""
+    assert Agent._HANDMADE.search("wb = Workbook()") and not Agent._dcf_by_hand(_agent("dcf of Acme"), "wb = Workbook()")
+
+
+def test_hand_guard_can_be_turned_back_on(monkeypatch):
+    monkeypatch.setenv("MH_HAND_GUARD", "1")
+    code = "from pptx import Presentation\nprs = Presentation()\nprs.slides.add_slide(prs.slide_layouts[6])"
+    assert "Not run" in Agent._slide_by_hand(_agent("make a 5 slide deck on water"), code)
+
+
+def test_code_built_files_open_cleanly(tmp_path):
+    from openpyxl import Workbook, load_workbook
+    from pptx import Presentation
+    wb = Workbook(); wb.active["A1"] = 2; wb.active["A2"] = "=A1*3"; wb.save(tmp_path / "m.xlsx")
+    prs = Presentation(); prs.slides.add_slide(prs.slide_layouts[5]); prs.save(tmp_path / "d.pptx")
+    for f in ("m.xlsx", "d.pptx"):
+        assert zipfile.ZipFile(tmp_path / f).testzip() is None
+    assert load_workbook(tmp_path / "m.xlsx").active["A2"].value == "=A1*3"
+    assert len(Presentation(tmp_path / "d.pptx").slides) == 1
+    soffice = shutil.which("soffice") or shutil.which("libreoffice")
+    if soffice:
+        r = subprocess.run([soffice, "--headless", "--convert-to", "pdf", "--outdir", str(tmp_path / "o"),
+                            str(tmp_path / "d.pptx"), str(tmp_path / "m.xlsx")], capture_output=True, timeout=180)
+        assert (tmp_path / "o" / "d.pdf").exists() and (tmp_path / "o" / "m.pdf").exists(), r.stderr
