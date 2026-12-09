@@ -444,9 +444,8 @@ def _render_check(deck_path, prs, cat, findings):
     from .common import find_soffice, soffice_convert
     if not find_soffice():
         return
-    try:
-        import pypdfium2 as pdfium
-    except ImportError:
+    import importlib.util
+    if importlib.util.find_spec("pypdfium2") is None:
         return
     with tempfile.TemporaryDirectory() as td:
         try:                                   # the shared LibreOffice launcher: clean environment, own profile, kept session

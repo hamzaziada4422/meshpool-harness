@@ -119,7 +119,6 @@ def _png_bytes(img) -> bytes:
 def render_pngs(pptx_path: str, out_dir: str | None = None, width_px: int = 1500, pages=None,
                 pdf_path: str | None = None) -> list[tuple[int, Path]]:
     """[(slide number, png path)] for the chosen slides. Reuses an existing PDF when given."""
-    import pypdfium2 as pdfium
     from .common import soffice_convert
     from meshpool_harness import tempdirs                # the default folder is removed again (tempdirs.py)
     out = Path(out_dir or tempdirs.short_lived("review_"))

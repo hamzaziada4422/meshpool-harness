@@ -264,7 +264,6 @@ def nearest(prof: dict, ref_pages: list[dict], k: int = 3) -> list[dict]:
 # ------------------------------------------------------------------ rendering
 def render_pages(path: str, out_dir: Path, width: int = PAGE_W, max_pages: int = MAX_PAGES) -> list[Path]:
     """PNG pages of a pptx (through LibreOffice) or pdf. Raises ValueError with a plain message."""
-    import pypdfium2 as pdfium
     p = Path(path)
     out_dir.mkdir(parents=True, exist_ok=True)
     pdf = p

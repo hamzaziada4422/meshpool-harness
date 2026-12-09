@@ -378,8 +378,9 @@
 
 .mem-pre{white-space:pre-wrap;font:var(--fs-xs)/1.5 var(--mono,monospace);color:var(--ink-2);margin:8px 0 0}
 /* five tabs plus search and three buttons no longer fit one row at 1280px: Review was clipped to "Revi" */
-.gbar:has(#memQ){flex-wrap:wrap;row-gap:8px}.gbar:has(#memQ) .gtabs{flex:none;overflow:visible}
-.gbar:has(#memQ) .btn,.gbar:has(#memQ) .gtabs button{white-space:nowrap}
+.gbar.mem-bar{flex-wrap:wrap;row-gap:8px}.gbar.mem-bar .gtabs{flex:none;overflow:visible}
+.gbar.mem-bar .btn,.gbar.mem-bar .gtabs button{white-space:nowrap}
+@media (max-width:640px){.gbar.mem-bar .gtabs{flex:1 0 100%;flex-wrap:wrap;row-gap:4px}}   /* five tabs: wrap on a phone, every one reachable */
 
 .firstcards.confirm{grid-template-columns:1fr}
 .firstcards .fcacts{display:flex;gap:8px;margin-top:8px}
