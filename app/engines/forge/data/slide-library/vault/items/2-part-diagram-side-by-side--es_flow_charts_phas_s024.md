@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[timeline-milestones--es_milestones_proje_s011]], [[3-part-diagram-stacked--es_flow_charts_phas_s025]], [[5-part-process-steps-side-by-side--es_flow_charts_phas_s001]]
+Similar: [[3-part-process-steps-stacked--ing_shapes_diagrams_s091]], [[timeline-milestones--es_milestones_proje_s011]], [[2-part-text-blocks-side-by-side--ing_shapes_diagrams_s006]]
 
 Category: [[other]]
 

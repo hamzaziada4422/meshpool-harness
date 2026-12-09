@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s009]], [[3-part-venn-overlap-circles-side-by-side--elements_diagrams_v_s007]], [[timeline-milestones--es_milestones_proje_s012]]
+Similar: [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]], [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s028]], [[3-part-text-blocks-stacked--xt_boxes_text_boxes_s009]]
 
 Category: [[other]]
 

@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[diagram--elements_useful_sha_s005]], [[diagram--elements_thermomete_s002]], [[diagram--elements_thermomete_s003]]
+Similar: [[diagram--elements_useful_sha_s005]], [[chart--shapes_diagrams_s068_c00]], [[diagram--elements_thermomete_s002]]
 
 Category: [[other]]
 

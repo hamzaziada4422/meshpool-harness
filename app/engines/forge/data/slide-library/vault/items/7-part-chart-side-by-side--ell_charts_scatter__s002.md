@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[9-part-chart-side-by-side--ell_charts_bar_colu_s002]], [[9-part-gantt-schedule-side-by-side--ell_charts_timeline_s001]], [[12-part-text-blocks-stacked--ell_charts_mekko_me_s001]]
+Similar: [[9-part-chart-side-by-side--ell_charts_bar_colu_s002]], [[9-part-gantt-schedule-side-by-side--ell_charts_timeline_s001]], [[4-part-text-blocks-side-by-side--ing_shapes_diagrams_s112]]
 
 Category: [[chart]]
 

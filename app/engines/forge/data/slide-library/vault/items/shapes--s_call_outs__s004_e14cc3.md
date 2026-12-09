@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[shapes--s_call_outs__s006_e14cc3]], [[shapes--s_call_outs__s005_e14cc3]], [[shapes--s_call_outs__s002_e14cc3]]
+Similar: [[diagram--shapes_diagrams_s097_c05]], [[diagram--shapes_diagrams_s097_c03]], [[text-blocks--shapes_diagrams_s115_c09]]
 
 Category: [[shape_basic]]
 

@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_diagrams_organizational_ch_s006"
 category: "other"
 subcategory: "trees"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""

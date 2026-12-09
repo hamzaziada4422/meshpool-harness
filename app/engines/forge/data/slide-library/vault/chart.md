@@ -11,6 +11,9 @@ category: "chart"
 - [[2-part-chart-side-by-side--ell_charts_pie_doug_s003]]: the slide has 2 parallel items: chart
 - [[6-part-chart-side-by-side--ell_charts_waterfal_s001]]: the slide has 6 parallel items: chart
 - [[2-part-chart-stacked--hinkcell_demo_slide_s001]]: the slide has 2 parallel items: chart
+- [[6-part-chart-side-by-side--ing_shapes_diagrams_s065]]: the slide has 6 parallel items: chart
+- [[2-part-chart-side-by-side--shapes_diagrams_s065_c09]]: the slide has 2 parallel items: chart
+- [[6-part-chart-in-a-grid--ing_shapes_diagrams_s067]]: the slide has 6 parallel items: chart
 - [[4-part-chart-in-a-grid-numbered--s_sunbursts_spiderw_s003]]: the slide has 4 parallel items: chart
 - [[4-part-chart-side-by-side--phics_numbers_infog_s007]]: the slide has 4 parallel items: chart
 - [[4-part-chart-side-by-side--phics_numbers_infog_s008]]: the slide has 4 parallel items: chart
@@ -29,6 +32,15 @@ category: "chart"
 - [[chart--s_diagrams_p_s001_33630b]]: chart
 - [[chart--s_diagrams_p_s003_33630b]]: chart
 - [[chart-numbered--s_useful_sha_s003_562422]]: chart
+- [[chart--ing_shapes_diagrams_s062]]: chart
+- [[2-part-chart-side-by-side--shapes_diagrams_s065_c08]]: the slide has 2 parallel items: chart
+- [[2-part-chart-side-by-side--shapes_diagrams_s065_c10]]: the slide has 2 parallel items: chart
+- [[2-part-chart-stacked--ing_shapes_diagrams_s068]]: the slide has 2 parallel items: chart
+- [[chart--shapes_diagrams_s068_c00]]: chart
+- [[chart--ing_shapes_diagrams_s085]]: chart
+- [[chart--ing_shapes_diagrams_s087]]: chart
+- [[6-part-chart-stacked--ing_shapes_diagrams_s117]]: the slide has 6 parallel items: chart
+- [[2-part-chart-stacked--ing_shapes_diagrams_s140]]: the slide has 2 parallel items: chart
 - [[8-part-chart-side-by-side--rds_statistics_dash_s002]]: the slide has 8 parallel items: chart
 - [[9-part-chart-side-by-side--ell_charts_annotati_s001]]: the slide has 9 parallel items: chart
 - [[9-part-chart-side-by-side--ell_charts_annotati_s002]]: the slide has 9 parallel items: chart
@@ -45,5 +57,7 @@ category: "chart"
 - [[7-part-chart-side-by-side--ell_charts_scatter__s002]]: the slide has 7 parallel items: chart
 - [[12-part-chart-stacked-numbered--ell_charts_waterfal_s002]]: the slide has 12 parallel items: chart
 - [[chart--s_diagrams_p_s004_33630b]]: chart
+- [[chart--ing_shapes_diagrams_s083]]: chart
+- [[8-part-chart-side-by-side--ing_shapes_diagrams_s146]]: the slide has 8 parallel items: chart
 - [[8-part-chart-stacked-numbered--ell_charts_bar_colu_s003]]: the slide has 8 parallel items: chart
 - [[16-part-chart-side-by-side--ell_charts_line_are_s005]]: the slide has 16 parallel items: chart

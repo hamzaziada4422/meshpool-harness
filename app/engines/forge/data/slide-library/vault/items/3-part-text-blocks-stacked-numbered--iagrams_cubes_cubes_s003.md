@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s005]]
+Similar: [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]], [[2-part-timeline-milestones-stacked-numbered--ing_shapes_diagrams_s115]]
 
 Category: [[text_layout]]
 

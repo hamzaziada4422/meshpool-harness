@@ -1,0 +1,933 @@
+{
+ "agenda|4|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s009"
+ ],
+ "agenda|4|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s010"
+ ],
+ "agenda|5|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s001",
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s006"
+ ],
+ "agenda|5|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s005"
+ ],
+ "agenda|6|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s002",
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s011"
+ ],
+ "agenda|6|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s003"
+ ],
+ "chart|0|dense|bars|data|full": [
+  "ing_shapes_diagrams_s083"
+ ],
+ "chart|0|empty|plain|data|full": [
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s003_562422",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s001_33630b",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s003_33630b",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s004_33630b"
+ ],
+ "chart|0|light|loop|data|full": [
+  "ing_shapes_diagrams_s062"
+ ],
+ "chart|0|light|plain|data|full": [
+  "ing_shapes_diagrams_s087"
+ ],
+ "chart|0|light|plain|data|part": [
+  "ing_shapes_diagrams_s068_c00"
+ ],
+ "chart|0|medium|bars|data|full": [
+  "ing_shapes_diagrams_s085"
+ ],
+ "chart|12|empty|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_waterfal_s002"
+ ],
+ "chart|12|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s007",
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s008"
+ ],
+ "chart|16|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s005"
+ ],
+ "chart|18|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s005"
+ ],
+ "chart|2|empty|icons|data|full": [
+  "ing_shapes_diagrams_s140"
+ ],
+ "chart|2|light|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_pie_doug_s003",
+  "ing_01_thinkcell_template_infographics_numbers_infog_s009"
+ ],
+ "chart|2|light|loop|data|full": [
+  "ing_shapes_diagrams_s068"
+ ],
+ "chart|2|light|plain|data|full": [
+  "ing_8af637fa_5_thinkcell_demo_slide_s001"
+ ],
+ "chart|2|light|plain|data|part": [
+  "ing_shapes_diagrams_s065_c09",
+  "ing_shapes_diagrams_s065_c08",
+  "ing_shapes_diagrams_s065_c10"
+ ],
+ "chart|3|light|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s008"
+ ],
+ "chart|3|light|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_pie_doug_s002",
+  "ing_01_thinkcell_template_think_cell_charts_scatter__s001"
+ ],
+ "chart|3|medium|plain|data|full": [
+  "ing_01_thinkcell_template_infographics_numbers_infog_s006"
+ ],
+ "chart|4|light|plain|data|full": [
+  "ing_01_thinkcell_template_infographics_numbers_infog_s008"
+ ],
+ "chart|4|medium|plain|data|full": [
+  "ing_01_thinkcell_template_infographics_numbers_infog_s007"
+ ],
+ "chart|4|medium|shapes|data|full": [
+  "ing_01_thinkcell_template_diagrams_sunbursts_spiderw_s003"
+ ],
+ "chart|5|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s003"
+ ],
+ "chart|5|light|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s007"
+ ],
+ "chart|5|light|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s006",
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s004"
+ ],
+ "chart|6|empty|loop|data|full": [
+  "ing_shapes_diagrams_s067"
+ ],
+ "chart|6|empty|plain|data|full": [
+  "ing_shapes_diagrams_s117",
+  "ing_01_thinkcell_template_think_cell_charts_waterfal_s003"
+ ],
+ "chart|6|light|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_waterfal_s001"
+ ],
+ "chart|6|light|loop|data|full": [
+  "ing_shapes_diagrams_s065"
+ ],
+ "chart|7|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s006"
+ ],
+ "chart|7|empty|quote|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_scatter__s002"
+ ],
+ "chart|7|light|bars|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s006"
+ ],
+ "chart|7|light|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s004",
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s002",
+  "ing_01_thinkcell_template_think_cell_charts_pie_doug_s001"
+ ],
+ "chart|8|empty|icons|data|full": [
+  "ing_shapes_diagrams_s146"
+ ],
+ "chart|8|light|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s009",
+  "ing_01_thinkcell_template_dashboards_statistics_dash_s002",
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s003"
+ ],
+ "chart|9|empty|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_line_are_s001"
+ ],
+ "chart|9|light|arrows|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s001",
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s002",
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s003",
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s004",
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s005"
+ ],
+ "chart|9|light|plain|data|full": [
+  "ing_01_thinkcell_template_think_cell_charts_annotati_s007",
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s001",
+  "ing_01_thinkcell_template_think_cell_charts_bar_colu_s002"
+ ],
+ "cycle|0|dense|loop|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s004",
+  "ing_shapes_diagrams_s040"
+ ],
+ "cycle|0|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s021",
+  "ing_shapes_diagrams_s015"
+ ],
+ "cycle|0|light|loop|nodata|full": [
+  "ing_shapes_diagrams_s030",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s002_d8e1f0",
+  "ing_shapes_diagrams_s036"
+ ],
+ "cycle|0|medium|loop|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s001",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s001_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s001_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s002",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s002_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s003",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s003_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s003_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s004_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s004_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s005",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s005_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s005_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s006",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s006_d03aad",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s006_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s007_d8e1f0",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s007",
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s007_d03aad"
+ ],
+ "cycle|2|dense|loop|nodata|full": [
+  "ing_shapes_diagrams_s047"
+ ],
+ "cycle|2|empty|arrows|nodata|full": [
+  "ing_shapes_diagrams_s003"
+ ],
+ "cycle|2|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s023",
+  "ing_shapes_diagrams_s024",
+  "ing_shapes_diagrams_s026",
+  "ing_shapes_diagrams_s033",
+  "ing_shapes_diagrams_s049"
+ ],
+ "cycle|2|light|loop|nodata|full": [
+  "ing_shapes_diagrams_s043",
+  "ing_shapes_diagrams_s028",
+  "ing_shapes_diagrams_s042",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s016",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s017",
+  "ing_shapes_diagrams_s018",
+  "ing_shapes_diagrams_s025",
+  "ing_shapes_diagrams_s048"
+ ],
+ "cycle|2|medium|loop|nodata|full": [
+  "ing_shapes_diagrams_s050"
+ ],
+ "cycle|3|dense|loop|nodata|part": [
+  "ing_shapes_diagrams_s029_c03"
+ ],
+ "cycle|3|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s059",
+  "ing_shapes_diagrams_s041",
+  "ing_shapes_diagrams_s053",
+  "ing_shapes_diagrams_s071"
+ ],
+ "cycle|3|light|loop|nodata|full": [
+  "ing_shapes_diagrams_s060",
+  "ing_shapes_diagrams_s032",
+  "ing_shapes_diagrams_s022",
+  "ing_shapes_diagrams_s039"
+ ],
+ "cycle|3|medium|loop|nodata|full": [
+  "ing_shapes_diagrams_s013",
+  "ing_shapes_diagrams_s029"
+ ],
+ "cycle|4|dense|loop|nodata|full": [
+  "ing_shapes_diagrams_s046",
+  "ing_shapes_diagrams_s044"
+ ],
+ "cycle|4|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s056",
+  "ing_shapes_diagrams_s058",
+  "ing_shapes_diagrams_s064"
+ ],
+ "cycle|4|empty|map|nodata|full": [
+  "ing_shapes_diagrams_s061"
+ ],
+ "cycle|4|light|loop|nodata|full": [
+  "ing_shapes_diagrams_s037",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s017",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s018",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s022",
+  "ing_shapes_diagrams_s045",
+  "ing_shapes_diagrams_s052",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s021",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s020",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s021",
+  "ing_shapes_diagrams_s038",
+  "ing_shapes_diagrams_s054"
+ ],
+ "cycle|4|medium|arrows|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s041"
+ ],
+ "cycle|4|medium|loop|nodata|full": [
+  "ing_shapes_diagrams_s035",
+  "ing_shapes_diagrams_s055"
+ ],
+ "cycle|5|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s017",
+  "ing_shapes_diagrams_s031"
+ ],
+ "cycle|5|light|loop|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s020"
+ ],
+ "cycle|5|medium|loop|nodata|full": [
+  "ing_shapes_diagrams_s051"
+ ],
+ "cycle|6|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s034"
+ ],
+ "cycle|9|empty|loop|nodata|full": [
+  "ing_shapes_diagrams_s063"
+ ],
+ "gantt|7|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s016"
+ ],
+ "gantt|9|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_think_cell_charts_timeline_s001",
+  "ing_01_thinkcell_template_think_cell_charts_timeline_s003"
+ ],
+ "matrix|2|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s008"
+ ],
+ "matrix|2|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s003"
+ ],
+ "matrix|3|light|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s007"
+ ],
+ "matrix|4|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s055_c02",
+  "ing_shapes_diagrams_s064_c25"
+ ],
+ "matrix|4|light|arrows|nodata|full": [
+  "ing_shapes_diagrams_s007"
+ ],
+ "matrix|4|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_sections_c_s001",
+  "ing_01_thinkcell_template_useful_elements_sections_c_s004",
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s010",
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s011",
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s012"
+ ],
+ "matrix|4|light|plain|nodata|part": [
+  "ing_shapes_diagrams_s007_c02",
+  "ing_shapes_diagrams_s035_c07"
+ ],
+ "matrix|4|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s002",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s011"
+ ],
+ "matrix|4|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s038_c03",
+  "ing_shapes_diagrams_s037_c02",
+  "ing_shapes_diagrams_s052_c05"
+ ],
+ "matrix|6|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s004",
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s005"
+ ],
+ "matrix|6|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s012",
+  "ing_01_thinkcell_template_matrices_swot_analyses_mat_s009"
+ ],
+ "other|0|dense|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s002_562422",
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s005"
+ ],
+ "other|0|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s097_c02",
+  "ing_shapes_diagrams_s097_c03",
+  "ing_shapes_diagrams_s097_c04",
+  "ing_shapes_diagrams_s097_c05",
+  "ing_shapes_diagrams_s050_c03",
+  "ing_shapes_diagrams_s139_c02",
+  "ing_shapes_diagrams_s139_c03",
+  "ing_shapes_diagrams_s139_c04",
+  "ing_shapes_diagrams_s142_c02",
+  "ing_shapes_diagrams_s142_c03",
+  "ing_shapes_diagrams_s142_c04",
+  "ing_shapes_diagrams_s142_c05",
+  "ing_shapes_diagrams_s142_c06",
+  "ing_shapes_diagrams_s142_c07",
+  "ing_shapes_diagrams_s047_c03"
+ ],
+ "other|0|empty|arrows|nodata|full": [
+  "ing_shapes_diagrams_s004"
+ ],
+ "other|0|empty|bars|nodata|full": [
+  "ing_shapes_diagrams_s119"
+ ],
+ "other|0|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_thermomete_s001",
+  "ing_01_thinkcell_template_useful_elements_thermomete_s002",
+  "ing_01_thinkcell_template_useful_elements_thermomete_s003",
+  "ing_01_thinkcell_template_infographics_numbers_infog_s004",
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s002_e49b18"
+ ],
+ "other|0|empty|plain|nodata|part": [
+  "ing_shapes_diagrams_s060_c02",
+  "ing_shapes_diagrams_s060_c03",
+  "ing_shapes_diagrams_s060_c04",
+  "ing_shapes_diagrams_s078_c02",
+  "ing_shapes_diagrams_s078_c03",
+  "ing_shapes_diagrams_s078_c04"
+ ],
+ "other|0|light|icons|nodata|full": [
+  "ing_shapes_diagrams_s141"
+ ],
+ "other|0|light|map|nodata|full": [
+  "ing_01_thinkcell_template_maps_maps_s022",
+  "ing_01_thinkcell_template_maps_maps_s011",
+  "ing_01_thinkcell_template_maps_maps_s012",
+  "ing_01_thinkcell_template_maps_maps_s013",
+  "ing_01_thinkcell_template_maps_maps_s014",
+  "ing_01_thinkcell_template_maps_maps_s015",
+  "ing_01_thinkcell_template_maps_maps_s016",
+  "ing_01_thinkcell_template_maps_maps_s017",
+  "ing_01_thinkcell_template_maps_maps_s018",
+  "ing_01_thinkcell_template_maps_maps_s019",
+  "ing_01_thinkcell_template_maps_maps_s020",
+  "ing_01_thinkcell_template_maps_maps_s021",
+  "ing_01_thinkcell_template_maps_maps_s023",
+  "ing_01_thinkcell_template_maps_maps_s024",
+  "ing_01_thinkcell_template_maps_maps_s025"
+ ],
+ "other|0|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s001",
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s002"
+ ],
+ "other|0|light|plain|nodata|part": [
+  "ing_shapes_diagrams_s020_c04",
+  "ing_shapes_diagrams_s021_c08",
+  "ing_shapes_diagrams_s030_c02",
+  "ing_shapes_diagrams_s032_c04",
+  "ing_shapes_diagrams_s076_c00",
+  "ing_shapes_diagrams_s141_c02"
+ ],
+ "other|0|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s002_195e55"
+ ],
+ "other|0|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s050_c02",
+  "ing_shapes_diagrams_s008_c02",
+  "ing_shapes_diagrams_s036_c03",
+  "ing_shapes_diagrams_s101_c02",
+  "ing_shapes_diagrams_s101_c03"
+ ],
+ "other|2|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s061_c02",
+  "ing_shapes_diagrams_s020_c05",
+  "ing_shapes_diagrams_s025_c08",
+  "ing_shapes_diagrams_s043_c06",
+  "ing_shapes_diagrams_s047_c02",
+  "ing_shapes_diagrams_s079_c02",
+  "ing_shapes_diagrams_s138_c32",
+  "ing_shapes_diagrams_s022_c08"
+ ],
+ "other|2|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s024"
+ ],
+ "other|2|empty|quote|nodata|full": [
+  "ing_shapes_diagrams_s136"
+ ],
+ "other|2|empty|shapes|nodata|full": [
+  "ing_shapes_diagrams_s078",
+  "ing_shapes_diagrams_s080",
+  "ing_shapes_diagrams_s081"
+ ],
+ "other|2|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_team_introductions_contact_s009"
+ ],
+ "other|2|light|plain|nodata|part": [
+  "ing_shapes_diagrams_s007_c04",
+  "ing_shapes_diagrams_s035_c02",
+  "ing_shapes_diagrams_s032_c03"
+ ],
+ "other|2|light|shapes|nodata|full": [
+  "ing_shapes_diagrams_s079"
+ ],
+ "other|2|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_c_s003_195e55",
+  "ing_01_thinkcell_template_infographics_numbers_infog_s011",
+  "ing_01_thinkcell_template_team_introductions_contact_s003"
+ ],
+ "other|2|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s003_c02",
+  "ing_shapes_diagrams_s052_c02",
+  "ing_shapes_diagrams_s029_c02",
+  "ing_shapes_diagrams_s049_c25"
+ ],
+ "other|3|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s013_c02",
+  "ing_shapes_diagrams_s051_c03"
+ ],
+ "other|3|empty|map|nodata|full": [
+  "ing_shapes_diagrams_s133",
+  "ing_shapes_diagrams_s132",
+  "ing_01_thinkcell_template_maps_maps_s001"
+ ],
+ "other|3|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s025",
+  "ing_01_thinkcell_template_infographics_numbers_infog_s005"
+ ],
+ "other|3|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_infographics_numbers_infog_s010"
+ ],
+ "other|3|light|plain|nodata|part": [
+  "ing_shapes_diagrams_s007_c03",
+  "ing_shapes_diagrams_s012_c04"
+ ],
+ "other|4|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s149_c02"
+ ],
+ "other|4|empty|bars|nodata|full": [
+  "ing_shapes_diagrams_s086"
+ ],
+ "other|4|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s006",
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s008"
+ ],
+ "other|4|medium|icons|nodata|full": [
+  "ing_shapes_diagrams_s149"
+ ],
+ "other|4|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s073_c05"
+ ],
+ "other|5|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s102_c02",
+  "ing_shapes_diagrams_s107_c02"
+ ],
+ "other|5|empty|plain|nodata|full": [
+  "ing_shapes_diagrams_s114",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s023"
+ ],
+ "other|5|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s075_c05"
+ ],
+ "other|6|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s107_c03",
+  "ing_shapes_diagrams_s008_c03",
+  "ing_shapes_diagrams_s107_c04"
+ ],
+ "other|6|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_sections_c_s002"
+ ],
+ "other|6|medium|plain|nodata|part": [
+  "ing_shapes_diagrams_s092_c02"
+ ],
+ "other|7|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s100_c03"
+ ],
+ "other|8|empty|plain|nodata|full": [
+  "ing_shapes_diagrams_s084",
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s002"
+ ],
+ "process|0|dense|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s002"
+ ],
+ "process|0|empty|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s093"
+ ],
+ "process|0|medium|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s001"
+ ],
+ "process|0|medium|chevrons|nodata|part": [
+  "ing_shapes_diagrams_s095_c02"
+ ],
+ "process|2|dense|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s003"
+ ],
+ "process|2|dense|chevrons|nodata|part": [
+  "ing_shapes_diagrams_s051_c02"
+ ],
+ "process|2|empty|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s015"
+ ],
+ "process|2|light|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s103",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s016"
+ ],
+ "process|2|medium|arrows|nodata|full": [
+  "ing_shapes_diagrams_s009"
+ ],
+ "process|2|medium|chevrons|nodata|part": [
+  "ing_shapes_diagrams_s029_c04"
+ ],
+ "process|3|empty|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s091",
+  "ing_shapes_diagrams_s096",
+  "ing_shapes_diagrams_s101"
+ ],
+ "process|3|light|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s088",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
+ ],
+ "process|4|dense|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s097"
+ ],
+ "process|4|empty|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s098"
+ ],
+ "process|4|light|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s003",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s013",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s028"
+ ],
+ "process|4|medium|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s095",
+  "ing_shapes_diagrams_s094"
+ ],
+ "process|5|empty|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s012",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s026"
+ ],
+ "process|5|light|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s089",
+  "ing_shapes_diagrams_s099",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s027"
+ ],
+ "process|5|medium|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s102",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s001",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s002"
+ ],
+ "process|6|dense|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s109"
+ ],
+ "process|6|dense|chevrons|nodata|part": [
+  "ing_shapes_diagrams_s109_c02"
+ ],
+ "process|6|empty|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s009"
+ ],
+ "process|6|light|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s092",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s006",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s031"
+ ],
+ "process|6|medium|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s007"
+ ],
+ "process|7|dense|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s100"
+ ],
+ "pyramid|0|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s001_3687e8",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s002_3687e8",
+  "ing_01_thinkcell_template_useful_elements_diagrams_f_s004",
+  "ing_01_thinkcell_template_useful_elements_diagrams_f_s005",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s009"
+ ],
+ "pyramid|0|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s013"
+ ],
+ "pyramid|2|dense|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s003_3687e8"
+ ],
+ "pyramid|2|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s002"
+ ],
+ "pyramid|2|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s005_3687e8",
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s009"
+ ],
+ "pyramid|3|dense|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s004_3687e8"
+ ],
+ "pyramid|3|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s012",
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s001",
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s006",
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s001",
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s006"
+ ],
+ "pyramid|3|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s013"
+ ],
+ "pyramid|4|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s010",
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s003",
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s005"
+ ],
+ "pyramid|4|light|shapes|nodata|full": [
+  "ing_shapes_diagrams_s073"
+ ],
+ "pyramid|4|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s012"
+ ],
+ "pyramid|5|dense|shapes|nodata|full": [
+  "ing_shapes_diagrams_s074"
+ ],
+ "pyramid|5|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_pyramids_core_ele_s011",
+  "ing_01_thinkcell_template_useful_elements_diagrams_p_s011"
+ ],
+ "pyramid|6|light|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s105"
+ ],
+ "pyramid|8|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s005"
+ ],
+ "shape_basic|0|empty|shapes|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_call_outs__s001_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s004",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s005",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s006",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s007",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s008",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s009",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s001_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s002_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s003_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s004_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s006_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_symbols_nu_s001",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s005_d51fa2",
+  "ing_01_thinkcell_template_useful_elements_hand_drawn_s007_d51fa2"
+ ],
+ "shape_basic|0|light|shapes|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_call_outs__s001",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s002",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s002_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s003",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s003_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s004_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s005_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_call_outs__s006_e14cc3",
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s003",
+  "ing_01_thinkcell_template_useful_elements_useful_sha_s004"
+ ],
+ "table|0|dense|plain|data|full": [
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s007",
+  "ing_01_thinkcell_template_agendas_schedules_timetabl_s008"
+ ],
+ "table|2|dense|plain|data|full": [
+  "ing_01_thinkcell_template_tables_tables_s002"
+ ],
+ "table|31|light|plain|data|full": [
+  "ing_shapes_diagrams_s116"
+ ],
+ "table|4|empty|plain|data|full": [
+  "ing_shapes_diagrams_s113"
+ ],
+ "table|6|medium|icons|data|full": [
+  "ing_shapes_diagrams_s145"
+ ],
+ "text|0|dense|icons|nodata|full": [
+  "ing_shapes_diagrams_s150"
+ ],
+ "text|0|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s115_c10",
+  "ing_shapes_diagrams_s115_c08",
+  "ing_shapes_diagrams_s115_c09",
+  "ing_shapes_diagrams_s040_c02",
+  "ing_shapes_diagrams_s150_c02"
+ ],
+ "text|0|dense|quote|nodata|full": [
+  "ing_01_thinkcell_template_quotes_quotes_s001"
+ ],
+ "text|0|medium|loop|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s042",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s043"
+ ],
+ "text|0|medium|quote|nodata|full": [
+  "ing_01_thinkcell_template_quotes_quotes_s002"
+ ],
+ "text|10|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_think_cell_charts_mekko_me_s002"
+ ],
+ "text|11|light|map|nodata|full": [
+  "ing_shapes_diagrams_s126"
+ ],
+ "text|12|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_think_cell_charts_mekko_me_s001",
+  "ing_01_thinkcell_template_team_introductions_contact_s007"
+ ],
+ "text|15|empty|map|nodata|full": [
+  "ing_shapes_diagrams_s125"
+ ],
+ "text|2|dense|arrows|nodata|full": [
+  "ing_shapes_diagrams_s006"
+ ],
+ "text|2|dense|plain|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s004"
+ ],
+ "text|2|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s006_c02",
+  "ing_shapes_diagrams_s044_c03"
+ ],
+ "text|2|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s029",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s034",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s001"
+ ],
+ "text|3|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_cubes_cubes_s002",
+  "ing_01_thinkcell_template_diagrams_cubes_cubes_s003"
+ ],
+ "text|3|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s002",
+  "ing_01_thinkcell_template_infographics_numbers_infog_s003"
+ ],
+ "text|3|medium|icons|nodata|full": [
+  "ing_shapes_diagrams_s139"
+ ],
+ "text|3|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s004",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s038",
+  "ing_01_thinkcell_template_team_introductions_contact_s004",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s002",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s008",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s009"
+ ],
+ "text|4|dense|map|nodata|full": [
+  "ing_shapes_diagrams_s111"
+ ],
+ "text|4|dense|plain|nodata|full": [
+  "ing_shapes_diagrams_s118"
+ ],
+ "text|4|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s046_c02",
+  "ing_shapes_diagrams_s111_c04",
+  "ing_shapes_diagrams_s044_c04",
+  "ing_shapes_diagrams_s094_c11",
+  "ing_shapes_diagrams_s077_c02",
+  "ing_shapes_diagrams_s112_c02",
+  "ing_shapes_diagrams_s118_c02"
+ ],
+ "text|4|dense|shapes|nodata|full": [
+  "ing_shapes_diagrams_s077"
+ ],
+ "text|4|empty|icons|nodata|full": [
+  "ing_shapes_diagrams_s138"
+ ],
+ "text|4|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_sunbursts_spiderw_s001"
+ ],
+ "text|4|light|arrows|nodata|full": [
+  "ing_shapes_diagrams_s010"
+ ],
+ "text|4|light|map|nodata|full": [
+  "ing_01_thinkcell_template_maps_maps_s002"
+ ],
+ "text|4|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s001",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s010",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s014",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s001",
+  "ing_01_thinkcell_template_team_introductions_contact_s010",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s005"
+ ],
+ "text|4|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_team_introductions_contact_s001",
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s005",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s037",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s039",
+  "ing_01_thinkcell_template_team_introductions_contact_s005",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s003",
+  "ing_01_thinkcell_template_text_boxes_text_boxes_s013",
+  "ing_shapes_diagrams_s112"
+ ],
+ "text|5|dense|plain|nodata|full": [
+  "ing_shapes_diagrams_s108"
+ ],
+ "text|5|dense|plain|nodata|part": [
+  "ing_shapes_diagrams_s074_c03",
+  "ing_shapes_diagrams_s100_c02",
+  "ing_shapes_diagrams_s126_c03",
+  "ing_shapes_diagrams_s108_c02"
+ ],
+ "text|5|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s004"
+ ],
+ "text|5|light|chevrons|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s011"
+ ],
+ "text|5|light|icons|nodata|full": [
+  "ing_shapes_diagrams_s144"
+ ],
+ "text|5|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s018",
+  "ing_01_thinkcell_template_tables_tables_s001",
+  "ing_01_thinkcell_template_team_introductions_contact_s006"
+ ],
+ "text|6|light|map|nodata|full": [
+  "ing_shapes_diagrams_s127"
+ ],
+ "text|6|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_sections_c_s003",
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s007",
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s036"
+ ],
+ "text|6|light|quote|nodata|full": [
+  "ing_01_thinkcell_template_quotes_quotes_s003"
+ ],
+ "text|6|light|shapes|nodata|full": [
+  "ing_shapes_diagrams_s076"
+ ],
+ "text|6|medium|arrows|nodata|full": [
+  "ing_shapes_diagrams_s008"
+ ],
+ "text|6|medium|chevrons|nodata|full": [
+  "ing_shapes_diagrams_s107"
+ ],
+ "text|6|medium|icons|nodata|full": [
+  "ing_shapes_diagrams_s142"
+ ],
+ "text|6|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_processes_flow_charts_phas_s035"
+ ],
+ "text|7|empty|map|nodata|full": [
+  "ing_shapes_diagrams_s124"
+ ],
+ "text|8|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_team_introductions_contact_s002",
+  "ing_01_thinkcell_template_diagrams_organizational_ch_s005"
+ ],
+ "text|9|dense|map|nodata|full": [
+  "ing_01_thinkcell_template_mental_models_frameworks_c_s019"
+ ],
+ "text|9|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_tables_tab_s001",
+  "ing_01_thinkcell_template_useful_elements_tables_tab_s003"
+ ],
+ "timeline|0|light|map|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s013"
+ ],
+ "timeline|0|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s011",
+  "ing_01_thinkcell_template_timelines_milestones_proje_s012"
+ ],
+ "timeline|0|medium|plain|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_f_s003"
+ ],
+ "timeline|2|medium|plain|nodata|full": [
+  "ing_shapes_diagrams_s115"
+ ],
+ "timeline|5|empty|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s004"
+ ],
+ "timeline|5|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s001"
+ ],
+ "timeline|6|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_funnels_funnels_s003"
+ ],
+ "timeline|7|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s015"
+ ],
+ "timeline|8|light|plain|nodata|full": [
+  "ing_01_thinkcell_template_timelines_milestones_proje_s010"
+ ],
+ "venn|2|light|loop|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_v_s003",
+  "ing_01_thinkcell_template_useful_elements_diagrams_v_s004",
+  "ing_01_thinkcell_template_useful_elements_diagrams_v_s005",
+  "ing_01_thinkcell_template_useful_elements_diagrams_v_s006",
+  "ing_01_thinkcell_template_diagrams_venn_diagrams_ven_s001"
+ ],
+ "venn|3|light|loop|nodata|full": [
+  "ing_01_thinkcell_template_useful_elements_diagrams_v_s007"
+ ],
+ "venn|6|light|loop|nodata|full": [
+  "ing_01_thinkcell_template_diagrams_venn_diagrams_ven_s005"
+ ]
+}

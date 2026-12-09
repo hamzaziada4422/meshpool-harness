@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[5-part-cycle-loop-stacked-numbered--models_frameworks_c_s020]], [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]], [[12-part-chart-stacked-numbered--ell_charts_waterfal_s002]]
+Similar: [[7-part-process-steps-side-by-side-numbered--ing_shapes_diagrams_s100]], [[5-part-cycle-loop-stacked-numbered--models_frameworks_c_s020]], [[4-part-process-steps-stacked-numbered--es_flow_charts_phas_s028]]
 
 Category: [[timeline_roadmap]]
 

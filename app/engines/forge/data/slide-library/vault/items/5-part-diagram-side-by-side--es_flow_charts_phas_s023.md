@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_processes_flow_charts_phas_s023"
 category: "other"
 subcategory: "chains"
 quality: 5
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""

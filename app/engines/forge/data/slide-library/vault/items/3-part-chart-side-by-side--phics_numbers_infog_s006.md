@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[6-part-venn-overlap-circles-side-by-side--s_venn_diagrams_ven_s005]], [[4-part-chart-side-by-side--phics_numbers_infog_s008]], [[4-part-text-blocks-side-by-side--xt_boxes_text_boxes_s003]]
+Similar: [[6-part-venn-overlap-circles-side-by-side--s_venn_diagrams_ven_s005]], [[3-part-process-steps-side-by-side--ing_shapes_diagrams_s088]], [[2-part-diagram-side-by-side--ing_shapes_diagrams_s079]]
 
 Category: [[chart]]
 

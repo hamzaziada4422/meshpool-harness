@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[9-part-chart-side-by-side--ell_charts_annotati_s001]], [[9-part-chart-side-by-side--ell_charts_bar_colu_s002]], [[9-part-text-blocks-stacked--models_frameworks_c_s019]]
+Similar: [[9-part-chart-side-by-side--ell_charts_annotati_s001]], [[9-part-cycle-loop-stacked--ing_shapes_diagrams_s063]], [[9-part-chart-side-by-side--ell_charts_bar_colu_s002]]
 
 Category: [[chart]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[5-part-diagram-side-by-side--es_flow_charts_phas_s023]], [[9-part-text-blocks-stacked--elements_tables_tab_s003]], [[5-part-chart-side-by-side--ell_charts_line_are_s004]]
+Similar: [[5-part-diagram-side-by-side--es_flow_charts_phas_s023]], [[9-part-text-blocks-stacked--elements_tables_tab_s003]], [[5-part-process-steps-side-by-side--ing_shapes_diagrams_s099]]
 
 Category: [[chart]]
 

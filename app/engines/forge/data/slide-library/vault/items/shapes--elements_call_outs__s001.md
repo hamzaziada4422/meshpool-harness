@@ -23,7 +23,7 @@ Slots:
 
 
 
-Similar: [[shapes--elements_call_outs__s002]], [[2-part-text-blocks-side-by-side--es_flow_charts_phas_s029]], [[diagram--_template_maps_maps_s025]]
+Similar: [[diagram--ing_shapes_diagrams_s119]], [[shapes--elements_call_outs__s002]], [[2-part-text-blocks-side-by-side--es_flow_charts_phas_s029]]
 
 Category: [[shape_basic]]
 

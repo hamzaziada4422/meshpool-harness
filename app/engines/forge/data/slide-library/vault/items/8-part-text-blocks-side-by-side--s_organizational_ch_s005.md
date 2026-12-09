@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[6-part-chart-side-by-side--ell_charts_waterfal_s001]], [[5-part-text-blocks-side-by-side--s_organizational_ch_s004]], [[9-part-chart-side-by-side--ell_charts_annotati_s002]]
+Similar: [[6-part-chart-side-by-side--ell_charts_waterfal_s001]], [[5-part-text-blocks-side-by-side--s_organizational_ch_s004]], [[7-part-text-blocks-side-by-side--ing_shapes_diagrams_s124]]
 
 Category: [[text_layout]]
 

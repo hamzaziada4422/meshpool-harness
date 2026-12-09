@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]], [[6-part-text-blocks-in-a-grid--s_organizational_ch_s007]], [[5-part-text-blocks-stacked--models_frameworks_c_s011]]
+Similar: [[4-part-agenda-contents-in-a-grid--_schedules_timetabl_s010]], [[8-part-diagram-stacked--ing_shapes_diagrams_s084]], [[3-part-diagram-side-by-side--ing_shapes_diagrams_s133]]
 
 Category: [[text_layout]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[column_trend]]
 
-Similar: [[5-part-text-blocks-side-by-side-numbered--plate_tables_tables_s001]], [[6-part-process-steps-stacked-numbered--xt_boxes_text_boxes_s006]], [[7-part-chart-stacked-numbered--ell_charts_line_are_s006]]
+Similar: [[4-part-diagram-side-by-side-numbered--ing_shapes_diagrams_s149]], [[4-part-process-steps-in-a-grid-numbered--ing_shapes_diagrams_s094]], [[5-part-text-blocks-side-by-side-numbered--plate_tables_tables_s001]]
 
 Category: [[chart]]
 

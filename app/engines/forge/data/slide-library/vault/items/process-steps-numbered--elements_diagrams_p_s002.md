@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-process-steps-side-by-side-numbered--elements_diagrams_p_s003]], [[2-part-pyramid-layers-side-by-side-numbered--s_pyramids_core_ele_s009]], [[process-steps-numbered--elements_diagrams_p_s001]]
+Similar: [[2-part-process-steps-side-by-side-numbered--elements_diagrams_p_s003]], [[diagram-numbered--ing_shapes_diagrams_s141]], [[2-part-pyramid-layers-side-by-side-numbered--s_pyramids_core_ele_s009]]
 
 Category: [[process_flow]]
 

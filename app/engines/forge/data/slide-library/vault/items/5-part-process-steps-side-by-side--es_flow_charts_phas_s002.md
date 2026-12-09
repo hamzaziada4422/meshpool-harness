@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[5-part-text-blocks-side-by-side--troductions_contact_s006]], [[5-part-process-steps-side-by-side--es_flow_charts_phas_s001]], [[5-part-chart-side-by-side--ell_charts_line_are_s004]]
+Similar: [[5-part-text-blocks-side-by-side--troductions_contact_s006]], [[5-part-process-steps-side-by-side--es_flow_charts_phas_s001]], [[6-part-chart-side-by-side--ing_shapes_diagrams_s065]]
 
 Category: [[process_flow]]
 

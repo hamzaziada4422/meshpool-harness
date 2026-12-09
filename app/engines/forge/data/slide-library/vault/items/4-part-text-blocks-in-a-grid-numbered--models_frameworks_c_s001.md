@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[4-part-cycle-loop-in-a-grid-numbered--models_frameworks_c_s021]], [[6-part-timeline-milestones-stacked-numbered--ams_funnels_funnels_s003]], [[4-part-text-blocks-in-a-grid-numbered--s_sunbursts_spiderw_s001]]
+Similar: [[4-part-cycle-loop-in-a-grid-numbered--ing_shapes_diagrams_s044]], [[4-part-process-steps-stacked-numbered--ing_shapes_diagrams_s097]], [[4-part-cycle-loop-in-a-grid-numbered--models_frameworks_c_s021]]
 
 Category: [[text_layout]]
 

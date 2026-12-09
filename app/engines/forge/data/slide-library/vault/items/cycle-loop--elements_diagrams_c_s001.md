@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_useful_elements_diagrams_c_s001"
 category: "cycle"
 subcategory: ""
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "low"
 framework: ""

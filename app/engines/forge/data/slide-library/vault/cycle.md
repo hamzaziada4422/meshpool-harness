@@ -4,6 +4,13 @@ category: "cycle"
 ---
 # cycle
 
+- [[2-part-cycle-loop-stacked--ing_shapes_diagrams_s003]]: the slide has 2 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s023]]: the slide has 2 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s037]]: the slide has 4 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s043]]: the slide has 2 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s046]]: the slide has 4 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s056]]: the slide has 4 parallel items: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s060]]: the slide has 3 parallel items: cycle loop
 - [[4-part-cycle-loop-in-a-grid--models_frameworks_c_s017]]: the slide has 4 parallel items: cycle loop
 - [[4-part-cycle-loop-in-a-grid--es_flow_charts_phas_s018]]: the slide has 4 parallel items: cycle loop
 - [[4-part-cycle-loop-in-a-grid-numbered--es_flow_charts_phas_s022]]: the slide has 4 parallel items: cycle loop
@@ -27,6 +34,23 @@ category: "cycle"
 - [[cycle-loop--s_diagrams_c_s006_d03aad]]: cycle loop
 - [[cycle-loop--s_diagrams_c_s006_d8e1f0]]: cycle loop
 - [[cycle-loop--s_diagrams_c_s007_d8e1f0]]: cycle loop
+- [[3-part-cycle-loop-stacked--ing_shapes_diagrams_s013]]: the slide has 3 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s024]]: the slide has 2 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s026]]: the slide has 2 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s028]]: the slide has 2 parallel items: cycle loop
+- [[cycle-loop--ing_shapes_diagrams_s030]]: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s032]]: the slide has 3 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s033]]: the slide has 2 parallel items: cycle loop
+- [[6-part-cycle-loop-side-by-side--ing_shapes_diagrams_s034]]: the slide has 6 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s035]]: the slide has 4 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s042]]: the slide has 2 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s045]]: the slide has 4 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s050]]: the slide has 2 parallel items: cycle loop
+- [[5-part-cycle-loop-side-by-side--ing_shapes_diagrams_s051]]: the slide has 5 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s052]]: the slide has 4 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s058]]: the slide has 4 parallel items: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s059]]: the slide has 3 parallel items: cycle loop
+- [[4-part-cycle-loop-side-by-side--ing_shapes_diagrams_s061]]: the slide has 4 parallel items: cycle loop
 - [[5-part-cycle-loop-stacked-numbered--models_frameworks_c_s020]]: the slide has 5 parallel items: cycle loop
 - [[4-part-cycle-loop-in-a-grid-numbered--models_frameworks_c_s021]]: the slide has 4 parallel items: cycle loop
 - [[2-part-cycle-loop-side-by-side--es_flow_charts_phas_s016]]: the slide has 2 parallel items: cycle loop
@@ -35,3 +59,27 @@ category: "cycle"
 - [[4-part-cycle-loop-in-a-grid--es_flow_charts_phas_s021]]: the slide has 4 parallel items: cycle loop
 - [[cycle-loop--elements_diagrams_c_s007]]: cycle loop
 - [[cycle-loop--s_diagrams_c_s007_d03aad]]: cycle loop
+- [[5-part-cycle-loop-side-by-side--ing_shapes_diagrams_s017]]: the slide has 5 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s018]]: the slide has 2 parallel items: cycle loop
+- [[cycle-loop-numbered--ing_shapes_diagrams_s021]]: cycle loop
+- [[3-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s022]]: the slide has 3 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s025]]: the slide has 2 parallel items: cycle loop
+- [[3-part-cycle-loop-stacked--ing_shapes_diagrams_s029]]: the slide has 3 parallel items: cycle loop
+- [[3-part-cycle-loop-stacked--shapes_diagrams_s029_c03]]: the slide has 3 parallel items: cycle loop
+- [[5-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s031]]: the slide has 5 parallel items: cycle loop
+- [[cycle-loop--ing_shapes_diagrams_s036]]: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s038]]: the slide has 4 parallel items: cycle loop
+- [[3-part-cycle-loop-stacked-numbered--ing_shapes_diagrams_s039]]: the slide has 3 parallel items: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s041]]: the slide has 3 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid-numbered--ing_shapes_diagrams_s044]]: the slide has 4 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s047]]: the slide has 2 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side--ing_shapes_diagrams_s048]]: the slide has 2 parallel items: cycle loop
+- [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s049]]: the slide has 2 parallel items: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s053]]: the slide has 3 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s054]]: the slide has 4 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s055]]: the slide has 4 parallel items: cycle loop
+- [[9-part-cycle-loop-stacked--ing_shapes_diagrams_s063]]: the slide has 9 parallel items: cycle loop
+- [[4-part-cycle-loop-in-a-grid--ing_shapes_diagrams_s064]]: the slide has 4 parallel items: cycle loop
+- [[3-part-cycle-loop-side-by-side--ing_shapes_diagrams_s071]]: the slide has 3 parallel items: cycle loop
+- [[cycle-loop-numbered--ing_shapes_diagrams_s015]]: cycle loop
+- [[cycle-loop--ing_shapes_diagrams_s040]]: cycle loop

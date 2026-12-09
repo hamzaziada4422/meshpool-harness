@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]], [[5-part-cycle-loop-stacked-numbered--models_frameworks_c_s020]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]]
+Similar: [[4-part-text-blocks-in-a-grid-numbered--ing_shapes_diagrams_s010]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]], [[5-part-cycle-loop-stacked-numbered--models_frameworks_c_s020]]
 
 Category: [[process_flow]]
 

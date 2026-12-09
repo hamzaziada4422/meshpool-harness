@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_mental_models_frameworks_c_s013"
 category: "process_flow"
 subcategory: "stair, process, processes, plan, plans"
 quality: 5
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]], [[5-part-agenda-contents-stacked-numbered--_schedules_timetabl_s006]]
+Similar: [[3-part-text-blocks-stacked-numbered--iagrams_cubes_cubes_s003]], [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s018]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]]
 
 Category: [[process_flow]]
 

@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[2-part-diagram-side-by-side--es_flow_charts_phas_s024]], [[diagram--elements_useful_sha_s001]], [[diagram--_template_maps_maps_s017]]
+Similar: [[2-part-diagram-side-by-side--es_flow_charts_phas_s024]], [[diagram--elements_useful_sha_s001]], [[diagram--ing_shapes_diagrams_s004]]
 
 Category: [[timeline_roadmap]]
 

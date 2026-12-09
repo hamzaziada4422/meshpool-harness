@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_team_introductions_contact_s009"
 category: "other"
 subcategory: "intro, intros, introduction, introductions, profiles"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "low"
 framework: ""

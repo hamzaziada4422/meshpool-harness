@@ -384,25 +384,33 @@ def _library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
             sys.path.insert(0, root)
         from engines.forge import kb, library_pick as LP, component as CP
         units = [{"head": str(h), "value": "", "body": str(b or ""), "prov": None} for h, b in items]
-        rows = list(kb.search(category=kind, scope="full_slide", limit=tries))
+        rows = list(kb.search(category=kind, scope="full_slide", limit=max(tries, 150)))
         try:                                    # the keyed slide index first: job, item count, no data slot; then the plain search
             from engines.forge import slide_index as SI
             job = {"process_flow": "process", "timeline_roadmap": "timeline", "matrix_framework": "matrix", "pyramid_funnel": "pyramid",
                    "venn_overlap": "venn", "text_layout": "text"}.get(kind, kind)
-            keyed = SI.lookup(kb.location(), job, len(items))[:12]
+            keyed = []
+            for r_ in (kb.location(), kb.builtin_root()):
+                keyed += SI.lookup(r_, job, len(items), part=box[2] * box[3] < 30)[:7] if r_ else []
             seen_ = set(keyed)
             rows = [{"id": i} for i in keyed] + [r for r in rows if r["id"] not in seen_]
         except Exception:
             pass
         for row in rows:
-            got = LP.fit(row["id"], units, box)
+            try:
+                got = LP.fit(row["id"], units, box)
+            except Exception:
+                got = None
             if not got:
                 continue
             slots = {str(k): v["text"] for k, v in got["slots"].items()}
             before = len(sl.shapes)
-            if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1):
-                USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
-                return row["id"]
+            try:
+                if CP.place(sl, row["id"], box, slots, {}, _Ctx(), 1):
+                    USAGE["library"].append({"page": _page_of(sl), "kind": kind, "item": row["id"], "title": row.get("title"), "n": len(items)})
+                    return row["id"]
+            except Exception:                   # one layout that cannot be drawn must not end the walk
+                pass
             for sh in list(sl.shapes)[before:]:
                 sh._element.getparent().remove(sh._element)
     except Exception:

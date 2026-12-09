@@ -4,7 +4,7 @@ id: "ing_01_thinkcell_template_maps_maps_s002"
 category: "text_layout"
 subcategory: "maps, globe, dashboards"
 quality: 4
-golden: true
+golden: false
 tier: "business"
 density: "medium"
 framework: ""
@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]], [[4-part-matrix-quadrants-in-a-grid-numbered--s_swot_analyses_mat_s012]], [[3-part-pyramid-layers-stacked-numbered--ams_funnels_funnels_s006]]
+Similar: [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s023]], [[2-part-cycle-loop-side-by-side-numbered--ing_shapes_diagrams_s026]], [[3-part-process-steps-stacked-numbered--models_frameworks_c_s013]]
 
 Category: [[text_layout]]
 

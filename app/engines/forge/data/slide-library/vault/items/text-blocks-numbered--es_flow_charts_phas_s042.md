@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[5-part-chart-side-by-side-numbered--ell_charts_line_are_s003]], [[4-part-text-blocks-side-by-side-numbered--xt_boxes_text_boxes_s005]], [[2-part-pyramid-layers-side-by-side-numbered--s_pyramids_core_ele_s009]]
+Similar: [[5-part-chart-side-by-side-numbered--ell_charts_line_are_s003]], [[6-part-text-blocks-side-by-side-numbered--ing_shapes_diagrams_s107]], [[4-part-text-blocks-side-by-side-numbered--xt_boxes_text_boxes_s005]]
 
 Category: [[text_layout]]
 

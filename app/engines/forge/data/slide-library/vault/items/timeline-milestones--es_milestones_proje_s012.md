@@ -23,7 +23,7 @@ Slots:
 
 Drawn natively by: [[grid]]
 
-Similar: [[cycle-loop--elements_diagrams_c_s006]], [[table--_schedules_timetabl_s008]], [[diagram--phics_numbers_infog_s004]]
+Similar: [[cycle-loop--elements_diagrams_c_s006]], [[table--_schedules_timetabl_s008]], [[chart--ing_shapes_diagrams_s062]]
 
 Category: [[timeline_roadmap]]
 
