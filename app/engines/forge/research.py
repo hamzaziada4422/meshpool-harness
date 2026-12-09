@@ -973,13 +973,18 @@ ANSWER_ASK = ("You are the managing director who will sign this deck. BEFORE any
 def answer_plan(call, brief: str, kind: str = "") -> dict:
     """The answer first: the governing thought and the numbers each conclusion needs, written before any research so that the
     research fetches exactly those numbers. call(system, user, max_tokens) -> dict. {} when it cannot be planned."""
-    try:
-        got = call(ANSWER_ASK, f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}", 2500) or {}
-        cs = [c for c in got.get("conclusions") or [] if isinstance(c, dict) and c.get("claim")]
-        return {"governing_thought": str(got.get("governing_thought") or "")[:300], "conclusions": [
-            {"claim": str(c["claim"])[:200], "numbers": [str(n)[:200] for n in (c.get("numbers") or [])][:4]} for c in cs[:5]]}
-    except Exception:  # noqa: BLE001
-        return {}
+    for attempt in (1, 2):                              # broken JSON is asked again once, then said loudly: never a silent empty plan
+        try:
+            got = call(ANSWER_ASK, f"REQUEST:\n{brief[:3000]}\nDECK KIND: {kind}", 2500) or {}
+            cs = [c for c in got.get("conclusions") or [] if isinstance(c, dict) and c.get("claim")]
+            if cs:
+                return {"governing_thought": str(got.get("governing_thought") or "")[:300], "conclusions": [
+                    {"claim": str(c["claim"])[:200], "numbers": [str(n)[:200] for n in (c.get("numbers") or [])][:4]} for c in cs[:5]]}
+        except Exception:  # noqa: BLE001
+            pass
+    import sys
+    print("answer plan: the model returned no usable plan twice; the build goes on without it", file=sys.stderr)
+    return {}
 
 
 def answer_questions(plan: dict) -> list:

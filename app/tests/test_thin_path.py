@@ -62,3 +62,14 @@ def test_build_takes_the_thin_path_and_falls_back(live, tmp_path, monkeypatch):
     res2 = B.build(FP.BRIEF, str(off), slides_wanted=4, client=S(lambda w, t, x, n: FP._signoff(w, t, x, n)), rules=live,
                    task_id="t", density="read")
     assert res2.get("mode") != "thin"
+
+
+def test_a_broken_answer_plan_is_asked_again_once():
+    from engines.forge import research as RS
+    seen = []
+
+    def call(sy, us, mt):
+        seen.append(1)
+        return {} if len(seen) == 1 else {"governing_thought": "g", "conclusions": [{"claim": "c", "numbers": ["n"]}]}
+    assert RS.answer_plan(call, "brief")["conclusions"][0]["claim"] == "c" and len(seen) == 2
+    assert RS.answer_plan(lambda *a: {}, "brief") == {}
