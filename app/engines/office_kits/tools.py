@@ -40,7 +40,7 @@ TIMEOUT = 300
 MAX_TEXT = 12000
 
 # arguments that name files: the caller (the office MCP server) resolves and fences them like any other path
-PATH_KEYS = ("path", "template", "other", "style", "spec", "inputs", "component", "logo", "output", "baseline", "kb", "source")
+PATH_KEYS = ("path", "template", "other", "style", "spec", "inputs", "component", "logo", "output", "baseline", "kb", "source", "facts")
 
 
 def _soffice_env() -> dict:
@@ -604,11 +604,30 @@ def excel_verify(kind: str, inputs: str, path: str) -> tuple[str, bool]:
     return _result(t, rc)
 
 
+def deck_build(template: str, output: str, source: str | None = None, notes: str = "", request: str = "",
+               slides: str = "6-8") -> tuple[str, bool]:
+    from engines.office_kits import pipeline
+    return pipeline.deck_build(template, output, source=source, notes=notes, request=request, slides=slides)
+
+
+def dcf_build(company: str, output: str, facts: str | None = None, notes: str = "") -> tuple[str, bool]:
+    from engines.office_kits import pipeline
+    return pipeline.dcf_build(company, output, facts=facts, notes=notes)
+
+
 S = {"type": "string"}
 I = {"type": "integer"}
 N = {"type": "number"}
 B = {"type": "boolean"}
 TOOLS = {
+    "deck_build": (deck_build, "A deck from a supplied .pptx template and your content, in small checked steps: picks the "
+                   "template slides, fills each slide's boxes within their real size, checks, repairs. Use it first when a "
+                   "template and a source (docx, pdf, xlsx, md or notes) are given; it replaces the manual loop.",
+                   {"template": S, "output": S, "source": S, "notes": S, "request": S, "slides": S}, ["template", "output"]),
+    "dcf_build": (dcf_build, "A DCF workbook from researched facts (a research_pack.md or notes), in small checked steps: "
+                  "writes the inputs, builds with live formulas and base/bull/bear, recalculates, verifies and audits. Use it "
+                  "for any new DCF; fails loudly if a check does not pass.",
+                  {"company": S, "output": S, "facts": S, "notes": S}, ["company", "output"]),
     "deck_profile": (deck_profile, "Profile a .pptx template or structure deck: every slide's shapes with ids, boxes, "
                      "font sizes and text capacity, written to a JSON next to it.",
                      {"path": S, "output": S}, ["path"]),

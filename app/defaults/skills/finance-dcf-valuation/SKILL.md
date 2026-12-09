@@ -57,3 +57,9 @@ methods, choose and weight them with skill `finance-valuation-method-selection`.
 ## Before you deliver any workbook
 
 Whoever built it (excel_build or your own script), run `excel_audit` on the final file. It recalculates and names every error cell. If it reports FORMULA ERRORS (#NAME?, #REF!, #VALUE!), fix those first: a #NAME? usually means a name the formulas use was never defined. Do not hand over a workbook with errors, and do not spend your last steps polishing before this passes. Then state the base, bull and bear value per share and the current price from the recalculated file.
+
+## Fast path for a new DCF: dcf_build
+
+1. Collect the company's own figures with `research_pack` and `web_research`: current share price and date, diluted shares, latest annual revenue, net working capital, and debt, leases, cash and minorities, each with its source. Put them in `notes` (or a file passed as `facts`).
+2. Call `dcf_build` with `company`, `output` and `facts` or `notes`. It writes the inputs, builds the workbook with live formulas and base/bull/bear, recalculates, verifies against an independent calculation and audits. If it says a figure is missing, find that figure first and call it again; it will not invent the company's own numbers.
+3. Report the base, bull and bear value per share against the current price from its output.

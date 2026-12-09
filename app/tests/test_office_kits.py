@@ -76,7 +76,7 @@ def test_soffice_found_from_environment(tmp_path, monkeypatch):
 # ---- wrappers: refusals that need no Office or LibreOffice
 
 def test_every_tool_has_schema_and_function():
-    assert len(KT.TOOLS) == 18
+    assert len(KT.TOOLS) == 20
     for name, (fn, desc, props, req) in KT.TOOLS.items():
         assert callable(fn) and desc.strip() and set(req) <= set(props), name
 

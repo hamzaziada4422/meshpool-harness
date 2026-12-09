@@ -3,6 +3,11 @@ name: deck-template-fill
 description: Build a deck on a supplied PowerPoint template or potx (a client or company master) by filling its own slides, keeping its theme, masters and layouts. Use when the request attaches a .pptx or .potx to follow.
 ---
 
+## Fast path: deck_build (use this first)
+
+Call `deck_build` with `template`, `source` (the report, notes or data file) or `notes`, a new `output` name, and `request` (the user's words). It does the whole job in small checked steps and returns a report: it chooses the template slides, fills each slide's boxes within their real capacity, checks, and repairs the slides the checks flag. Then read its "Remaining after the checks" list, run `deck_check` once, and fix anything left with `deck_fill` on that one slide. Use the step-by-step route below only if `deck_build` says it cannot run.
+
+
 # Deck on a supplied template (Path A)
 
 The template file is the source of truth for colours, fonts and layout. You fill it; you never redraw it. Start with `office_find` if unsure which route fits.

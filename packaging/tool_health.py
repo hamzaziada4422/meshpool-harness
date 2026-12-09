@@ -558,6 +558,10 @@ def kits(h: Health):
     wb.save(P / "kit.xlsx")
     h.mcp(S, "office_find", lambda: expect(m(S, "office_find", {"query": "fill the attached client template"}),
                                            "deck-template-fill", "Checks that must pass"))
+    h.mcp(S, "deck_build", lambda: expect(m(S, "deck_build", {"template": "kit.pptx", "output": "kit_built.pptx"}, want_ok=False),
+                                          "needs the content"))          # no source: answers at once, no model call
+    h.mcp(S, "dcf_build", lambda: expect(m(S, "dcf_build", {"company": "Health Co", "output": "kit_dcf.xlsx"}, want_ok=False),
+                                         "needs the researched facts"))
     h.mcp(S, "deck_profile", lambda: (expect(m(S, "deck_profile", {"path": "kit.pptx"}), "Profile written"),
                                       made(P / "kit_profile.json"))[1])
     h.mcp(S, "deck_structure", lambda: (expect(m(S, "deck_structure", {"path": "kit.pptx", "order": "1,1",
