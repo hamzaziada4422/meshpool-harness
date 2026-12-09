@@ -1,0 +1,64 @@
+{
+ "currency": "EGP",
+ "unit": "m",
+ "source": "Edita FY2025 earnings release 11-Mar-2026 and 3Q2026 release 15-Nov-2026 (irfiles.technologyverse.com/efid); statements via stockanalysis.com/quote/egx/EFID/financials",
+ "years": {
+  "2023": {
+   "revenue": 12126,
+   "operating_income": 1993,
+   "pretax_income": 2050,
+   "income_tax": 525,
+   "da": 275.2,
+   "capex": 572.2,
+   "cash": 1356,
+   "short_debt": 727.6,
+   "long_debt": 1426.8,
+   "receivables": 159.6,
+   "inventory": 1867,
+   "payables": 800.7,
+   "shares": 2100,
+   "interest_expense": 157.0
+  },
+  "2024": {
+   "revenue": 16147,
+   "operating_income": 2238,
+   "pretax_income": 2164,
+   "income_tax": 641,
+   "da": 362.5,
+   "capex": 1201,
+   "cash": 1324,
+   "short_debt": 833.7,
+   "long_debt": 2654.9,
+   "receivables": 174.8,
+   "inventory": 3034,
+   "payables": 923.6,
+   "shares": 2100,
+   "interest_expense": 230.9
+  },
+  "2025": {
+   "revenue": 20915.1,
+   "operating_income": 3679,
+   "pretax_income": 3704,
+   "income_tax": 1008.5,
+   "da": 465.3,
+   "capex": 1392.8,
+   "cash": 4741,
+   "short_debt": 808.1,
+   "long_debt": 3700.9,
+   "receivables": 243.5,
+   "inventory": 2315.1,
+   "payables": 1515,
+   "shares": 2084,
+   "interest_expense": 564.3
+  }
+ },
+ "line_sources": {
+  "revenue": "FY25 release p8",
+  "operating_income": "stockanalysis income statement; IFRS FY25 EBIT 3542.1 per release p10",
+  "capex": "FY25 release p10",
+  "da": "stockanalysis cash flow statement",
+  "cash": "Cash plus short-term investments, balance sheet",
+  "tax": "FY25 release p10",
+  "payables": "stockanalysis balance sheet"
+ }
+}

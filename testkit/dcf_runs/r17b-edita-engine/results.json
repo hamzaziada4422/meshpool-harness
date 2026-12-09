@@ -1,0 +1,48 @@
+{
+ "build_usd": 3.57,
+ "runs": [
+  {
+   "company": "Edita Food Industries",
+   "ticker": "EFID.CA",
+   "seconds": 1304,
+   "state": "working",
+   "error": null,
+   "build_usd": 3.571,
+   "workbook": "edita/Edita_DCF.xlsx",
+   "deck": null,
+   "rubric_score": 3.5,
+   "rubric_blocking": 5,
+   "rubric_passed": false,
+   "rubric_failed": [
+    "M1 revenue_build",
+    "M27 exit_peers",
+    "M30 own_gates",
+    "M34 market_driven",
+    "M36 structure",
+    "M37 primary_method",
+    "M38 football_complete",
+    "M41 real_rates"
+   ],
+   "md_workbook": {
+    "overall": 4.7,
+    "verdict": "revise",
+    "status": "ok",
+    "error": null,
+    "blocking": [
+     "Revenue is last year's figure grown at one rate (M1 fails). That rate is 'statements, median of FY2024-FY2025', i.e. 33.2% and 29.5% (Historicals!C29:D29), taken from the EGP-devaluation years. History is the only market view, so M34 also fails. Revenue goes from 20,915 to 50,873 (2.4x) in five years with no price/volume split, no market size and no consensus. The research-tab range for the driver is '8.6% to 31.3%', where the low is the terminal growth rate and the high is the base, so it is not a range.",
+     "The exit multiple is 'industry multiple, risk-adjusted: A. Damodaran' with no named peer, no peer multiple and no date (M27 fails), and there is no comps tab (M36). It is 42% below Edita's own trailing multiple (6.24 / 10.79 = 0.58) and 28% below its forward 8.71x, with no explanation. It lands within 1% of the Gordon-implied 6.29x, which makes the 'cross-check' look tuned rather than independent.",
+     "The model's own release gate blocks it (M30 fails). The cause is the discount-rate step: WACC glides from 30.2% (B33) to a terminal 16.8% (B35), a 13.5-point drop (Reverse DCF!B19). Terminal value is 74% of EV and is capitalised at the terminal rate. Each +0.5pt on 16.8% lifts the denominator from 8.1pt to 8.6pt and cuts the Gordon TV by about 6%. The glide has no sourced rate path, and Checks shows '18 checks, 0 not OK' while the master is BLOCKED, so the Checks tab does not test the gate.",
+     "M41 fails: a 16.8% terminal WACC against 5.4% long-run inflation is a 10.7% real rate, above the 8% a business can earn in perpetuity. Terminal growth is set equal to the research-tab terminal risk-free (8.64%), so the cap binds and it is not a view. The 'g below risk-free' test only passes because half the country premium is added to give 13.5%. Perpetual RONIC of 36.2% nominal (19.5% spread over WACC) is aggressive and is what lets the TV hold up at g = 8.6%.",
+     "The value date is 0.94 years after the last actuals. Equity is rolled forward by 1.31 at WACC: 31,819 / 2,084 = 15.27 per share becomes 41,708 / 2,084 = 20.01. The roll adds 4.74 EGP, 24% of the headline. The bridge still uses FY2025 debt and cash. The FY2026 UFCF of 1,614 is discounted at 0.5 years although that year has almost entirely elapsed. Dividends since year end are 'not read: zero until answered'."
+    ]
+   },
+   "md_deck": {
+    "overall": null,
+    "verdict": null,
+    "status": null,
+    "error": null,
+    "blocking": []
+   }
+  }
+ ]
+}
