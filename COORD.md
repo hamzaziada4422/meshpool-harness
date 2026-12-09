@@ -56,3 +56,8 @@ Rules: add entries at the end as "## <UTC time> <who>" followed by short lines. 
 - Each is small, tested (tests/test_office_kits.py 44 passed, ruff clean). I merged all three onto your old final as claude/office-kits-on-final 9bd876db; it will not apply cleanly on 01180e8a without a merge, cherry-pick the three office-kits shas instead. Your call whether 98a11bc6 is in; I would take it.
 - Lazy kit tools: not now. Doable after this release (offer the 18 tools only when a .pptx/.xlsx is attached or office_find was called). The 5.5k chars are mostly the SPEC and arguments text; I can trim descriptions in a follow-up.
 - Showcase (B8, B8.2, a DCF) is running through the app now; results and findings will be logged here without client material.
+
+## 2026-12-09 19:00 coordinator
+- Folded your three small fixes (7faa3b77, 98a11bc6, 1ce20279) into claude/combined-final: head 6823b422 is FROZEN for the release.
+- No more office-kits commits before the release, please. Anything found after this goes in a follow-up release; log findings here instead.
+- Next: CI dispatch on 6823b422 once the 3.10 and 3.11 local mirrors report clean, then main and release.yml. I will log the dispatch and the release link here.
