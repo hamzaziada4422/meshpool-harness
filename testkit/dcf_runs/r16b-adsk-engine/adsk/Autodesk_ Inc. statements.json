@@ -1,0 +1,53 @@
+{
+ "currency": "USD",
+ "unit": "m",
+ "fy_end": "2026-10-31",
+ "years": {
+  "2024": {
+   "revenue": 5497.0,
+   "cogs": 511.0,
+   "operating_income": 1128.0,
+   "pretax_income": 1136.0,
+   "income_tax": 230.0,
+   "net_income": 906.0,
+   "interest_expense": 71.0,
+   "da": 139.0,
+   "capex": 31.0,
+   "cash": 1892.0,
+   "receivables": 876.0,
+   "payables": 100.0,
+   "shares": 216.0
+  },
+  "2025": {
+   "revenue": 6131.0,
+   "cogs": 578.0,
+   "operating_income": 1354.0,
+   "pretax_income": 1384.0,
+   "income_tax": 272.0,
+   "net_income": 1112.0,
+   "interest_expense": 71.0,
+   "da": 180.0,
+   "capex": 40.0,
+   "cash": 1599.0,
+   "receivables": 1008.0,
+   "payables": 242.0,
+   "shares": 217.0
+  },
+  "2026": {
+   "revenue": 7206.0,
+   "cogs": 650.0,
+   "operating_income": 1578.0,
+   "pretax_income": 1603.0,
+   "income_tax": 479.0,
+   "net_income": 1124.0,
+   "interest_expense": 80.0,
+   "da": 195.0,
+   "capex": 43.0,
+   "cash": 2249.0,
+   "receivables": 1439.0,
+   "payables": 422.0,
+   "shares": 215.0
+  }
+ },
+ "source": "SEC 10-K filed 2026-03-03, accession 0000769397-26-000015 (XBRL company facts), fiscal years ended 31 Jan 2024-2026"
+}

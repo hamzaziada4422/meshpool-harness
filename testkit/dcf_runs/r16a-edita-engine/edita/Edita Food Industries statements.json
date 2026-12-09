@@ -1,0 +1,48 @@
+{
+ "currency": "EGP",
+ "unit": "units",
+ "years": {
+  "2023": {
+   "revenue": 12126000000,
+   "operating_income": 1993000000,
+   "da": 283000000,
+   "capex": 572000000,
+   "pretax_income": 2050000000,
+   "income_tax": 525000000,
+   "net_income": 1525000000,
+   "cash": 1356000000,
+   "debt": 2296000000,
+   "receivables": 160000000,
+   "inventory": 1867000000,
+   "payables": 801000000
+  },
+  "2024": {
+   "revenue": 16147000000,
+   "operating_income": 2238000000,
+   "da": 373000000,
+   "capex": 1201000000,
+   "pretax_income": 2164000000,
+   "income_tax": 530000000,
+   "net_income": 1634000000,
+   "cash": 1324000000,
+   "debt": 3727000000,
+   "receivables": 338000000,
+   "inventory": 3034000000,
+   "payables": 924000000
+  },
+  "2025": {
+   "revenue": 20915000000,
+   "operating_income": 3679000000,
+   "da": 478000000,
+   "capex": 1020000000,
+   "pretax_income": 3704000000,
+   "income_tax": 954000000,
+   "net_income": 2750000000,
+   "cash": 4741000000,
+   "debt": 5038000000,
+   "receivables": 358000000,
+   "inventory": 2315000000,
+   "payables": 1515000000
+  }
+ }
+}

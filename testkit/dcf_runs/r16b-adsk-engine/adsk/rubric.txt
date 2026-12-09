@@ -1,0 +1,42 @@
+DCF MD rubric: 9.8/10, 0 blocking, PASS (docs/dcf/MD_RUBRIC.md)
+- M1 ok [blocking] revenue_build: revenue = 2 revenue lines: Revenue per index point; Volume index (segments, revenu (DCF!A9)
+- M2 ok [blocking] sources: 40 inputs sourced
+- M3 ok [blocking] margins: EBITDA margin (%) (DCF!A11)
+- M4 ok [blocking] da: Depreciation and amortisation (USD m, negative) (DCF!A13)
+- M5 ok [blocking] capex: Capex (USD m, negative) (DCF!A17)
+- M6 ok [blocking] nwc: Investment in working capital (USD m, negative) (DCF!A19)
+- M7 ok [blocking] ufcf: from capex (usd m, negative) | investment in working capital (usd m, negative) | ebitda (usd m) | tax on ebit (usd m, negative; none on losses) (DCF!A20)
+- M8 ok [blocking] wacc_build: risk-free, beta (relevered), ERP, cost of equity, cost of debt pre and after tax, weights (Summary!A11)
+- M8 ok [blocking] wacc_build: tax counted once, the cost of debt above the risk-free rate, the WACC between its parts (DCF!A34)
+- M9 ok [major] beta_source: Given by the user Researched by the agent, sourced: Damodaran, Betas by sector (US), Software (System & Application), 30 (Inputs!A57)
+- M10 ok [blocking] tv_gordon: Upside / (downside) to the market, Gordon value (Summary!A7)
+- M11 ok [blocking] tv_exit: Terminal value, exit multiple (USD m) (DCF!A54)
+- M12 ok [blocking] tv_crosscheck: implied multiple / implied growth shown (DCF!A56)
+- M13 ok [blocking] mid_year: Discount period (years from the last year end, mid-year convention) (DCF!A21)
+- M14 ok [blocking] bridge: EV - debt + cash (- other claims) = equity value (DCF!A69)
+- M15 ok [blocking] per_share: Value per share, Gordon growth on Diluted shares (m) (Summary!A4)
+- M16 ok [blocking] sens_wacc_g: WACC x terminal growth, 25 live cells (DCF!A76)
+- M17 ok [major] sens_wacc_exit: WACC x exit multiple, 25 live cells (DCF!A84)
+- M18 ok [blocking] live_formulas: every forecast and valuation cell is a live formula
+- M19 ok [major] sanity: WACC 10.2%, g 3.7%, TV 72% of EV
+- M20 ok [major] scenarios: base / bull / bear behind the scenario switch
+- M21 ok [blocking] errors: no error cells
+- M22 n/a [blocking] deck_ties: no deck given
+- M23 ok [blocking] units: enterprise value and revenue are on one scale
+- M24 ok [blocking] bridge_ties: debt and cash tie to the statements
+- M25 ok [blocking] shares_sourced: 210.0m, Given by the user, sourced: Q3 FY27 10-Q (filed 2026-11-25): (Inputs!B41)
+- M26 ok [blocking] terminal_reconcile: Gordon implies 9.6x against 16.0x (40% apart)
+- M27 ok [blocking] exit_peers: 10 peers named (Inputs!B61)
+- M28 ok [blocking] rf_consistent: risk-free 5.01% on every tab (Inputs!B54)
+- M29 ok [blocking] research_sourced: every headline assumption carries a source on the research tab
+- M30 ok [blocking] own_gates: no open release-gate block
+- M31 ok [blocking] history_tie: D&A and capex tie to the historical base
+- M32 ok [blocking] gap_explained: the gap to the market has a written, quantified reason
+- M33 ok [blocking] spread_filled: the spread carries revenue, operating profit, D&A, capex and working capital
+- M34 ok [blocking] market_driven: revenue is built from sourced business drivers (Inputs!B19)
+- M35 ok [blocking] stale_data: last actual FY2026, valuation date 2026-12-09
+- M36 ok [major] structure: the tab structure covers summary, inputs, history, DCF, reverse DCF, comps and the weighted triangulation
+- M37 ok [major] primary_method: the summary names the primary method and why
+- M38 FAIL [major] football_complete: the football field lacks precedents
+- M40 REVIEW [major] reference_depth: Spread (historicals) lacks inventory, debt; Historicals (historicals) lacks inventory, debt
+- M41 ok [blocking] real_rates: terminal WACC 10.2% is 8.2% real against inflation 1.9%; terminal growth is 1.8% real

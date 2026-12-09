@@ -1,0 +1,15 @@
+{
+ "model": "claude-sonnet-5-5",
+ "workbook": {
+  "persona": "md",
+  "target": "workbook",
+  "status": "not_run",
+  "verdict": null,
+  "overall": null,
+  "scores": {},
+  "issues": [],
+  "research_requests": [],
+  "headline": "",
+  "error": "HTTP 0: connection problem (timed out: only keep-alives for 120 s)"
+ }
+}
