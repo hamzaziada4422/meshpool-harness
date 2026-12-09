@@ -524,8 +524,48 @@ def excel_audit(path: str, style: str | None = None, strict: bool = True) -> tup
     if strict:
         args.append("--strict")
     with _Copy(path) as c:
+        errs = _formula_errors(c.files[0])
         t, rc = _run(MODELAUDIT, [c.files[0], *args])
+    if errs:
+        return errs + "\n\n" + t, True
     return _result(t, rc)
+
+
+def _formula_errors(xlsx: str) -> str:
+    """Recalculate a scratch copy and name every error cell. A workbook with #NAME?, #REF! or #VALUE! is not deliverable;
+    the usual cause of #NAME? is a defined name the formulas use that the workbook does not define (listed)."""
+    try:
+        out = _recalc(xlsx)
+        i = out.find("{")
+        info = json.loads(out[i:out.rfind("}") + 1]) if i >= 0 else {}
+    except Exception:  # noqa: BLE001
+        return ""
+    summ = info.get("error_summary") or {}
+    if not summ:
+        return ""
+    lines = [f"FORMULA ERRORS after recalculation: {info.get('total_errors', 0)}. The workbook is NOT deliverable until this is 0."]
+    for kind, d in summ.items():
+        lines.append(f"  {kind} x{d.get('count')}: " + ", ".join(d.get("locations", [])[:6]))
+    if "#NAME?" in summ:
+        try:
+            import re
+
+            import openpyxl
+            wb = openpyxl.load_workbook(xlsx)
+            have = {k.lower() for k in wb.defined_names.keys()}
+            used = set()
+            for ws in wb:
+                for row in ws.iter_rows():
+                    for c in row:
+                        if isinstance(c.value, str) and c.value.startswith("="):
+                            used |= set(re.findall(r"(?<![A-Za-z0-9_!$'.])([A-Za-z_][A-Za-z0-9_]{3,})(?![A-Za-z0-9_(!'])", re.sub(r'"[^"]*"', "", c.value)))
+            missing = sorted(u for u in used if u.lower() not in have and not re.fullmatch(r"[A-Za-z]{1,3}\d+", u))
+            if missing:
+                lines.append("  Names used in formulas but not defined in the workbook: " + ", ".join(missing[:25])
+                             + ". Define them (Assumptions cells) or point the formulas at the cells.")
+        except Exception as e:  # noqa: BLE001
+            lines.append(f"  (could not list the undefined names: {e})")
+    return "\n".join(lines)
 
 
 def excel_build(kind: str, inputs: str, output: str) -> tuple[str, bool]:

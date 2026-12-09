@@ -53,3 +53,7 @@ EV, equity value (EV - net debt - minorities - preferred) and value per share; t
 value; sensitivity tables (WACC x g; WACC x exit multiple; the scenario summary for drivers). Every input lives on
 the Inputs tab with its source and rationale (skill `finance-assumption-book`). When the DCF is one of several
 methods, choose and weight them with skill `finance-valuation-method-selection`.
+
+## Before you deliver any workbook
+
+Whoever built it (excel_build or your own script), run `excel_audit` on the final file. It recalculates and names every error cell. If it reports FORMULA ERRORS (#NAME?, #REF!, #VALUE!), fix those first: a #NAME? usually means a name the formulas use was never defined. Do not hand over a workbook with errors, and do not spend your last steps polishing before this passes. Then state the base, bull and bear value per share and the current price from the recalculated file.

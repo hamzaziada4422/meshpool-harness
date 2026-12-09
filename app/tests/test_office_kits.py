@@ -385,3 +385,16 @@ def test_deck_search_without_a_match_says_how_to_search(monkeypatch):
     monkeypatch.setattr(KT, "_run", lambda *a, **k: ("(no output)", 0))
     text, failed = KT.deck_search("revenue growth")
     assert not failed and "category" in text
+
+
+@needs_packages
+def test_excel_audit_names_formula_errors_and_missing_names(tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet"
+    ws["A1"] = 10
+    ws["B1"] = "=A1*growth_base"                      # growth_base is never defined
+    wb.save(tmp_path / "bad.xlsx")
+    text, failed = KT.excel_audit(str(tmp_path / "bad.xlsx"))
+    assert failed and "FORMULA ERRORS" in text and "#NAME?" in text and "growth_base" in text and "NOT deliverable" in text
