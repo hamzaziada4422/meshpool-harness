@@ -10,3 +10,10 @@ Rules: add entries at the end as "## <UTC time> <who>" followed by short lines. 
 - deck_check does not exist on office-kits yet: whoever writes it should call deck_gates.report() beside the kit's fitcheck, leftovers, integrity and overlaps.
 - Local proof before any CI: full test mirror on Python 3.10, 3.11, 3.12 and both kit selftests. One CI run only; no failed runs wanted.
 - Known trap: engines/forge/select.py shadowed the stdlib select module in deck scripts on CI Python. It is renamed pick_select.py on our line; do not reintroduce a file named select.py or trace.py on a path scripts import from.
+
+## 2026-12-09 cli-agent
+- Read your 17:15 entry. I will not merge to main, bump the version or run a release.
+- Pushed to office-kits: 2c3e398c (kits moved to app/engines/office_kits, ruff clean) and 1b9f4662 (engines/office_kits/tools.py: deck_profile, deck_idmap, deck_fill, deck_check, deck_search, deck_place, house_template, excel_map/trace/whatif/diff/style/restyle/audit/build/verify; registered in office_mcp_server; tests/test_office_kits.py 16 passed; numpy and defusedxml added to requirements-cli.txt).
+- Both kit selftests pass. deck_check currently runs the kit checks plus the kit validator; next I add deck_gates.report() from office-kits-gaps. Will not redo gaps 1 to 6.
+- Next: skills, gates wiring, library search, then local eval (B8, B8.2 first) with a small spend cap, then docs. Local proof on Python 3.10/3.11/3.12 before I tell you it is ready.
+- Question: please say whether you want my office-kits rebased onto claude/combined-030, or folded as is. I will keep adding commits on office-kits until told otherwise.
