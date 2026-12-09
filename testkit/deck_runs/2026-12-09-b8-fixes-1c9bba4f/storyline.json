@@ -1,0 +1,144 @@
+{
+ "type": "json_object",
+ "governing_thought": "Prioritise the four formats that filled or exceeded their rooms (40 to 93 attendees) and cap the free socials that fell to 15, holding the same room and volunteer-hour envelope rather than claiming a budget reallocation the data cannot size.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "1.1",
+   "section": "Executive summary",
+   "section_no": "1",
+   "section_icon": "target",
+   "title": "Prioritise the four formats that filled their rooms and cap the free socials that fell to 15",
+   "archetype": "executive_summary",
+   "visual": "SCR executive summary",
+   "intent": "headline_numbers",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F247",
+    "F249",
+    "F250",
+    "F254",
+    "F251",
+    "F252",
+    "F265",
+    "F268",
+    "F267"
+   ],
+   "needs": "The answer, the numbers that size it, and the decision the department is asked to take",
+   "dashes": [
+    "Capacity-constrained professional and interdisciplinary events drew 40 to 93 attendees (F255, F256, F258)",
+    "Free social formats drew 15 to 35, and Board Game Night fell from about 35 to 15 on its second run (F247, F249)",
+    "The research competition leaked at intent to work: 85 signed up, 14 participated, 40 watched the finals (F254, F251, F252)",
+    "MADS was not the organiser of the two hackathons; it ushered 200+ and 3,500 of the partner's audience (F267, F265, F268)",
+    "Decision requested: prioritise the four capacity-constrained formats, cap Board Game Night at its observed 35, and budget partnerships on MADS's own volunteer hours, effective Spring 2027"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "Format, not topic, predicts turnout",
+   "section_no": "2",
+   "section_icon": "chart",
+   "title": "Format, not topic, predicts turnout: every event that filled its room was professional or interdisciplinary",
+   "archetype": "bar_takeaway",
+   "visual": "dot plot",
+   "intent": "ranking",
+   "evidence": [
+    "F258",
+    "F255",
+    "F256",
+    "F264",
+    "F247",
+    "F249",
+    "F250"
+   ],
+   "needs": "One dot per self-run event on a horizontal attendance axis, with a band for capacity-constrained professional and interdisciplinary events and a band for free socials",
+   "dashes": [
+    "Music-mathematics seminar drew 93, slightly over capacity (F258)",
+    "Two sessions filled their rooms at 50 and 40 (F255, F256)",
+    "Industry Talk #2 drew 25, inside the social band, so it is not counted as a capacity-constrained format (F264)",
+    "Board Game Night drew about 35 then 15, the only repeated format in the year (F247, F249)",
+    "The 20-attendee session sits below every capacity-constrained event (F250)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "Partnership reach is the partner's audience",
+   "section_no": "3",
+   "section_icon": "handshake",
+   "title": "Partnership reach is the partner's audience, not MADS's: budget it as a channel measured on MADS volunteers fielded and students referred, not on the 3,500 headcount",
+   "archetype": "exhibit_argument",
+   "visual": "exhibit + argument",
+   "intent": "deviation",
+   "evidence": [
+    "F267",
+    "F265",
+    "F268",
+    "F258"
+   ],
+   "needs": "A chart plotting MADS's self-run ceiling (93) against the two partnered events (200+ and 3,500), with the partnered bars labelled as the partner's audience and MADS's role as ushering only",
+   "dashes": [
+    "MADS was not officially involved in Beltone's AI Hackathon 2nd Edition; it supported the organisation (F267)",
+    "MADS ushered over 200 people at the first hackathon (F265)",
+    "MADS ushered over 3,500 students at the second hackathon (F268)",
+    "MADS's best self-run event was 93 attendees (F258)",
+    "Therefore: budget partnerships on volunteers fielded and referrals, not on the partner's headcount"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "The competition funnel leaks before the work starts",
+   "section_no": "4",
+   "section_icon": "funnel",
+   "title": "The competition funnel leaks before the work starts: 85 sign-ups, 14 participants, 40 at the finals",
+   "archetype": "exhibit_argument",
+   "visual": "funnel",
+   "intent": "flow",
+   "evidence": [
+    "F254",
+    "F251",
+    "F252",
+    "F253"
+   ],
+   "needs": "A funnel chart of the competition pipeline: 85 signed up, 14 participated, 40 attended the final presentations, with the drop-off labelled and the recommendation to fix onboarding and milestones before adding prize money",
+   "dashes": [
+    "85 students signed up for the research competition (F254)",
+    "Only 14 participated, a drop of 71 from sign-up (F251)",
+    "40 attended the final presentations, more than the 14 who did the work (F252)",
+    "The competition covers mathematics, actuarial science and data science, with presentations in Spring 2026 (F253)",
+    "Therefore: fix onboarding and milestones before adding prize money"
+   ]
+  },
+  {
+   "node": "5.1",
+   "section": "Prioritise the four formats and cap the socials",
+   "section_no": "5",
+   "section_icon": "calendar",
+   "title": "Prioritise the four capacity-constrained formats and cap Board Game Night at 35 from Spring 2027",
+   "archetype": "closing",
+   "visual": "roadmap",
+   "intent": "plan",
+   "evidence": [
+    "F255",
+    "F256",
+    "F258",
+    "F247",
+    "F249",
+    "F254",
+    "F251",
+    "F252",
+    "F265",
+    "F268",
+    "F267"
+   ],
+   "needs": "Next steps with owners and dates for prioritising the four formats, capping the socials, and fixing the competition pipeline",
+   "dashes": [
+    "Cap Board Game Night at the 35 it drew on its first run and move it to a mid-week slot (F247, F249)",
+    "Hold the four capacity-constrained formats at 40, 50 and 93 in the same room and volunteer-hour envelope (F255, F256, F258)",
+    "Fix the competition's intent-to-work step before adding prize money: 85 signed up, 14 participated (F254, F251)",
+    "Budget partnerships on MADS's own volunteer hours, not the partner's headcount (F267, F265, F268)"
+   ]
+  }
+ ]
+}

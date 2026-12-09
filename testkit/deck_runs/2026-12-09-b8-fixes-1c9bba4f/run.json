@@ -1,0 +1,27 @@
+{
+ "harness_version": "0.0.29",
+ "files": [
+  "AUC MBA Lecture#4 MVP Specs, Product Roadmap and Branding - Refreshed.pptx",
+  "Report 1.docx"
+ ],
+ "ok": true,
+ "answer": "Built deck.pptx: 8 slides, for the DEVELOPING AN ENTREPRENEURIAL MINDSET look (see the checks on the file below), checked after rendering. Checks that did not fully pass: nothing overlaps or runs off the page; the titles tell the story; every number has a source; slides vary in form; blocks line up and fill the page (6 items; the details are in qa.json next to the deck). Checked in the file: the template's layouts are in the file, the cover is on its cover layout, the closing slide is on its closing layout. Open in the file (12): slide 3: about half of the page body is empty: fill it with the exhibit it is meant to hold or resize the other content to use the space; slide 4: the texts 'The music-mathematics sem' and '01' overlap: move one clear of the other; slide 5: the texts '93' and 'Best self-run event, slig' overlap: move one clear of the other; slide 6: the texts '16%' and 'Sign-ups who presented wo' overlap: move one clear of the other; slide 6: figures 16% are in no fact and the page shows no arithmetic: use the fact's own value, or compute it in the script from fact values and show the sum in the Source line; slide 3: an icon repeats one used on page 2: no icon twice on a slide or on neighbouring slides; slide 4: the points 'Attendance at MADS self-run ev' and 'Source: MADS 2026 event attend' say the same thing twice: state the figure once and use the other point for a different fact; slide 4: an icon repeats one used on page 3: no icon twice on a slide or on neighbouring slides; and 4 more. Storyboard: 2 review rounds before any slide was written, not signed off; research answered 3 of 14 reviewer questions with 40 sourced facts. Review panel after 2 rounds: Senior partner 5.1/10: revise, top issue: The governing thought and the closing ask are not quantified. Slide 1 says 'Fund the four formats that filled their rooms and cap Board Game Night at 35', slide (Slides 1, 2 and 6); MD 5.1/10: revise, top issue: Slide 1 says 'cap Board Game Night at 35' while its own body says 'The industry talk drew 25' and 'the free socials drew 35 and 15'; slide 2's title says 'cap t (slide 1 vs slide 2, titles). Not signed off: 18 open issues (6 blocking), among them Slides 1, 2 and 6: The governing thought and the closing ask are not quantified. Slide 1 says 'Fund the four formats that filled their rooms and cap Board Game Night at 35', slide 2 repeats it, and slide 6 asks to 'Keep the four formats'. Nowhere does the deck say how much budget is reallocated or what the expected attendance lift is. The MD already sent this back twice for exactly this; Slide 4: The page asserts 'Partnership reach is the partner's audience, not MADS's audience' but gives no number for MADS's own contribution. There is no figure for volunteers fielded or students referred, so the reader cannot act on 'budget partnerships as a channel'; slide 1 vs slide 2, titles: Slide 1 says 'cap Board Game Night at 35' while its own body says 'The industry talk drew 25' and 'the free socials drew 35 and 15'; slide 2's title says 'cap the free socials that fell to 15'. The two titles give the cap as 35 and as 15 \u2014 one page says cap at the first run (35), the other appears to say cap at the 15 that failed. A reader cannot tell what the department is being asked to budget; Slide 5: The funnel shows three labels ('Signed up', 'Presented work', 'Attended the finals') but never draws the drop-off or sizes it as a stage-by-stage funnel. The reader sees six bullets under 'Where the 85 sign-ups go' with no numbers next to them, and the leak 'between signing up and starting the work' is asserted, not shown, since there is no 'started work' bar. The rest are in qa.json. Not ready to send: 1 slide not ready: slide 5 (a figure on the page has no source).",
+ "artifacts": [
+  "~/mh-deckbench-ab/runs/2026-12-09-b8-fixes-1c9bba4f/out/work/deck.pptx"
+ ],
+ "mode": null,
+ "reason": null,
+ "keys": [
+  "answer",
+  "artifacts",
+  "evidence",
+  "ok",
+  "quality",
+  "reason",
+  "turns"
+ ],
+ "seconds": 609,
+ "spend_usd": 0.0778,
+ "calls": 44,
+ "cost_reported_usd": 0.0778
+}
