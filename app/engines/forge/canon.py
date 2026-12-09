@@ -7,12 +7,14 @@ from __future__ import annotations
 import json
 import re
 
-ASK = ("You reconcile a research file. Group the facts that state the SAME quantity (same entity, measure, unit, period) when they give "
-       "different values or the quantity appears more than once. For each group pick the ONE value to use, preferring the primary source "
-       "(agency, filing, issuer) and the latest period, and list the other values as rejected. Also name the deck's currency (one) from the "
-       "facts and request: figures in another currency must be converted, with the rate and date stated. Skip quantities that appear once. "
+ASK = ("You are the analyst who decides which number to trust. The research file holds facts, often from different sources, that state "
+       "the same quantity (same entity, measure, unit, period) with different values, or the quantity more than once. For each such "
+       "quantity weigh the 2-3 candidate sources like a careful analyst: primary over secondary (agency, filing, issuer, the study itself "
+       "over a news site, aggregator or wiki), the latest period, the definition that matches how the deck uses it. Pick ONE value, say in "
+       "one line why that source is the most reliable, and list the others as rejected. Name the deck's currency (one) from the facts "
+       "and request; figures in another currency must be converted, with the rate and date stated. Skip quantities that appear once. "
        'ONLY JSON: {"currency":"EUR","quantities":[{"key":"ocean_share_pct","label":"share of Earth\'s water held by the oceans","unit":"%",'
-       '"value":"96.5","from":"F12","rejected":["96.6","97"]}]}')
+       '"value":"96.5","from":"F12","why":"USGS states it; the others round or cite blogs","rejected":["96.6","97"]}]}')
 
 
 def build(chat, facts: list[dict], max_facts: int = 120) -> dict:
@@ -31,7 +33,7 @@ def build(chat, facts: list[dict], max_facts: int = 120) -> dict:
 def block(canon: dict) -> str:
     if not canon or not (canon.get("quantities") or canon.get("currency")):
         return ""
-    rows = [f"- {q['label'] if q.get('label') else q['key']}: {q['value']} {q.get('unit', '')} (from {q.get('from', '?')})"
+    rows = [f"- {q['label'] if q.get('label') else q['key']}: {q['value']} {q.get('unit', '')} (from {q.get('from', '?')}: {q.get('why', 'the most reliable source')})"
             for q in canon.get("quantities") or []]
     cur = f"\nDECK CURRENCY: {canon['currency']}. Show every money figure in it; a conversion states the rate and its date." if canon.get("currency") else ""
     return ("CANONICAL FIGURES (one value per quantity; use exactly these, never a different value for the same quantity):\n"
