@@ -53,10 +53,10 @@ INSTR = """(function(){const M=window.__m={frames:[]};let last=performance.now()
 COUNTS = """(function(){const q=s=>document.querySelectorAll(s).length;const c=document.querySelector('#conv');
 return JSON.stringify({nodes:document.getElementsByTagName('*').length,imgs:q('img'),iframes:q('iframe'),canvas:q('canvas'),
 tools:q('details.tool'),msgs:q('.msg-ai,.msg-user'),convH:c?c.scrollHeight:0,heapless:1})})()"""
-SCROLL = """(async function(){const c=document.querySelector('#conv');window.__m.frames=[];const H=c.scrollHeight;
+SCROLL = """(async function(){window.__res=null;const c=document.querySelector('#conv');window.__m.frames=[];const H=c.scrollHeight;
 for(let y=H;y>0;y-=120){c.scrollTop=y;await new Promise(r=>requestAnimationFrame(r))}
 for(let y=0;y<H;y+=120){c.scrollTop=y;await new Promise(r=>requestAnimationFrame(r))}
-const f=window.__m.frames.slice(1).sort((a,b)=>a-b);return JSON.stringify({frames:f.length,worst:Math.round(f[f.length-1]||0),p95:Math.round(f[Math.floor(f.length*.95)]||0),over50:f.filter(d=>d>50).length})})()"""
+const f=window.__m.frames.slice(1).sort((a,b)=>a-b);window.__res=JSON.stringify({frames:f.length,worst:Math.round(f[f.length-1]||0),p95:Math.round(f[Math.floor(f.length*.95)]||0),over50:f.filter(d=>d>50).length})})(); 1"""
 
 
 def footprint():
@@ -77,8 +77,13 @@ def run(w):
         w.evaluate_js(f"openThread({json.dumps(sid)})")
         time.sleep(12)
         print("opened", json.dumps({"mb": footprint(), **json.loads(w.evaluate_js(COUNTS))}), flush=True)
-        r = w.evaluate_js(SCROLL)
-        time.sleep(3)
+        w.evaluate_js(SCROLL)
+        r = None
+        for _ in range(120):
+            time.sleep(1)
+            r = w.evaluate_js("window.__res")
+            if r:
+                break
         print("scrolled", r, json.dumps({"mb": footprint(), **json.loads(w.evaluate_js(COUNTS))}), flush=True)
     finally:
         w.destroy()
