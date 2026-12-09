@@ -1,0 +1,506 @@
+[
+ {
+  "node": "0",
+  "section": "Cover",
+  "section_no": "0",
+  "section_icon": "cover",
+  "title": "Partner-led events top the portfolio, but the 40-50 band mixes formats, so test external draw in 2027",
+  "archetype": "cover",
+  "visual": "cover",
+  "intent": "headline_numbers",
+  "evidence": [
+   "F6",
+   "F7",
+   "F9",
+   "F10",
+   "F12",
+   "F13",
+   "F14",
+   "F15",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "Cover with title, subtitle and date December 2026",
+  "dashes": [
+   "Finomics 200+ and Mathematics of Music 93 top the year, both partner-hosted (F6, F7)",
+   "The 40-50 band mixes partner-hosted (Alumni Dinner 50, SOA final 40) and MADS-run (Curve Stitching 50, GAP 40, Orientation 40) (F11, F12, F13, F14, F15)",
+   "Bottom four events, all MADS-run socials, drew 15-35 (F16, F17, F18, F19)"
+  ],
+  "_viz": {
+   "intent": "headline_numbers",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "cover",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "cover",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "1",
+  "section": "The answer and the three decisions asked for today",
+  "section_no": "1",
+  "section_icon": "summary",
+  "title": "Run a pre-registered 2027 test of partner-led formats, cap repeat socials at one edition and fund larger rooms",
+  "archetype": "executive_summary",
+  "visual": "executive summary",
+  "intent": "argument",
+  "evidence": [
+   "F6",
+   "F7",
+   "F9",
+   "F10",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F15",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "Executive summary with the answer and the three decisions, one evidence line under each",
+  "dashes": [
+   "Decision 1: approve a partner-led event programme for 2027; above 50 attendees every event had an outside partner or speaker (F6, F7, F9, F10, F12)",
+   "Decision 2: cap repeat socials at one edition; Board Game Night fell from 35 to 15 between editions (F16, F19)",
+   "Decision 3: fund larger rooms for Curve Stitching (50) and GAP (40), both full at room cap (F11, F14)"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "summary",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "executive_summary",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ },
+ {
+  "node": "2",
+  "section": "The pattern: partner-led events draw the crowds, MADS-run socials do not",
+  "section_no": "2",
+  "section_icon": "pattern",
+  "title": "Partner- or speaker-led events top the portfolio, but the 40-50 band mixes MADS-run and partner-hosted events",
+  "archetype": "grid",
+  "visual": "one big chart across the page",
+  "intent": "ranking",
+  "evidence": [
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F10",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F15",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "One ranked bar chart of all 14 recorded events, colour-coded partner/speaker-led against MADS-run, with the 40-50 mixed band marked",
+  "dashes": [
+   "Finomics 200+ (F6), Mathematics of Music 93 (F7), Research Competition sign-ups 85 (F8), Industry Talk #2 70 (F9), Industry Talk #1 60 (F10)",
+   "Curve Stitching 50 (F11), Alumni Dinner 50 (F12), Actuarial Case Competition finals 40 (F13), GAP 40 (F14), Orientation 40 (F15)",
+   "Board Game Night #1 35 (F16), CineMADS 25 (F17), Study Cafe 20 (F18), Board Game Night #2 15 (F19)",
+   "The 40-50 band mixes partner-hosted (Alumni Dinner 50, SOA final 40) and MADS-run (Curve Stitching 50, GAP 40, Orientation 40), so external draw is a hypothesis to test, not a proven driver"
+  ],
+  "_viz": {
+   "intent": "ranking",
+   "intent_from": "storyline",
+   "form": "chart_full",
+   "pattern": "chart:full-width",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "one big chart across the page",
+   "confidence": 0.4,
+   "why": [
+    "ranking fits a bar (0.95), shown as one big chart across the page",
+    "hero page opens the section"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures"
+    },
+    {
+     "form": "chart_cards",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with the argument in cards",
+     "visual": "chart_cards/bar",
+     "pattern": "chart+cards",
+     "arch": "exhibit_argument",
+     "why": "ranking fits a bar (0.95), shown as chart with an argument in cards"
+    }
+   ]
+  },
+  "chart_kind": "bar",
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "chart"
+   ]
+  }
+ },
+ {
+  "node": "3",
+  "section": "The pattern: partner-led events draw the crowds, MADS-run socials do not",
+  "section_no": "2",
+  "section_icon": "pattern",
+  "title": "Partner-hosted events (n=5, Finomics 200+ a floor) average at least 96 attendees against 24 for MADS-run socials (n=4)",
+  "archetype": "bar_takeaway",
+  "visual": "chart with its takeaway beside it",
+  "intent": "ranking",
+  "evidence": [
+   "F6",
+   "F7",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "Three big numbers comparing average attendance by collaboration type, with the Board Game Night drop as a call-out",
+  "dashes": [
+   "Partner-hosted average at least 96 on the four with data: Finomics 200+, Mathematics of Music 93, Alumni Dinner 50, Actuarial Case Competition 40 (F6, F7, F12, F13)",
+   "MADS-run workshops average 45: Curve Stitching 50 and GAP 40, both full at room cap (F11, F14)",
+   "MADS-run socials average 24: Board Game Night #1 35, CineMADS 25, Study Cafe 20, Board Game Night #2 15 (F16, F17, F18, F19)",
+   "Board Game Night fell from 35 to 15 between editions, a drop of 20 or 57%, a signal to monitor rather than a proven format failure (F16, F19)"
+  ],
+  "_viz": {
+   "intent": "ranking",
+   "intent_from": "storyline",
+   "form": "chart_panel",
+   "pattern": "chart:2/3+panel",
+   "kind": "bar",
+   "annotations": [
+    "highlight",
+    "deltas"
+   ],
+   "layout": null,
+   "label": "chart with its takeaway beside it",
+   "confidence": 0.7,
+   "why": [
+    "ranking fits a bar (0.95), shown as chart with its takeaway beside it"
+   ],
+   "alternatives": [
+    {
+     "form": "chart_numbers",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with big figures beside it",
+     "visual": "chart_numbers/bar",
+     "pattern": "chart+big-numbers",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as chart with 2-3 big figures (the storyline's own choice)"
+    },
+    {
+     "form": "chart_stack",
+     "kind": "bar",
+     "annotations": [
+      "highlight",
+      "deltas"
+     ],
+     "label": "Bar chart with figures and a so-what box",
+     "visual": "chart_stack/bar",
+     "pattern": "chart+stack",
+     "arch": "grid",
+     "why": "ranking fits a bar (0.95), shown as chart with figures and a so-what card (the storyline's own choice)"
+    }
+   ]
+  },
+  "chart_kind": "bar"
+ },
+ {
+  "node": "4",
+  "section": "The pattern: partner-led events draw the crowds, MADS-run socials do not",
+  "section_no": "2",
+  "section_icon": "pattern",
+  "title": "Curve Stitching (50) and GAP (40) were full at room cap, so recorded attendance is a floor",
+  "archetype": "argument_only",
+  "visual": "argument in words",
+  "intent": "argument",
+  "evidence": [
+   "F11",
+   "F14",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "Exhibit comparing capped workshops against uncapped socials, with the argument for larger rooms",
+  "dashes": [
+   "Curve Stitching Workshop drew 50 against a room cap of 50 (F11)",
+   "GAP Workshop drew 40 against a room cap of 40 (F14)",
+   "MADS-run socials were uncapped and drew 35, 25, 20 and 15 (F16, F17, F18, F19)",
+   "MADS-run workshops average 45 against 24 for MADS-run socials, so the workshop format is not the weak one"
+  ],
+  "_viz": {
+   "intent": "argument",
+   "intent_from": "storyline",
+   "form": "text_points",
+   "pattern": "text:points",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "argument in words",
+   "confidence": 0.7,
+   "why": [
+    "argument fits argument in words (0.70)"
+   ],
+   "alternatives": [
+    {
+     "form": "twocol",
+     "kind": null,
+     "annotations": [],
+     "label": "Two columns of words",
+     "visual": "twocol",
+     "pattern": "text:two-column",
+     "arch": "comparison",
+     "why": "argument fits two columns of words (0.50)"
+    },
+    {
+     "form": "icon_rows",
+     "kind": null,
+     "annotations": [],
+     "label": "Rows of issues with evidence",
+     "visual": "icon_rows",
+     "pattern": "rows:icons",
+     "arch": "challenge_matrix",
+     "why": "argument fits rows of issues with evidence (0.45)"
+    }
+   ]
+  }
+ },
+ {
+  "node": "5",
+  "section": "The pattern: partner-led events draw the crowds, MADS-run socials do not",
+  "section_no": "2",
+  "section_icon": "pattern",
+  "title": "Of 14 events with recorded attendance, 12 were internal newsletter only; the 2 external-coverage events were partner-hosted",
+  "archetype": "grid",
+  "visual": "from-to rows with the size of the shift",
+  "intent": "from_to",
+  "evidence": [
+   "F6",
+   "F7",
+   "F8",
+   "F9",
+   "F10",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F15",
+   "F16",
+   "F17",
+   "F18",
+   "F19"
+  ],
+  "needs": "From-to rows showing the media gap and the shift to external coverage as a condition of partner support",
+  "dashes": [
+   "12 of 14 events with recorded attendance had internal newsletter coverage only (F6-F19)",
+   "External coverage appeared only at the Actuarial Case Competition finals, hosted with the SOA (F13)",
+   "The SOA Regional Symposium and Beltone AI Hackathon also had external coverage, both partner-run with MADS supporting (F20)",
+   "Attendance was not recorded for the SOA Regional Symposium and Beltone AI Hackathon, so their reach cannot be sized (F20)"
+  ],
+  "_viz": {
+   "intent": "from_to",
+   "intent_from": "storyline",
+   "form": "shift",
+   "pattern": "shift:from-to",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "from-to rows with the size of the shift",
+   "confidence": 0.7,
+   "why": [
+    "from_to fits from-to rows with the size of the shift (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "table_panel",
+     "kind": null,
+     "annotations": [],
+     "label": "Table with one row in focus",
+     "visual": "table_panel",
+     "pattern": "table:panel",
+     "arch": "table_focus",
+     "why": "from_to fits table with one row in focus (0.30)"
+    },
+    {
+     "form": "layout:comparison",
+     "kind": null,
+     "annotations": [],
+     "label": "Side-by-side comparison",
+     "visual": "layout:comparison",
+     "pattern": "layout:comparison",
+     "arch": "layout",
+     "why": "from_to fits built-in layout (comparison) (0.40)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "main_side",
+   "parts": [
+    "shift",
+    "callout"
+   ]
+  }
+ },
+ {
+  "node": "6",
+  "section": "The plan: a 2027 test of partner-led formats with owners and dates",
+  "section_no": "3",
+  "section_icon": "plan",
+  "title": "Run a controlled 2027 test of partner-led formats, cap repeat socials and fund larger rooms",
+  "archetype": "grid",
+  "visual": "roadmap",
+  "intent": "plan",
+  "evidence": [
+   "F6",
+   "F7",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F16",
+   "F19",
+   "F20"
+  ],
+  "needs": "Roadmap with milestones, owners and dates for the 2027 test, the social cap and the room funding",
+  "dashes": [
+   "Q1 2027: President confirms two partner-hosted events for 2027, building on Finomics 200+ and Mathematics of Music 93 (F6, F7)",
+   "Q1 2027: VP Events caps repeat socials at one edition, after Board Game Night fell from 35 to 15 (F16, F19)",
+   "Q2 2027: Treasurer funds larger rooms for Curve Stitching and GAP, both full at cap at 50 and 40 (F11, F14)",
+   "Q2 2027: President makes attendance reporting and external coverage a condition of partner support, after 12 of 14 events stayed internal (F6-F19)",
+   "Q2 2027: VP Events collects attendance for the SOA Regional Symposium and Beltone AI Hackathon, both unrecorded (F20)"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": "roadmap",
+   "pattern": "timeline:roadmap",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "roadmap",
+   "confidence": 0.7,
+   "why": [
+    "plan fits roadmap (0.90) (the storyline's own choice)"
+   ],
+   "alternatives": [
+    {
+     "form": "gantt",
+     "kind": null,
+     "annotations": [],
+     "label": "Gantt",
+     "visual": "gantt",
+     "pattern": "diagram:gantt",
+     "arch": "gantt",
+     "why": "plan fits gantt (0.75)"
+    },
+    {
+     "form": "process",
+     "kind": null,
+     "annotations": [],
+     "label": "Process steps",
+     "visual": "process",
+     "pattern": "process:steps",
+     "arch": "grid",
+     "why": "plan fits process steps (0.50) (the storyline's own choice)"
+    }
+   ]
+  },
+  "grid": {
+   "layout": "full",
+   "parts": [
+    "timeline"
+   ]
+  }
+ },
+ {
+  "node": "7",
+  "section": "The plan: a 2027 test of partner-led formats with owners and dates",
+  "section_no": "3",
+  "section_icon": "plan",
+  "title": "Approve the 2027 partner-led test, the social cap and the room funding today",
+  "archetype": "closing",
+  "visual": "closing",
+  "intent": "plan",
+  "evidence": [
+   "F6",
+   "F7",
+   "F11",
+   "F12",
+   "F13",
+   "F14",
+   "F16",
+   "F19",
+   "F20"
+  ],
+  "needs": "Closing slide with the motion, owners, timing and conditions",
+  "dashes": [
+   "Approve the partner-led event programme for 2027, with the 40-50 band run as a controlled test (F6, F7, F12, F13)",
+   "Cap repeat socials at one edition, after Board Game Night fell from 35 to 15 (F16, F19)",
+   "Fund larger rooms for Curve Stitching and GAP, both full at cap at 50 and 40 (F11, F14)",
+   "Make attendance reporting and external coverage a condition of partner support, after 12 of 14 events stayed internal (F6-F19)",
+   "Collect attendance for the SOA Regional Symposium and Beltone AI Hackathon, both unrecorded (F20)"
+  ],
+  "_viz": {
+   "intent": "plan",
+   "intent_from": "storyline",
+   "form": null,
+   "pattern": "closing",
+   "kind": null,
+   "annotations": [],
+   "layout": null,
+   "label": "closing",
+   "confidence": 1.0,
+   "why": [
+    "fixed page"
+   ],
+   "alternatives": []
+  }
+ }
+]

@@ -723,7 +723,7 @@ def empty_pages(pptx: Path) -> list[int]:
                 body += len(sh.text_frame.text.split())
             elif sh.shape_type == 6:
                 body += 10
-        if body < 12 and not re.search(r"(?i)closing|thank|contact", sl.slide_layout.name or ""):
+        if body < 12 and not re.search(r"(?i)closing|thank|contact|disclaimer", sl.slide_layout.name or ""):
             out.append(i)
     return out
 

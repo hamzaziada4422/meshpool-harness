@@ -396,7 +396,7 @@ def kpi_cards(sl, x, y, w, items, h=1.15, gap=0.15):
            size=11, color=GREY, space=0)
 
 
-def badge(sl, x, y, d, text, fill=None, color=None, size=12):
+def badge(sl, x, y, d, text="", fill=None, color=None, size=12):
     """A round marker with a short glyph or initials (a step number, a company monogram when no logo file exists)."""
     s = sl.shapes.add_shape(MSO_SHAPE.OVAL, Inches(x), Inches(y), Inches(d), Inches(d))
     s.fill.solid(); s.fill.fore_color.rgb = fill or NAVY; s.line.fill.background(); s.shadow.inherit = False
