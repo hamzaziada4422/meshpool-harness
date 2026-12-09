@@ -1516,7 +1516,7 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
     jobs.append(("News", open_data.news, (kw, 5)))
     if few:
         jobs.append(("Scholarly", open_data.scholar, (kw, 3)))
-    if open_data.is_macro(question):
+    if open_data.is_macro(question) or open_data.wants_series(question):
         jobs.append(("Macro data", open_data.macro, (question, 4)))
     with ThreadPoolExecutor(len(jobs)) as ex:
         futs = [(name, ex.submit(_try, name, fn, *a)) for name, fn, a in jobs]
@@ -1728,6 +1728,21 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                     rows += search(q, 8, recency)
                 except WebError as e:
                     st.setdefault("errors", []).append(str(e)[:120])
+            from meshpool_harness import open_data
+            try:                                  # a macro sub-question: the World Bank and IMF series themselves, as cited sources
+                if open_data.wants_series(st["q"]) or open_data.is_macro(st["q"]):
+                    for r in open_data.macro(st["q"], 6):
+                        if r["url"] in st["seen"] or len(st["found"]) >= max_sources:
+                            continue
+                        st["seen"].add(r["url"])
+                        try:
+                            txt = open_data.render_series(r["url"])
+                        except (WebError, ValueError, KeyError, IndexError, TypeError):
+                            txt = ""
+                        if txt:
+                            st["found"].append({"url": r["url"], "title": r["title"], "passage": txt[:900], "date": "", "via": "data"})
+            except (WebError, ValueError, KeyError, IndexError, TypeError) as _e:
+                swallowed(_e, "web.deep.macro")
             urls, hosts = [], set()
             for r in rows:
                 u = r["url"]

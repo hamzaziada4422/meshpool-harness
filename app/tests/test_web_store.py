@@ -322,3 +322,69 @@ def test_deep_research_reads_the_right_pages_of_a_long_report(monkeypatch, tmp_p
                                                                 "text": "Chairman message page 1: we thank our people, customers and partners for the year."})
     out = W.deep_research("Edita revenue gross profit net profit income statement", budget_s=60)
     assert "21,400 million" in out and "1 of 1 sub-questions have an answering source" in out
+
+
+# ---- macro series for any country: the catalogues are searched ------------------------------------------------------
+WB_CAT = {"id": "x"}
+
+
+def _macro_fixture(monkeypatch):
+    from meshpool_harness import open_data as O
+    wb = [None, [{"id": "GC.DOD.TOTL.GD.ZS", "name": "Central government debt, total (% of GDP)", "sourceNote": "Debt is the entire stock of direct government fixed-term contractual obligations."},
+                 {"id": "NY.GDP.MKTP.KD.ZG", "name": "GDP growth (annual %)", "sourceNote": "Annual percentage growth rate of GDP."},
+                 {"id": "EG.ELC.ACCS.ZS", "name": "Access to electricity (% of population)", "sourceNote": "x"}]]
+    imf = {"indicators": {"GGXWDG_NGDP": {"label": "General government gross debt (Percent of GDP)", "description": "Gross debt"},
+                          "NGDP_RPCH": {"label": "Real GDP growth (Annual percent change)", "description": "growth"}}}
+    countries = [None, [{"id": "EGY", "name": "Egypt, Arab Rep.", "region": {"value": "Middle East"}},
+                        {"id": "NGA", "name": "Nigeria", "region": {"value": "Sub-Saharan Africa"}}]]
+    series_wb = [{}, [{"indicator": {"id": "GC.DOD.TOTL.GD.ZS", "value": "Central government debt, total (% of GDP)"},
+                       "country": {"value": "Egypt, Arab Rep."}, "date": "2023", "value": 91.6},
+                      {"indicator": {"id": "GC.DOD.TOTL.GD.ZS", "value": "Central government debt, total (% of GDP)"},
+                       "country": {"value": "Egypt, Arab Rep."}, "date": "2022", "value": 88.1}]]
+    series_imf = {"values": {"GGXWDG_NGDP": {"EGY": {"2023": 95.7, "2024": 90.9, "2027": 82.0}}}}
+
+    def get_text(url, timeout=12):
+        if "/indicator?" in url:
+            return json.dumps(wb)
+        if url.endswith("/indicators"):
+            return json.dumps(imf)
+        if "/country?" in url:
+            return json.dumps(countries)
+        if "/country/EGY/indicator/GC.DOD" in url:
+            return json.dumps(series_wb)
+        if "datamapper/api/v1/GGXWDG_NGDP/EGY" in url:
+            return json.dumps(series_imf)
+        raise W.WebError("unexpected " + url)
+    monkeypatch.setattr(O, "_get_text", get_text)
+    monkeypatch.setattr(O, "_CACHE", {})
+    return O
+
+
+import json  # noqa: E402
+
+
+def test_the_world_bank_and_imf_catalogues_are_searched_for_any_indicator(monkeypatch):
+    O = _macro_fixture(monkeypatch)
+    q = "What is Egypt's government debt as a share of GDP?"
+    assert O.wants_series(q) and not O.wants_series("what is the best pasta shape")
+    rows = O.macro_dynamic(q)
+    urls = [r["url"] for r in rows]
+    assert any("/country/EGY/indicator/GC.DOD.TOTL.GD.ZS" in u for u in urls)
+    assert any(u.endswith("/GGXWDG_NGDP/EGY") for u in urls)
+    assert not any("EG.ELC" in u for u in urls)                 # electricity is not about debt
+
+
+def test_series_are_rendered_with_their_source_and_the_imf_marks_projections(monkeypatch):
+    O = _macro_fixture(monkeypatch)
+    wb = O.render_series("https://api.worldbank.org/v2/country/EGY/indicator/GC.DOD.TOTL.GD.ZS?format=json&mrv=8")
+    assert "2023: 91.6" in wb and "World Bank" in wb
+    imf = O.render_series("https://www.imf.org/external/datamapper/api/v1/GGXWDG_NGDP/EGY")
+    assert "2027: 82.0" in imf and "projections" in imf and O.render_series("https://example.com/x") == ""
+
+
+def test_deep_research_cites_the_series_for_a_country_economy_question(monkeypatch):
+    _macro_fixture(monkeypatch)
+    monkeypatch.setattr(W, "search", lambda *a, **k: [])
+    out = W.deep_research("Egypt government debt share of GDP", budget_s=20)
+    assert "1 of 1 sub-questions have an answering source" in out or "2023: 91.6" in out
+    assert "api.worldbank.org" in out and "imf.org" in out
