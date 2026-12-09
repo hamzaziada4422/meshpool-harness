@@ -68,6 +68,11 @@ def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = Non
         return f"{script.name} did not finish in {timeout} s. Try a smaller scope (fewer slides or sheets).", 124
     out = (p.stdout or "") + (("\n" + p.stderr.strip()) if p.stderr and p.stderr.strip() else "")
     out = out.strip()
+    if "Traceback (most recent call last)" in out:             # a kit crashed on its input: one sentence, not a stack trace
+        last = [ln for ln in out.splitlines() if ln.strip()][-1].strip()
+        out = f"{script.name} could not process this input: {last}"
+        if p.returncode == 0:
+            return out, 1
     if len(out) > MAX_TEXT:
         out = out[:MAX_TEXT] + f"\n... ({len(out) - MAX_TEXT} more characters cut)"
     return out or "(no output)", p.returncode

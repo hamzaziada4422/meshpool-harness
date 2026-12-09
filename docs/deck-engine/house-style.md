@@ -57,3 +57,12 @@ McKinsey-style clarity method) and built into the engine. A rule lives in one of
 
 When the content is too thin to fill a slide (a roadmap of four one-line milestones), the renderer does not pad it:
 the slide fails P20 and the writer is asked for the missing substance (`build.fill_checks`).
+
+## Decks on the office-kit routes
+
+Two routes sit beside forge's renderer (`engines/office_kits`, tools `deck_*`, skills `deck-template-fill` and `deck-house-template`):
+
+- **A .pptx or .potx template is supplied (Path A).** The template is the source of truth for colours, fonts and layout; its slides are structured (`deck_structure`), filled by shape id (`deck_fill`) and checked (`deck_check`). Its theme, masters and layouts stay byte-identical, and none of its sample content survives.
+- **No template, a consulting or executive deck (Path B).** The neutral house template (`deck/house/house_neutral.pptx`, 19 archetypes) is rebranded with `house_template` (`rehue`, logo) and filled the same way.
+
+Where this route and forge disagree the stricter rule wins (see `docs/finance-engine/STANDARD.md` section 5): text is cut, never set below the template's size; every deck passes the kit's checks and `check_deck` and the deck gates; fit is measured with Selawik for Segoe UI.

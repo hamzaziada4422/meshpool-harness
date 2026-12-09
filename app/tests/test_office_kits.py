@@ -248,3 +248,53 @@ def test_office_skills_have_valid_front_matter(name):
     head = text.split("---")[1]
     meta = yaml.safe_load(head)                                  # a colon in a description made the app skip the skill
     assert meta["name"] == name and meta["description"].strip()
+
+
+def test_every_kit_tool_has_a_release_health_check():
+    """The release smoke (packaging/tool_health.py) fails any tool it has no check for."""
+    import re
+    src = (APP.parent / "packaging" / "tool_health.py").read_text(encoding="utf-8")
+    checked = set(re.findall(r"""h\.mcp\(S, ["']([A-Za-z0-9_]+)["']""", src))
+    missing = sorted(n for n in KT.TOOLS if n not in checked)
+    assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
+
+
+@needs_packages
+def test_segoe_ui_is_measured_with_selawik():
+    sys.path.insert(0, str(KITS / "deck" / "tools"))
+    try:
+        import deckkit
+        path, exact = deckkit.font_file("Segoe UI")
+        bold, _ = deckkit.font_file("Segoe UI", True)
+        assert exact and path.endswith("Selawik-Regular.ttf") and bold.endswith("Selawik-Bold.ttf")
+        assert deckkit.text_width_in("Revenue grew 12%", "Segoe UI", 12) > 0
+    finally:
+        sys.path.remove(str(KITS / "deck" / "tools"))
+
+
+def test_a_kit_crash_comes_back_as_one_sentence(tmp_path):
+    bad = tmp_path / "crash.py"
+    bad.write_text("raise ValueError('Colors must be aRGB hex values')")
+    text, rc = KT._run(bad, [])
+    assert rc != 0 and "Traceback" not in text and "Colors must be aRGB hex values" in text and "crash.py" in text
+
+
+@needs_packages
+def test_restyle_survives_a_template_that_colours_from_the_theme(tmp_path):
+    import openpyxl
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Sheet"
+    ws.append(["region", "sales", "double"])
+    ws.append(["North", 120, "=B2*2"])
+    wb.save(tmp_path / "t.xlsx")                       # default fonts are coloured from the theme: no RGB value
+    text, failed = KT.excel_style(str(tmp_path / "t.xlsx"))
+    assert not failed, text
+    style = json.loads((tmp_path / "t_style.json").read_text())
+    for k in ("input_color", "formula_color", "link_color"):
+        assert len(style[k]) == 6 and style[k] != "theme", style
+    text, failed = KT.excel_restyle(str(tmp_path / "t.xlsx"), str(tmp_path / "t_style.json"))
+    assert not failed, text
+    (tmp_path / "old.json").write_text(json.dumps({"font": {"name": "Arial", "size": 10}, "input_color": "theme"}))
+    text, failed = KT.excel_restyle(str(tmp_path / "t.xlsx"), str(tmp_path / "old.json"), output=str(tmp_path / "o2.xlsx"))
+    assert not failed, text                            # a style file written before the fix still works

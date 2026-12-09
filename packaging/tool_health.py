@@ -505,6 +505,8 @@ def office(h: Health):
     h.mcp(S, "check_document", lambda: expect_no_crash(m(S, "check_document", {"path": "health.docx"}, want_ok=False)))
     h.mcp(S, "measure_office_file", lambda: expect_no_crash(m(S, "measure_office_file", {"path": "health.pptx"})))
     h.mcp(S, "slide_layouts", lambda: expect_no_crash(m(S, "slide_layouts", {"message": "Revenue grew 12%"})))
+    # research_pack reads filings, news and targets from the web: offline it must answer (what was not found), not crash
+    h.mcp(S, "research_pack", lambda: expect_no_crash(m(S, "research_pack", {"company": "Health Test Co"}, want_ok=False)))
     h.mcp(S, "ask_md", lambda: expect_no_crash(m(S, "ask_md", {"question": "Is a 12% revenue growth assumption defensible?"},
                                                  want_ok=False)))      # the MD is a model call: offline it answers or says it is out
 
@@ -540,6 +542,61 @@ def expect_no_crash(out: str) -> str:
     if re.search(r"Traceback|ModuleNotFoundError|ImportError|MCP error|is not connected", out):
         raise Fail(out[:500])
     return first_line(out)[:100]
+
+
+def kits(h: Health):
+    """The office kits (engines/office_kits/tools.py): deck and workbook tools on the small files made in office()."""
+    S, P, m = "meshpool-office", h.proj, h.mcall
+    kit = Path(h.app) / "engines" / "office_kits"
+    shutil.copy2(kit / "excel" / "examples" / "dcf_inputs.json", P / "dcf_inputs.json")     # the kit's own example inputs
+    import openpyxl
+    import pptx                                          # the fixtures are made here, in the app's own Python
+    pr = pptx.Presentation(); sl = pr.slides.add_slide(pr.slide_layouts[1])
+    sl.shapes.title.text = "Kit deck"; sl.placeholders[1].text = "Revenue grew 12%"; pr.save(P / "kit.pptx")
+    wb = openpyxl.Workbook(); ws = wb.active; ws.title = "Sheet"
+    ws.append(["region", "sales", "double"]); ws.append(["North", 120, "=B2*2"]); ws.append(["South", 80, "=B3*2"])
+    wb.save(P / "kit.xlsx")
+    h.mcp(S, "office_find", lambda: expect(m(S, "office_find", {"query": "fill the attached client template"}),
+                                           "deck-template-fill", "Checks that must pass"))
+    h.mcp(S, "deck_profile", lambda: (expect(m(S, "deck_profile", {"path": "kit.pptx"}), "Profile written"),
+                                      made(P / "kit_profile.json"))[1])
+    h.mcp(S, "deck_structure", lambda: (expect(m(S, "deck_structure", {"path": "kit.pptx", "order": "1,1",
+                                                                        "output": "health_two.pptx"}), "2 slides"),
+                                        made(P / "health_two.pptx", b"PK"))[1])
+    (P / "health_spec.json").write_text(json.dumps({"slides": [{"slide": 1, "text": {"2": "Health deck filled"}}]}),
+                                        encoding="utf-8")
+    h.mcp(S, "deck_fill", lambda: (expect(m(S, "deck_fill", {"path": "kit.pptx", "spec": "health_spec.json",
+                                                              "output": "health_filled.pptx"}), "Filled deck written"),
+                                   made(P / "health_filled.pptx", b"PK"))[1])
+    h.mcp(S, "deck_check", lambda: expect_no_crash(m(S, "deck_check", {"path": "health_filled.pptx",
+                                                                       "template": "kit.pptx"}, want_ok=False)))
+    h.mcp(S, "deck_idmap", lambda: expect_no_crash(m(S, "deck_idmap", {"path": "kit.pptx", "slide": 1}, want_ok=False)))
+    h.mcp(S, "deck_search", lambda: expect(m(S, "deck_search", {"category": "chart", "limit": 3}), '"tier"'))
+    # a library piece sits outside the project, so the fence answers; the tool must say so plainly, not crash
+    h.mcp(S, "deck_place", lambda: expect_no_crash(m(S, "deck_place", {"path": "kit.pptx", "component": "kit.pptx",
+                                                                       "slide": 1, "x": 1, "y": 1, "w": 2, "h": 1,
+                                                                       "output": "health_placed.pptx"}, want_ok=False)))
+    h.mcp(S, "house_template", lambda: (expect(m(S, "house_template", {"slides": "1,2", "output": "house_health.pptx",
+                                                                        "rehue": "0B3C5D"}), "House template written"),
+                                        made(P / "house_health.pptx", b"PK"))[1])
+    h.mcp(S, "excel_map", lambda: expect_no_crash(m(S, "excel_map", {"path": "kit.xlsx"}, want_ok=False)))
+    h.mcp(S, "excel_trace", lambda: expect_no_crash(m(S, "excel_trace", {"path": "kit.xlsx", "cell": "Sheet!C2"},
+                                                      want_ok=False)))
+    h.mcp(S, "excel_whatif", lambda: expect_no_crash(m(S, "excel_whatif", {"path": "kit.xlsx", "sets": ["Sheet!B2=150"],
+                                                                           "output": "health_whatif.xlsx"}, want_ok=False)))
+    h.mcp(S, "excel_diff", lambda: expect_no_crash(m(S, "excel_diff", {"path": "kit.xlsx", "other": "kit.xlsx"},
+                                                     want_ok=False)))
+    h.mcp(S, "excel_style", lambda: (expect(m(S, "excel_style", {"path": "kit.xlsx"}), "Style written"),
+                                     made(P / "kit_style.json"))[1])
+    h.mcp(S, "excel_restyle", lambda: expect_no_crash(m(S, "excel_restyle", {"path": "kit.xlsx",
+                                                                             "style": "kit_style.json",
+                                                                             "output": "health_restyled.xlsx"},
+                                                        want_ok=False)))
+    h.mcp(S, "excel_audit", lambda: expect_no_crash(m(S, "excel_audit", {"path": "kit.xlsx"}, want_ok=False)))
+    h.mcp(S, "excel_build", lambda: expect_no_crash(m(S, "excel_build", {"kind": "dcf", "inputs": "dcf_inputs.json",
+                                                                         "output": "health_dcf.xlsx"}, want_ok=False)))
+    h.mcp(S, "excel_verify", lambda: expect_no_crash(m(S, "excel_verify", {"kind": "dcf", "inputs": "dcf_inputs.json",
+                                                                           "path": "health_dcf.xlsx"}, want_ok=False)))
 
 
 def web_server(h: Health):
@@ -833,7 +890,7 @@ def main() -> int:
             line("version", "FAIL", f"the app says {MH.__version__}, expected {a.version}")
         h.start_servers()
         h.make_agent()
-        for part in (core_tools, office, web_server, assistant, tools_server, resources, slide_library, browser, computer,
+        for part in (core_tools, office, kits, web_server, assistant, tools_server, resources, slide_library, browser, computer,
                      skill_programs, sandbox):
             try:
                 part(h)
