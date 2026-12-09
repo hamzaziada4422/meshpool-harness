@@ -286,7 +286,38 @@ def deck_structure(path: str, order: str, output: str | None = None) -> tuple[st
     except ValueError as e:
         return str(e), True
     t, rc = _run(STRUCTURE, [path, "--order", order, "-o", out])
-    return _result(f"{t}\nNext: deck_profile on it, then copy it as the unfilled baseline before deck_fill." if rc == 0 else t, rc)
+    if rc == 0:
+        t += (f"\n\nShapes to fill, by slide (id: kind, size in inches, current text). No picture is needed to fill "
+              f"them; use deck_idmap only for a slide whose layout is unclear:\n{_outline(out)}"
+              "\nNext: copy it as the unfilled baseline, then deck_fill with a spec by shape id.")
+    return _result(t, rc)
+
+
+def _outline(deck: str, per_slide: int = 14) -> str:
+    """The fillable shapes of every slide as text, so the caller need not render a picture of each slide."""
+    try:
+        from pptx import Presentation
+        from pptx.util import Emu
+        lines = []
+        for i, sl in enumerate(Presentation(deck).slides, 1):
+            lines.append(f"slide {i}:")
+            n = 0
+            for sh in sl.shapes:
+                if n >= per_slide:
+                    lines.append("  ...")
+                    break
+                kind = ("table" if getattr(sh, "has_table", False) and sh.has_table else
+                        "chart" if getattr(sh, "has_chart", False) and sh.has_chart else
+                        "text" if sh.has_text_frame and sh.text_frame.text.strip() else None)
+                if not kind:
+                    continue
+                txt = sh.text_frame.text.strip().replace("\n", " / ")[:60] if kind == "text" else ""
+                w, h = (Emu(sh.width or 0).inches, Emu(sh.height or 0).inches)
+                lines.append(f"  {sh.shape_id}: {kind} {w:.1f}x{h:.1f}" + (f"  '{txt}'" if txt else ""))
+                n += 1
+        return "\n".join(lines)
+    except Exception as e:  # noqa: BLE001
+        return f"(outline not available: {e})"
 
 
 def deck_check(path: str, template: str | None = None, baseline: str | None = None,

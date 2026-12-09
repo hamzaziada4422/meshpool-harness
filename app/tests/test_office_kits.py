@@ -368,3 +368,14 @@ def test_idmap_and_profile_make_their_output_folder(tmp_path):
     prs.save(tmp_path / "t.pptx")
     text, failed = KT.deck_profile(str(tmp_path / "t.pptx"), output=str(tmp_path / "new" / "dir" / "p.json"))
     assert not failed and (tmp_path / "new" / "dir" / "p.json").is_file() and "deck-template-fill" in text
+
+
+@needs_packages
+def test_deck_structure_lists_the_shapes_to_fill(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    prs.slides.add_slide(prs.slide_layouts[5]).shapes.title.text = "Sample title"
+    prs.save(tmp_path / "t.pptx")
+    text, failed = KT.deck_structure(str(tmp_path / "t.pptx"), "1,1")
+    assert not failed, text
+    assert "slide 1:" in text and "slide 2:" in text and "Sample title" in text
