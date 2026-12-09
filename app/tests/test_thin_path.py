@@ -73,3 +73,31 @@ def test_a_broken_answer_plan_is_asked_again_once():
         return {} if len(seen) == 1 else {"governing_thought": "g", "conclusions": [{"claim": "c", "numbers": ["n"]}]}
     assert RS.answer_plan(call, "brief")["conclusions"][0]["claim"] == "c" and len(seen) == 2
     assert RS.answer_plan(lambda *a: {}, "brief") == {}
+
+
+def test_the_thin_path_builds_on_the_clients_master(tmp_path, monkeypatch):
+    import sys
+    from pathlib import Path
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import thin
+    t = tmp_path / "den.pptx"
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    for i, l in enumerate(prs.slide_layouts):
+        l.name = f"Den VC {i}"
+    prs.slides.add_slide(prs.slide_layouts[0])
+    prs.save(str(t))
+    assert thin.template_ok(t) and thin.on(object(), template=str(t)) and not thin.on(object(), template=str(t), strict=True)
+    small = tmp_path / "small.pptx"
+    Presentation().save(str(small))          # 4:3: the kit cannot build on it, the full pipeline keeps it
+    assert not thin.template_ok(small) and not thin.on(object(), template=str(small))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    monkeypatch.setenv("KIT_THEME", '{"primary": "112233", "accent": "FF8800"}')
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    out = K.new_prs()
+    sl = K.frame(out, "A page built on the client's own master carries its layout names and colours", "Source: x", 2, 2)
+    assert len(out.slides) == 1 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
+    assert str(K.NAVY) == "112233" and str(K.ACC) == "FF8800"
+    K.set_theme("1B2A4A", "C8A24A")

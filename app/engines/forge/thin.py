@@ -10,8 +10,21 @@ import os
 from pathlib import Path
 
 
-def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None) -> bool:
-    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise or template or house_rules:
+def template_ok(template) -> bool:
+    """A client master the kit can build on: a file, 13.333 x 7.5 in (the kit's coordinates), at least one layout."""
+    try:
+        from pptx import Presentation
+        from pptx.util import Inches
+        p = Presentation(str(template))
+        return abs(p.slide_width - Inches(13.333)) < Inches(0.3) and abs(p.slide_height - Inches(7.5)) < Inches(0.3) and len(p.slide_layouts) > 0
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def on(client, insert=False, start=False, fixed_pages=None, revise=None, template=None, house_rules=None, strict=False) -> bool:
+    if os.environ.get("MH_DECK_THIN", "1") == "0" or insert or start or fixed_pages or revise or house_rules or strict:
+        return False
+    if template and not template_ok(template):          # a master the kit cannot build on: the full pipeline keeps it
         return False
     return client is not None and os.environ.get("MH_DECK_MODE", "code") == "code"
 
@@ -43,7 +56,8 @@ def make_chat(client, model: str, task_id: str):
     return chat
 
 
-def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, ask_json, theme: str = "", rounds: int = 2) -> dict | None:
+def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, ask_json, theme: str = "", rounds: int = 2,
+        template: str | None = None, palette: dict | None = None) -> dict | None:
     """ask_json(system, user, max_tokens) -> dict (one JSON model call). Returns build()'s result dict, or None (then the old path runs)."""
     from engines.forge import codedeck as CDK, research as RS
     plan = RS.answer_plan(ask_json, brief, "deck")
@@ -51,8 +65,19 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
     outline = outline_from(plan, brief) if plan.get("conclusions") else []
     if not outline:
         return None
-    cd = CDK.write(make_chat(client, model, task_id), model, brief=brief, analysis=RS.answer_text(plan), outline=outline, facts=facts,
-                   out_dir=out, theme=theme, rounds=rounds, review=None, want_slides=len(outline))
+    keep = {k: os.environ.get(k) for k in ("KIT_TEMPLATE", "KIT_THEME")}
+    if template:
+        os.environ["KIT_TEMPLATE"] = str(template)
+    if palette:
+        os.environ["KIT_THEME"] = json.dumps(palette)
+    try:
+        cd = _write(CDK, client, model, task_id, brief, plan, outline, facts, out, theme, rounds)
+    finally:
+        for k, v in keep.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v
     if not cd:
         return None
     (out / "code_deck.json").write_text(json.dumps(cd, indent=1, default=str))
@@ -69,3 +94,18 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
             "slides": len(outline), "design": None, "illustrative": [], "illustrative_some": [], "sizing": None,
             "source_files": False, "web_sources": any("http" in str(f.get("text") or "") for f in facts if isinstance(f, dict)),
             "content_failed": [], "mode": "thin"}
+
+
+def _write(CDK, client, model, task_id, brief, plan, outline, facts, out, theme, rounds):
+    from engines.forge import research as RS
+    return CDK.write(make_chat(client, model, task_id), model, brief=brief, analysis=RS.answer_text(plan), outline=outline, facts=facts,
+                     out_dir=out, theme=theme, rounds=rounds, review=None, want_slides=len(outline))
+
+
+def palette_from(theme: dict | None) -> dict:
+    """kit.set_theme arguments from a company theme dict (dk2/accent1/accent2 hex strings, fonts)."""
+    t = theme if isinstance(theme, dict) else {}
+    f = t.get("fonts") or {}
+    pick = lambda *k: next((str(t[x]).lstrip("#") for x in k if isinstance(t.get(x), str) and len(str(t[x]).lstrip("#")) == 6), None)
+    out = {"primary": pick("dk2", "accent1"), "accent": pick("accent2", "accent1"), "font": (f.get("minor") or f.get("major")) if isinstance(f, dict) else None}
+    return {k: v for k, v in out.items() if v}
