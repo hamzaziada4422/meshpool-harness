@@ -140,3 +140,25 @@ def plain_plan(chat, brief: str) -> dict:
             if len(claim.strip()) > 10:
                 cs.append({"claim": claim.strip()[:200], "numbers": [num.strip()[:200]] if num.strip() else []})
     return {"governing_thought": gov, "conclusions": cs[:5]} if cs else {}
+
+
+import contextlib
+
+
+@contextlib.contextmanager
+def client_master(template, theme=None):
+    """The kit builds on the client's own master (KIT_TEMPLATE) and palette (KIT_THEME) for the code writer, thin path or not."""
+    keep = {k: os.environ.get(k) for k in ("KIT_TEMPLATE", "KIT_THEME")}
+    try:
+        if template and template_ok(template):
+            os.environ["KIT_TEMPLATE"] = str(template)
+            pal = palette_from(theme if isinstance(theme, dict) else None)
+            if pal:
+                os.environ["KIT_THEME"] = json.dumps(pal)
+        yield
+    finally:
+        for k, v in keep.items():
+            if v is None:
+                os.environ.pop(k, None)
+            else:
+                os.environ[k] = v

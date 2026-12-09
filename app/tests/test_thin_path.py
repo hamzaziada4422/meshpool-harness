@@ -177,3 +177,33 @@ def test_a_deck_with_blocking_findings_is_never_delivered_as_finished(tmp_path, 
         assert thin.run(object(), "m", "brief", [], tmp_path, "t", lambda *a: plan) is None
     monkeypatch.setattr(CDK, "write", lambda *a, **k: {"pptx": str(tmp_path / "d.pptx"), "calls": 3, "issues": [(2, "text is small")]})
     assert thin.run(object(), "m", "brief", [], tmp_path, "t", lambda *a: plan)["mode"] == "thin"
+
+
+def test_the_full_pipelines_code_writer_also_builds_on_the_clients_master(live, tmp_path, monkeypatch):
+    import json as _j
+    import re as _re
+    import test_forge_panel as FP
+    from pptx import Presentation
+    from pptx.util import Inches
+    from test_forge_codedeck import GOOD
+    from engines.forge import build as B
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+    monkeypatch.setenv("MH_DECK_PARALLEL", "0")
+    monkeypatch.setenv("MH_DECK_THIN", "0")                      # the full pipeline, as for a strict master
+    t = tmp_path / "hrc.pptx"
+    prs = Presentation()
+    prs.slide_width, prs.slide_height = Inches(13.333), Inches(7.5)
+    for i, l in enumerate(prs.slide_layouts):
+        l.name = f"HRC_{i}"
+    prs.save(str(t))
+
+    class S(FP.Stub):
+        def chat(self, *, model, messages, **kw):
+            if kw.get("task_id", "").endswith("-code"):
+                return {"choices": [{"message": {"content": "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"}}]}
+            return super().chat(model=model, messages=messages, **kw)
+    out = tmp_path / "o"
+    out.mkdir()
+    B.build(FP.BRIEF, str(out), slides_wanted=4, client=S(lambda w, t_, x, n: FP._signoff(w, t_, x, n)), rules=live,
+            task_id="t", density="read", template=str(t))
+    assert "HRC_0" in {l.name for l in Presentation(str(out / "deck.pptx")).slide_layouts}

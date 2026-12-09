@@ -3712,8 +3712,9 @@ built by the engine: do not write them.""",
                 + "\n\nWHAT THE MD ALWAYS DEMANDS (every past review, most frequent first):\n" + __import__("engines.forge.md_playbook", fromlist=["load"]).load()
                 + "\nThe reference pages in the notes above are what a 10 looks like: match their density, structure and "
                   "evidence per page. Use each page's planned exhibit (library layout or chart) as written in the outline.")
-        cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
-                       theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
+        with _THIN.client_master(template or ((brand or {}).get("template_file") if isinstance(brand, dict) else None), theme):
+            cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
+                           theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck
             raise RuntimeError("code-mode deck writer produced no deck (MH_DECK_STRICT=1: no fallback to the structured writers)")
         if not cd:                       # never silent: the structured writers take over, and the run says so
