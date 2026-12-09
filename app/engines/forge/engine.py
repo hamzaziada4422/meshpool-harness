@@ -90,6 +90,15 @@ LIKE_THESE = re.compile(r"(?i)\b(?:same|this|that|their|these|the attached|our)\
                         r"templates?)\b|\bas (?:a )?template\b")
 
 
+# An attached deck plus any word about its look is a request to follow it ("The attached PowerPoint is just a template: follow its
+# design"): LIKE_THESE alone missed exactly that sentence, so three template runs in a row built in the default design.
+LOOK_WORDS = re.compile(r"(?i)\b(?:template|design|style|look|brand(?:ing)?|theme|layouts?|colou?rs?|fonts?|house style)\b")
+
+
+def asks_for_look(task: str, decks: list | None) -> bool:
+    return bool(decks) and bool(LIKE_THESE.search(task or "") or LOOK_WORDS.search(task or ""))
+
+
 LOOK_PROBLEM: dict = {"why": None}      # why a requested company look could not be applied (said plainly in the reply)
 
 
@@ -122,7 +131,7 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
     try:
         from engines.forge import brand as B
         decks = [f for f in files or [] if str(f).lower().endswith((".pptx", ".potx"))]
-        if decks and LIKE_THESE.search(task):                    # learned for this deck only, not saved
+        if asks_for_look(task, decks):                           # learned for this deck only, not saved
             from meshpool_harness import tempdirs          # its logo and master are used by the build that
             prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
         else:
