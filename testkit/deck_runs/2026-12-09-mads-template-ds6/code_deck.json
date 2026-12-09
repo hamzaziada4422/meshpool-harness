@@ -1,0 +1,325 @@
+{
+ "pptx": "~/mh-deckbench-ab/mads6/out/work/deck.pptx",
+ "script": "~/mh-deckbench-ab/mads6/out/work/deck_best.py",
+ "issues": [
+  [
+   3,
+   "text does not fit its shape (1.3 in needed, 1.0 in available): '40-50 band holds five events: ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (1.2 in needed, 0.8 in available): 'Partner-hosted average 96 on t...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   4,
+   "text does not fit its shape (1.2 in needed, 0.8 in available): 'Board Game Night fell from 35 ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   6,
+   "text does not fit its shape (0.5 in needed, 0.3 in available): '12 of 14 = 86% internal only; ...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   8,
+   "text does not fit its shape (0.6 in needed, 0.4 in available): 'The motion: approve the 2027 p...' - shorten it, enlarge the shape or shrink the font"
+  ],
+  [
+   3,
+   "the body is only 52% filled: enlarge the exhibit or add evidence so no area sits empty"
+  ],
+  [
+   2,
+   "text overlaps text: 'Curve Stitching drew 50 a' and 'So what: approve the part'"
+  ],
+  [
+   3,
+   "text overlaps text: 'Partner- or speaker-led e' and 'Attendees by event, 2026 '"
+  ],
+  [
+   5,
+   "text overlaps text: 'The two capped workshops ' and 'So what: fund larger room'"
+  ],
+  [
+   7,
+   "text overlaps text: 'The test is controlled, n' and 'So what: approve the five'"
+  ],
+  [
+   8,
+   "owners and deadlines are assigned without a source: mark them as proposed, or leave them out"
+  ],
+  [
+   8,
+   "this table repeats the table on page 7: show something new here (a chart, the decision, the next step) instead of the same rows"
+  ],
+  [
+   5,
+   "the text 'So what: fund larger rooms for Curve Sti' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"
+  ],
+  [
+   5,
+   "this page draws the same graphic as page 4: a deck never shows one visual twice; use a different layout, chart or map here"
+  ],
+  [
+   7,
+   "the text 'The test is controlled, not a bet: the 4' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"
+  ],
+  [
+   4,
+   "\"Average attendees per event, 2026; Finomics 200+ counted as 200, so the partner-\" repeats slide 3: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   4,
+   "\"MADS-run socials average 24: Board Game Night #1 35, CineMADS 25, Study Cafe 20,\" repeats slide 3: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   4,
+   "\"Board Game Night fell from 35 to 15 between editions, a drop of 20 or 57%, a sig\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   5,
+   "\"Curve Stitching drew 50 against a room cap of 50, so 50 is a ceiling, not a dema\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   5,
+   "\"fund larger rooms for Curve Stitching and GAP before adding socials, because the\" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   7,
+   "\"The test is controlled, not a bet: the 40-50 band mixes partner-hosted (Alumni D\" repeats slide 3: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   8,
+   "\"The motion: approve the 2027 partner-led event programme, cap repeat socials at \" repeats slide 2: make a new point with evidence the deck has not used, or drop it"
+  ],
+  [
+   3,
+   "[synthesis] the headline only describes the data (\"Partner- or speaker-led events top the portfolio, but the 40-50 band mixes MADS-run and pa\"). Rewrite it as the insight the page proves: why it happened, what it means for the decision, or what to do (\"Margin, not growth, keeps the multiple low\", not \"Revenue grew 13% a year\")."
+  ],
+  [
+   2,
+   "[synthesis] the deck has no thesis up front: open with an executive summary whose headline is the answer and its so-what, with one point per argument."
+  ],
+  [
+   4,
+   "the icon 'Partner hosted average 96 on the' repeats one used on page 3: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "the icon 'Board Game Night fell from 35' repeats one used on page 4: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   5,
+   "the icon 'MADS run workshops average 45 50' repeats one used on page 4: an icon is never reused on the same or the next slide; use a different icon or none"
+  ],
+  [
+   4,
+   "(md, partner, blocking) 'Partner-hosted events average 96 attendees against 24 for MADS-run socials, a 4x gap' \u2014 this is the exact clean-split claim the engagement and the MD already rejected. It averages four unrelated events (Finomics 200+, Mathematics of Music 93, Alumni Dinner 50, Actuarial Case Competition finals 40) into one number, counts Finomics at 200 when it is a lower bound, and compares partner-hosted events to MADS-run socials while omitting MADS-run workshops (45), which are MADS-run and sit above the 40 band. The '4x gap' is an artefact of which events were put in each bucket. -> Cut the 96-vs-24 average entirely. Replace slide 4's title with 'The top five events all had an external partner or speaker; the four lowest were MADS-run socials, so external draw is a hypothesis to test in 2027', and replace the bar chart with a ranked table of all events showing format, host and attendance, with the 40-50 band flagged as the untested middle."
+  ],
+  [
+   5,
+   "(partner, blocking) Title and body call 50 a 'floor' ('recorded attendance is a floor', '50 is a ceiling, not a demand reading'). A room cap of 50 with 50 attendees is a ceiling on recorded attendance, not a floor. The same inverted wording is in the source note on slide 2 and the subtitle 'Finomics 200+ is a lower bound'. -> Rewrite as 'Curve Stitching (50) and GAP (40) were full at room cap, so recorded attendance understates demand'. Change '50 is a ceiling, not a demand reading' to '50 is the room cap, so true demand is at least 50'. Keep 'floor' only for a lower bound count, not for a capped number."
+  ],
+  [
+   2,
+   "(partner, blocking) The deck opens with the answer (slide 2) before the evidence, and the MD's own machine check confirms 'the deck has no thesis up front'. As it stands the recommendation reads as two separate mandates ('partner-led test', 'cap repeat socials') with no stated reviewing logic and it is repeated verbatim on slides 1, 2 and 7. -> Make slide 2 an executive summary whose headline is the single governing answer: 'Partner- or speaker-led events draw the top five; test that in 2027 with a pre-registered comparison and cap repeat socials at one edition'. Keep one bullet per argument, drop the verbatim repetition of the full action list on slides 1 and 7, and let slides 3-6 be the proof pages."
+  ],
+  [
+   7,
+   "(partner, blocking) The page is a duplicate of slide 2 and slide 7's own decision table run into each other. The last two table rows ('Collect attendance for the two partner-run events', 'Make reporting a condition of partner support') are overlapped by body text \u2014 'on a pre-registered controlled test of partner-led formats' and the following bullet are printed on top of the table. Nothing on this page can be read as rendered. -> Delete the overlaid body-text block and the bullet beneath it; the decision table is the whole page. If the pre-registered hypothesis matters, make it a fourth column ('metric that confirms it') inside the table, not text dropped over the grid."
+  ],
+  [
+   7,
+   "(partner, blocking) Title says 'Run a controlled 2027 test' and the underlying bullet says 'the test is controlled, not a bet: the 40-50 band mixes partner-hosted and MADS-run, so external draw is a hypothesis to test, not a proven driver' \u2014 but the page never says what makes it controlled: no hypothesis, no defined groups, no metric. A pre-registered test with no registered hypothesis is not a controlled test. -> Replace the overlapping text with a one-line definition inside the table row for the test: 'same format, one edition with a partner and one without, attendance recorded as the metric; hypothesis = partner presence raises attendance; result counts only if the pairing is run in the same term.'"
+  ],
+  [
+   0,
+   "(md, blocking) A near-verbatim duplicate: slide 1 'Partner-led events top the portfolio, but the 40-50 band mixes formats, so test external draw in 2027' and slide 7 'Run a controlled 2027 test of partner-led formats, cap repeat socials and fund larger rooms' \u2014 the outline also shows slide 2 and slide 7 as the same ask in different words. The reader pays twice for one page. -> Cut slide 2 or slide 7. Keep one 'the ask' page immediately after the cover, before the evidence; make the other page the closing decision page (slide 8 holds the recommendation, so slide 7 should be removed and its room-funding and social-cap asks folded into slide 8's recommendation)."
+  ],
+  [
+   4,
+   "(md, blocking) Title 'Partner-hosted events average 96 attendees against 24 for MADS-run socials, a 4x gap that justifies testing external draw in 2027' \u2014 the denominator is undefined: the 96 is the average of four partner-hosted events including Finomics 200+, and it is compared against only the four MADS-run socials. The page's own note admits 'the 4x gap is directional, not causal'. The 4x headline and the 'directional' caveat contradict each other on the same page. -> Retitle to the comparison the data supports: 'Partner-hosted events average 96 (Finomics floor) vs 45 for MADS-run workshops \u2014 one band, two formats, so test external draw in 2027'. Show the 96/45/24 as three bars in one figure with n and the floor marked on each, and drop the '4x' from the title."
+  ],
+  [
+   6,
+   "(md, blocking) Title 'Of 14 events with recorded attendance, 12 were internal newsletter only; the 2 external-coverage events were partner-hosted.' The body text says the only external coverage is the Actuarial Case Competition finals (SOA), while the third bullet adds 'The SOA Regional Symposium and Beltone AI Hackathon also drew external coverage' \u2014 both are partner-run with attendance not recorded, so they are not in the 14. The title's '2 external-coverage events' includes two events the count excludes, and the footnote then omits the Beltone row it cites. -> Reconcile the count: state the frame as '14 recorded events' and list the two external-coverage events among those 14 by name; if the SOA Symposium and Beltone are outside the 14, label them explicitly as 'two further partner-run events, attendance not recorded' and change the title to 'Of 14 events with recorded attendance, 12 were internal only; the only two with external coverage were both partner-run' and add the Beltone row to the footnote."
+  ],
+  [
+   0,
+   "(md, blocking) The governing thought asserts external draw as the cause, but the evidence confounds it: slide 3 lists Research Competition sign-ups 85 in the top five with no partner noted, and the 40-50 band holds both partner-hosted (Alumni Dinner 50, SOA finals 40) and MADS-run (Curve Stitching 50, GAP 40, Orientation 40). The page rules out the causal claim, yet slide 4's title and slide 2's first bullet ('Approve a partner-led event programme for 2027') both treat it as proven. -> Rewrite the storyline so external draw is one of three named hypotheses (external draw / room cap / repeat-edition fatigue) and every page shows what would falsify each. Add on slide 3 a one-line note: 'Research Competition 85 has no partner \u2014 the single largest counter-example; test, do not assume.'"
+  ],
+  [
+   2,
+   "(md, blocking) No thesis up front. Slide 2 is already an action page ('Run a pre-registered 2027 test...') with no answer/so-what, no one-point-per-argument executive summary; the governing thought and the five arguments only appear as a footnote on slide 7. A committee reading page 1 cannot tell what the deck concludes or why. -> Insert a true executive summary on slide 2: headline 'External draw, not format, fills the room: test it in 2027', three bullets (the association's magnitude and its limits, the capacity finding at Curve Stitching/GAP, the coverage finding), each with its figure, then hand to the evidence pages. Move the page-7 caveat block onto that page, not the footnote."
+  ],
+  [
+   4,
+   "(md, blocking) The same statistic is stated three consistent-sounding but non-identical ways. Slide 4: 'Partner-hosted events average 96 attendees against 24 for MADS-run socials, a 4x gap'. Slide 7: 'Uncapped socials drew 35, 25, 20 and 15'. Slide 8: 'average 95.75 attendees (n=4: 200+, 93, 50, 40) against 23.75 for MADS-run socials (n=4)'. The 96/24 is rounded from 95.75/23.75; more serious, the 96 average mixes a lower bound (Finomics 200+) with point figures and the MADS-run denominator differs between pages (slide 7's list of uncapped socials 35/25/20/15 vs slide 8's n=4 socials). A committee will catch that the '4x gap' rests on an undefined denominator. -> Pick one figure and one basis. On every occurrence use '95.8 vs 23.8 (n=4 each; Finomics counted at its 200+ floor)' and state the floor explicitly. Reconcile the MADS-run n=4: if the 23.75 average uses the four socials 35/25/20/15, say so and drop 'uncapped socials' from slide 7 or make slide 7's list identical to slide 8's."
+  ],
+  [
+   3,
+   "(md, blocking) The headline describes the data: 'Partner- or speaker-led events top the portfolio, but the 40-50 band mixes MADS-run and partner-hosted events'. It states what the table shows, not what it means for the 2027 decision. -> Rewrite as the insight: 'External draw is directional, not proven: the 40-50 band holds both partner-hosted (Alumni Dinner 50, SOA final 40) and MADS-run (GAP 40, Orientation 40), so partner-led formats are a hypothesis to test, not a driver to bank on.' Then have the page prove it."
+  ],
+  [
+   6,
+   "(md, blocking) Slide 6 says '12 were internal newsletter only; the 2 external-coverage events were partner-hosted', but slide 7's own evidence cell says '12 of 14 events with recorded attendance stayed internal newsletter only' and slide 8 repeats it. Slide 6's denominator is '14 events with recorded attendance' while the finding rests on 16 listed events (Finomics through Beltone) per the report. The page-to-page count does not tie. -> State the count once with its denominator on every slide: 'of the 16 events listed, 14 are internal newsletter only; the two external-coverage events (SOA Regional Symposium, Beltone AI Hackathon) are partner-run'. Make slides 6, 7 and 8 use that identical phrase."
+  ],
+  [
+   3,
+   "(partner, major) The title 'Partner- or speaker-led events top the portfolio, but the 40-50 band mixes MADS-run and partner-hosted events' is a topic label. The machine-flagged synthesis point is correct: the headline only describes the ranking. The callout also names a '40-50 band holds five events' then lists Curve Stitching 50, GAP 40, Alumni Dinner 50, SOA final 40, Orientation 40 \u2014 that is five, fine, but the text below says 'mixes 2 partner-hosted with 3 MADS-run events' and the same page's earlier sentence says 'Curve Stitching 50 and GAP 40 (MADS-run, both full at room cap)', so the label '2 partner-hosted' is the only defensible count and should be stated with its members. -> Rewrite the title as the insight: 'Every top-five event had an external partner or speaker, but the 40-50 band holds five mixed-format events, so the driver is untested'. Then make the callout say explicitly: '40-50 band: two partner-hosted (Alumni Dinner 50, SOA final 40) and three MADS-run (Curve Stitching 50, GAP 40, Orientation 40) \u2014 no clean split.'"
+  ],
+  [
+   6,
+   "(partner, major) Title and so-what are two claims at once: '12 were internal newsletter only' and 'the 2 external-coverage events were partner-hosted'. The deck's own note says the two partner-run events (SOA Regional Symposium, Beltone AI Hackathon) had no recorded attendance and are excluded, so those two external-coverage events sit outside the 14-event denominator. The page's title and the slide 6 so-what ('make external coverage a partner deliverable') are different messages; the page needs one. -> Split into one message: keep the 14-event denominator for the internal-only claim and add a second, clearly labelled bar for the two partner-run events with no attendance. Retitle as 'External coverage appeared only where an external body led the event (SOA finals, 40 attendees); the other two partner-run events had no recorded attendance, so coverage cannot be attributed to format'."
+  ],
+  [
+   0,
+   "(partner, major) Both bar charts have x-axis labels that are clipped or overlapped by the 'So what' strip and the source line. On slide 3, 'Board Game Night #1', 'Board Game Night #2' and 'MADS Study Cafe' are cut by the axis labels; on slide 5, 'Curve Stitching', 'GAP Workshop', 'Board Game' are partially hidden behind the amber strip. Nothing in a client pack should be cut off. -> Raise the plot area, shrink axis type one step, and move the 'So what' strip down by 12\u201316pt. Set the chart panel to end above the strip with a 12pt gutter. On slide 5, abbreviate the x labels ('Curve Stitching', 'GAP', 'Board Game #1', 'CineMADS', 'Study Cafe', 'Board Game #2') so no word wraps or clips."
+  ],
+  [
+   3,
+   "(partner, major) The ranking bar chart is cut at 'MADS Study Cafe 20'; the remaining events from the report (Board Game Night #2 15, plus the two partner-run events without attendance) are missing, so the ranking that the whole deck depends on is incomplete and the reader cannot see the bottom of the portfolio. -> Complete the ranking to all recorded events (add Board Game Night #2 15) and footnote the two partner-run events (SOA Regional Symposium, Beltone AI Hackathon) as 'attendance not recorded', so the reader sees the full universe and the denominator is explicit."
+  ],
+  [
+   0,
+   "(partner, major) The action title is repeated almost verbatim three times ('test external draw in 2027' / 'Run a pre-registered 2027 test' / 'Run a controlled 2027 test'), and 'controlled' on slide 7 changes the meaning from 'pre-registered' on slide 2. 'Controlled' implies a design the evidence cannot support. -> Use one term throughout: 'pre-registered test'. Keep the verbatim action list on slide 2 only; on slides 1 and 7 use a different framing (slide 1: the ask; slide 7: the decisions requested). Never say 'controlled'."
+  ],
+  [
+   8,
+   "(partner, major) 'Approve the 2027 partner-led test, the social cap and the room funding today' asks for approval with no owner, no date other than 'today', no cost and no definition of what approval enables. The audience cannot act on it as written. -> Turn slide 8 into a decision table: Decision | Owner (name/role) | Date | What it unlocks | Estimated 2027 budget. Use only figures already in the pack; if the room-upgrade cost is not in the material, add a research request rather than a placeholder number."
+  ],
+  [
+   2,
+   "(partner, major) The bullet claims 'Every event above 50 attendees had an outside partner or speaker' and then lists Alumni Dinner 50 under a 40-50 band statement. The 50-attendee Alumni Dinner is on the boundary and is partner-hosted, so the 'above 50' and '40-50' buckets are not mutually exclusive as presented. -> State the buckets precisely once: 'top five (50+, all with a partner or speaker): Finomics 200+, Mathematics of Music 93, Industry Talk #2 70, Industry Talk #1 60, Alumni Dinner 50. Middle band (40-49): SOA final 40, Curve Stitching 50 excludes...' \u2014 place Alumni Dinner in the top five only and remove the 50 from the middle band on every page."
+  ],
+  [
+   7,
+   "(partner, major) Title is a command, not a finding, and it repeats slide 2 verbatim in meaning ('Run a pre-registered 2027 test... cap repeat socials at one edition and fund larger rooms'). The deck reads as two recommendation pages where one belongs. -> Make slide 7 the 'how' and give it a claim title: 'The 40-50 band is the test bed: the same format with and without a partner is the only comparison the 2026 data cannot make.' Then slide 2 becomes the answer-first page and slide 7 the design of the test."
+  ],
+  [
+   7,
+   "(partner, major) The so-what says 'three that change 2027 attendance' but the table lists four or five decisions; the so-what and the table disagree on the count. -> State the same number the table shows: 'Approve the three moves that change 2027 attendance \u2014 the partner-led test, the social cap and the room funding \u2014 and the reporting condition that makes next year's review possible.'"
+  ],
+  [
+   8,
+   "(partner, major) The ask is explicitly unsized: 'the 2027 test budget, the number of repeat socials allowed and the larger-room funding amount are not in the 2026 report; the department should set them when it approves the programme.' You are asking a committee to approve today a programme whose budget, quantities and total are blank. That is not approvable as written. -> Turn 'not yet sized' into the decision: add an estimated cost band for the larger-room funding and the test, mark it as the planning assumption, and name who sets the final number (Treasurer, Q1 2027). If no number exists, the motion becomes 'approve the programme and delegate the sizing to the Treasurer against a cap of X' \u2014 and put that cap on the page."
+  ],
+  [
+   8,
+   "(partner, major) Slide 8 uses different supporting numbers for the same claims than slide 7 and slide 4: slide 8 says 'partner-hosted events average 95.75 attendees (n=4: 200+, 93, 50, 40) against 23.75 for MADS-run socials (n=4)', while slide 4 says 96 vs 24 and slide 7 says the 40-50 band mixes partner-hosted (Alumni Dinner 50, SOA final 40) with MADS-run (Curve Stitching 50, GAP 40, Orientation 40). Slide 8 puts SOA final 40 in the partner average and Curve Stitching 50/GAP 40 in the social average, which contradicts slide 7's own framing of those as the mixed band and contradicts the engagement's rejected clean split. -> Use one numerator and one denominator deck-wide. Either average all partner-hosted events and all MADS-run socials, and label the socials correctly (Curve Stitching and GAP are workshops, not socials), or drop the average entirely and show the ranked list with the 40-50 band called out. Do not keep '96 vs 24' on slide 4 and '95.75 vs 23.75' here."
+  ],
+  [
+   7,
+   "(partner, major) Neither page has a visual. Slide 7 is a three-column text table; slide 8 is a four-column text table. The 40-50 band, the Board Game Night 35-to-15 drop and the room-cap point are all numbers that want a chart, and the deck's strongest evidence is invisible. -> On slide 7 replace the middle column with a single figure: a ranked dot plot of the 16 events by attendance with the 40-50 band shaded and partner-hosted vs MADS-run marked. On slide 8 keep the table but add the ranked list as a small panel above it so the reader sees the evidence the five decisions rest on."
+  ],
+  [
+   5,
+   "(md, major) Title 'Curve Stitching (50) and GAP (40) were full at room cap, so recorded attendance is a floor' \u2014 the body says 'so 50 is a ceiling, not a demand reading' and then 'recorded figures are floors'. Ceiling and floor for the same number on the same page; a reader cannot tell which way the true demand lies. The bottom bullet 'The two capped workshops recorded 90 between them' adds two caps of different sizes (50+40) with no stated combined capacity. -> State the direction once: 'recorded attendance equals capacity, so true demand is at least 50 and at least 40'. Delete the 'ceiling' wording. Remove the 90 sum unless a combined room can be shown; if used, label it '90 recorded, against 90 combined capacity'."
+  ],
+  [
+   3,
+   "(md, major) The right-hand 'What the ranking shows' bullets add numbers not on the chart \u2014 Research Competition sign-ups 85 and the note 'with no partner noted' \u2014 and the second bullet's '40-50 band holds five events' lists four by name (Curve Stitching 50, GAP 40, Alumni Dinner 50, Actuarial Case Competition finals 40) plus MADS Orientation 40, which sits at 40, not in the 40-50 band. The count of five does not tie to the named events. -> Add Research Competition 85 to the bar chart with its partner status marked, and relabel the band '40-50' consistently to include 40 and 50; if Orientation 40 is included, say so in the same bullet: 'five events at 40-50: Curve Stitching 50, Alumni Dinner 50, Actuarial Case Finals 40, GAP 40, Orientation 40'."
+  ],
+  [
+   2,
+   "(md, major) The ask page has no owner, cost or timing. 'Approve a partner-led event programme for 2027' and 'Fund larger rooms' name no budget line, no decision date, and no accountable person; the audience funds these events, so the ask is incomplete. -> Add to each of the three asks: owner (role, not name), decision date, and the cost or resource implied \u2014 'fund larger rooms for Curve Stitching and GAP' should state the incremental capacity requested and its cost against the current room budget."
+  ],
+  [
+   4,
+   "(md, major) Inconsistent treatment of the two partner-run events: slide 4 counts four partner-hosted events with data and excludes SOA Regional Symposium and Beltone AI Hackathon for missing attendance, then slide 6 uses those same two events as coverage evidence. Same two events, included on one page's argument and excluded on another's. -> Adopt one rule across the deck: partner-run events with no attendance are shown in a separate 'not recorded' row on every ranking and average page, marked as such, never blended into count-based bars or averages."
+  ],
+  [
+   0,
+   "(md, major) The deck has a thesis (slide 1) and a recommendation (slide 8), but the cover states the 40-50 mix and asks to test, while the title on slide 4 asserts the 4x gap 'justifies testing external draw' as if the case is made. Two headlines describing the same decision reach different confidence levels. -> Set one confidence level for the whole deck \u2014 'directional, test in 2027' \u2014 and hold slides 4 and 6 to it. Slide 4's title should read as a comparison, not a proof: 'Partner-hosted events average 96 (Finomics floor) vs 45 for MADS-run workshops, so test rather than conclude.'"
+  ],
+  [
+   7,
+   "(md, major) The 40-50 band is claimed as the controlled comparison but no control is specified: same format with and without a partner is asserted, not designed. The report (per the engagement's own rejected-storyline notes) gives no promotion, budget, or timing data, so the test as drafted cannot isolate external draw. -> Spell out the test on slide 7: which format (e.g. one partner-hosted and one MADS-run edition of the same workshop), pre-registered hypothesis, attendance target, and the data to collect (dates, promotion channel, exam-period timing, budget). Without these the 'controlled test' is a label."
+  ],
+  [
+   7,
+   "(md, major) The 57% decline (35 to 15) is carried as evidence with no n=2 caveat and no dates; the engagement already rejected presenting it as a format failure. Slide 7 also rounds the drop to '20 or 57%' against exactly 20/35 = 57.1%. -> Add '(n=2, no dates or venue control; a signal to monitor, not a proven format failure)' to that evidence cell, and use '20 attendees (57%)' consistently with slide 8."
+  ]
+ ],
+ "calls": 25,
+ "score": 3.9000000000000004,
+ "usage": {
+  "library_layouts": [],
+  "icons": [
+   {
+    "page": 3,
+    "meaning": "Top five Finomics 200 partner hosted",
+    "icon": "handshake"
+   },
+   {
+    "page": 3,
+    "meaning": "40 50 band holds five events",
+    "icon": "calendar"
+   },
+   {
+    "page": 3,
+    "meaning": "Bottom",
+    "icon": "dock"
+   },
+   {
+    "page": 3,
+    "meaning": "band",
+    "icon": "drum"
+   },
+   {
+    "page": 4,
+    "meaning": "Partner hosted average 96 on the",
+    "icon": "handshake"
+   },
+   {
+    "page": 4,
+    "meaning": "MADS run workshops average 45 Curve",
+    "icon": "play"
+   },
+   {
+    "page": 4,
+    "meaning": "MADS run socials average 24 Board",
+    "icon": "presentation"
+   },
+   {
+    "page": 4,
+    "meaning": "Board Game Night fell from 35",
+    "icon": "presentation"
+   },
+   {
+    "page": 5,
+    "meaning": "Curve",
+    "icon": "spline"
+   },
+   {
+    "page": 5,
+    "meaning": "GAP drew 40 against a room",
+    "icon": "ruler"
+   },
+   {
+    "page": 5,
+    "meaning": "The four MADS run socials had",
+    "icon": "tabler:social"
+   },
+   {
+    "page": 5,
+    "meaning": "MADS run workshops average 45 50",
+    "icon": "play"
+   },
+   {
+    "page": 6,
+    "meaning": "12 of the 14 events with",
+    "icon": "calendar"
+   },
+   {
+    "page": 6,
+    "meaning": "The only external coverage among those",
+    "icon": "external-link"
+   }
+  ],
+  "charts": [
+   "bar/column",
+   "bar/column",
+   "bar/column"
+  ],
+  "skill_asks": 8
+ }
+}
