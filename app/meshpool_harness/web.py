@@ -815,6 +815,10 @@ KEYLESS_TIERS = (("Parallel",), ("Exa",), ("You.com", "Tavily", "Context.dev"), 
                  ("Brave", "DuckDuckGo", "Mojeek"), ("Mwmbl",), ("Wikipedia",))   # one hosted MCP at a time: the next only when short
 
 
+def _wiki_on() -> bool:
+    return os.environ.get("MH_WIKIPEDIA", "0") == "1"
+
+
 def search(query: str, n: int = 8, recency: str = "", region: str = "", site: str = "") -> list[dict]:
     """Merged results from the configured API (if any) and the keyless engines, best first, without duplicates."""
     query = (query or "").strip()
@@ -851,6 +855,8 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
     # was unreachable on a customer's network, December 2026). A tier is asked only when the ones before it brought
     # fewer than n results. Wikipedia's API is the last resort.
     for tier in KEYLESS_TIERS:
+        if tier == ("Wikipedia",) and not _wiki_on():
+            continue                                  # an encyclopedia anyone can edit is not a source (MH_WIKIPEDIA=1 allows it)
         if lists and (sum(len(x) for x in lists) >= n or tier == ("Wikipedia",)):
             break                                     # Wikipedia only when no engine brought anything
         fns = [(name, globals()[ENGINES[name]]) for name in tier]
@@ -1444,7 +1450,7 @@ def _extra_sources(question: str, qs: list[str], few: bool = True) -> tuple[list
     a company's numbers, SEC EDGAR full-text search. Both are free and answer scripts that name themselves."""
     rows, errors = [], []
     words = _terms(qs[0] if qs and qs[0] != question else question)
-    jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))] if few else []
+    jobs = [("Wikipedia", _wikipedia, (" ".join(words[:6]) or question, 2))] if few and _wiki_on() else []
     if _FINANCE.search(question + " " + " ".join(qs)):
         names = [w for w in re.findall(r"\b[A-Z][\w&.-]+", question.replace("\u2019s", "").replace("'s", "")) if w.lower() not in _STOP
                  and not _FINANCE.fullmatch(w) and w not in ("What", "How", "Which", "Why", "When", "Who", "Where")]

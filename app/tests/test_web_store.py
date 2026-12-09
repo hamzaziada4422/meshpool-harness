@@ -273,3 +273,22 @@ def test_a_page_nobody_can_read_still_fails_with_the_blocked_message(monkeypatch
 
 def test_pdfs_are_not_cut_at_eight_megabytes():
     assert W.PAGE_LIMIT >= 40_000_000
+
+
+def test_wikipedia_is_not_a_source_by_default(monkeypatch):
+    monkeypatch.delenv("MH_WIKIPEDIA", raising=False)
+    called = []
+    for n in NAMES:
+        monkeypatch.setattr(W, n, lambda *a, _n=n, **k: called.append(_n) or (_ for _ in ()).throw(W.WebError("HTTP 429")))
+    monkeypatch.setattr(W, "_api_backends", lambda: [])
+    monkeypatch.setattr(W, "_COOL", {})
+    monkeypatch.setattr(W, "_SEARCH_CACHE", {})
+    with pytest.raises(W.WebError):
+        W.search("edita foods annual report", 4)
+    assert "_wikipedia" not in called
+    from meshpool_harness import open_data
+    monkeypatch.setattr(open_data, "news", lambda *a, **k: [])
+    monkeypatch.setattr(open_data, "scholar", lambda *a, **k: [])
+    monkeypatch.setattr(W, "_edgar", lambda *a, **k: [])
+    rows, _ = W._extra_sources("Edita Food Industries revenue 2025", ["edita revenue"], True)
+    assert "_wikipedia" not in called

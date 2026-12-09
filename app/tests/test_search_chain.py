@@ -22,6 +22,13 @@ def rows(tag, n=4, q="nvidia data center revenue"):
             for i in range(n)]
 
 
+@pytest.fixture(autouse=True)
+def _wikipedia_allowed(monkeypatch):
+    """Wikipedia is not a source by default (MH_WIKIPEDIA=1 allows it); this file tests the allowed path, and
+    test_web_store.py tests the default."""
+    monkeypatch.setenv("MH_WIKIPEDIA", "1")
+
+
 @pytest.fixture
 def engines(monkeypatch):
     """Every engine fails unless a test sets it; calls are recorded."""
