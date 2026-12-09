@@ -1411,6 +1411,30 @@ def _names_query(question: str) -> str:
     return " ".join(names[:4] + rest)
 
 
+def _entity_name(sub: str) -> str:
+    """The company a question is about: its first run of capitalised words ('Tata Motors', 'Saudi Aramco'), '' if none."""
+    run: list[str] = []
+    for i, w in enumerate(re.findall(r"[^\W_][\w&.-]*", sub or "")):
+        if w[:1].isupper() and (i > 0 or w.lower() not in _STOP | _FILLER) and not _FINANCE.fullmatch(w):
+            run.append(w)
+        elif run:
+            break
+    return " ".join(run[:3])
+
+
+def _is_other_entity(sub: str, title: str, url: str, text: str) -> bool:
+    """A page about another company of the same group or name ('Tata Steel' for 'Tata Motors'): the full name of the company
+    asked about never appears in its title, address or opening. Only for company questions, and never for a page that names it."""
+    name = _entity_name(sub)
+    if not name or not _FINANCE.search(sub):
+        return False
+    import unicodedata
+
+    def flat(x: str) -> str:                          # Nestlé = Nestle, "tata-motors" = "Tata Motors"
+        return re.sub(r"[\s_-]+", " ", "".join(c for c in unicodedata.normalize("NFD", x) if not unicodedata.combining(c))).lower()
+    return flat(name) not in flat(f"{title} {url} {(text or '')[:6000]}")
+
+
 def _passages(text: str, terms: list[str], budget: int) -> str:
     """The paragraphs of a page that best match the question, in page order, within a character budget."""
     paras = [p.strip() for p in re.split(r"\n\s*\n|\n(?=#)", text) if len(p.strip()) > 40]
@@ -1996,6 +2020,9 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                         continue
                     except Exception as _e:                      # noqa: BLE001 - a dead source is skipped
                         swallowed(_e, "web.deep")
+                        continue
+                    if _is_other_entity(st["q"], page.get("title") or "", page.get("url") or futs[f], page.get("text") or ""):
+                        st["trail"].append(f"skipped {futs[f][:70]}: not about {_entity_name(st['q'])}")
                         continue
                     hit = _answered(st["q"], page.get("text") or "", terms)
                     if not hit and page.get("pdf_path") and os.path.exists(page["pdf_path"]):

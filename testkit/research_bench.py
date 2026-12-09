@@ -58,6 +58,17 @@ def matches(found, expect: float, kind: str) -> bool:
     return expect != 0 and abs(found - expect) / abs(expect) <= 0.006
 
 
+def bare_scaled(nums) -> list[float]:
+    """Figures as base units. A bare number in a statement's table ('Revenue from operations 437,927.77') carries its unit in the
+    table heading (Rs crore, millions, thousands), so it is also tried at those scales; a figure with a unit is read as written."""
+    out = []
+    for v, _, unit in nums:
+        out.append(v)
+        if not unit and abs(v) >= 1000:
+            out += [v * 1e3, v * 1e6, v * 1e7]
+    return out
+
+
 def truth(a):
     """Accuracy, not coverage: ask each known-answer question through deep research and look for the expected figure in
     the facts it returned. correct = the figure is there; missing = a source was found but not the figure; none = no source."""
@@ -75,7 +86,7 @@ def truth(a):
             err = ""
         except Exception as e:  # noqa: BLE001
             text, err = "", str(e)[:200]
-        figs = [v for v, _, unit in W._numbers(text)]
+        figs = bare_scaled(W._numbers(text))
         # a percent figure is read as written, a money figure in base units
         raw = [float(x.replace(",", "")) for x in __import__("re").findall(r"-?\d[\d,]*\.?\d*", text) if x.replace(",", "").replace(".", "").replace("-", "").isdigit()]
         if a.out:

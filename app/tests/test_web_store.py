@@ -527,3 +527,27 @@ def test_a_year_question_asks_for_the_full_year_statement_and_prefers_it_to_a_qu
             "## Annual\nTata Motors consolidated total revenue for the year ended March 31, 2024 was Rs 4,37,928 crore.")
     got = W._answered(q, page, W._terms(q))
     assert "4,37,928" in got
+
+
+def test_a_bare_table_figure_is_tried_at_the_scale_of_its_table_heading():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("research_bench", Path(__file__).resolve().parents[2] / "testkit" / "research_bench.py")
+    rb = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(rb)
+    text = "All figures in Rs crore. Revenue from operations 73,303.08 65,757.33 437,927.77 345,966.97"
+    assert any(rb.matches(v, 4379280000000, "money") for v in rb.bare_scaled(W._numbers(text)))
+    assert not any(rb.matches(v, 4379280000000, "money") for v in rb.bare_scaled(W._numbers("Revenue from operations 12,345.00")))
+
+
+def test_a_page_about_another_company_of_the_group_is_skipped():
+    q = "Tata Motors consolidated total revenue fiscal 2024 in rupees crore"
+    assert W._entity_name(q) == "Tata Motors"
+    assert W._is_other_entity(q, "Tata Steel annual report", "https://tatasteel.com/ar.pdf", "Tata Steel revenue 2,29,171 crore")
+    assert not W._is_other_entity(q, "Annual report", "https://tatamotors.com/ar.pdf", "Tata Motors Limited Board's report")
+    assert not W._is_other_entity("What is the best pasta shape", "x", "https://x.com", "pasta")      # not a company question
+    assert W._entity_name("Saudi Aramco net income 2023") == "Saudi Aramco"
+
+
+def test_accents_and_hyphens_do_not_make_a_page_look_like_another_company():
+    assert not W._is_other_entity("Nestle 2023 sales in CHF", "Nestlé annual review", "https://nestle.com/x", "Nestlé S.A. sales")
+    assert not W._is_other_entity("Tata Motors revenue fiscal 2024", "", "https://x.com/tata-motors-results", "")
