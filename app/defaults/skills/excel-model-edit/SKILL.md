@@ -1,6 +1,6 @@
 ---
 name: excel-model-edit
-description: Change, review, compare or restyle an existing Excel workbook or financial model without breaking it: map it, trace the cells, edit a copy, then report which outputs moved. Use when a workbook is attached and the request is to modify, update, audit, explain or restyle it.
+description: Change, review, compare or restyle an existing Excel workbook or financial model without breaking it. Map it, trace the cells, edit a copy, then report which outputs moved. Use when a workbook is attached and the request is to modify, update, audit, explain or restyle it.
 ---
 
 # Editing an existing model

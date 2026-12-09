@@ -238,3 +238,13 @@ def test_office_find_indexes_skills_and_tools():
     entries, post = route._index()
     assert any(k.startswith("skill:") for k in entries) and "tool:deck_fill" in entries
     assert route.office_find("")[1]
+
+
+@pytest.mark.parametrize("name", ["deck-template-fill", "deck-house-template", "excel-model-edit", "deck-from-document",
+                                  "deck-polish-review", "excel-model", "finance-dcf-valuation", "finance-three-statement-model"])
+def test_office_skills_have_valid_front_matter(name):
+    import yaml
+    text = (APP / "defaults" / "skills" / name / "SKILL.md").read_text(encoding="utf8")
+    head = text.split("---")[1]
+    meta = yaml.safe_load(head)                                  # a colon in a description made the app skip the skill
+    assert meta["name"] == name and meta["description"].strip()
