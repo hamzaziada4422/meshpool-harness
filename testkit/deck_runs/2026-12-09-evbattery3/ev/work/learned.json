@@ -1,0 +1,7 @@
+[
+ "Give each title one claim; do not join two facts with 'and', because the reader infers a causal link: wrong -> \"EV sales of X million raise the cost of disruption, and graphite buyers hold little pricing power\"; right -> two titles, or one title naming the mechanism and its evidence.",
+ "Every action in the closing ask needs an earlier page that proves and sizes it, and the close must add no new items: wrong -> \"buffer stock and qualify second sources\" at the close with no earlier evidence; right -> a page showing the exposure, the lead time and the cost of each action before it is proposed.",
+ "Do not set unlike measures side by side as one series or subtract them. Reconcile claims that differ only in measure: wrong -> \"mining is not X's strength (10% of extraction)\" on one page and \"X firms own 80% of production\" on another, or a stage strip mixing capacity, export and trade shares; right -> label each measure (location vs ownership, stage, year, source) and state which one the conclusion rests on.",
+ "Draw a stated range or qualifier as a range, not as a point value: wrong -> a bar at 80% labelled \"more than 80%\", or a bar at 7% labelled \"6% to 7%\"; right -> a range bar or a label that matches the plotted value.",
+ "Do not print the team's own inference or hedge on a board page: wrong -> \"we infer the scale sits in category A\" or \"(our inference)\" beside a claim; right -> source the claim, state it at the strength the evidence supports, or cut it."
+]

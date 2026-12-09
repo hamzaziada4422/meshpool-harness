@@ -1,0 +1,696 @@
+{
+ "target": "deck",
+ "reviews": [
+  {
+   "persona": "partner",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "storyline": 5.5,
+    "proof": 4.0,
+    "visuals": 4.0,
+    "craft": 4.5,
+    "language": 6.5
+   },
+   "overall": 4.72,
+   "calibrated": 4.72,
+   "verdict": "revise",
+   "headline": "The closing page is blank: the deck states the answer in its title but never tells leadership what to do, who does it or by when, so it cannot go out.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "storyline (slides 1-2)",
+     "issue": "There is no executive summary. The cover carries the answer, but slide 2 opens straight into evidence. A board reader gets no one-page answer with the ask and one line per argument.",
+     "fix": "Add a slide 2 'Executive summary' titled with the answer: 'Manage licence exposure, not only contracts: China holds about 80% of cell capacity and its licensing can stop a signed off-take'. Give one line per argument (slides 3-7) and the ask.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 (outline title: 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources')",
+     "issue": "The close is a bare recommendation with no sizing, owners, dates or triggers. It says to buffer stock and qualify second sources, but no page sizes the buffer or the cost of a second source. The ask cannot be executed or approved. The company's position in the chain is unnamed, so 'qualify second sources' has no scope.",
+     "fix": "Rebuild slide 7 as an action table. Columns: action, owner (CPO, CFO, head of supply), date, trigger (for example 'regime status confirmed by [date]'). Add the first step: confirm the current licensing regime. State plainly what is not yet sized (buffer weeks, second-source cost) and give the date it will be.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5, title: 'so a signed off-take no longer secures supply'",
+     "issue": "The title is stronger than the page. The bottom row says 'Some measures suspended' and the regime status is 'unverified at 9 Dec 2026'. The title asserts the regime is live while the page admits it does not know.",
+     "fix": "Retitle: 'China's November 2025 licensing covers cathode, precursors, graphite anodes and equipment; a signed off-take is necessary but may not secure supply'. Move the status row up as the first thing read. Add the status check to the summary and the close.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2, title and chart: 'China's lead is downstream: 10% of lithium mining in 2021, but over 90% of graphite processing and about 80% of cell capacity'",
+     "issue": "The title is a data description. The chart mixes 2021, 2023 and undated bars, and it compares lithium mining with graphite processing, two different minerals. The page itself admits 'show a pattern, not a measured progression', which undercuts the title's 'lead is downstream'. The 80-point gap bullet compares unlike materials. Cell capacity 80% sits below the 85% by value, so there is no clean step-up. The 'Cell capacity is about 80% and nearly 85% by value' bullet repeats the chart.",
+     "fix": "Retitle as the implication: 'Mine off-take does not reduce exposure: China's share is small at the mine and above 80% at processing and cells'. Drop the '80 points' bullet and the cell-capacity repeat. Replace them with a note on why mining share misleads: China's firms control 25% of mining capacity abroad. Keep the years in the labels.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4, title: 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US'",
+     "issue": "The title restates the chart. The bars plot '80%' and '7%' as point values while the labels say 'more than 80%' and 'between 6% and 7%', so only one end of each range is drawn. The chevron strip mixes three different measures (capacity, export share, trade share) as if they were stages of one chain, and its third chevron is labelled 'Materials, packs, components' under a 58% interregional trade figure. The 3.2 TWh arithmetic is derived from a floor.",
+     "fix": "Retitle: 'Substitute cell capacity is years away: China holds over 80% of capacity, the EU and US 6-7% each'. Draw China as '>80%' and the EU and US as 6-7% ranges. Replace the chevrons with a small table of three measures, each with its own year. Say '3.2 TWh or more'.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, title: 'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power'",
+     "issue": "Two unrelated claims are joined with 'and', and the reader infers a causal link. The 'little pricing power' claim rests on a 2017 source and the team's own inference, and 52 GW of US grid storage is not EV demand. 'Any licence delay now idles more vehicles' is asserted with no number. The page needs a voice-over to connect demand growth to licence risk.",
+     "fix": "Split the claims or keep one. Option: 'Graphite buyers cannot steer the market: batteries take only 10-15% of output and China makes 79%'. Drop or shrink the EV-growth half and the grid storage tile. Delete 'idles more vehicles' or support it. State the 10-15% basis and the year.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 3 and 4 and 6, 'we infer' and 'our inference' bullets",
+     "issue": "Inferences are printed on client pages: 'we infer the scale sits in LFP' and 'battery buyers do not steer the market (our inference)'. Hedging in the body weakens a board page. The LFP bullet also does not support the title or the so-what of slide 4.",
+     "fix": "Cut the LFP bullet from slide 4. Where an inference is needed, state it as a judgement ('Battery buyers are a minority of graphite demand, so they cannot steer price') and keep the source line honest.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3, bullet 3 and 'Control reaches upstream': 'Chinese investment in Argentine projects gives access to the lithium triangle, which holds 50% of world lithium'",
+     "issue": "The figure of 50% describes reserves in a region, not China's share. It sits beside China's 10% and 18% mining share on slide 2 and implies a control the facts do not show. The cobalt bullet is undated. Neither bullet proves the title about component dependence.",
+     "fix": "Move the two upstream-ownership facts to a single labelled 'upstream reach' line with dates, or cut the Argentina bullet. Use the freed space for the component point: which components a non-Chinese plant would have to import.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "layout",
+     "where": "slides 2-6, left chart area and icons",
+     "issue": "The icons (shield, dot, ruler, gauge) carry no meaning, and slides 3-4 repeat the same decorative circles. Slide 2 uses orange, navy and grey bars with no legend for what each colour means. The slide 5 table is dense but fine. Slide 5 has dead space under the table before the so-what bar.",
+     "fix": "Remove the icons or use them only where the icon fits the point. Add a one-line legend for the bar colours on slide 2 (orange = highest, navy = downstream, grey = mining). Tighten the gap under the slide 5 table.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "data",
+     "where": "slide 2 and slide 4 source lines: 'Wikipedia, Lithium-ion battery' and 'discoveryalert.com'",
+     "issue": "Wikipedia and a trade blog carry the headline 80% figure on a board page. A committee will challenge that.",
+     "fix": "Re-source the 80% cell capacity and 10% lithium figures to a primary source (IEA, USGS, BNEF) or flag the source weakness in the footnote.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 7",
+     "issue": "The page is empty. Only the title 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources' and a source line render, with about 80% of the page blank. No visual, no actions, no owners, no timing. This confirms the machine check that the deck ends without a recommendation.",
+     "fix": "Build the close as a three-row action table, one row each for 'Map component dependence', 'Buffer stock' and 'Qualify second sources'. Columns: what to do, the page that proves it (slide 3, 5, 4), owner, date, trigger. Add a top row, 'Confirm the current status of the Chinese licensing regime', with an owner and a date before the board relies on it.",
+     "persona": "partner"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 7",
+     "issue": "There is no ask and no next steps. Every action in the title is generic and has no owner, date or trigger. The audience is a board, and the page gives it nothing to approve.",
+     "fix": "Add an explicit ask line, such as 'Approve a 90-day exposure map and a licence-status check', with named owners (for example CPO, CTO, CFO) and dates. Use only dates and sizes you can source. Where a size such as buffer weeks or the number of second sources is unknown, state it as a decision for the owner, not a number.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 7",
+     "issue": "The close must not introduce new items, and each action needs its own proving page. 'Buffer stock' and 'qualify second sources' have no sized evidence in the outline. Slide 4 shows only that alternative capacity is scarce, and the analysis says the facts give no build timeline.",
+     "fix": "Tie each action to one evidence page and state the limit. For second sources, show the EU and US at 6% to 7% each (slide 4) as the reason lead times are long. Request the build or qualification timeline for non-Chinese cell, anode and cathode capacity as research.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7",
+     "issue": "The source line cites 'EIA ... trade of battery minerals', discoveryalert.com and BloombergNEF. None of them supports a recommendation, and the page shows no evidence to cite. It also leaves out the licence-status uncertainty that the recommendation depends on.",
+     "fix": "Replace the source line with sources for the numbers actually used on the page. Add a one-line condition: 'Licence status after November 2026 is unverified; confirm before acting.'",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline (slides 1-2)",
+     "issue": "There is no executive summary. The cover title carries the answer, but no page gives one point per argument before the evidence starts. This confirms the machine check on slide 2. A board has to reach slide 7 for the recommendation, and slide 7 is empty.",
+     "fix": "Insert a summary page after the cover. Its headline is the answer: 'Manage licence exposure, not only contracts'. Below it, five lines, one per argument (slides 2 to 6), each with its key number, then the ask.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 4",
+     "issue": "The title 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US' describes the data. It does not say what it means for the decision. The machine check is right.",
+     "fix": "Retitle as the so-what: 'Alternative cell capacity is too small to replace China within one contract cycle: the EU and US hold 6% to 7% each'. Keep the numbers on the chart, not in the commentary.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slide 6",
+     "issue": "The title 'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power' joins two facts with 'and'. The graphite claim rests on a 2017 source (F58) and an inference that battery use is 10-15% of graphite output. That is thin for a board title.",
+     "fix": "Split it, or keep one claim: 'Graphite buyers cannot count on scale for leverage'. Move 23.3 million sales to a supporting figure. Label the 2017 date, or find a current source on graphite pricing power.",
+     "persona": "partner"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 5",
+     "issue": "The title 'so a signed off-take no longer secures supply' is stronger than the evidence. The analysis says some measures were suspended and the status as of December 2026 is unknown. The recommendation depends on this page, and it overstates.",
+     "fix": "Soften the title to 'may no longer secure supply' and state the regime's status with its date. Alternatively, research the current status and give it in the title.",
+     "persona": "partner"
+    },
+    {
+     "severity": "minor",
+     "scope": "content",
+     "where": "slide 2",
+     "issue": "The title compares '10% of lithium mining in 2021' with 'over 90% of graphite processing' and 'about 80% of cell capacity', which come from different years. The step-up from mine to cell is a pattern, not a measured series.",
+     "fix": "Flag on the page that the years differ. Keep the title as the claim that China's lead is downstream, and drop the implied progression.",
+     "persona": "partner"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the status of China's November 2025 export licensing regime as of December 2026 (renewed, lapsed, widened)?",
+     "why": "It is the pivot of the recommendation. The deck cannot tell the board the risk is live without it."
+    },
+    {
+     "question": "What are the cost and lead time of qualifying a non-Chinese source for anode, cathode and graphite, and what buffer stock (weeks) is practical?",
+     "why": "The close asks for buffers and second sources but sizes neither, so the board cannot approve a budget."
+    },
+    {
+     "question": "Where does the company sit in the chain (buyer, cell maker, OEM) and what are its Chinese-sourced inputs?",
+     "why": "Without it the actions cannot be scoped or owned and exposure cannot be mapped."
+    },
+    {
+     "question": "What is the status of China's November 2025 export licensing as of December 2026: renewed, lapsed, suspended or widened?",
+     "why": "The recommendation and slide 5's title depend on whether the controls are live. The facts only say they were 'expected to hold through at least November 2026'."
+    },
+    {
+     "question": "How long does it take to qualify a non-Chinese second source for cathode, anode, electrolyte and separator, and what lead time do dual-use licences add?",
+     "why": "Slide 7's 'qualify second sources' needs a timeline for the board to set dates and judge whether buffer stock is needed."
+    },
+    {
+     "question": "What buffer-stock level, in weeks of supply, do comparable non-Chinese cell makers hold for graphite anode and cathode precursors, and at what cost?",
+     "why": "'Buffer stock' is unsized, so the board cannot approve it or compare it with the cost of disruption."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  },
+  {
+   "persona": "md",
+   "target": "deck",
+   "status": "ok",
+   "scores": {
+    "accuracy": 5.5,
+    "consistency": 5.0,
+    "sourcing": 5.0,
+    "rigour": 4.0,
+    "honesty": 6.0,
+    "polish": 3.5
+   },
+   "overall": 4.78,
+   "calibrated": 4.78,
+   "verdict": "revise",
+   "headline": "Slide 7 is a title over a blank page: the deck's recommendation has no actions, owners, triggers or conditions, so the board is asked to act on nothing and I would not send it.",
+   "issues": [
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 2 vs slide 3 vs slide 6",
+     "issue": "The deck contradicts itself on upstream control. Slide 2: 'Mining is not China's strength: Australia held 53% and Chile 24% of 2021 lithium extraction, China 10%', with the so-what 'mine off-take alone does not cut exposure'. Slide 3: 'Chinese companies own 80% of cobalt production in Congo-Kinshasa' and 'Control reaches upstream of the cell plant'. Slide 6: 'China made 79% of natural graphite in 2024'. For graphite and cobalt, China leads at the mine. The 'downstream, not mining' story is true only for lithium.",
+     "fix": "Restate slide 2's claim as lithium-specific: 'China is small in lithium mining but large in graphite mining and processing and in cobalt ownership'. Delete 'Mining is not China's strength'. Add the 79% graphite mining and 80% cobalt ownership to slide 2's chart or bullets. Rewrite the so-what so it still follows.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "content",
+     "where": "slide 5 title vs slide 5 bottom row; slide 1 subtitle",
+     "issue": "The title states as fact 'a signed off-take no longer secures supply'. The page's own last row says 'Some measures suspended; revised controls expected through at least Nov 2026' and 'Renewal, lapse or widening since is unverified at 9 Dec 2026 ... Confirm before the board relies on it'. The cover repeats the overreach ('export licences now decide who gets materials'). The deck is dated December 2026 and the status evidence is a 18 Sep 2026 source.",
+     "fix": "Retitle slide 5: 'China's November 2025 licences cover cathode, precursors, graphite anodes and equipment; a signed off-take is no longer sufficient while they apply, and their current status is unconfirmed'. Soften the cover to match. Add the status check as a dated action with an owner.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 6 title",
+     "issue": "'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power' joins two unrelated claims with 'and'. The graphite half rests on a 2017 USGS line, a 10-15% WIPO patent-landscape figure and the deck's own inference ('our inference'). It is stated as fact in the title. The 'cost of disruption' half has no cost, only a sales count.",
+     "fix": "Split into two claims or keep one. Preferred title: 'Growth raises the cost of any licence delay; graphite buyers are a minority of demand and should not expect leverage'. Reword 'little pricing power' to 'may hold'. Quantify the cost, or drop 'cost of disruption' from the title.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 2 chart and bullet 3",
+     "issue": "Bullet 3 says 'The gap between graphite processing and 2021 lithium mining is about 80 points (90 minus 10)'. That subtracts a different mineral, stage, year and source (undated graphite, 2021 lithium). The last bullet then says the bars 'show a pattern, not a measured progression'. The slide undermines its own arithmetic. The bars are also not in chain order and mix cell capacity (80, undated) with cell capacity by value (85, 2023). The 25% 'mining capacity' bullet is not plotted, and it sits beside the 18% mining bar without explanation. The mining bars are lithium and the processing bar is graphite, and the chart does not say so.",
+     "fix": "Delete the '80 points' bullet. Order bars by chain stage with the mineral named on each label (lithium mining 2021/2023; graphite mining 2024; graphite processing; cells). Plot the 25% or drop it. Date the 80% cell capacity consistently (see the cell-capacity issue). Use USGS or IEA for lithium rather than Wikipedia.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slides 2, 4, 5 (cell capacity share)",
+     "issue": "The same 80% cell capacity figure is 'undated' on slide 2 ('Cell capacity, undated') and slide 5 ('About 80% of cell capacity (F4, undated)') but 'end-2025' on slide 4. Slide 2 also puts 80% beside 'nearly 85% by value in 2023' without reconciling the two. The cover says 'about 80%'; slide 4 says 'over 80%'. A board will see three versions of one number.",
+     "fix": "Pick one basis (end-2025 nameplate capacity, over 80%) and use it identically on the cover and slides 2, 4 and 5. Footnote the 85% as value-based, 2023, and say why it differs.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 3 title and bullet 4",
+     "issue": "The title infers 'so a non-Chinese cell plant still depends on it'. The chart shows China's share of world production in 2022, which is not what a non-Chinese plant sources. No import data for non-Chinese plants is given, and 'a cell plant built outside China still imports Chinese materials' is asserted. The data is also four years old for a December 2026 board. Cobalt and the Argentine lithium triangle are not cell components in the chart. 'Holds 50% of world lithium' comes from a different source, and Chinese holdings there are not sized.",
+     "fix": "Either add evidence of where non-Chinese plants source (import shares, a named plant) or retitle to what the chart proves: 'China makes 70-85% of the four cell components, so localised cell plants face concentrated input supply'. Say '2022 shares' in the title. Ask research for a later-year component share.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 4 title, chevron strip and bullets",
+     "issue": "The title only restates data: 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US'. The so-what ('plan for dependence') sits in the footer box. The chevron strip mixes three different measures (capacity share, export share, interregional trade share) in a sequence that implies a chain. Chevrons 2 and 3 overlap ('Packs and components' / 'Materials, packs, components'). The grey middle chevron has no legend. '3.2 TWh' is derived from a floor ('over 80%') and stated as 'about'. 'China makes about 80% of output' for LFP is a figure the deck does not source.",
+     "fix": "Title: 'China holds over 80% of cell capacity against 6-7% each for the EU and US, so substitute capacity cannot be assumed within one contract cycle'. Replace the chevrons with a three-row table (measure, year, share). Write 'at least 3.2 TWh'. Source or delete the 'about 80% of output' LFP figure.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 6, 'Why growth raises the stakes' and 'Why graphite buyers lack leverage'",
+     "issue": "'Any licence delay now idles more vehicles than a year ago' has no figure behind it. 'US capacity is up about 70% a year, so buyers compete for supply' uses US-only grid data in a global thesis. It assumes storage and EV buyers compete for the same cells, and the page offers no evidence of that. The cards mix units (million vehicles, GW, short tons). 2026 EV sales are an outlook figure but are not marked as an estimate. The 10-15% battery share of graphite comes from a patent-landscape source.",
+     "fix": "Delete or evidence the 'idles more vehicles' line. Mark 23.3 million as a BNEF outlook estimate. Replace the US storage card with a global figure or label it clearly as non-EV, US-only context. Replace the WIPO 10-15% with USGS or IEA, or flag it as weak.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "storyline / slides 1-2",
+     "issue": "I do not confirm the machine flag as stated: the cover title carries the answer. But there is no executive summary. The deck jumps from the cover to a chart with no page stating the answer, its so-what, one line per argument and the ask. The cover subtitle says 'what leadership should do' without saying it.",
+     "fix": "Insert an executive summary after the cover. Headline: 'China's concentration downstream and its licensing mean contracts alone no longer secure supply; manage licence exposure'. Give one line per argument and the three asks.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "layout",
+     "where": "slide 7",
+     "issue": "The page body is empty. Only the title 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources' and a source line render. There is no recommendation content, no next steps, no owners, no timing and no stated conditions. The deck ends without a recommendation.",
+     "fix": "Rebuild the page as a three-row action table (map component dependence / buffer stock / qualify second sources). Each row needs: what to do, owner, trigger or date, and the slide that proves it (slides 3, 5 and 4/6). Add a fourth row: 'Confirm the current status of the November 2025 licensing regime before the board relies on it'.",
+     "persona": "md"
+    },
+    {
+     "severity": "blocking",
+     "scope": "storyline",
+     "where": "slide 7 / storyline",
+     "issue": "The closing recommendation is not conditioned on the unresolved licence status. Slide 5 says 'a signed off-take no longer secures supply', yet the controls were suspended in part and were 'expected to hold through at least November 2026', which has now passed. The close does not say this is unverified as of December 2026.",
+     "fix": "Add a condition line on slide 7: 'Status of the November 2025 controls (suspended, renewed or widened) unverified as of Dec 2026; confirm first'. Soften slide 5's title to 'may not secure supply'. Show the three scenarios (ease / hold / widen) with the action each triggers.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7",
+     "issue": "The three named actions (buffer stock, second sources, component mapping) are not sized. There is no buffer duration, no cost, no share of volume to dual-source, and no second-source candidates. The board cannot decide on 'qualify second sources' when the facts give no build time and no premium.",
+     "fix": "Add a sizing column using only sourced figures, for example the component shares from slide 3 (85% anodes, 82% electrolytes, 74% separators, 70% cathodes) to rank which components to map first. Request research for buffer cost, qualification lead time and non-China quotes. Mark any estimate as an estimate.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7",
+     "issue": "The audience is a company whose position in the chain is not named, so the actions have no owner and no trigger. 'Manage' and 'map' are not things a named executive can be held to.",
+     "fix": "Assign roles (procurement, supply chain, CFO) and triggers such as a licence refusal, a delay beyond a stated number of days, or a regime change. State the assumption about the company's chain position and ask the client to confirm it.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "content",
+     "where": "slide 7",
+     "issue": "Several actions are not backed by an earlier proof page. 'Qualify second sources' and 'buffer stock' have no supporting evidence on slides 2-6. Slide 4 shows only that alternative capacity is 6% to 7% each for the EU and US, and there is no build timeline. The counter-argument (LFP, the suspension, China's imports) is never answered in the deck.",
+     "fix": "Either add a page that shows where second sources exist and how long they take, or narrow the action to what slides 3-5 prove. Add a short 'what would change this recommendation' box that answers the counter-argument.",
+     "persona": "md"
+    },
+    {
+     "severity": "minor",
+     "scope": "data",
+     "where": "slide 7 source line",
+     "issue": "The source line cites 'EIA ... (2022-2024 data); discoveryalert.com, 18 Sep 2026; BloombergNEF EV Outlook, 16 Jun 2026', but the page presents no data. The sources do not tie to any claim on this page. discoveryalert.com is an aggregator, weak support for a board paper on licensing status.",
+     "fix": "Cite on slide 7 only the sources behind its content. Replace discoveryalert.com with a primary source (MOFCOM notice or an official or legal summary) for the licensing status.",
+     "persona": "md"
+    },
+    {
+     "severity": "major",
+     "scope": "storyline",
+     "where": "slides 2, 4 and 6 (machine check)",
+     "issue": "Machine checks flag slides 2, 4 and 6 as descriptive. Slide 4 ('China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US') states the data without a so-what. Slide 2 mixes years (2021 lithium vs undated graphite and cell figures) in one title as if it were a progression. I confirm these as synthesis failures, but I cannot judge their bodies from this view.",
+     "fix": "Slide 4: 'Alternative cell capacity is 6-7% each in the EU and US, so substitution will not arrive within one contract cycle'. Slide 2: state the differing years in the title or footnote and drop 'progression' wording. Slide 6: split into two claims or prove the link between 23.3 million sales and the graphite price position.",
+     "persona": "md"
+    }
+   ],
+   "research_requests": [
+    {
+     "question": "What is the current status (renewed, lapsed, widened or suspended) of China's November 2025 export licensing on cathode, precursors, graphite anodes and equipment as of December 2026?",
+     "why": "The recommendation and slide 5's claim depend on whether the regime is live; the sources only say it was expected to hold through at least November 2026."
+    },
+    {
+     "question": "What are the qualification lead times, non-China capacity and price premium for second sources in anode, cathode, electrolyte and separator?",
+     "why": "Needed to size 'qualify second sources' and 'buffer stock' and to give a cost against the exposure."
+    },
+    {
+     "question": "What is the licence approval lead time and refusal rate for non-Chinese buyers under the dual-use regime?",
+     "why": "Needed to set a buffer duration and the trigger for escalation."
+    }
+   ],
+   "model": "claude-sonnet-5-5",
+   "batches": 2,
+   "batches_not_run": 0
+  }
+ ],
+ "signed_off": false,
+ "issues": [
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "storyline (slides 1-2)",
+   "issue": "There is no executive summary. The cover carries the answer, but slide 2 opens straight into evidence. A board reader gets no one-page answer with the ask and one line per argument.",
+   "fix": "Add a slide 2 'Executive summary' titled with the answer: 'Manage licence exposure, not only contracts: China holds about 80% of cell capacity and its licensing can stop a signed off-take'. Give one line per argument (slides 3-7) and the ask.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 (outline title: 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources')",
+   "issue": "The close is a bare recommendation with no sizing, owners, dates or triggers. It says to buffer stock and qualify second sources, but no page sizes the buffer or the cost of a second source. The ask cannot be executed or approved. The company's position in the chain is unnamed, so 'qualify second sources' has no scope.",
+   "fix": "Rebuild slide 7 as an action table. Columns: action, owner (CPO, CFO, head of supply), date, trigger (for example 'regime status confirmed by [date]'). Add the first step: confirm the current licensing regime. State plainly what is not yet sized (buffer weeks, second-source cost) and give the date it will be.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 7",
+   "issue": "The page is empty. Only the title 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources' and a source line render, with about 80% of the page blank. No visual, no actions, no owners, no timing. This confirms the machine check that the deck ends without a recommendation.",
+   "fix": "Build the close as a three-row action table, one row each for 'Map component dependence', 'Buffer stock' and 'Qualify second sources'. Columns: what to do, the page that proves it (slide 3, 5, 4), owner, date, trigger. Add a top row, 'Confirm the current status of the Chinese licensing regime', with an owner and a date before the board relies on it.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "There is no ask and no next steps. Every action in the title is generic and has no owner, date or trigger. The audience is a board, and the page gives it nothing to approve.",
+   "fix": "Add an explicit ask line, such as 'Approve a 90-day exposure map and a licence-status check', with named owners (for example CPO, CTO, CFO) and dates. Use only dates and sizes you can source. Where a size such as buffer weeks or the number of second sources is unknown, state it as a decision for the owner, not a number.",
+   "persona": "partner"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 2 vs slide 3 vs slide 6",
+   "issue": "The deck contradicts itself on upstream control. Slide 2: 'Mining is not China's strength: Australia held 53% and Chile 24% of 2021 lithium extraction, China 10%', with the so-what 'mine off-take alone does not cut exposure'. Slide 3: 'Chinese companies own 80% of cobalt production in Congo-Kinshasa' and 'Control reaches upstream of the cell plant'. Slide 6: 'China made 79% of natural graphite in 2024'. For graphite and cobalt, China leads at the mine. The 'downstream, not mining' story is true only for lithium.",
+   "fix": "Restate slide 2's claim as lithium-specific: 'China is small in lithium mining but large in graphite mining and processing and in cobalt ownership'. Delete 'Mining is not China's strength'. Add the 79% graphite mining and 80% cobalt ownership to slide 2's chart or bullets. Rewrite the so-what so it still follows.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "content",
+   "where": "slide 5 title vs slide 5 bottom row; slide 1 subtitle",
+   "issue": "The title states as fact 'a signed off-take no longer secures supply'. The page's own last row says 'Some measures suspended; revised controls expected through at least Nov 2026' and 'Renewal, lapse or widening since is unverified at 9 Dec 2026 ... Confirm before the board relies on it'. The cover repeats the overreach ('export licences now decide who gets materials'). The deck is dated December 2026 and the status evidence is a 18 Sep 2026 source.",
+   "fix": "Retitle slide 5: 'China's November 2025 licences cover cathode, precursors, graphite anodes and equipment; a signed off-take is no longer sufficient while they apply, and their current status is unconfirmed'. Soften the cover to match. Add the status check as a dated action with an owner.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 6 title",
+   "issue": "'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power' joins two unrelated claims with 'and'. The graphite half rests on a 2017 USGS line, a 10-15% WIPO patent-landscape figure and the deck's own inference ('our inference'). It is stated as fact in the title. The 'cost of disruption' half has no cost, only a sales count.",
+   "fix": "Split into two claims or keep one. Preferred title: 'Growth raises the cost of any licence delay; graphite buyers are a minority of demand and should not expect leverage'. Reword 'little pricing power' to 'may hold'. Quantify the cost, or drop 'cost of disruption' from the title.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "layout",
+   "where": "slide 7",
+   "issue": "The page body is empty. Only the title 'Manage licence exposure, not only contracts: map component dependence, buffer stock and qualify second sources' and a source line render. There is no recommendation content, no next steps, no owners, no timing and no stated conditions. The deck ends without a recommendation.",
+   "fix": "Rebuild the page as a three-row action table (map component dependence / buffer stock / qualify second sources). Each row needs: what to do, owner, trigger or date, and the slide that proves it (slides 3, 5 and 4/6). Add a fourth row: 'Confirm the current status of the November 2025 licensing regime before the board relies on it'.",
+   "persona": "md"
+  },
+  {
+   "severity": "blocking",
+   "scope": "storyline",
+   "where": "slide 7 / storyline",
+   "issue": "The closing recommendation is not conditioned on the unresolved licence status. Slide 5 says 'a signed off-take no longer secures supply', yet the controls were suspended in part and were 'expected to hold through at least November 2026', which has now passed. The close does not say this is unverified as of December 2026.",
+   "fix": "Add a condition line on slide 7: 'Status of the November 2025 controls (suspended, renewed or widened) unverified as of Dec 2026; confirm first'. Soften slide 5's title to 'may not secure supply'. Show the three scenarios (ease / hold / widen) with the action each triggers.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5, title: 'so a signed off-take no longer secures supply'",
+   "issue": "The title is stronger than the page. The bottom row says 'Some measures suspended' and the regime status is 'unverified at 9 Dec 2026'. The title asserts the regime is live while the page admits it does not know.",
+   "fix": "Retitle: 'China's November 2025 licensing covers cathode, precursors, graphite anodes and equipment; a signed off-take is necessary but may not secure supply'. Move the status row up as the first thing read. Add the status check to the summary and the close.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2, title and chart: 'China's lead is downstream: 10% of lithium mining in 2021, but over 90% of graphite processing and about 80% of cell capacity'",
+   "issue": "The title is a data description. The chart mixes 2021, 2023 and undated bars, and it compares lithium mining with graphite processing, two different minerals. The page itself admits 'show a pattern, not a measured progression', which undercuts the title's 'lead is downstream'. The 80-point gap bullet compares unlike materials. Cell capacity 80% sits below the 85% by value, so there is no clean step-up. The 'Cell capacity is about 80% and nearly 85% by value' bullet repeats the chart.",
+   "fix": "Retitle as the implication: 'Mine off-take does not reduce exposure: China's share is small at the mine and above 80% at processing and cells'. Drop the '80 points' bullet and the cell-capacity repeat. Replace them with a note on why mining share misleads: China's firms control 25% of mining capacity abroad. Keep the years in the labels.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4, title: 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US'",
+   "issue": "The title restates the chart. The bars plot '80%' and '7%' as point values while the labels say 'more than 80%' and 'between 6% and 7%', so only one end of each range is drawn. The chevron strip mixes three different measures (capacity, export share, trade share) as if they were stages of one chain, and its third chevron is labelled 'Materials, packs, components' under a 58% interregional trade figure. The 3.2 TWh arithmetic is derived from a floor.",
+   "fix": "Retitle: 'Substitute cell capacity is years away: China holds over 80% of capacity, the EU and US 6-7% each'. Draw China as '>80%' and the EU and US as 6-7% ranges. Replace the chevrons with a small table of three measures, each with its own year. Say '3.2 TWh or more'.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, title: 'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power'",
+   "issue": "Two unrelated claims are joined with 'and', and the reader infers a causal link. The 'little pricing power' claim rests on a 2017 source and the team's own inference, and 52 GW of US grid storage is not EV demand. 'Any licence delay now idles more vehicles' is asserted with no number. The page needs a voice-over to connect demand growth to licence risk.",
+   "fix": "Split the claims or keep one. Option: 'Graphite buyers cannot steer the market: batteries take only 10-15% of output and China makes 79%'. Drop or shrink the EV-growth half and the grid storage tile. Delete 'idles more vehicles' or support it. State the 10-15% basis and the year.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 3 and 4 and 6, 'we infer' and 'our inference' bullets",
+   "issue": "Inferences are printed on client pages: 'we infer the scale sits in LFP' and 'battery buyers do not steer the market (our inference)'. Hedging in the body weakens a board page. The LFP bullet also does not support the title or the so-what of slide 4.",
+   "fix": "Cut the LFP bullet from slide 4. Where an inference is needed, state it as a judgement ('Battery buyers are a minority of graphite demand, so they cannot steer price') and keep the source line honest.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3, bullet 3 and 'Control reaches upstream': 'Chinese investment in Argentine projects gives access to the lithium triangle, which holds 50% of world lithium'",
+   "issue": "The figure of 50% describes reserves in a region, not China's share. It sits beside China's 10% and 18% mining share on slide 2 and implies a control the facts do not show. The cobalt bullet is undated. Neither bullet proves the title about component dependence.",
+   "fix": "Move the two upstream-ownership facts to a single labelled 'upstream reach' line with dates, or cut the Argentina bullet. Use the freed space for the component point: which components a non-Chinese plant would have to import.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 7",
+   "issue": "The close must not introduce new items, and each action needs its own proving page. 'Buffer stock' and 'qualify second sources' have no sized evidence in the outline. Slide 4 shows only that alternative capacity is scarce, and the analysis says the facts give no build timeline.",
+   "fix": "Tie each action to one evidence page and state the limit. For second sources, show the EU and US at 6% to 7% each (slide 4) as the reason lead times are long. Request the build or qualification timeline for non-Chinese cell, anode and cathode capacity as research.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The source line cites 'EIA ... trade of battery minerals', discoveryalert.com and BloombergNEF. None of them supports a recommendation, and the page shows no evidence to cite. It also leaves out the licence-status uncertainty that the recommendation depends on.",
+   "fix": "Replace the source line with sources for the numbers actually used on the page. Add a one-line condition: 'Licence status after November 2026 is unverified; confirm before acting.'",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline (slides 1-2)",
+   "issue": "There is no executive summary. The cover title carries the answer, but no page gives one point per argument before the evidence starts. This confirms the machine check on slide 2. A board has to reach slide 7 for the recommendation, and slide 7 is empty.",
+   "fix": "Insert a summary page after the cover. Its headline is the answer: 'Manage licence exposure, not only contracts'. Below it, five lines, one per argument (slides 2 to 6), each with its key number, then the ask.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 4",
+   "issue": "The title 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US' describes the data. It does not say what it means for the decision. The machine check is right.",
+   "fix": "Retitle as the so-what: 'Alternative cell capacity is too small to replace China within one contract cycle: the EU and US hold 6% to 7% each'. Keep the numbers on the chart, not in the commentary.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slide 6",
+   "issue": "The title 'EV sales of 23.3 million raise the cost of disruption, and graphite buyers hold little pricing power' joins two facts with 'and'. The graphite claim rests on a 2017 source (F58) and an inference that battery use is 10-15% of graphite output. That is thin for a board title.",
+   "fix": "Split it, or keep one claim: 'Graphite buyers cannot count on scale for leverage'. Move 23.3 million sales to a supporting figure. Label the 2017 date, or find a current source on graphite pricing power.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 5",
+   "issue": "The title 'so a signed off-take no longer secures supply' is stronger than the evidence. The analysis says some measures were suspended and the status as of December 2026 is unknown. The recommendation depends on this page, and it overstates.",
+   "fix": "Soften the title to 'may no longer secure supply' and state the regime's status with its date. Alternatively, research the current status and give it in the title.",
+   "persona": "partner"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 2 chart and bullet 3",
+   "issue": "Bullet 3 says 'The gap between graphite processing and 2021 lithium mining is about 80 points (90 minus 10)'. That subtracts a different mineral, stage, year and source (undated graphite, 2021 lithium). The last bullet then says the bars 'show a pattern, not a measured progression'. The slide undermines its own arithmetic. The bars are also not in chain order and mix cell capacity (80, undated) with cell capacity by value (85, 2023). The 25% 'mining capacity' bullet is not plotted, and it sits beside the 18% mining bar without explanation. The mining bars are lithium and the processing bar is graphite, and the chart does not say so.",
+   "fix": "Delete the '80 points' bullet. Order bars by chain stage with the mineral named on each label (lithium mining 2021/2023; graphite mining 2024; graphite processing; cells). Plot the 25% or drop it. Date the 80% cell capacity consistently (see the cell-capacity issue). Use USGS or IEA for lithium rather than Wikipedia.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slides 2, 4, 5 (cell capacity share)",
+   "issue": "The same 80% cell capacity figure is 'undated' on slide 2 ('Cell capacity, undated') and slide 5 ('About 80% of cell capacity (F4, undated)') but 'end-2025' on slide 4. Slide 2 also puts 80% beside 'nearly 85% by value in 2023' without reconciling the two. The cover says 'about 80%'; slide 4 says 'over 80%'. A board will see three versions of one number.",
+   "fix": "Pick one basis (end-2025 nameplate capacity, over 80%) and use it identically on the cover and slides 2, 4 and 5. Footnote the 85% as value-based, 2023, and say why it differs.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 3 title and bullet 4",
+   "issue": "The title infers 'so a non-Chinese cell plant still depends on it'. The chart shows China's share of world production in 2022, which is not what a non-Chinese plant sources. No import data for non-Chinese plants is given, and 'a cell plant built outside China still imports Chinese materials' is asserted. The data is also four years old for a December 2026 board. Cobalt and the Argentine lithium triangle are not cell components in the chart. 'Holds 50% of world lithium' comes from a different source, and Chinese holdings there are not sized.",
+   "fix": "Either add evidence of where non-Chinese plants source (import shares, a named plant) or retitle to what the chart proves: 'China makes 70-85% of the four cell components, so localised cell plants face concentrated input supply'. Say '2022 shares' in the title. Ask research for a later-year component share.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 4 title, chevron strip and bullets",
+   "issue": "The title only restates data: 'China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US'. The so-what ('plan for dependence') sits in the footer box. The chevron strip mixes three different measures (capacity share, export share, interregional trade share) in a sequence that implies a chain. Chevrons 2 and 3 overlap ('Packs and components' / 'Materials, packs, components'). The grey middle chevron has no legend. '3.2 TWh' is derived from a floor ('over 80%') and stated as 'about'. 'China makes about 80% of output' for LFP is a figure the deck does not source.",
+   "fix": "Title: 'China holds over 80% of cell capacity against 6-7% each for the EU and US, so substitute capacity cannot be assumed within one contract cycle'. Replace the chevrons with a three-row table (measure, year, share). Write 'at least 3.2 TWh'. Source or delete the 'about 80% of output' LFP figure.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 6, 'Why growth raises the stakes' and 'Why graphite buyers lack leverage'",
+   "issue": "'Any licence delay now idles more vehicles than a year ago' has no figure behind it. 'US capacity is up about 70% a year, so buyers compete for supply' uses US-only grid data in a global thesis. It assumes storage and EV buyers compete for the same cells, and the page offers no evidence of that. The cards mix units (million vehicles, GW, short tons). 2026 EV sales are an outlook figure but are not marked as an estimate. The 10-15% battery share of graphite comes from a patent-landscape source.",
+   "fix": "Delete or evidence the 'idles more vehicles' line. Mark 23.3 million as a BNEF outlook estimate. Replace the US storage card with a global figure or label it clearly as non-EV, US-only context. Replace the WIPO 10-15% with USGS or IEA, or flag it as weak.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "storyline / slides 1-2",
+   "issue": "I do not confirm the machine flag as stated: the cover title carries the answer. But there is no executive summary. The deck jumps from the cover to a chart with no page stating the answer, its so-what, one line per argument and the ask. The cover subtitle says 'what leadership should do' without saying it.",
+   "fix": "Insert an executive summary after the cover. Headline: 'China's concentration downstream and its licensing mean contracts alone no longer secure supply; manage licence exposure'. Give one line per argument and the three asks.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The three named actions (buffer stock, second sources, component mapping) are not sized. There is no buffer duration, no cost, no share of volume to dual-source, and no second-source candidates. The board cannot decide on 'qualify second sources' when the facts give no build time and no premium.",
+   "fix": "Add a sizing column using only sourced figures, for example the component shares from slide 3 (85% anodes, 82% electrolytes, 74% separators, 70% cathodes) to rank which components to map first. Request research for buffer cost, qualification lead time and non-China quotes. Mark any estimate as an estimate.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "The audience is a company whose position in the chain is not named, so the actions have no owner and no trigger. 'Manage' and 'map' are not things a named executive can be held to.",
+   "fix": "Assign roles (procurement, supply chain, CFO) and triggers such as a licence refusal, a delay beyond a stated number of days, or a regime change. State the assumption about the company's chain position and ask the client to confirm it.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "content",
+   "where": "slide 7",
+   "issue": "Several actions are not backed by an earlier proof page. 'Qualify second sources' and 'buffer stock' have no supporting evidence on slides 2-6. Slide 4 shows only that alternative capacity is 6% to 7% each for the EU and US, and there is no build timeline. The counter-argument (LFP, the suspension, China's imports) is never answered in the deck.",
+   "fix": "Either add a page that shows where second sources exist and how long they take, or narrow the action to what slides 3-5 prove. Add a short 'what would change this recommendation' box that answers the counter-argument.",
+   "persona": "md"
+  },
+  {
+   "severity": "major",
+   "scope": "storyline",
+   "where": "slides 2, 4 and 6 (machine check)",
+   "issue": "Machine checks flag slides 2, 4 and 6 as descriptive. Slide 4 ('China holds over 80% of 4 TWh nameplate cell capacity, against 6% to 7% each for the EU and US') states the data without a so-what. Slide 2 mixes years (2021 lithium vs undated graphite and cell figures) in one title as if it were a progression. I confirm these as synthesis failures, but I cannot judge their bodies from this view.",
+   "fix": "Slide 4: 'Alternative cell capacity is 6-7% each in the EU and US, so substitution will not arrive within one contract cycle'. Slide 2: state the differing years in the title or footnote and drop 'progression' wording. Slide 6: split into two claims or prove the link between 23.3 million sales and the graphite price position.",
+   "persona": "md"
+  },
+  {
+   "severity": "minor",
+   "scope": "layout",
+   "where": "slides 2-6, left chart area and icons",
+   "issue": "The icons (shield, dot, ruler, gauge) carry no meaning, and slides 3-4 repeat the same decorative circles. Slide 2 uses orange, navy and grey bars with no legend for what each colour means. The slide 5 table is dense but fine. Slide 5 has dead space under the table before the so-what bar.",
+   "fix": "Remove the icons or use them only where the icon fits the point. Add a one-line legend for the bar colours on slide 2 (orange = highest, navy = downstream, grey = mining). Tighten the gap under the slide 5 table.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "data",
+   "where": "slide 2 and slide 4 source lines: 'Wikipedia, Lithium-ion battery' and 'discoveryalert.com'",
+   "issue": "Wikipedia and a trade blog carry the headline 80% figure on a board page. A committee will challenge that.",
+   "fix": "Re-source the 80% cell capacity and 10% lithium figures to a primary source (IEA, USGS, BNEF) or flag the source weakness in the footnote.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "content",
+   "where": "slide 2",
+   "issue": "The title compares '10% of lithium mining in 2021' with 'over 90% of graphite processing' and 'about 80% of cell capacity', which come from different years. The step-up from mine to cell is a pattern, not a measured series.",
+   "fix": "Flag on the page that the years differ. Keep the title as the claim that China's lead is downstream, and drop the implied progression.",
+   "persona": "partner"
+  },
+  {
+   "severity": "minor",
+   "scope": "data",
+   "where": "slide 7 source line",
+   "issue": "The source line cites 'EIA ... (2022-2024 data); discoveryalert.com, 18 Sep 2026; BloombergNEF EV Outlook, 16 Jun 2026', but the page presents no data. The sources do not tie to any claim on this page. discoveryalert.com is an aggregator, weak support for a board paper on licensing status.",
+   "fix": "Cite on slide 7 only the sources behind its content. Replace discoveryalert.com with a primary source (MOFCOM notice or an official or legal summary) for the licensing status.",
+   "persona": "md"
+  }
+ ],
+ "research_requests": [
+  {
+   "question": "What is the status of China's November 2025 export licensing regime as of December 2026 (renewed, lapsed, widened)?",
+   "why": "It is the pivot of the recommendation. The deck cannot tell the board the risk is live without it."
+  },
+  {
+   "question": "What are the cost and lead time of qualifying a non-Chinese source for anode, cathode and graphite, and what buffer stock (weeks) is practical?",
+   "why": "The close asks for buffers and second sources but sizes neither, so the board cannot approve a budget."
+  },
+  {
+   "question": "Where does the company sit in the chain (buyer, cell maker, OEM) and what are its Chinese-sourced inputs?",
+   "why": "Without it the actions cannot be scoped or owned and exposure cannot be mapped."
+  },
+  {
+   "question": "What is the status of China's November 2025 export licensing as of December 2026: renewed, lapsed, suspended or widened?",
+   "why": "The recommendation and slide 5's title depend on whether the controls are live. The facts only say they were 'expected to hold through at least November 2026'."
+  },
+  {
+   "question": "How long does it take to qualify a non-Chinese second source for cathode, anode, electrolyte and separator, and what lead time do dual-use licences add?",
+   "why": "Slide 7's 'qualify second sources' needs a timeline for the board to set dates and judge whether buffer stock is needed."
+  },
+  {
+   "question": "What buffer-stock level, in weeks of supply, do comparable non-Chinese cell makers hold for graphite anode and cathode precursors, and at what cost?",
+   "why": "'Buffer stock' is unsized, so the board cannot approve it or compare it with the cost of disruption."
+  },
+  {
+   "question": "What is the current status (renewed, lapsed, widened or suspended) of China's November 2025 export licensing on cathode, precursors, graphite anodes and equipment as of December 2026?",
+   "why": "The recommendation and slide 5's claim depend on whether the regime is live; the sources only say it was expected to hold through at least November 2026."
+  },
+  {
+   "question": "What are the qualification lead times, non-China capacity and price premium for second sources in anode, cathode, electrolyte and separator?",
+   "why": "Needed to size 'qualify second sources' and 'buffer stock' and to give a cost against the exposure."
+  },
+  {
+   "question": "What is the licence approval lead time and refusal rate for non-Chinese buyers under the dual-use regime?",
+   "why": "Needed to set a buffer duration and the trigger for escalation."
+  }
+ ],
+ "scores": {
+  "partner": 4.72,
+  "md": 4.78
+ },
+ "not_run": [],
+ "pages": 7,
+ "batches": 2
+}
