@@ -9,6 +9,7 @@ import json
 import os
 from pathlib import Path
 
+from meshpool_harness.core.swallowed import swallowed
 
 BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value")
 
@@ -97,8 +98,8 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
     try:
         from engines.forge import deckedit as DE
         (out / "slide_map.json").write_text(json.dumps(DE.Deck(cd["pptx"]).slide_map(), indent=1))
-    except Exception:  # noqa: BLE001 - a convenience
-        pass
+    except Exception as _e:  # noqa: BLE001 - a convenience
+        swallowed(_e, "forge.thin.slide_map")
     return {"pptx": cd["pptx"], "calls": cd["calls"] + 1, "rounds": 0, "rules": {}, "density": None, "not_checked": [],
             "unresolved": {f"slide {n}": t for n, t in cd["issues"]}, "review": None, "panel": None, "trace": None, "quality": None,
             "slides": len(outline), "design": None, "illustrative": [], "illustrative_some": [], "sizing": None,

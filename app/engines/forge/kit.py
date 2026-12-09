@@ -27,7 +27,7 @@ def new_prs():
     th=os.environ.get("KIT_THEME")
     if th:
         try: set_theme(**json.loads(th))
-        except Exception: pass
+        except Exception as _e: SKIPPED.append(repr(_e)[:200])
     if t and os.path.isfile(t):
         try:
             p=Presentation(t)
@@ -36,7 +36,7 @@ def new_prs():
                 for sid in list(lst):
                     p.part.drop_rel(sid.rId); lst.remove(sid)
                 return p
-        except Exception: pass
+        except Exception as _e: SKIPPED.append(repr(_e)[:200])
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
 
 def _blank(prs):

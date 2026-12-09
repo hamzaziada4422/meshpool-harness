@@ -8,7 +8,8 @@ from __future__ import annotations
 
 import collections
 import hashlib
-from pathlib import Path
+
+from meshpool_harness.core.swallowed import swallowed
 
 
 def _shapes(sl):
@@ -191,8 +192,8 @@ def findings(path) -> list[tuple[int, str]]:
             if s.shape_type == 13:
                 try:
                     pics.add(hashlib.md5(s.image.blob).hexdigest())
-                except Exception:  # noqa: BLE001
-                    pass
+                except Exception as _e:  # noqa: BLE001
+                    swallowed(_e, "forge.layoutcheck.image")
         for h in pics:
             if h in icon_last and n - icon_last[h] <= 1:
                 out.append((n, f"an icon repeats one used on page {icon_last[h]}: no icon twice on a slide or on neighbouring slides"))
