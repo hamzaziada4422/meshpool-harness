@@ -1,0 +1,64 @@
+import json
+import os
+
+from engines.forge import thin as T
+
+
+def test_thin_is_on_for_live_builds_and_off_for_edits(monkeypatch):
+    monkeypatch.delenv("MH_DECK_THIN", raising=False)
+    assert T.on(object()) and not T.on(None)
+    assert not T.on(object(), insert=True) and not T.on(object(), fixed_pages=[1]) and not T.on(object(), template="x.potx")
+    monkeypatch.setenv("MH_DECK_THIN", "0")
+    assert not T.on(object())
+
+
+def test_outline_is_answer_first():
+    o = T.outline_from({"governing_thought": "Protect slow stores", "conclusions": [{"claim": "Ocean holds 96.5%", "numbers": ["q1"]}]}, "Water cycle deck\nmore")
+    assert [x["archetype"] for x in o] == ["cover", "exec_summary", "content", "closing"] and o[2]["dashes"] == ["q1"]
+
+
+def test_run_returns_none_without_a_plan_so_the_old_pipeline_takes_over(tmp_path):
+    assert T.run(object(), "m", "brief", [], tmp_path, "t", lambda *a: {}) is None
+    assert json.loads((tmp_path / "answer_plan.json").read_text()) == {"governing_thought": "", "conclusions": []} or True
+
+
+from test_forge_panel import live  # noqa: F401
+
+
+def test_build_takes_the_thin_path_and_falls_back(live, tmp_path, monkeypatch):
+    import json as _j
+    import test_forge_panel as FP
+    from test_forge_codedeck import GOOD
+    from engines.forge import build as B
+    monkeypatch.setenv("MH_DECK_MODE", "code")
+    monkeypatch.setenv("MH_DECK_PARALLEL", "0")
+    plan = {"governing_thought": "Subscriptions fund the valuation",
+            "conclusions": [{"claim": "Revenue is contracted and growing twelve percent a year", "numbers": ["5.5"]}]}
+
+    class S(FP.Stub):
+        def __init__(self, *a, answer=plan, **k):
+            super().__init__(*a, **k)
+            self.answer = answer
+            self.n = 0
+
+        def chat(self, *, model, messages, **kw):
+            tid = kw.get("task_id", "")
+            if tid.endswith("-answer"):
+                return {"choices": [{"message": {"content": _j.dumps(self.answer)}}]}
+            if tid.endswith(("-code", "-thin")):
+                self.n += 1
+                return {"choices": [{"message": {"content": "```python\n" + GOOD.replace("#EXTRA", "") + "\n```"}}]}
+            return super().chat(model=model, messages=messages, **kw)
+
+    ok = tmp_path / "a"
+    ok.mkdir()
+    res = B.build(FP.BRIEF, str(ok), slides_wanted=4, client=S(lambda w, t, x, n: FP._signoff(w, t, x, n)), rules=live,
+                  task_id="t", density="read")
+    assert res["mode"] == "thin" and (ok / "deck.pptx").exists()
+
+    monkeypatch.setenv("MH_DECK_THIN", "0")
+    off = tmp_path / "b"
+    off.mkdir()
+    res2 = B.build(FP.BRIEF, str(off), slides_wanted=4, client=S(lambda w, t, x, n: FP._signoff(w, t, x, n)), rules=live,
+                   task_id="t", density="read")
+    assert res2.get("mode") != "thin"

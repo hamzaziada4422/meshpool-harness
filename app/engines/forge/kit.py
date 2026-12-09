@@ -391,7 +391,7 @@ def _tidy_placed(sl, before, box) -> bool:
         if 0.05 < h < 0.14:
             return ACC                        # orange stays the accent
         return NAVY if l < 0.45 else BLUEG
-    roles = {"accent1": NAVY, "accent2": ACC, "accent3": BLUEG, "accent4": MG, "accent5": GREY, "accent6": BLUEG, "tx2": NAVY, "bg2": LG}
+    roles = {"accent1": NAVY, "accent2": ACC, "accent3": BLUEG, "accent4": MG, "accent5": GREY, "accent6": BLUEG, "tx2": NAVY, "bg2": LG, "bg1": WHITE, "lt1": WHITE, "tx1": NAVY, "dk1": NAVY, "lt2": LG, "dk2": NAVY}
     for sh in new:
         for el in list(sh._element.iter(A + "schemeClr")):      # the source deck's theme colours: fixed to the deck's palette
             c = roles.get(el.get("val"))
@@ -414,27 +414,43 @@ def _lum(hexv: str) -> float:
 
 
 def _fix_text_contrast(shapes) -> None:
-    """Text on a recoloured fill gets white or navy by WCAG contrast ratio against that fill, so no placed component has dark text
-    on navy or light text on light grey, whatever colours the source slide used."""
+    """Text on a recoloured fill gets white or navy by WCAG contrast ratio against the fill BEHIND it: the shape's own, or else the
+    topmost filled shape under its centre (detail text over a navy chevron). No placed component has dark text on navy."""
     A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
     P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
     from lxml import etree
-    for sh in shapes:
-        for sp in sh._element.iter(P + "sp"):
-            fill = sp.find(f"{P}spPr/{A}solidFill/{A}srgbClr")
-            tx = sp.find(f"{P}txBody")
-            if fill is None or tx is None:
-                continue
-            bg = _lum(fill.get("val", "FFFFFF"))
-            white = 1.05 / (bg + 0.05)
-            dark = (bg + 0.05) / (_lum(str(NAVY)) + 0.05)
-            want = "FFFFFF" if white >= dark else str(NAVY)
-            for rpr in list(tx.iter(A + "rPr")) + list(tx.iter(A + "endParaRPr")):
-                for old_ in rpr.findall(A + "solidFill"):
-                    rpr.remove(old_)
-                sf = etree.SubElement(rpr, A + "solidFill")
-                etree.SubElement(sf, A + "srgbClr").set("val", want)
-                rpr.insert(0, sf)             # fill precedes latin/ea fonts in a:rPr
+    sps = [sh._element for sh in shapes]
+    sps = [e for e in sps if e.tag == P + "sp"]
+    boxes = []
+    for e in sps:
+        fill = e.find(f"{P}spPr/{A}solidFill/{A}srgbClr")
+        off = e.find(f"{P}spPr/{A}xfrm/{A}off")
+        ext = e.find(f"{P}spPr/{A}xfrm/{A}ext")
+        box = (int(off.get("x")), int(off.get("y")), int(ext.get("cx")), int(ext.get("cy"))) if off is not None and ext is not None else None
+        boxes.append((e, fill.get("val") if fill is not None else None, box))
+    for i, (e, own, box) in enumerate(boxes):
+        tx = e.find(f"{P}txBody")
+        if tx is None or not "".join(tx.itertext()).strip():
+            continue
+        bg = own
+        if bg is None and box is not None:
+            cx, cy = box[0] + box[2] / 2, box[1] + box[3] / 2
+            for e2, f2, b2 in reversed(boxes[:i]):          # earlier in z-order = underneath
+                if f2 and b2 and b2[0] <= cx <= b2[0] + b2[2] and b2[1] <= cy <= b2[1] + b2[3]:
+                    bg = f2
+                    break
+        if bg is None:
+            continue
+        lum = _lum(bg)
+        white = 1.05 / (lum + 0.05)
+        dark = (lum + 0.05) / (_lum(str(NAVY)) + 0.05)
+        want = "FFFFFF" if white >= dark else str(NAVY)
+        for rpr in list(tx.iter(A + "rPr")) + list(tx.iter(A + "endParaRPr")):
+            for old_ in rpr.findall(A + "solidFill"):
+                rpr.remove(old_)
+            sf = etree.Element(A + "solidFill")
+            etree.SubElement(sf, A + "srgbClr").set("val", want)
+            rpr.insert(0, sf)             # the fill precedes the font elements in a:rPr
 
 
 def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
