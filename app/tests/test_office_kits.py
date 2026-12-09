@@ -255,6 +255,7 @@ def test_every_kit_tool_has_a_release_health_check():
     import re
     src = (APP.parent / "packaging" / "tool_health.py").read_text(encoding="utf-8")
     checked = set(re.findall(r"""h\.mcp\(S, ["']([A-Za-z0-9_]+)["']""", src))
+    checked |= set(re.findall(r"""\bkit\(["']([A-Za-z0-9_]+)["']""", src))        # packaging/tool_health.py office_kits()
     missing = sorted(n for n in KT.TOOLS if n not in checked)
     assert not missing, f"add a health check to packaging/tool_health.py for: {missing}"
 
