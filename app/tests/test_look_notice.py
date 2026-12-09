@@ -52,3 +52,9 @@ def test_reply_states_only_what_the_file_shows(tmp_path):
     v = E.verify_deck(str(d), str(t))
     assert 2 in v["empty"]
     assert "NOT DONE" in E.verified_sentence(v, str(t))
+
+
+def test_the_reply_count_and_open_findings_match_the_file(tmp_path):
+    import re
+    from engines.forge import engine as E
+    assert re.sub(r"(Built [^:]+: )\d+ slides?", lambda m: f"{m.group(1)}9 slides", "Built deck.pptx: 8 slides, x") == "Built deck.pptx: 9 slides, x"

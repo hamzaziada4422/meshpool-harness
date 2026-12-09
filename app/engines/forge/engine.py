@@ -1406,10 +1406,17 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     answer += look_notice(look, pptx, bool(prof))
     try:
         ensure_closing(pptx, (look or {}).get("template"))
+        try:                                                   # the count in the reply is the file's count after every final step
+            from pptx import Presentation as _P2
+            _n2 = len(_P2(str(pptx)).slides)
+            answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_n2} slide{'s' if _n2 != 1 else ''}", answer, count=1)
+        except Exception as _e2:  # noqa: BLE001
+            swallowed(_e2, "forge.engine.count")
         answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
         from engines.forge import layoutcheck as _LC
         _lf = _LC.findings(pptx)
         if _lf:
+            answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
                        + (f" (and {len(_lf) - 4} more)" if len(_lf) > 4 else "") + ".")
     except Exception as _e:  # noqa: BLE001

@@ -11,7 +11,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value|sits on top of|is unreadable on its fill")
+BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value|sits on top of|is unreadable on its fill|overlap: move|empty filled box|table is taller than its frame")
 
 
 def template_ok(template) -> bool:

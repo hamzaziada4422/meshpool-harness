@@ -206,3 +206,22 @@ def test_the_so_what_label_is_readable_on_a_template_palette(tmp_path):
         assert not [x for x in LC.findings(f) if "unreadable" in x[1]]
     finally:
         K.ACC, K.LG = old
+
+
+def test_overlapping_texts_and_an_empty_filled_box_are_findings(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    for y in (2.0, 2.3):
+        sl.shapes.add_textbox(Inches(1), Inches(y), Inches(5), Inches(0.8)).text_frame.text = "a long enough line of text here"
+    box = sl.shapes.add_shape(1, Inches(7), Inches(3), Inches(4), Inches(2))
+    box.fill.solid(); box.fill.fore_color.rgb = RGBColor(0xDD, 0xDD, 0xDD)
+    f = tmp_path / "o.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in LC.findings(f))
+    assert "overlap" in got and "empty filled box" in got

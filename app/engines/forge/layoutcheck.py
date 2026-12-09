@@ -202,6 +202,56 @@ def findings(path) -> list[tuple[int, str]]:
                 if _inter(tb, fb) / area > 0.25 and t.top > f.top - 1 and len(_text_of(t)) > 12:
                     out.append((n, f"the text '{_text_of(t)[:40]}' sits on top of a table/chart: move it clear of the exhibit, or shrink the exhibit"))
                     break
+        # 1b. a table is taller than its frame says (wrapped cells grow the rows): its real bottom may not reach the text under it
+        for f in frames:
+            if not (getattr(f, "has_table", False) and f.has_table):
+                continue
+            try:
+                fb = _box(f); tbl = f.table; need = 0.0
+                widths = [c.width / 914400 for c in tbl.columns]
+                for ri, row in enumerate(tbl.rows):
+                    rh = row.height / 914400
+                    for ci, cell in enumerate(row.cells):
+                        sz = 12
+                        for pa in cell.text_frame.paragraphs:
+                            for r in pa.runs:
+                                if r.font.size:
+                                    sz = r.font.size.pt
+                        chars = max(4, int(widths[ci] * 72 / (sz * 0.52)))
+                        lines = sum(max(1, -(-len(pa.text) // chars)) for pa in cell.text_frame.paragraphs)
+                        rh = max(rh, lines * sz * 1.2 / 72 + 0.1)
+                    need += rh
+                bottom = fb[1] + need
+                for t in texts:
+                    tb2 = _box(t)
+                    if tb2[1] > fb[1] + 0.3 and tb2[1] < bottom - 0.05 and tb2[0] < fb[0] + fb[2] and tb2[0] + tb2[2] > fb[0] and len(_text_of(t)) > 12:
+                        out.append((n, f"the table is taller than its frame (about {need:.1f} in once cells wrap) and runs under the text '{_text_of(t)[:30]}': shorten the cells, drop a row or move the text"))
+                        break
+            except Exception as _e:  # noqa: BLE001
+                swallowed(_e, "forge.layoutcheck.table_height")
+        # 1c. two text boxes on top of each other
+        for i_, a_ in enumerate(texts):
+            ba = _box(a_)
+            for b_ in texts[i_ + 1:]:
+                bb = _box(b_)
+                small = max(min(ba[2] * ba[3], bb[2] * bb[3]), 1e-6)
+                if _inter(ba, bb) / small > 0.3 and not (a_.is_placeholder or b_.is_placeholder):
+                    out.append((n, f"the texts '{_text_of(a_)[:25]}' and '{_text_of(b_)[:25]}' overlap: move one clear of the other"))
+                    break
+            else:
+                continue
+            break
+        # 1d. a big filled box with nothing in it
+        for sh in shapes:
+            try:
+                bx = _box(sh)
+                if sh.shape_type == 1 and sh.fill.type == 1 and bx[2] > 2 and bx[3] > 0.9 and not _text_of(sh) and 1.3 < bx[1] < 6.4:
+                    inside = [t for t in texts if _inter(_box(t), bx) / max(_box(t)[2] * _box(t)[3], 1e-6) > 0.5]
+                    if not inside and not any(getattr(f, "has_chart", False) and f.has_chart or getattr(f, "has_table", False) and f.has_table for f in frames if _inter(_box(f), bx) > 0):
+                        out.append((n, "an empty filled box sits on the page: put its content in it or remove it"))
+                        break
+            except Exception:  # noqa: BLE001
+                continue
         # 2. no body at all
         body = [s for s in shapes if 1.3 < s.top / 914400 < 6.6 and (_text_of(s) or s.shape_type in (13, 19) or getattr(s, "has_chart", False))]
         if not body:
