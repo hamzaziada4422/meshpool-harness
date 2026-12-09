@@ -1,0 +1,57 @@
+{
+ "total_s": 655.03,
+ "budget_s": 900.0,
+ "cut": [],
+ "timeouts": [],
+ "fallbacks": [],
+ "steps": [
+  {
+   "stage": "working out what the facts mean",
+   "kind": "working out what the facts mean",
+   "at": 81.48,
+   "secs": 34.87
+  },
+  {
+   "stage": "planning the storyline",
+   "kind": "planning the storyline",
+   "at": 116.36,
+   "secs": 7.44
+  },
+  {
+   "stage": "reviewers read the storyline (round 1)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 123.8,
+   "secs": 216.33
+  },
+  {
+   "stage": "reviewers read the storyline (round 2)",
+   "kind": "reviewers read the storyline (round N)",
+   "at": 340.13,
+   "secs": 47.4
+  },
+  {
+   "stage": "writing the deck as code",
+   "kind": "writing the deck as code",
+   "at": 387.53,
+   "secs": 267.51
+  }
+ ],
+ "by_kind": {
+  "working out what the facts mean": {
+   "count": 1,
+   "secs": 34.87
+  },
+  "planning the storyline": {
+   "count": 1,
+   "secs": 7.44
+  },
+  "reviewers read the storyline (round N)": {
+   "count": 2,
+   "secs": 263.73
+  },
+  "writing the deck as code": {
+   "count": 1,
+   "secs": 267.51
+  }
+ }
+}
