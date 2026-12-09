@@ -592,7 +592,7 @@ def test_long_decks_get_an_agenda_and_section_tracker_built_from_the_storyline(t
     divider = names(prs.slides[4])                                        # the divider: numeral and section name
     assert "ov_DividerRule" in divider and divider["ov_DividerWatermark"].text_frame.text == "02"
     assert prs.slides[4].shapes.title.text_frame.text == "02. Where the market is going"
-    assert names(prs.slides[5])["ov_ChromeConfidential"]                  # running chrome on a content slide
+    assert "ov_ChromeConfidential" not in names(prs.slides[5])            # the confidentiality mark only when the request asks for it
     assert ag["AgendaPage2"].text_frame.text.startswith("05 - ")          # section 2 starts at its divider
     assert all("TitleRule" in names(sl) for sl in list(prs.slides)[1:2])  # the white frame: a rule under every title
 

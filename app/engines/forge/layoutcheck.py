@@ -118,6 +118,29 @@ def contrast_findings(prs) -> list[tuple[int, str]]:
     return out
 
 
+def repeated_points(prs) -> list[tuple[int, str]]:
+    """Two short text boxes on one page that carry the same figure and a shared key word say the same thing twice ("Math & Music
+    drew 93" and "Our best internal event drew 93"): the page says it once."""
+    import re as _r
+    out: list[tuple[int, str]] = []
+    for n, sl in enumerate(prs.slides, 1):
+        items = []
+        for sh in _shapes(sl):
+            t = _text_of(sh)
+            ws = t.split()
+            if sh.has_text_frame and 3 <= len(ws) <= 14 and "\n" not in t.strip():
+                nums = frozenset(_r.findall(r"\d[\d,.]*", t))
+                if nums:
+                    items.append((t, nums, {w.lower() for w in _r.findall(r"[A-Za-z]{4,}", t)}))
+        for i in range(len(items)):
+            for j in range(i + 1, len(items)):
+                a, b = items[i], items[j]
+                if a[1] == b[1] and a[2] & b[2] and a[0] != b[0] and not (len(a[1]) > 1):
+                    out.append((n, f"the points '{a[0][:30]}' and '{b[0][:30]}' say the same thing twice: state the figure once and use the other point for a different fact"))
+                    break
+    return out
+
+
 def findings(path) -> list[tuple[int, str]]:
     from pptx import Presentation
     out: list[tuple[int, str]] = []
@@ -126,6 +149,7 @@ def findings(path) -> list[tuple[int, str]]:
     except Exception:  # noqa: BLE001
         return out
     out += contrast_findings(prs)
+    out += repeated_points(prs)
     mixes: list = []
     icon_last: dict = {}
     seen_charts: dict = {}

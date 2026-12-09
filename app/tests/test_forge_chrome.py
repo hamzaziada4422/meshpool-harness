@@ -130,8 +130,10 @@ def test_dividers_between_sections_only_with_three_sections_and_a_long_enough_de
 
 
 # ------------------------------------------------------------------ running chrome
-def test_confidential_mark_is_on_by_default_and_can_be_turned_off(tmp_path):
+def test_confidential_mark_is_off_by_default_and_on_when_asked(tmp_path):
     prs, _ = _build(tmp_path, _deck())
+    assert all("ov_ChromeConfidential" not in _names(sl) for sl in prs.slides)   # only when the request asks (Hamza, 9 Dec)
+    prs, _ = _build(tmp_path, _deck(), confidential=True)
     for i in (0, 1, 2, 3):
         sh = _names(prs.slides[i])["ov_ChromeConfidential"]
         assert sh.text_frame.text == "Strictly Private & Confidential"
@@ -146,7 +148,7 @@ def test_confidential_mark_is_on_by_default_and_can_be_turned_off(tmp_path):
 def test_draft_tag_is_optional_and_sits_left_of_the_mark(tmp_path):
     prs, _ = _build(tmp_path, _deck())
     assert all("ov_ChromeDraftBox" not in _names(sl) for sl in prs.slides)
-    prs, _ = _build(tmp_path, _deck(), draft=True)
+    prs, _ = _build(tmp_path, _deck(), draft=True, confidential=True)
     d = _names(prs.slides[3])
     assert d["ov_ChromeDraftBox"].text_frame.text == "DRAFT"
     assert _x(d["ov_ChromeDraftBox"])[1] <= _x(d["ov_ChromeConfidential"])[0] + 1e-6
@@ -242,7 +244,7 @@ def test_chrome_look_reads_the_request():
 # ------------------------------------------------------------------ Arabic decks mirror
 def test_arabic_divider_agenda_and_chrome_mirror(tmp_path):
     cl, ad = _logo(tmp_path, "client", "0B6E4F"), _logo(tmp_path, "advisor", "E0B100")
-    kw = dict(client_logo=cl, advisor_logo=ad, draft=True, tracker=True)
+    kw = dict(client_logo=cl, advisor_logo=ad, draft=True, tracker=True, confidential=True)
     en, _ = _build(tmp_path, _deck(), **kw)
     ar, _ = _build(tmp_path, _deck(ar=True), **kw)
     mid = 13.333 / 2

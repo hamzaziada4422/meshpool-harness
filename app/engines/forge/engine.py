@@ -1445,7 +1445,14 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                                  messages=[{"role": "system", "content": sy}, {"role": "user", "content": us}], max_tokens=mt,
                                  temperature=0.2, task_id=f"{task_id}-coverwords", role="worker")
                 return _r["choices"][0]["message"].get("content") or ""
-            _ttl, _sub = _TE.cover_words(_cw, [t for t in _titles if t], brief_text)
+            _own = ""
+            try:                                               # the storyline's own cover title, when the plan wrote one
+                _sj = json.loads((Path(workdir) / "storyline.json").read_text())
+                _sj = _sj if isinstance(_sj, list) else (_sj.get("slides") or [])
+                _own = next((str(x.get("title") or "") for x in _sj if isinstance(x, dict) and x.get("archetype") == "cover"), "")
+            except Exception as _e8:  # noqa: BLE001
+                swallowed(_e8, "forge.engine.cover_own")
+            _ttl, _sub = _TE.cover_words(_cw, [t for t in _titles if t], brief_text, _own)
             _TE.apply(pptx, _src_t, _ttl, _sub)
         ensure_closing(pptx, ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template"))
         try:                                                   # the count in the reply is the file's count after every final step

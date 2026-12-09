@@ -72,7 +72,7 @@ def shorten(text: str, n: int, floor: int | None = None) -> str:
     if not got or len(got.split()) < floor:
         got = fill(_CLAUSE.split(text.strip()))
     if not got or len(got.split()) < floor:                     # a weaker break: before "and", "as", "with"
-        got = fill(re.split(r"\s+(?=(?:and|as|with|after|before|so|since)\s)", text.strip(), flags=re.I))
+        got = fill(re.split(r"\s+(?=(?:and|as|with|after|before|so|since|while|because|but|whereas)\s)", text.strip(), flags=re.I))
     if not got or len(got.split()) < floor:
         got = " ".join(words[:n])
     ws = got.split()

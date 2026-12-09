@@ -93,6 +93,8 @@ def chrome_look(task: str, options: dict | None = None) -> dict:
     out: dict = {}
     if re.search(r"\b(?:no|without|drop|remove|omit)\b[^.;]{0,24}\b(?:confidential\w*|private)\b", t):
         out["confidential"] = False
+    elif re.search(r"\b(?:strictly\s+)?(?:private\s+(?:and|&)\s+)?confidential\b(?!\s+(?:data|information|figures))|\bmark(?:ed)?\s+(?:it\s+)?(?:as\s+)?private\b", t):
+        out["confidential"] = True                         # only when the request asks for it: never from a template's own footer
     if re.search(r"\bdraft\b(?! (?:of|a|an|the|version))|\bwork in progress\b|\bfor discussion only\b", t):
         out["draft"] = True
     if re.search(r"\b(?:tracker|section|navigation|chapter)\s+tabs?\b|\btabs? (?:at|along) the (?:bottom|foot)\b", t):

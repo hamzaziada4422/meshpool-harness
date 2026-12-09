@@ -65,10 +65,10 @@ DENSE = {"cell": 10, "lead": 10, "head": 14, "num": 20, "label": 10}            
 ARGUMENT = {"intro": 14, "bullet": 12, "callout": 12, "exhibit": 16, "unit": 12}  # exhibit + argument (page 3)
 FIRM = ""                   # a user's deck never carries the product name: the footer is empty unless a brand sets one
 BRAND = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
-         "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+         "confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
          "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}   # the company look for this render (engines/forge/brand.py); the chrome keys: engines/forge/chrome.py
 BRAND_OFF = {"firm": None, "footer": None, "logo": None, "footer_left": None, "head_reserve": None, "footer_right": None, "footer_every": None,
-             "confidential": True, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
+             "confidential": False, "draft": False, "tracker": False, "cover_style": None, "cover_image": None,
              "client_logo": None, "advisor_logo": None, "client": None, "advisor": None, "dividers": None}
 _BASE = {"T": dict(T), "DENSE": dict(DENSE), "ARGUMENT": dict(ARGUMENT)}
 DENSITY = {"mode": "balanced", "bump": 1}       # deck density (engines/forge/density.py); set by render()
@@ -5465,6 +5465,8 @@ def a_agenda(ctx, s, sl, n):
     cur = str(s.get("current") or "")
     if not secs:
         return
+    from .fit import shorten as _shorten                       # a section name is a complete short phrase, never a cut sentence
+    secs = [dict(x, title=_shorten(re.sub(r"\*\*", "", x["title"]), 7, 3), full=x["title"]) for x in secs]
     top, bottom = TITLE_RULE_Y + 0.25, BODY_B - 0.1
     rh = min(1.15, (bottom - top) / len(secs))
     big = rh >= 0.95
@@ -5518,7 +5520,7 @@ def a_agenda(ctx, s, sl, n):
         ctx.agenda_slots.append({"sl": sl, "x": px, "y": y, "w": RIGHT - px, "h": rh,
                                  "name": f"AgendaPage{i + 1}", "size": det_sz + 2 if big else det_sz,
                                  "color": TC.TEXT_2 if on else TC.ACCENT_5,
-                                 "key": re.sub(r"\*\*", "", sec["title"]).strip().lower(),
+                                 "key": re.sub(r"\*\*", "", sec.get("full") or sec["title"]).strip().lower(),
                                  "fallback": sec.get("page")})   # the range is written once every page is known
         if i < len(secs) - 1 and not cur:
             _rule(sl, LEFT, y + rh, RIGHT - LEFT, TC.ACCENT_5, 0.5, f"AgendaRule{i + 1}")
