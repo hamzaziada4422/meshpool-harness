@@ -3,7 +3,7 @@ and the script is run, so every shape is placed by the author instead of a fixed
 plain-model decks were built with in the 8 Dec 2026 head-to-head (blind MD 7.75 against the pipeline's 5.25).
 Everything is in inches on a 13.333 x 7.5 slide. set_theme() swaps the palette and font for a client's colours."""
 from pptx import Presentation
-from pptx.util import Inches, Pt
+from pptx.util import Inches, Pt, Emu
 from pptx.dml.color import RGBColor
 from pptx.enum.text import PP_ALIGN, MSO_ANCHOR
 from pptx.chart.data import CategoryChartData
@@ -18,6 +18,8 @@ NAVY=RGBColor(0x1B,0x2A,0x4A); GREY=RGBColor(0x5B,0x64,0x70); LG=RGBColor(0xF1,0
 MG=RGBColor(0xC5,0xCB,0xD3); ACC=RGBColor(0xD9,0x6B,0x00); WHITE=RGBColor(255,255,255)
 BLUEG=RGBColor(0x8A,0x96,0xA8)
 FONT='Calibri'
+
+MASTER=False      # True once new_prs() opened the client's own master: frames and covers then use its layouts and placeholders
 
 def new_prs():
     """A blank 13.333 x 7.5 deck, or the client's own master when KIT_TEMPLATE names a file of that size (its slides removed, its
@@ -35,6 +37,8 @@ def new_prs():
                 lst=p.slides._sldIdLst
                 for sid in list(lst):
                     p.part.drop_rel(sid.rId); lst.remove(sid)
+                global MASTER
+                MASTER=True
                 return p
         except Exception as _e: SKIPPED.append(repr(_e)[:200])
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
@@ -89,7 +93,48 @@ def rect(slide,x,y,w,h,fill,line=None):
     s.shadow.inherit=False
     return s
 
+def _ph_kind(ph):
+    try: return str(ph.placeholder_format.type).split(".")[-1].split(" ")[0].upper()
+    except Exception: return ""
+
+def layout_catalogue(prs):
+    """name, placeholders (idx, type, x, y, w, h in inches) of every layout of the open master: what the writer may rely on."""
+    out=[]
+    for l in prs.slide_layouts:
+        out.append({"name":l.name,"placeholders":[{"idx":p.placeholder_format.idx,"type":_ph_kind(p),
+            "box":[round(Emu(p.left).inches,2),round(Emu(p.top).inches,2),round(Emu(p.width).inches,2),round(Emu(p.height).inches,2)]}
+            for p in l.placeholders if p.left is not None]})
+    return out
+
+def _pick_layout(prs, want_cover=False):
+    ls=list(prs.slide_layouts)
+    def kinds(l): return [_ph_kind(p) for p in l.placeholders]
+    if want_cover:
+        c=[l for l in ls if any(k in ("CENTER_TITLE",) for k in kinds(l))] or [l for l in ls if re.search(r"(?i)cover|title slide|^title$", l.name or "")]
+        if c: return c[0]
+    t=[l for l in ls if any(k in ("TITLE","CENTER_TITLE") for k in kinds(l)) and not re.search(r"(?i)cover|section|divider|closing|thank", l.name or "")]
+    only=[l for l in t if re.search(r"(?i)title only", l.name or "")]
+    if only: return only[0]
+    if t: return min(t, key=lambda l: len(l.placeholders))
+    return _blank(prs)
+
+def _fill_master_slide(prs, layout, title, subtitle=None):
+    sl=prs.slides.add_slide(layout)
+    for ph in list(sl.placeholders):
+        k=_ph_kind(ph)
+        if k in ("TITLE","CENTER_TITLE"):
+            ph.text_frame.text=str(title)
+        elif k=="SUBTITLE" and subtitle is not None:
+            ph.text_frame.text=str(subtitle)
+        else:
+            ph._element.getparent().remove(ph._element)      # no empty 'Click to add text' boxes
+    return sl
+
 def frame(prs,title,source,page,total):
+    if MASTER:
+        sl=_fill_master_slide(prs,_pick_layout(prs),title)
+        tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
+        return sl
     sl=prs.slides.add_slide(_blank(prs))
     tb(sl,0.5,0.28,12.33,1.0,title,size=22,bold=True,anchor=MSO_ANCHOR.MIDDLE)
     tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
@@ -652,6 +697,10 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
 
 
 def cover(prs, title, subtitle, footer="", logo=None, sections=None):
+    if MASTER:
+        sl=_fill_master_slide(prs,_pick_layout(prs,True),title,subtitle)
+        if footer: tb(sl,0.8,6.6,11.6,0.4,footer,size=11,color=GREY)
+        return sl
     sl = prs.slides.add_slide(_blank(prs))
     rect(sl, 0, 0, 13.333, 7.5, NAVY); rect(sl, 0.8, 3.05, 1.6, 0.06, ACC)
     tb(sl, 0.8, 1.2, 11.6, 1.8, title, size=34, bold=True, color=WHITE, anchor=MSO_ANCHOR.BOTTOM)
