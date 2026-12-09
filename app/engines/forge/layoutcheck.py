@@ -106,6 +106,23 @@ def findings(path) -> list[tuple[int, str]]:
             cands = [(sum(x) / len(x)) if kind in ("average", "avg", "avg.", "mean") else sum(x) for x in series]
             if v and not any(abs(v - c) <= 0.015 * max(abs(c), 1e-9) + 0.051 for c in cands):
                 out.append((n, f"the page says '{m.group(0).strip()}' but its own data gives {', '.join(f'{c:.4g}' for c in cands[:3])}: recompute it from every row of the data (a row left out changes it) and state the right figure"))
+    # the same labelled figure (e.g. 'academic average') with two different values on different pages
+    import re as _re1
+    seen_fig: dict = {}
+    for n, sl in enumerate(prs.slides, 1):
+        body = " ".join(_text_of(x) or "" for x in _shapes(sl))
+        for m in _re1.finditer(r"(?i)\b([a-z]+(?: [a-z]+)?)\s+(average|avg\.?|mean|total)\b(?: of| is| was| at|:)?\s*(\d[\d,]*\.?\d*)", body):
+            qual = m.group(1).lower().split()[-1]
+            if qual in ("the", "a", "an", "of", "and", "is", "was", "at", "with", "an", "our", "its", "their", "this", "that"):
+                continue
+            try:
+                v = float(m.group(3).replace(",", "").rstrip("."))
+            except ValueError:
+                continue
+            k = (qual, m.group(2).lower().rstrip("."))
+            if k in seen_fig and seen_fig[k][1] != n and abs(v - seen_fig[k][0]) > 0.015 * max(abs(v), 1e-9) + 0.051:
+                out.append((n, f"the {qual} {k[1]} is {v:g} here but {seen_fig[k][0]:g} on page {seen_fig[k][1]}: one figure, one value; recompute it once from the facts and use it on every page"))
+            seen_fig.setdefault(k, (v, n))
     # a note may not cite a number the slides do not carry ("the 183")
     import re as _re
     for n, sl in enumerate(prs.slides, 1):
