@@ -33,7 +33,7 @@ def get(kind: str, text: str, ttl: float):
         return None
     p = _key(kind, text)
     try:
-        d = json.loads(p.read_text())
+        d = json.loads(p.read_text(encoding="utf-8"))
         if time.time() - float(d.get("t", 0)) <= ttl:
             return d.get("v")
     except (OSError, ValueError):
@@ -48,7 +48,7 @@ def put(kind: str, text: str, value) -> None:
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
-        tmp.write_text(json.dumps({"t": time.time(), "q": str(text)[:300], "v": value}))
+        tmp.write_text(json.dumps({"t": time.time(), "q": str(text)[:300], "v": value}), encoding="utf-8")
         os.replace(tmp, p)
     except OSError:
         pass

@@ -33,7 +33,7 @@ def urls_for(text: str, limit: int = 8) -> list[str]:
 
 def ir_registry(path: str | Path) -> dict:
     try:
-        return json.loads(Path(path).read_text())
+        return json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
 
@@ -44,6 +44,6 @@ def remember_ir(path: str | Path, company: str, urls: list[str]) -> None:
     reg[company.lower()] = urls[:6]
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
-        p.write_text(json.dumps(reg, indent=1))
+        p.write_text(json.dumps(reg, indent=1), encoding="utf-8")
     except OSError:
         pass
