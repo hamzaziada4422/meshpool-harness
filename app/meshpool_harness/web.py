@@ -814,6 +814,13 @@ KEYLESS_TIERS = (("Parallel",), ("Exa",), ("You.com", "Tavily", "Context.dev"), 
                  ("Brave", "DuckDuckGo", "Mojeek"), ("Mwmbl",), ("Wikipedia",))   # one hosted MCP at a time: the next only when short
 
 
+def _engine_on(name: str) -> bool:
+    """Parallel (0 answers in 59 calls on a customer's machine, Dec 2026) and Mojeek (403 from most networks) are off unless asked
+    for (MH_PARALLEL=1, MH_MOJEEK=1): they only added waiting and failure noise. Everything else is on."""
+    flag = {"Parallel": "MH_PARALLEL", "Mojeek": "MH_MOJEEK"}.get(name)
+    return flag is None or os.environ.get(flag, "0") == "1"
+
+
 def _wiki_on() -> bool:
     return os.environ.get("MH_WIKIPEDIA", "0") == "1"
 
@@ -854,6 +861,9 @@ def search(query: str, n: int = 8, recency: str = "", region: str = "", site: st
     # was unreachable on a customer's network, December 2026). A tier is asked only when the ones before it brought
     # fewer than n results. Wikipedia's API is the last resort.
     for tier in KEYLESS_TIERS:
+        tier = tuple(x for x in tier if _engine_on(x))
+        if not tier:
+            continue
         if tier == ("Wikipedia",) and not _wiki_on():
             continue                                  # an encyclopedia anyone can edit is not a source (MH_WIKIPEDIA=1 allows it)
         if lists and (sum(len(x) for x in lists) >= n or tier == ("Wikipedia",)):
