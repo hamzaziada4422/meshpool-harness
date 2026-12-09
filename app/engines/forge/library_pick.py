@@ -384,7 +384,7 @@ def fit(item_id: str, units: list[dict], box: tuple, grid: bool = False) -> dict
     """How these units fill the layout inside box (x, y, w, h inches): {"slots": {k: {"text", "prov"}}, "unused":
     n, "aspect"}, or None when it does not take them (no series of the right length, or a text that would not fit)."""
     st = structure(item_id)
-    if not st or not units or st.get("pictures"):
+    if not st or not units:
         return None
     n = len(units)
     fams = []

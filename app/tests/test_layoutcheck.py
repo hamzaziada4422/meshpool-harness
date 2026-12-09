@@ -35,3 +35,28 @@ def test_a_clean_deck_has_no_findings(tmp_path):
     p = tmp_path / "d.pptx"
     prs.save(p)
     assert LC.findings(p) == []
+
+
+def test_icons_are_native_vectors_by_default_and_pictures_are_allowed(tmp_path):
+    import sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    prs = K.new_prs()
+    K.cover(prs, "T", "S")
+    sl = K.frame(prs, "A page about water that says something definite about the cycle today", "Source: x", 2, 2)
+    ok = [K.icon(sl, m, 1 + i, 2, 0.5) for i, m in enumerate(["water", "sun", "growth"])]
+    assert any(ok)
+    p = tmp_path / "a.pptx"
+    prs.save(str(p))
+    assert not [f for f in LC.findings(p) if "picture" in f[1]]
+    import zipfile
+    assert not [n for n in zipfile.ZipFile(p).namelist() if n.startswith("ppt/media/")]
+    from pptx.util import Inches
+    from PIL import Image
+    Image.new("RGB", (4, 4)).save(tmp_path / "x.png")
+    sl.shapes.add_picture(str(tmp_path / "x.png"), Inches(1), Inches(4), Inches(1), Inches(1))
+    q = tmp_path / "b.pptx"
+    prs.save(str(q))
+    assert not [f for f in LC.findings(q) if "picture" in f[1]]      # pictures are allowed (Hamza, 9 Dec): nothing flags them
