@@ -1,0 +1,78 @@
+[
+ {
+  "archetype": "cover",
+  "title": "Here's a list of everything our student association (MADS) ran this year. I need"
+ },
+ {
+  "archetype": "exec_summary",
+  "title": "MADS should stop spreading effort across 16 events and concentrate on the three formats that reliably fill rooms \u2014 partner-hosted flagship events, capped hands-on workshops, and repeated industry talks \u2014 while cutting or redesigning the social and study formats whose attendance halves on repeat.",
+  "dashes": [
+   "Partner-hosted events are the attendance engine: they average far more attendees than MADS-run events, so the association should prioritise partner-hosted formats next year.",
+   "Capped hands-on workshops are the most efficient MADS-run format: both the Curve Stitching and GAP workshops filled their rooms completely, so capacity, not demand, is the binding constraint.",
+   "Repeat social formats decay sharply: Board Game Night fell from 35 to 15 attendees between its first and second editions, so the second edition should be dropped or reformatted.",
+   "Industry talks are a repeatable, growing series: Industry Talk #2 drew more than Industry Talk #1, so a third edition is justified.",
+   "Media coverage is concentrated in partner-run events: only the SOA Case Competition finals and the two partner-run events received external coverage, so MADS should negotiate visibility into partnersh"
+  ]
+ },
+ {
+  "archetype": "content",
+  "title": "Partner-hosted events are the attendance engine: they average far more attendees than MADS-run events, so the association should prioritise partner-hosted formats next year.",
+  "dashes": [
+   "What was total attendance at all MADS events in 2026, and how many were partner-hosted versus MADS-run?",
+   "What was average attendance per partner-hosted event versus per MADS-run event in 2026?",
+   "How many of the 16 listed 2026 events had attendance recorded, and how many were unrecorded partner-run events?"
+  ],
+  "so_what": "Partner-hosted events are the attendance engine: they average far more attendees than MADS-run events, so the association should prioritise partner-hosted formats next year."
+ },
+ {
+  "archetype": "content",
+  "title": "Capped hands-on workshops are the most efficient MADS-run format: both the Curve Stitching and GAP workshops filled their rooms completely, so capacity, not demand, is the binding constraint.",
+  "dashes": [
+   "What were the room caps and actual attendance for the Curve Stitching and GAP workshops in 2026?",
+   "What was the average attendance of capped workshops versus uncapped MADS-run events in 2026?",
+   "How many MADS-run events in 2026 hit their stated room cap?"
+  ],
+  "so_what": "Capped hands-on workshops are the most efficient MADS-run format: both the Curve Stitching and GAP workshops filled their rooms completely, so capacity, not demand, is the binding constraint."
+ },
+ {
+  "archetype": "content",
+  "title": "Repeat social formats decay sharply: Board Game Night fell from 35 to 15 attendees between its first and second editions, so the second edition should be dropped or reformatted.",
+  "dashes": [
+   "What was attendance at Board Game Night #1 versus Board Game Night #2 in 2026?",
+   "What was the percentage decline in attendance between the two Board Game Night editions?",
+   "What was average attendance across all social events (Board Game Nights and CineMADS) in 2026?"
+  ],
+  "so_what": "Repeat social formats decay sharply: Board Game Night fell from 35 to 15 attendees between its first and second editions, so the second edition should be dropped or reformatted."
+ },
+ {
+  "archetype": "content",
+  "title": "Industry talks are a repeatable, growing series: Industry Talk #2 drew more than Industry Talk #1, so a third edition is justified.",
+  "dashes": [
+   "What was attendance at Industry Talk #1 versus Industry Talk #2 in 2026?",
+   "What was the percentage growth in attendance between Industry Talk #1 and #2?",
+   "What was average attendance across the two industry talks in 2026?"
+  ],
+  "so_what": "Industry talks are a repeatable, growing series: Industry Talk #2 drew more than Industry Talk #1, so a third edition is justified."
+ },
+ {
+  "archetype": "content",
+  "title": "Media coverage is concentrated in partner-run events: only the SOA Case Competition finals and the two partner-run events received external coverage, so MADS should negotiate visibility into partnersh",
+  "dashes": [
+   "How many of the 16 listed 2026 events received external media coverage versus internal newsletter only?",
+   "Which events received external coverage in 2026 and what was their collaboration type?",
+   "What share of total recorded attendance came from events with external coverage in 2026?"
+  ],
+  "so_what": "Media coverage is concentrated in partner-run events: only the SOA Case Competition finals and the two partner-run events received external coverage, so MADS should negotiate visibility into partnersh"
+ },
+ {
+  "archetype": "closing",
+  "title": "What to do next, and why",
+  "dashes": [
+   "Partner-hosted events are the attendance engine: they average far more attendees than MADS-run events, so the association should prioritise partner-hosted formats next year.",
+   "Capped hands-on workshops are the most efficient MADS-run format: both the Curve Stitching and GAP workshops filled their rooms completely, so capacity, not demand, is the binding constraint.",
+   "Repeat social formats decay sharply: Board Game Night fell from 35 to 15 attendees between its first and second editions, so the second edition should be dropped or reformatted.",
+   "Industry talks are a repeatable, growing series: Industry Talk #2 drew more than Industry Talk #1, so a third edition is justified.",
+   "Media coverage is concentrated in partner-run events: only the SOA Case Competition finals and the two partner-run events received external coverage, so MADS should negotiate visibility into partnersh"
+  ]
+ }
+]
