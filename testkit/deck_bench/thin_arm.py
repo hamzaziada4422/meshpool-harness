@@ -26,12 +26,33 @@ def chat(system, user, max_tokens):
     return "".join(b.get("text", "") for b in j.get("content", []))
 
 
+def _json(system, user, max_tokens):
+    import re
+    t = chat(system, user, max_tokens)
+    m = re.search(r"\{.*\}", t, re.S)
+    return json.loads(m.group(0)) if m else {}
+
+
+def outline_from(plan, brief):
+    """Answer first: cover, the answer in one page, one page per conclusion (numbers it needs as its dashes), the recommendation."""
+    cs = plan.get("conclusions") or []
+    o = [{"archetype": "cover", "title": brief[:80]},
+         {"archetype": "exec_summary", "title": plan.get("governing_thought") or "The answer", "dashes": [c["claim"] for c in cs]}]
+    o += [{"archetype": "content", "title": c["claim"], "dashes": c.get("numbers") or [], "so_what": c["claim"]} for c in cs]
+    o.append({"archetype": "closing", "title": "What to do next, and why", "dashes": [c["claim"] for c in cs]})
+    return o
+
+
 def main():
     facts = json.load(open(sys.argv[1]))
     facts = facts if isinstance(facts, list) else facts.get("facts", facts)
     out = Path(sys.argv[3]); out.mkdir(parents=True, exist_ok=True)
-    res = codedeck.write(chat, MODEL, brief=sys.argv[2], analysis="", outline=[], facts=facts, out_dir=out, rounds=0,
-                         want_slides=7)
+    from engines.forge import research as R
+    plan = R.answer_plan(_json, sys.argv[2], "deck")
+    (out / "answer_plan.json").write_text(json.dumps(plan, indent=1))
+    outline = outline_from(plan, sys.argv[2]) if plan.get("conclusions") else []
+    res = codedeck.write(chat, MODEL, brief=sys.argv[2], analysis=R.answer_text(plan), outline=outline, facts=facts, out_dir=out,
+                         rounds=int(os.environ.get("THIN_ROUNDS", "2")), want_slides=len([x for x in outline if x]) or 7)
     print(json.dumps({k: res.get(k) for k in ("pptx", "calls")} if res else {"error": "no deck"}))
     if res:
         so = os.environ.get("MH_SOFFICE") or "soffice"
