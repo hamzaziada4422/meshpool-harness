@@ -858,6 +858,8 @@ async function stopNow() {
   const cur = S.cur, t0 = Date.now();
   try { await post(`/api/agent/${cur.id}/stop`); } catch (e) { toast(e.message); }
   if (S.cur !== cur) { S.stopping = false; renderBar(); return; }
+  $$(".dacts").forEach(a => a.hidden = true);   // a stopped turn has nothing to retry: no live "Retry now" / "Stop" left on the outage line
+  $$(".dn").forEach(d => { d.textContent = String(d.textContent || "").replace(/\s*Trying again in \d+ s\.?/, "").replace(/\s*Checking now\.?/, ""); });
   clearTimeout(cur.pollT); poll();
   const wait = () => { if (S.cur !== cur || !["working", "waiting"].includes(cur.view?.state) || Date.now() - t0 > 20000) { S.stopping = false; renderBar(); if (Date.now() - t0 > 20000 && ["working", "waiting"].includes(cur.view?.state)) toast("Stopping… finishing the current step."); return; } setTimeout(wait, 300); };
   wait();
