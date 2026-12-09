@@ -3143,7 +3143,7 @@ def _unchanged_output_miss(asked: str, root, since: float) -> str:
             "identifies it is empty, not only when every cell is), change the file, save and check again.")
 
 
-_XL_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!")
+_XL_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!", "#SPILL!", "#CALC!", "#GETTING_DATA")
 _SAYS_WRONG = (r"\b(?:incorrect|wrong|not work\w*|doesn'?t work|does not work|isn'?t working|is not working|"
                r"not (?:giving|returning|showing|calculating)|fix(?:ed)?|error|broken)\b")
 

@@ -19,7 +19,7 @@ from xml.sax.saxutils import escape
 
 MAX_FORMULAS = 5000
 MAX_BYTES = 25 * 1024 * 1024
-_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!")
+_ERRORS = ("#VALUE!", "#REF!", "#NAME?", "#DIV/0!", "#N/A", "#NUM!", "#NULL!", "#SPILL!", "#CALC!", "#GETTING_DATA")
 _CACHE: dict = {}                      # (path, mtime_ns, size) -> {(sheet, cell): value} | None
 _LOCK = threading.Lock()
 _DONE: dict = {}                       # (path, mtime_ns, size) of versions that are filled or need nothing

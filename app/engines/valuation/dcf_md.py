@@ -22,7 +22,7 @@ import sys
 
 from openpyxl import load_workbook
 
-ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:")
+ERRORS = ("#REF!", "#DIV/0!", "#VALUE!", "#NAME?", "#N/A", "#NUM!", "#NULL!", "Err:", "#SPILL!", "#CALC!", "#GETTING_DATA")
 SKIP = re.compile(r"^(cover|checks?|alerts|readme|notes?)$", re.I)
 INPUTS = re.compile(r"input|assumption|scenario|wacc input", re.I)
 HISTORY = re.compile(r"histor|spread|actuals?\b|filings?|market check|comps|precedent", re.I)
