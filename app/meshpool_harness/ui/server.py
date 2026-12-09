@@ -1967,7 +1967,10 @@ def _watchdog(idle_s: float):
     closing that window already quits, and WKWebView (and WebView2) slow a hidden or minimised window's timers so
     much that its pings stop, which made the app quit by itself."""
     while True:
+        t0 = time.monotonic()
         time.sleep(30)
+        if time.monotonic() - t0 > 90:          # the computer slept (or stalled): the page could not ping meanwhile
+            LAST_PING[0] = time.time()          # so a wake-up is not "20 minutes without a ping" and never quits at once
         if NATIVE[0]:
             LAST_PING[0] = time.time()          # the idle time starts once a browser tab took over
             continue
