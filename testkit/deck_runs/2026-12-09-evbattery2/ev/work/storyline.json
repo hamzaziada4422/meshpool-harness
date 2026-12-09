@@ -1,0 +1,202 @@
+{
+ "governing_thought": "China held 86% of 2025 cell production, but cells are the slack link: capacity is 4.8 TWh against 2.2 TWh of output. The tight links are LFP cathode (about 99% Chinese), graphite, lithium and US rules that change in 2027.",
+ "structure": "SCR",
+ "slides": [
+  {
+   "node": "0",
+   "section": "Cover",
+   "section_no": "0",
+   "section_icon": "battery",
+   "title": "EV battery supply chain: China holds 86% of cells, but graphite, LFP cathode and 2027 US rules are the tight links",
+   "archetype": "cover",
+   "visual": "cover",
+   "intent": "argument",
+   "evidence": [
+    "F8",
+    "F4"
+   ],
+   "needs": "Cover with the answer in the title, subtitle 'Explainer for the board: raw materials, cells, packs, countries, companies and risks', date December 2026.",
+   "dashes": [
+    "86% of 2025 cell production is in China (F8)",
+    "About 99% of LFP cathode output is Chinese (F4)"
+   ]
+  },
+  {
+   "node": "1",
+   "section": "Executive summary",
+   "section_no": "0",
+   "section_icon": "summary",
+   "title": "China holds 86% of cells, yet cells are slack while graphite, LFP cathode, lithium and 2027 US rules are tight",
+   "archetype": "executive_summary",
+   "visual": "SCR executive summary with three big numbers",
+   "intent": "argument",
+   "evidence": [
+    "F8",
+    "F4",
+    "F11",
+    "F26",
+    "F38"
+   ],
+   "needs": "Governing thought as title, one point per section in order (1 chain concentration, 2 slack cells and tight minerals, 3 lithium cost, 4 2027 compliance and storage); metrics 86%, 99%, 4.8 vs 2.2 TWh. No decision line.",
+   "dashes": [
+    "1. Share of world supply rises from about 60% (lithium) to 86% (cells) and 99% (LFP cathode) (F29, F8, F4)",
+    "2. Cells run at about 46% of capacity (2.2 of 4.8 TWh), while graphite and rare-earth N-1 supply covers 35-40% of 2035 demand (F8, F11)",
+    "3. Lithium at $70,000/t (2022) lifted an LFP cell from about $100/kWh to about $140/kWh (F26, F27)",
+    "4. The 50% roll-up transition rule ends in 2027, the year US planned storage additions peak at 26 GW (F38, F74)"
+   ]
+  },
+  {
+   "node": "2.1",
+   "section": "China's share of supply rises at each step toward the cell and holds to 2035",
+   "section_no": "1",
+   "section_icon": "chain",
+   "title": "China's share of world supply climbs from about 60% in lithium to 86% in cells and about 99% in LFP cathode",
+   "archetype": "exhibit_argument",
+   "visual": "bar chart of China's share by stage, ordered along the chain, with the LFP cathode bar highlighted",
+   "intent": "ranking",
+   "evidence": [
+    "F29",
+    "F30",
+    "F8",
+    "F4",
+    "F31",
+    "F55",
+    "F44"
+   ],
+   "insight": "The exposure runs through the whole chain, not one stage, and it is deepest in LFP cathode.",
+   "implication": "Moving cell purchasing outside China leaves the dependency in cathode, anode and minerals, so supplier mapping has to go down to mineral level.",
+   "why_it_matters": "A single-country shock would reach a cell maker or buyer through every tier at once.",
+   "needs": "Horizontal bars in chain order: lithium about 60%, nickel 69%, cobalt 75%, cathode and anode over 75%, cells 86% (2025 production location), LFP cathode about 99%. Each bar names its basis. Footnote: the older 78% cell-supply figure is a different measure. Side blocks: raw materials (graphite about 67% natural output with price-setting power, F55), what each stage makes, and the pack-assembly gap.",
+   "dashes": [
+    "Lithium about 60%, nickel 69%, cobalt 75% of world supply (F29)",
+    "Cathode and anode over 75% (F30); cells 86% of 2025 production (F8)",
+    "LFP cathode about 99% (F4); older cell-supply figure of 78% kept as a footnote (F31)",
+    "China produces about 67% of natural graphite and, as dominant exporter, can set world prices (F55)",
+    "[GAP: no sourced pack-assembly share; the page says so once in a footnote]"
+   ]
+  },
+  {
+   "node": "2.2",
+   "section": "Cells are slack and Chinese-led, while upstream minerals stay tight",
+   "section_no": "2",
+   "section_icon": "factory",
+   "title": "Two Chinese makers hold 39.2% and BYD-led rivals fill the top five; LGES grew 11.3% yet slipped to 9.2%",
+   "archetype": "grid",
+   "visual": "benchmark cards for CATL and LGES beside a column chart of capacity against output",
+   "intent": "named_proof",
+   "evidence": [
+    "F6",
+    "F7",
+    "F8",
+    "F21"
+   ],
+   "insight": "Non-Chinese cell options are few, and the one contender is losing share, but total cell capacity is about twice output.",
+   "implication": "A non-Chinese cell source is a question of counterparty strength and compliance, not of physical scarcity; buyers can use spare capacity in price talks.",
+   "why_it_matters": "Hedging effort aimed at cells buys little new supply security.",
+   "needs": "Left: cards CATL (464.7 GWh, +35.7%, 39.2% share) and LGES (108.8 GWh, +11.3%, share 10.9% to 9.2%, third, only non-Chinese firm in top five). Right: columns production 2.2 TWh and gigafactory capacity 4.8 TWh, with delta arrow and derived utilisation of about 46% (2.2 / 4.8). Callout: demand is projected to grow 20% a year over the next decade.",
+   "dashes": [
+    "CATL 464.7 GWh in 2025, up 35.7% from 342.5 GWh, 39.2% share (F6)",
+    "LGES 108.8 GWh, up 11.3%, share down from 10.9% to 9.2% (F7)",
+    "LGES fell from first to third, overtaken by CATL and BYD (F8)",
+    "2025 cell production 2.2 TWh against 4.8 TWh capacity (F8)",
+    "Demand growth of 20% a year over the next decade (F21)"
+   ]
+  },
+  {
+   "node": "2.3",
+   "section": "Cells are slack and Chinese-led, while upstream minerals stay tight",
+   "section_no": "2",
+   "section_icon": "mineral",
+   "title": "Where cells are slack, minerals are not: 2035 supply outside China covers only 35-40% of graphite and rare-earth demand",
+   "archetype": "grid",
+   "visual": "bar chart of remaining N-1 supply as a share of N-1 demand by mineral, with China's 2035 shares beside it",
+   "intent": "ranking",
+   "evidence": [
+    "F9",
+    "F11",
+    "F19",
+    "F10",
+    "F17",
+    "F18",
+    "F33"
+   ],
+   "insight": "Graphite and rare earths are the tightest minerals, lithium and cobalt follow, and nickel and cobalt gaps can close only if planned projects arrive on schedule.",
+   "implication": "Mineral tightness, not cell capacity, is the fragile point; the nickel and cobalt outlook depends on project delivery.",
+   "why_it_matters": "A leadership team facing a single-mineral shock should rank minerals, not stages.",
+   "needs": "Bars: graphite and rare earths 35-40% (plot midpoint with range label), lithium 65%, cobalt 65%, labelled as remaining N-1 supply over N-1 demand in 2035. Beside it: China's 2035 share (over 60% refined lithium and cobalt, about 80% graphite and rare earths). Three points: new lithium projects slip 2-3 years on average; nickel concentration rises because of Indonesia; on-schedule projects could cover nickel and cobalt demand.",
+   "dashes": [
+    "Remaining supply covers 35-40% of N-1 demand for graphite and rare earths in 2035 (F11)",
+    "For lithium and cobalt it covers 65% (F19)",
+    "China set to supply over 60% of refined lithium and cobalt and about 80% of graphite and rare earths in 2035 (F9)",
+    "Nickel refining concentration rises because of Indonesian growth (F10)",
+    "On-schedule projects could cover nickel and cobalt demand (F17, F18); new lithium projects average 2-3 years late (F33)"
+   ]
+  },
+  {
+   "node": "3.1",
+   "section": "Lithium price moves cell cost, and the 2022 spike shows by how much",
+   "section_no": "3",
+   "section_icon": "price",
+   "title": "At $70,000/t lithium in 2022 an LFP cell cost about $140/kWh, against about $100/kWh at $20,000/t",
+   "archetype": "grid",
+   "visual": "process steps (cell cost build) beside a column chart of cell cost in two lithium-price cases",
+   "intent": "driver_sensitivity",
+   "evidence": [
+    "F22",
+    "F23",
+    "F24",
+    "F25",
+    "F26",
+    "F27",
+    "F28",
+    "F16"
+   ],
+   "insight": "Cost exposure is a raw-material exposure: raw materials are about 90% of cathode cost and cathode is 50-60% of cell cost, so lithium price passes straight into the cell.",
+   "implication": "A cost view needs a lithium price range, and margins from 2022 mix price effect with underlying cost.",
+   "why_it_matters": "Cost stability depends on the lithium price, not on where cells are assembled.",
+   "needs": "Left: three-step cost chain (raw materials about 90% of cathode cost, cathode 50-60% of cell cost, lithium carbonate share of cell cost). Right: two columns, about $100/kWh cell at $20,000/t (lithium carbonate about 13%) and about $140/kWh LFP cell at $70,000/t (2022), delta arrow. Figures are as stated by the source, not recomputed. Note that LFP uses cheaper cathode materials but needs more passive elements per Wh.",
+   "dashes": [
+    "Raw materials about 90% of cathode cost; cathode 50-60% of cell cost (F22, F23)",
+    "At about $20,000/t, lithium carbonate is about 13% of a roughly $100/kWh cell (F25, F26)",
+    "At $70,000/t spot (2022), LFP cell cost rose to about $140/kWh (F27)",
+    "LFP cathode materials are cheaper but need more passive elements per Wh (F16)"
+   ]
+  },
+  {
+   "node": "4.1",
+   "section": "2027 is the pivot: US credit rules tighten as planned storage additions peak",
+   "section_no": "4",
+   "section_icon": "calendar",
+   "title": "The 50% roll-up transition rule ends in 2027, the year planned US storage additions peak at 26 GW",
+   "archetype": "grid",
+   "visual": "label rows of US rules beside a column chart of planned storage additions (H2 2026, 2027, 2028)",
+   "intent": "argument",
+   "evidence": [
+    "F12",
+    "F13",
+    "F36",
+    "F37",
+    "F38",
+    "F39",
+    "F40",
+    "F14",
+    "F70",
+    "F71",
+    "F72",
+    "F73",
+    "F74"
+   ],
+   "insight": "Compliance and demand both turn on 2027: Foreign Entity of Concern rules decide US credit eligibility, and planned storage demand rises then falls to 14 GW in 2028, so it will not absorb spare cell capacity for long.",
+   "implication": "Company exposure to the rules is not in the sources, so it must come from company data. Storage should be read from the planned pipeline, not from the 70% historical growth rate.",
+   "why_it_matters": "These are the two dated, rule-driven shifts a board can test its own numbers against.",
+   "needs": "Left rows: allocation-based mineral accounting made permanent; 50% roll-up transition to 2027; credit tiers by battery-component and critical-minerals percentages; 30D up to $7,500 and 25E up to $4,000 transferable at point of sale, over 100,000 credits and more than $700M so far; EU Critical Raw Materials Act in force since 23 May 2024. Right: columns H2 2026 14 GW, 2027 26 GW, 2028 14 GW, with nearly 52 GW installed after 8.3 GW added in H1 2026 and 54 GW planned over about 2.5 years. Footnote: no company named in the rules, so exposure is not stated.",
+   "dashes": [
+    "Final rules make allocation-based accounting for critical minerals in a cell permanent (F12)",
+    "50% roll-up transition rule runs until 2027 (F38)",
+    "Over 100,000 credits transferred, more than $700M upfront savings (F37)",
+    "US storage about 52 GW after 8.3 GW added in H1 2026; 54 GW planned (F71, F72)",
+    "Planned additions: 14 GW H2 2026, 26 GW 2027, 14 GW 2028 (F73, F74)"
+   ]
+  }
+ ]
+}

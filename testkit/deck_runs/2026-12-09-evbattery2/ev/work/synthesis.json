@@ -1,0 +1,209 @@
+{
+ "analysis": {
+  "question": "Where is the global EV battery supply chain concentrated and fragile, and what should a leadership team do about its exposure to that concentration?",
+  "audience": "Leadership or board of a company that buys, makes or finances EV batteries; their goal is secure, cost-stable supply and policy-compliant economics, and their fear is a single-country or single-mineral shock.",
+  "governing_thought": "China held 86% of 2025 cell production, but cells are not the scarce link; graphite, LFP cathode (about 99% Chinese), minerals and US compliance are, so confirm our FEOC exposure first and then diversify upstream before the 2027 transition ends.",
+  "arguments": [
+   {
+    "claim": "China's control tightens at each step toward the cell and persists to 2035, so the exposure is to the whole chain, not one stage.",
+    "evidence": [
+     "F29",
+     "F30",
+     "F31",
+     "F4",
+     "F8",
+     "F9"
+    ],
+    "reasoning": "Mining: about 60% of lithium, 69% of nickel, 75% of cobalt (F29). Cathode and anode: more than 75% (F30). Cells: 86% of 2025 production (F8; the older 78% of cell supply in F31 is a footnote, see tension). LFP cathode: about 99% (F4). In 2035, China is set to supply over 60% of refined lithium and cobalt and around 80% of battery-grade graphite and rare earths (F9).",
+    "implication": "Diversifying cells alone leaves the dependency upstream. Map tier-2 and tier-3 sourcing to mineral level."
+   },
+   {
+    "claim": "The cell market is a Chinese duopoly with one non-Chinese contender that grows but loses share, so non-Chinese cell options are few.",
+    "evidence": [
+     "F6",
+     "F89",
+     "F92",
+     "F7",
+     "F8",
+     "F91"
+    ],
+    "reasoning": "CATL (464.7 GWh, 39.2%) and BYD (194.8 GWh) hold 55.6% of 1,187 GWh (F92). LGES, the only non-Chinese top-five firm, grew 11.3% but its share fell from 10.9% to 9.2%, because the market grew 31.7%.",
+    "implication": "A non-Chinese cell source is a counterparty-viability and compliance question, not a supply-shortage one. Test it for that reason only."
+   },
+   {
+    "claim": "Cell capacity is not the bottleneck: it is about twice output, so buyers have leverage on cells while minerals stay tight; hedging effort belongs upstream.",
+    "evidence": [
+     "F8",
+     "F21",
+     "F33",
+     "F11",
+     "F19"
+    ],
+    "reasoning": "Capacity of 4.8 TWh against 2.2 TWh produced (F8) leaves spare cell supply even with 20% CAGR demand growth (F21). Upstream, remaining N-1 supply covers only 35-40% of graphite and rare-earth demand (F11) and 65% of lithium and cobalt demand (F19). New lithium projects slip 2-3 years on average (F33).",
+    "implication": "Negotiate cell prices on utilisation. Put sourcing and hedging effort into graphite, LFP cathode and lithium."
+   },
+   {
+    "claim": "Cost and compliance are two separate exposures on the same chain, and each can be sized on its own: lithium price moves cell cost, and FEOC rules gate US credits from 2027.",
+    "evidence": [
+     "F25",
+     "F26",
+     "F82",
+     "F80",
+     "F81",
+     "F12",
+     "F38",
+     "F39",
+     "F40",
+     "F36",
+     "F37"
+    ],
+    "reasoning": "Price: at about $20,000/t lithium carbonate is around 13% of a roughly $100/kWh cell (F25, F26). At $70,000/t (2022) the LFP cell cost inflates to around $140/kWh, lithium about 35% of it (F82). All figures are as stated by the source, not recomputed. Carbonate was about $9,400/t in November (F80), after a 66% fall in the 2024 fixed-contract average (F81). Policy: final rules make allocation-based mineral accounting permanent (F12), the 50% roll-up transition ends in 2027 (F38), and credit tiers depend on battery-component and critical-minerals percentages (F39, F40). Credits up to $7,500 are transferable at sale (F36), with over 100,000 transferred and more than $700M of upfront savings so far (F37). The facts give no evidence on whether the two shocks coincide, so we treat them as independent scenarios.",
+    "implication": "Budget on a lithium range with index-linked contracts, and separately scenario-test US credit-linked revenue at the 2027 transition end. Neither case is sized for our company until FEOC exposure is confirmed."
+   },
+   {
+    "claim": "Stationary storage adds demand, but US planned additions peak in 2027 and fall in 2028, so it will not absorb surplus cell capacity for long.",
+    "evidence": [
+     "F70",
+     "F71",
+     "F72",
+     "F74"
+    ],
+    "reasoning": "US storage grew 70% a year on average to nearly 52 GW, with 8.3 GW added in H1 2026. Plans are 26 GW in 2027 and 14 GW in 2028 (F74), 54 GW in total over about 2.5 years.",
+    "implication": "Model storage from the pipeline, not history. Do not assume a storage-led rescue of utilisation or a mix shift without company data."
+   }
+  ],
+  "analysis": {
+   "drivers": [
+    {
+     "point": "Lithium price drives cell cost; cathode is 50-60% of cell cost and raw materials about 90% of cathode cost",
+     "evidence": [
+      "F22",
+      "F23",
+      "F26"
+     ]
+    },
+    {
+     "point": "Demand growth of 20% a year over the next decade",
+     "evidence": [
+      "F21"
+     ]
+    }
+   ],
+   "comparisons": [
+    {
+     "point": "Capacity 4.8 TWh vs output 2.2 TWh",
+     "evidence": [
+      "F8"
+     ]
+    },
+    {
+     "point": "LGES share 9.2% vs CATL 39.2%",
+     "evidence": [
+      "F6",
+      "F7"
+     ]
+    },
+    {
+     "point": "Cell share basis: 86% is 2025 production location (F8); 78% is cell supply from an older commentary (F31). We headline 86% as the latest and use 78% only as a footnote.",
+     "evidence": [
+      "F8",
+      "F31"
+     ]
+    }
+   ],
+   "causes": [
+    {
+     "point": "China's lead rests on an integrated build-out from mining to cells, while new lithium projects slip 2-3 years",
+     "evidence": [
+      "F33",
+      "F3"
+     ]
+    }
+   ],
+   "risks": [
+    {
+     "point": "Graphite and rare-earth shortfall: remaining supply covers only 35-40% of N-1 demand in 2035, and China sets world graphite prices as dominant exporter",
+     "evidence": [
+      "F11",
+      "F55"
+     ]
+    },
+    {
+     "point": "FEOC transition ends in 2027, tightening credit eligibility; company exposure not stated in the facts",
+     "evidence": [
+      "F38",
+      "F13"
+     ]
+    }
+   ],
+   "scenarios": [
+    {
+     "point": "Delayed supply: mineral tightness lifts cell cost, as in 2022",
+     "evidence": [
+      "F82",
+      "F33"
+     ]
+    },
+    {
+     "point": "Projects on schedule: nickel and cobalt gaps close; graphite and lithium stay tight",
+     "evidence": [
+      "F18",
+      "F11"
+     ]
+    },
+    {
+     "point": "Low-price case: lithium near $9,400/t keeps cost low, but the facts do not show its effect on new supply",
+     "evidence": [
+      "F80"
+     ]
+    }
+   ],
+   "surprises": [
+    {
+     "point": "Cell overcapacity coexists with mineral scarcity, and the largest non-Chinese player lost share while growing",
+     "evidence": [
+      "F8",
+      "F7"
+     ]
+    }
+   ]
+  },
+  "tension": {
+   "counter": "Spare cell capacity and low lithium prices (about $9,400/t) mean supply is ample and cheap, so diversification may cost more than it saves.",
+   "answer": "The slack is in Chinese cells, not in graphite, rare earths or compliance (F11, F19). Prices have swung from $70,000/t in 2022 to about $9,400/t (F82, F80), and the 2027 rule change is fixed (F38). But the facts contain no cost or premium for second sourcing, so we cannot say insurance is cheap. That is why the recommendation is gated on sizing the premium. The 78% vs 86% gap reflects different sources and bases, and both show majority Chinese control."
+  },
+  "recommendation": {
+   "action": "First confirm our own FEOC exposure. If it is material, qualify non-Chinese or compliant second sources for graphite, LFP cathode and lithium, with index-linked mineral contracts, before the 2027 transition ends. Treat any non-Chinese cell source as a compliance or counterparty-viability hedge only, not a supply fix.",
+   "conditions": "The 2027 deadline binds only if FEOC exposure is confirmed as material. Proceed only if a second source can be qualified at a premium that the board accepts once it is sized (not in the facts; research needed). If either test fails, hedge price only.",
+   "next_steps": [
+    "Step 1: map sourcing by stage, country and mineral, and confirm FEOC exposure from company data (research needed; the facts name no company)",
+    "Obtain quotes to size the premium for non-Chinese graphite, LFP cathode and lithium (research needed)",
+    "Build a lithium scenario table ($10k, $20k, $70k per ton) on margin, using the source's cell-cost relationships",
+    "Model US credit-linked revenue before and after the 2027 transition end",
+    "Set a board risk limit for the share of any one country in each stage, and test non-Chinese cell suppliers for viability and compliance"
+   ]
+  }
+ },
+ "log": {
+  "calls": 4,
+  "issues": [
+   "there are 6 arguments; the answer needs 3-5",
+   "argument 4 (\"Lithium price is the swing factor for cost, and 2022 shows how fast it moves.\") is a fact, not an insight: say why or so what",
+   "argument 5 (\"US and EU policy now sets the price of China exposure, with a hard date in 2027.\") is a fact, not an insight: say why or so what",
+   "argument 6 (\"Stationary storage is a second demand pillar, but planned additions peak in 2027.\") is a fact, not an insight: say why or so what"
+  ],
+  "repaired": true,
+  "issues_after": [],
+  "consult": {
+   "accept": false,
+   "objections": [
+    "The governing thought says \"the risk is minerals, compliance and cost, not cell supply\" and then \"dual-source before 2027\", but the recommendation includes dual-sourcing cells. That contradicts Argument 3, which says cell capacity is not the bottleneck and puts hedging effort upstream. Which is it: cells or minerals?",
+    "The cell share is given two ways, \"about 78% (F3) or 86% of production (F8)\", and the governing thought headlines 86% without reconciling them. A board will see two numbers for the same thing. Pick one, state its basis (capacity vs output, year), and footnote the other.",
+    "Argument 4 stacks a price story and a policy story and asserts they \"can coincide\" with no evidence for the joint probability. \"Insurance is cheap against that range\" is also asserted, with no cost of dual-sourcing or premium in the facts. The recommendation is conditional on an \"acceptable premium\" that nobody has sized, so it does not follow from the analysis.",
+    "The cost sensitivities (13% lithium share at $20k, $140/kWh and 35% at $70k, 'roughly $100/kWh cell') and the 'about 40%' 2022 LFP lift are derived or illustrative. They must be traceable to F25/F26/F82 and not computed by us. The 'cathode and anode exceed 75%' claim and the 2035 'near 80%' graphite and rare-earth figures need explicit fact IDs per number."
+   ],
+   "change": "Rewrite the governing thought and recommendation so they agree: state one cell-share figure with its basis, say the exposure is upstream (graphite, LFP cathode, minerals) and compliance, and drop cell dual-sourcing unless it is justified as a compliance or viability hedge, not a supply one. Make the 2027 deadline explicitly conditional on confirming our FEOC exposure, with that confirmation as step one."
+  },
+  "revised_after_md": true
+ }
+}

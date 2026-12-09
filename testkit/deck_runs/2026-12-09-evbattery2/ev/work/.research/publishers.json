@@ -1,0 +1,47 @@
+{
+ "domain": "Critical minerals and electric vehicle battery supply chains (energy and transport, mining and commodities, trade policy)",
+ "publishers": [
+  {
+   "name": "International Energy Agency (IEA)",
+   "domain": "iea.org",
+   "urls": [
+    "https://www.iea.org/reports/global-ev-outlook-2025",
+    "https://www.iea.org/reports/global-critical-minerals-outlook-2025"
+   ]
+  },
+  {
+   "name": "U.S. Geological Survey (National Minerals Information Center)",
+   "domain": "usgs.gov",
+   "urls": [
+    "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries",
+    "https://pubs.usgs.gov/periodicals/mcs2025/mcs2025-lithium.pdf"
+   ]
+  },
+  {
+   "name": "BloombergNEF",
+   "domain": "about.bnef.com",
+   "urls": []
+  },
+  {
+   "name": "SNE Research",
+   "domain": "sneresearch.com",
+   "urls": []
+  },
+  {
+   "name": "China Ministry of Commerce (MOFCOM)",
+   "domain": "english.mofcom.gov.cn",
+   "urls": []
+  },
+  {
+   "name": "European Commission (Critical Raw Materials Act)",
+   "domain": "commission.europa.eu",
+   "urls": []
+  }
+ ],
+ "read": [
+  "https://www.iea.org/reports/global-ev-outlook-2025",
+  "https://www.iea.org/reports/global-critical-minerals-outlook-2025",
+  "https://www.usgs.gov/centers/national-minerals-information-center/mineral-commodity-summaries",
+  "https://pubs.usgs.gov/periodicals/mcs2025/mcs2025-lithium.pdf"
+ ]
+}
