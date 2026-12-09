@@ -52,7 +52,7 @@ def _soffice_env() -> dict:
         soffice = kitenv.find_soffice()
         if soffice:
             env["SOFFICE"] = soffice
-            env["PATH"] = str(Path(soffice).parent) + os.pathsep + env.get("PATH", "")
+            env["PATH"] = env.get("PATH", "") + os.pathsep + str(Path(soffice).parent)      # after the caller's PATH: its python wins
     except Exception as e:  # noqa: BLE001
         env["MH_KIT_NOTE"] = f"LibreOffice lookup failed: {e}"       # the child reports a missing LibreOffice itself
     finally:

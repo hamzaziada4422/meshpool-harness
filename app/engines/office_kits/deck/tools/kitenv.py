@@ -117,7 +117,7 @@ if __name__ == "__main__":
     p = find_soffice()
     if "--shell" in sys.argv:
         if p:
-            print(f'export SOFFICE="{p}"; export PATH="{Path(p).parent}:$PATH"')
+            print(f'export SOFFICE="{p}"; export PATH="$PATH:{Path(p).parent}"')
         sys.exit(0)
     print(p or "")
     sys.exit(0 if p else 1)
