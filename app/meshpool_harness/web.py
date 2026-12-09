@@ -1888,6 +1888,55 @@ def unsourced_figures(texts: list[str], since: float = 0.0) -> str:
             "Do not present an unsourced figure as sourced.")
 
 
+_VENDOR_KINDS = (("estimates", r"consensus|estimates?|forecasts?|guidance|target price"), ("comps", r"peers?|comparables?|comps|multiples?"),
+                 ("transactions", r"transactions?|deals?|m&a|acquisitions?|precedent"),
+                 ("prices", r"share price|stock price|market cap|enterprise value|52-week"),
+                 ("fundamentals", r"revenues?|sales|turnover|income|profit|margins?|ebitda|cash flow|capex|debt|cash|assets|earnings|eps"))
+
+
+def _vendor_ref(sub: str) -> str:
+    """What to ask a data vendor about: the ticker when the question names one ('(ADSK)', 'NYSE: DE'), else the company name."""
+    m = re.search(r"\((?:[A-Za-z]+:\s*)?([A-Z][A-Z0-9.]{1,6})\)|\b(?:NASDAQ|NYSE|LSE|TSE|TADAWUL|NSE|BSE|ticker)\s*[:=]?\s*([A-Z][A-Z0-9.]{1,6})\b", sub or "")
+    if m:
+        return m.group(1) or m.group(2)
+    run: list[str] = []
+    for i, w in enumerate(re.findall(r"[^\W_][\w&.-]*", sub or "")):
+        if w[:1].isupper() and (i > 0 or w.lower() not in _STOP | _FILLER) and not _FINANCE.fullmatch(w):
+            run.append(w)
+        elif run:
+            break
+    return " ".join(run[:3])
+
+
+def _vendor_figures(sub: str) -> tuple[dict | None, str]:
+    """Licensed data first (S&P Capital IQ, FactSet, Bloomberg and the other connected vendors): the answer to a company-financials
+    sub-question as a source for the evidence ledger, plus a note for the trail. (None, '') when no vendor is connected, so with
+    nothing connected nothing changes; a vendor that fails leaves a trail note and the web carries on."""
+    try:
+        if not _FINANCE.search(sub or ""):
+            return None, ""
+        from meshpool_harness import marketdata
+        if not marketdata.connected():
+            return None, ""
+        ref = _vendor_ref(sub)
+        if not ref:
+            return None, ""
+        kind = next((k for k, pat in _VENDOR_KINDS if re.search(pat, sub, re.I)), "fundamentals")
+        res = marketdata.fetch(kind, ref)
+        if res is None:
+            err = "; ".join(f"{k}: {v}" for k, v in marketdata.last_errors().items())[:160]
+            return None, f"Licensed data: no answer for {ref} ({kind})" + (f" ({err})" if err else "") + "; used the web"
+        body = "\n".join(f"{d.name}: {d.value} {d.unit} {('(' + d.period + ')') if d.period else ''}".strip() for d in res.rows) or res.text
+        if not body.strip():
+            return None, f"Licensed data: {res.vendor} returned nothing for {ref}; used the web"
+        return ({"url": f"connector://{res.vendor}/{kind}/{urllib.parse.quote(ref)}", "title": res.source,
+                 "passage": body[:1500], "date": res.retrieved, "via": "connector", "sha": _sha(body), "at": _utc(), "pages": ""},
+                f"Licensed data: {res.source} ({kind} for {ref})")
+    except Exception as e:  # noqa: BLE001 - a vendor problem must never stop research; the web answers instead
+        swallowed(e, "web.deep.vendor")
+        return None, f"Licensed data unavailable ({str(e)[:80]}); used the web"
+
+
 def deep_research(question: str, subquestions: list | None = None, max_rounds: int = 3, max_sources: int = 8,
                   recency: str = "", budget_s: float | None = None, on_step=None) -> str:
     """Research that follows the evidence and does not stop halfway. Each round searches widely (20 results a query), reads
@@ -1928,6 +1977,13 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
                 break
             st = state[i]
             rows: list[dict] = []
+            if rnd == 0:                         # a connected data vendor answers first; the web is the check and the fallback
+                vf, vnote = _vendor_figures(st["q"])
+                if vnote:
+                    st["trail"].append(vnote)
+                if vf and vf["url"] not in st["seen"]:
+                    st["seen"].add(vf["url"])
+                    st["found"].append(vf)
             for q in _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"])):
                 st["tried"].append(q)
                 try:
@@ -2014,7 +2070,7 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
     out.append("\nSearch trail")
     for st in state.values():
         for t in st["trail"]:
-            out.append(f"- Searched the web: {t}")
+            out.append(f"- {t}" if t.startswith("Licensed data") else f"- Searched the web: {t}")
     n = 0
     for st in state.values():
         out.append(f"\n## {st['q']}")

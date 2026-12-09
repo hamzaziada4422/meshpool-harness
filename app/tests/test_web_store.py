@@ -538,3 +538,55 @@ def test_the_figure_check_reads_a_bare_table_cell_in_the_unit_of_its_heading():
     assert "NOT found" in ok("Revenue was INR 9.9 lakh crore.")
     plain = {"sources": [{"passage": "Revenue from operations 437,927.77", "title": "", "url": "u", "at": "", "sha": "", "pages": ""}]}
     assert "NOT found" in W.verify_numbers("Revenue was INR 4.38 lakh crore.", _leds=[plain])   # no unit in the source: no leap of scale
+
+
+# ---- a connected data vendor answers first ---------------------------------------------------------------------------
+def _fake_vendor(monkeypatch, result=None, boom=None, connected=True):
+    from meshpool_harness import marketdata as M
+    from meshpool_harness.marketdata import base as MB
+    seen = []
+
+    class V:
+        id, name = "capiq", "S&P Capital IQ"
+    monkeypatch.setattr(M, "connected", lambda: [V()] if connected else [])
+
+    def fetch(kind, ref, *a, **k):
+        seen.append((kind, ref))
+        if boom:
+            raise boom
+        return result
+    monkeypatch.setattr(M, "fetch", fetch)
+    monkeypatch.setattr(M, "last_errors", lambda: {"capiq": "signed out"})
+    return seen, MB
+
+
+def test_a_connected_vendor_answers_a_company_question_first_and_is_in_the_ledger(monkeypatch):
+    seen, MB = _fake_vendor(monkeypatch)
+    res = MB.Result("fundamentals", "ADSK", "capiq", "S&P Capital IQ (meshpool connector), retrieved 2026-12-09",
+                    rows=[MB.Datum("Revenue", 5497.0, "USD m", "FY2024")], retrieved="2026-12-09")
+    seen, MB = _fake_vendor(monkeypatch, result=res)
+    monkeypatch.setattr(W, "search", lambda *a, **k: [{"title": "ar", "url": "https://autodesk.com/ar.pdf", "snippet": ""}])
+    monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, "## Page 3\nAutodesk total revenue was $5,497 million in fiscal 2024."))
+    out = W.deep_research("Autodesk (ADSK) revenue fiscal 2024", budget_s=20)
+    assert seen[0] == ("fundamentals", "ADSK")
+    assert "Licensed data: S&P Capital IQ" in out and "connector://capiq/fundamentals/ADSK" in out and "Revenue: 5497.0" in out
+    assert "autodesk.com" in out                                              # the web is still the second source
+    assert "Corroborated by 2 independent publishers" in out
+
+
+def test_a_vendor_that_fails_or_is_absent_changes_nothing(monkeypatch):
+    for kw in (dict(boom=RuntimeError("licence expired")), dict(result=None), dict(connected=False)):
+        seen, _ = _fake_vendor(monkeypatch, **kw)
+        monkeypatch.setattr(W, "search", lambda *a, **k: [{"title": "ar", "url": "https://autodesk.com/ar.pdf", "snippet": ""}])
+        monkeypatch.setattr(W, "fetch", lambda u, refresh=False: _page(u, "## Page 3\nAutodesk total revenue was $5,497 million in fiscal 2024."))
+        out = W.deep_research("Autodesk (ADSK) revenue fiscal 2024", budget_s=20)
+        assert "autodesk.com/ar.pdf" in out and "connector://" not in out
+        assert ("Licensed data" in out) == bool(kw.get("boom") or "result" in kw)       # a trail note, only when one was asked
+    assert not seen
+
+
+def test_a_non_company_question_never_asks_a_vendor(monkeypatch):
+    seen, _ = _fake_vendor(monkeypatch)
+    monkeypatch.setattr(W, "search", lambda *a, **k: [])
+    W.deep_research("What is the best pasta shape for carbonara", budget_s=10)
+    assert not seen
