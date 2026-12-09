@@ -1,0 +1,70 @@
+{
+ "conclusion_first": "Hypothesis to test: the base EGP-nominal DCF gives a value per share modestly above the EGX price (target +10-25%). Volume growth and pricing pass-through support the nominal numbers, but the result turns on the discount rate versus the inflation fade and on how far margins recover after the 2022-24 devaluations. If the DCF is more than 30% above the price, the market is pricing a higher rate or lower margins than I assume, and I must show which.",
+ "primary_method": "dcf, because Edita is a steady cash-generative branded FMCG business with a long reinvestment record. Local peers are thin and illiquid, so trading comps (regional and EM) only cross-check the terminal multiple.",
+ "revenue_drivers": [
+  {
+   "segment": "Croissant (Molto), as reported; confirm the segment split in the latest annual report note",
+   "volume_driver": "Packs sold = Egypt modern/traditional trade distribution points x throughput per point, capped by line capacity x max utilisation",
+   "price_driver": "Price per pack: CPI pass-through with a lag, pack-size and price-point mix, and the share of imported inputs (wheat, palm oil, sugar) priced at forecast EGP/USD",
+   "research": "Edita annual report and interim segment notes (3-5 years); IR presentations for volume and price split; installed capacity and utilisation per line; Euromonitor or Fitch Solutions for the Egypt packaged baked goods market and its CAGR; CAPMAS CPI for food"
+  },
+  {
+   "segment": "Cake (Todo and others) and Wafer (Freska)",
+   "volume_driver": "Packs = market size x Edita share, with volume capped at capacity; wafer capacity ramp by project",
+   "price_driver": "Price per unit: lagged CPI pass-through, promotions and trade mix, and cocoa/sugar/oil input cost",
+   "research": "Segment revenue and volume from MD&A; market share from Euromonitor or the company; capex announcements for new lines (EGX disclosures); World Bank Pink Sheet for input prices"
+  },
+  {
+   "segment": "Rusks and bread snacks (Bake Rolz, Bake Stix) and biscuits/other (Bisco Misr, licensed brands); confirm the reported grouping",
+   "volume_driver": "Packs = penetration x consumption per household, plus the Bisco Misr capacity ramp and its licence terms",
+   "price_driver": "Price per pack: price-point packs (low-ticket EGP pricing), mix, and flour/oil cost pass-through",
+   "research": "Segment notes; Bisco Misr and licence agreement disclosures; Egypt household and population data (CAPMAS) and per-capita snack consumption benchmarks"
+  },
+  {
+   "segment": "Exports / international subsidiaries (Levant, Gulf, Africa); confirm the geography note",
+   "volume_driver": "Export tonnes = number of markets and distributors x volume per market, capped by capacity allocated to export",
+   "price_driver": "USD price list x forecast EGP/USD, with local-currency effects in the foreign subsidiaries",
+   "research": "Geographic revenue note; export share of sales in the IR deck; EGP/USD path from CBE and the IMF Article IV; the FX sensitivity in the annual report"
+  }
+ ],
+ "peer_set": [
+  "\u00dclker Bizim (ULKER.IS): the closest biscuits/cake peer, with high-inflation EM currency risk",
+  "Britannia Industries (BRIT.NS): the EM biscuit and bakery benchmark for margins, ROIC and the multiple",
+  "Juhayna Food Industries (JUFO.CA): the listed Egyptian packaged food peer, same macro and FX exposure",
+  "Domty / Arabian Food Industries (DOMTY.CA): Egyptian packaged food, same macro exposure",
+  "Almarai (2280.SR): the MENA branded food leader, including its bakery segment",
+  "Tiger Brands (TBS.JO): EM packaged food with African inflation and FX exposure",
+  "Mondelez International (MDLZ): global snacking and the licensor for some Bisco Misr brands",
+  "Grupo Bimbo (BIMBOA.MX): the global packaged bakery benchmark, EM-heavy"
+ ],
+ "scenarios": {
+  "bull": "Volume +1.5-2 pts above base on capacity ramp and share gains; EGP stable after the float, so input-cost pass-through is faster and EBITDA margin recovers to the 2019-21 level; exports grow faster; inflation fades quickly, lowering the discount rate.",
+  "base": "Segment volume tracks the market CAGR plus modest share gain; pricing follows CPI with a 1-2 quarter lag; EGP depreciates at the inflation differential; EBITDA margin recovers partway to the history and fades to a sustainable level; capex at or above D&A; inflation fades to a long-run rate by year 7-10.",
+  "bear": "Another devaluation or a 2022-type input-cost shock with only partial pass-through, so margin falls 300-500 bp; volume shrinks as consumers trade down; higher working capital days; higher country risk premium; slower export growth."
+ },
+ "market_gap_story": "Test with per-share figures: (1) the market is discounting at a higher EGP rate or country premium than my WACC, so back-solve the implied WACC; (2) the market doubts margin recovery or the pass-through of devaluation-driven input costs, so back-solve the implied terminal EBITDA margin; (3) a liquidity and free-float discount and the dividend/payout policy, so check turnover and foreign holding against the EGX30, and any real-terms erosion in the EGP value of cash flows.",
+ "wacc_notes": "Choose the currency first: EGP nominal flows discounted at an EGP WACC. Risk-free is the Egyptian 10-year T-bond yield (CBE or Ministry of Finance, dated), cross-checked against the USD rate plus the Egypt CDS spread, since the local yield includes devaluation expectations. Do not take a 25%+ spot yield into perpetuity: fade inflation and the risk-free over the explicit period, and give the terminal step its own sourced reason, with terminal g below the terminal risk-free. Beta: unlever and relever the peer table (Bloomberg or LSEG, 2-5 year weekly) and cross-check with Damodaran's January emerging-markets food-processing betas. ERP and country premium: Damodaran's mature-market ERP and Egypt CRP (Moody's/Fitch/S&P rating-based, dated), counting the country risk once. Cost of debt: Edita's actual EGP loan rates from the debt note (CBE corridor + spread) and the Egypt sovereign yield as a floor. Tax at the statutory 22.5%, counted once. Target weights at market value from the peer median, since Edita is mostly equity-funded. WACC must lie between the cost of debt and the cost of equity.",
+ "research_first": [
+  "Edita latest annual and interim reports (EGX, IR site): segment revenue, volumes, margins, capacity, capex plans, IFRS 16 treatment and whether IAS 29 applies, and the latest year or LTM actually reported",
+  "Balance sheet date items: every borrowing line, cash and deposits, leases, minorities, associates, and the diluted share count (about 733m shares, verify against the filing) with a date",
+  "Current EGX share price, 52-week range, free float, average daily turnover, and broker targets (HC, EFG Hermes, CI Capital, Naeem, Al Ahly Pharos) for the consensus comparison",
+  "Macro path: CBE policy rate, 10-year T-bond yield, EGP/USD spot and forward, CPI and the IMF WEO/Article IV inflation and FX forecasts",
+  "Input costs: wheat flour, palm oil, sugar, cocoa, packaging film and energy prices (World Bank Pink Sheet, GASC/MoSIT, company disclosures), and the pass-through history for 2022-25",
+  "Market size and growth for Egyptian packaged baked goods and snacks (Euromonitor, Fitch Solutions, company claims), with Edita's share by category",
+  "Peer table: price, market cap, net debt, EV/EBITDA, beta and tax for the 8 peers, dated (Bloomberg/LSEG, company filings)",
+  "WACC inputs: Damodaran Egypt CRP and mature ERP (dated), sovereign rating and CDS, and Edita's loan rates from the debt note",
+  "Precedent transactions in regional and EM snack/bakery deals (for example Bisco Misr, and \u00dclker/Pladis-type deals), with dates and multiples",
+  "Dividend history and policy, plus the post-balance-sheet dividend and any capex or M&A events since the balance sheet date"
+ ],
+ "attack_points": [
+  "Revenue as one nominal growth rate: need volume x price by segment, anchored on a sourced market CAGR and shown next to consensus revenue, with the gap explained",
+  "Risk-free rate and terminal: a 25%+ local yield in the terminal year contradicts a low g, while a quiet step down in the terminal discount rate needs a sourced reason; the EGP WACC and cash flows must stay in one currency",
+  "Terminal value above 70-85% of EV in a high-inflation currency: Gordon against exit multiple, implied multiple versus the EM and Egyptian peers, and terminal capex above D&A with reinvestment consistent with ROIC",
+  "Margin recovery assumed without a bridge: price, volume, input cost, FX and operating leverage, with the 2022-24 devaluation pass-through history",
+  "Real versus nominal erosion: working capital days, capex and D&A must be set in nominal EGP and consistent with inflation; the PP&E base is at historical cost, so D&A is understated against replacement cost",
+  "EV-to-equity bridge: borrowings, leases, minorities, cash and the diluted share count must tie to the latest balance sheet, with post-balance-sheet dividends handled",
+  "Peer comps: \u00dclker, Britannia and Almarai trade at multiples that Egyptian risk does not support; show median and range, and the discount applied to Edita and why",
+  "The gap to market price and to broker targets must be decomposed per share (rate, margin, growth, liquidity), with a reverse DCF and a view on which side is right",
+  "Hard-coded plugs: scenario switch, sensitivity grids (WACC x g and WACC x exit multiple) must be live, and Checks must not show OK above open review lines"
+ ]
+}
