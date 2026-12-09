@@ -65,3 +65,35 @@ def currency_findings(pages: list[str]) -> list[tuple[int, str]]:
     minor = min(present, key=lambda k: len(deck[k]))
     return [(i, f"the deck mixes {' and '.join(present)} with no stated conversion: use one currency, or state the exchange rate and its date")
             for i in deck[minor][:3]]
+
+
+REQ = ("List every figure the page titles and the recommendation DEPEND on (a price to pay, a value, a share, a total, a gap). For each: "
+       "status 'in_facts' (a fact states it; give its id), 'computable' (calculable from facts: give the formula over fact ids, e.g. "
+       '"F12*F15/F9", and what it means), or \'missing\'. ONLY JSON: {"figures":[{"label":"walk-away price per share","status":"computable",'
+       '"formula":"F12*1.2","facts":["F12"]}]}')
+
+
+def required(chat, outline: list[dict], facts: list[dict], max_facts: int = 120) -> dict:
+    """The figures the headlines depend on, each in the facts, computable from them, or missing. {} when it cannot be built."""
+    try:
+        titles = "\n".join(f"{i + 1}. {x.get('title')}" for i, x in enumerate(outline or []))
+        lines = "\n".join(f"{f.get('id')}: {str(f.get('text'))[:200]}" for f in facts[:max_facts] if re.search(r"\d", str(f.get("text"))))
+        txt = chat(REQ, f"PAGE TITLES:\n{titles}\n\nFACTS:\n{lines}", 2500)
+        m = re.search(r"\{.*\}", str(txt), re.S)
+        got = json.loads(m.group(0)) if m else {}
+        return {"figures": [f for f in got.get("figures") or [] if isinstance(f, dict) and f.get("label")][:20]}
+    except Exception:  # noqa: BLE001
+        return {}
+
+
+def required_block(req: dict) -> str:
+    comp = [f for f in (req or {}).get("figures") or [] if f.get("status") == "computable" and f.get("formula")]
+    miss = [f for f in (req or {}).get("figures") or [] if f.get("status") == "missing"]
+    out = []
+    if comp:
+        out.append("FIGURES THE HEADLINES NEED, COMPUTE THEM IN THE SCRIPT from the facts and show the arithmetic on the page:\n"
+                   + "\n".join(f"- {f['label']} = {f['formula']}" for f in comp))
+    if miss:
+        out.append("FIGURES NO FACT SUPPORTS (never state or imply them in a headline; say the page rests on the available figures): "
+                   + "; ".join(str(f["label"]) for f in miss))
+    return "\n".join(out)

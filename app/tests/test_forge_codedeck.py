@@ -855,3 +855,13 @@ def test_canon_gives_one_value_and_catches_rejected_ones_and_mixed_currency():
     assert [n for n, _ in got] == [3, 4]
     assert C.currency_findings(["c", "Revenue EUR 3.5bn", "Price $4.1"]) and not C.currency_findings(["c", "EUR 3.5bn", "$4.1 at an exchange rate of 1.08 on 1 Dec"])
     assert C.build(lambda *a: 1 / 0, [{"id": "F1", "text": "1"}]) == {}
+
+
+def test_required_figures_are_computed_or_flagged_missing():
+    from engines.forge import canon as C
+    reply = ('{"figures":[{"label":"walk-away price per share","status":"computable","formula":"F12*1.2","facts":["F12"]},'
+             '{"label":"synergy value","status":"missing"}]}')
+    req = C.required(lambda sy, us, mt: reply, [{"title": "Pay no more than the walk-away price"}], [{"id": "F12", "text": "Price is 6.26"}])
+    b = C.required_block(req)
+    assert "walk-away price per share = F12*1.2" in b and "synergy value" in b and "COMPUTE" in b
+    assert C.required(lambda *a: 1 / 0, [], []) == {}

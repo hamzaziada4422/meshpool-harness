@@ -376,6 +376,9 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
             from engines.forge import canon as _CN
             canon = _CN.build(lambda sy, us, mt: chat(sy, us, mt), facts)
             canon_block = _CN.block(canon)
+            _req = _CN.required(lambda sy, us, mt: chat(sy, us, mt), outline, facts)
+            canon["required"] = _req
+            canon_block = "\n\n".join(x for x in (canon_block, _CN.required_block(_req)) if x)
             (out_dir / "canon.json").write_text(json.dumps(canon, indent=1))
         except Exception as _ce:  # noqa: BLE001
             log(f"code deck: canonical figures skipped: {_ce}")
