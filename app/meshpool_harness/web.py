@@ -1892,7 +1892,15 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
     go on, up to max_rounds or the time budget (MH_DEEP_S, default 240 s). The result is the search trail, then for each
     sub-question a dated, sourced list of facts and whether independent publishers corroborate it, or what was tried and
     which pages blocked us. on_step(text) is told each search and each reading as it happens, for the chat's trail."""
-    note = on_step or (lambda t: None)
+    def note(text, sources=None):
+        if on_step is None:
+            return
+        try:
+            on_step(text, sources) if sources is not None else on_step(text)
+        except TypeError:                         # a callback that takes the text only
+            on_step(text)
+        except Exception as _e:                   # noqa: BLE001 - a progress note never breaks the research
+            swallowed(_e, "web.deep.note")
     question = (question or "").strip()
     subs = [str(x).strip() for x in (subquestions or []) if str(x).strip()][:8] or [question]
     deadline = time.time() + float(budget_s or os.environ.get("MH_DEEP_S", "240"))
@@ -1916,13 +1924,14 @@ def deep_research(question: str, subquestions: list | None = None, max_rounds: i
             rows: list[dict] = []
             for q in _sub_queries(st["q"], rnd, question, st["texts"], " ".join(st["tried"])):
                 st["tried"].append(q)
-                note(f"Searched the web: {q}")
                 try:
                     got = search(q, 20, recency)
                 except WebError as e:
+                    note(f"Searched the web: {q}", [])
                     st.setdefault("errors", []).append(str(e)[:120])
                     st["trail"].append(f"{q} (no results: {str(e)[:60]})")
                     continue
+                note(f"Searched the web: {q}", [{"url": r["url"], "title": r.get("title", "")} for r in got[:20]])
                 st["trail"].append(f"{q} ({len(got)} results from {len({_pub(r['url']) for r in got})} publishers)" + (" [follows the earlier results]" if rnd else ""))
                 st["texts"] += [(r.get("title", "") + ". " + r.get("snippet", "")) for r in got]
                 rows += got

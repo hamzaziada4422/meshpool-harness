@@ -237,6 +237,10 @@ def test_the_next_round_is_built_from_what_the_last_round_returned(monkeypatch):
     assert all(n == 20 for _, n in searched)                    # wide: twenty results a search
     assert any(x.startswith("Searched the web: ") for x in steps) and any(x.startswith("Reading ") for x in steps)
     assert "[follows the earlier results]" in out
+    got = []
+    W.deep_research("Edita Food Industries 2025", ["Edita revenue 2025 EGP billion"], budget_s=30, on_step=lambda t, src=None: got.append((t, src)))
+    first = next(x for x in got if x[0].startswith("Searched the web: "))
+    assert first[1] == [{"url": "https://edita.com/ar2025.pdf", "title": "ar"}]      # each search tells which pages it found
 
 
 def test_a_sub_question_is_closed_only_by_two_independent_publishers_and_copies_count_once(monkeypatch):

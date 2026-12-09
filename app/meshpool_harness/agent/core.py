@@ -9548,7 +9548,7 @@ class Agent(GuardsMixin):
                     elif args.get("deep") or args.get("subquestions"):
                         out = self._wait(WEB.deep_research, args.get("question", ""), args.get("subquestions"), 3,
                                          args.get("max_sources", 8), args.get("recency", ""), None,
-                                         lambda t: self.emit({"type": "status", "text": t}))      # the chat's search trail
+                                         lambda t, src=None: self.emit({"type": "status", "text": t, **({"sources": src} if src is not None else {})}))   # the chat's search trail
                     else:
                         out = self._wait(WEB.research, args.get("question", ""), args.get("queries"), args.get("max_sources", 6),
                                          args.get("recency", ""), args.get("site", ""))
