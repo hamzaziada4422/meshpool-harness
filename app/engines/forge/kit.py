@@ -604,8 +604,8 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         if tc == TC.ACCENT_1 and want not in ("1B2A4A",):
             try:
                 shp.fill.fore_color.rgb = RGBColor.from_string(want)
-            except Exception:
-                pass
+            except Exception as _e:
+                SKIPPED.append(repr(_e)[:200])
         USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:
