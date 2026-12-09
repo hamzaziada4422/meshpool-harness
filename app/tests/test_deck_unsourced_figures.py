@@ -106,7 +106,7 @@ def test_figures_nobody_gave_are_taken_out_and_the_made_up_report_is_gone(deck):
     """The user did not ask for illustrative numbers: nothing is labelled illustrative. Each figure is traced or taken
     out, the source line naming a report nobody gave comes off, and the deck and the answer agree."""
     slides = deck["slides"]
-    assert len(slides) == 5
+    assert len(slides) == 4          # the scripted plan's fifth page stays a title with no content: it is cut, never delivered empty (Hamza, 9 Dec)
     assert not any(FAKE_SOURCE in t or "2034" in t and "Report" in t for t in slides), slides
     assert not any(re.search(r"(?i)illustrative", t) for t in slides), slides
     joined = " ".join(slides)

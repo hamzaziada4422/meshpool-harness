@@ -145,7 +145,7 @@ def _assemble(fns: dict, total: int, F: dict) -> str:
             f"F = {json.dumps(F)}\n\n{body}\n\n"
             "prs = K.new_prs()\n\n\ndef run(fn):\n    try:\n        fn(prs, F)\n    except Exception:\n"
             "        traceback.print_exc(file=sys.stderr)\n\n\n" + calls + "\ntry:\n    print(K.lint(prs))\nexcept Exception:\n    pass\n"
-            "prs.save(os.environ['DECK_OUT'])\n")
+            "try:\n    K.finalize(prs)\nexcept Exception:\n    traceback.print_exc(file=sys.stderr)\nprs.save(os.environ['DECK_OUT'])\n")
 
 
 def _facts_for_page(user: str, page: dict, cap: int = 45) -> str:
@@ -340,19 +340,35 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                 except ValueError:
                     pass
 
+        pct_vals = []
+        for f in facts:
+            for m in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:%|percent|per cent|pp\b)", str(f.get("text") or ""), re.I):
+                try:
+                    pct_vals.append(float(m.group(1).replace(",", "")))
+                except ValueError:
+                    pass
+        ftext = " ".join(str(f.get("text") or "") for f in facts).lower()
+
         def known(x: float, raw: str) -> bool:
             dec = len(raw.split(".")[1]) if "." in raw else 0
             return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
         for i, sl in enumerate(Presentation(str(path)).slides, 1):
-            if i == 1:
-                continue
+            if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
+                continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
             texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
             for sh in sl.shapes:
                 if getattr(sh, "has_table", False) and sh.has_table:
                     texts += [c.text_frame.text for r in sh.table.rows for c in r.cells if c.text_frame.text.strip()]
-            if not texts or _SHOWN.search(" ".join(texts)):
+            if not texts:
                 continue
+            page = " ".join(texts)
+            made = set()                               # numbers the page itself derives: 'a / b = c', 'a x b = c'
+            for mm in re.finditer(r"(\d[\d,]*(?:\.\d+)?)\s*(?:[=≈]|equals|is about)\s*(\d[\d,]*(?:\.\d+)?)", page):
+                made.add(mm.group(2).replace(",", ""))
+            for mm in re.finditer(r"\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:/|÷|×|x|\+|-|–)\s*\d[\d,.]*[a-zA-Z%]{0,3}\s*(?:=|≈)?\s*(\d[\d,]*(?:\.\d+)?)?", page):
+                for nm_ in re.findall(r"\d[\d,]*(?:\.\d+)?", mm.group(0)):      # the operands of shown arithmetic are shown, not invented
+                    made.add(nm_.replace(",", ""))
             bad = set()
             for t in texts:
                 for m in _NUM.finditer(t):
@@ -364,8 +380,17 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
                         x = float(raw.replace(",", ""))
                     except ValueError:
                         continue
+                    if raw.replace(",", "") in made:
+                        continue
+                    if unit == "%":                     # a percentage must be a percentage in the facts (60% is not the 60 attendees)
+                        if not any(abs(v - x) <= max(abs(v) * 0.015, 0.05) for v in pct_vals):
+                            bad.add(raw + "%")
+                        continue
                     if not known(x, raw):
                         bad.add(raw + (unit if unit in ("x", "×", "%") else ""))
+            for dom in sorted(set(re.findall(r"\b[a-z0-9][a-z0-9-]{2,}\.(?:com|app|io|org|net|ai|co|gov|edu)\b", page.lower()))):
+                if dom not in ftext:
+                    out.append((i, f"the page cites '{dom}', which is not in the facts or the attachments: remove the claim or use a source from the facts"))
             if bad:
                 out.append((i, "figures " + ", ".join(sorted(bad)[:8]) + " are in no fact and the page shows no arithmetic: use the fact's own "
                                "value, or compute it in the script from fact values and show the sum in the Source line"))
@@ -697,7 +722,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         return None
     pptx.write_bytes(best)
     try:
-        best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log)
+        best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log, facts)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.codedeck.empty_pass")
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
@@ -723,12 +748,12 @@ def empty_pages(pptx: Path) -> list[int]:
                 body += len(sh.text_frame.text.split())
             elif sh.shape_type == 6:
                 body += 10
-        if body < 12 and not re.search(r"(?i)closing|thank|contact|disclaimer", sl.slide_layout.name or ""):
+        if body < 12 and not re.search(r"(?i)closing|thank|contact|disclaimer", sl.slide_layout.name or "") and sl._element.cSld.get("name") not in ("ov_closing", "ov_cover"):
             out.append(i)
     return out
 
 
-def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log) -> list:
+def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log, facts=None) -> list:
     """Empty pages are repaired by name, whatever else is still open: up to two passes that rewrite only those pages, each with
     its title, its facts and the reason (MADS ds4: 3 of 6 pages shipped title-only after the repair rounds ran out)."""
     best_code = out_dir / "deck_best.py"
@@ -737,7 +762,13 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
     code = best_code.read_text()
     for _pass in range(2):
         bad = empty_pages(pptx)
-        if not bad:
+        inv = [(n, t) for n, t in (numbers_unsupported(pptx, facts) if facts else [])]
+        try:
+            from engines.forge import render_text_check as _RTC
+            inv += _RTC.findings(pptx) if os.environ.get("MH_RENDER_TEXT_CHECK", "1") != "0" else []
+        except Exception as _e:  # noqa: BLE001
+            swallowed(_e, "forge.codedeck.render_text")
+        if not bad and not inv:
             break
         fns = _functions(code)
         fix = {}
@@ -746,6 +777,12 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
             if nm in fns:
                 fix[nm] = ("- this page came out as a title and no content: draw its exhibit and its supporting points from the facts "
                            "(copy numbers from the facts as literals; if a figure is missing say so on the page, never default it to 0)")
+        for n, t in inv:
+            nm = f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}"
+            if nm in fns:
+                extra_ = (" Every number on the page must come from the facts: remove invented figures, budgets, targets and benchmarks; an assumption is not a fact."
+                          if re.search(r"in no fact|cites '", str(t)) else "")
+                fix[nm] = (fix.get(nm, "") + "\n- " + str(t) + "." + extra_).strip()
         if not fix:
             break
         log(f"code deck: empty pages {bad}: rewriting them (pass {_pass + 1})")
@@ -766,7 +803,8 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
         code = new
         best_code.write_text(code)
     left = empty_pages(pptx)
-    return [(n, t) for n, t in issues if not re.search(r"title and no body", str(t))] + [(n, "the page has a title and no body") for n in left]
+    inv_left = numbers_unsupported(pptx, facts) if facts else []
+    return ([(n, t) for n, t in issues if not re.search(r"title and no body|in no fact", str(t))] + [(n, "the page has a title and no body") for n in left] + inv_left)
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

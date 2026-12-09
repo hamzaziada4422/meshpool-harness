@@ -11,7 +11,7 @@ from pathlib import Path
 
 from meshpool_harness.core.swallowed import swallowed
 
-BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value|sits on top of|is unreadable on its fill")
+BLOCKING = __import__('re').compile(r"title and no body|no body|half drawn|are in no fact|recompute it from every row|one figure, one value|sits on top of|is unreadable on its fill|overlap: move|empty filled box|table is taller than its frame|no data to draw|cites '|page body is empty|rendered text overlaps|broken across two lines")
 
 
 def template_ok(template) -> bool:
@@ -20,7 +20,8 @@ def template_ok(template) -> bool:
         from pptx import Presentation
         from pptx.util import Inches
         p = Presentation(str(template))
-        return abs(p.slide_width - Inches(13.333)) < Inches(0.3) and abs(p.slide_height - Inches(7.5)) < Inches(0.3) and len(p.slide_layouts) > 0
+        ratio = p.slide_width / max(p.slide_height, 1)
+        return abs(ratio - 13.333 / 7.5) < 0.03 * (13.333 / 7.5) and len(p.slide_layouts) > 0      # any 16:9 size: the kit scales it
     except Exception:  # noqa: BLE001
         return False
 

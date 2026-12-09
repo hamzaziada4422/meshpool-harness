@@ -109,7 +109,7 @@ def test_the_thin_path_builds_on_the_clients_master(tmp_path, monkeypatch):
     import kit as K
     out = K.new_prs()
     sl = K.frame(out, "A page built on the client's own master carries its layout names and colours", "Source: x", 2, 2)
-    assert len(out.slides) == 1 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
+    assert len(out.slides) == 2 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
     assert str(K.NAVY) == "112233" and str(K.ACC) == "FF8800"
     K.set_theme("1B2A4A", "C8A24A")
 
@@ -232,7 +232,7 @@ def test_a_frame_on_the_clients_master_fills_its_title_placeholder(tmp_path, mon
     sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
     import kit as K
     out = K.new_prs()
-    assert K.MASTER and len(out.slides) == 0                                  # every slide of the template is gone
+    assert K.MASTER and len(out.slides) == 1                                  # only the template cover stays (its first slide)
     K.cover(out, "MADS review 2026", "What worked")
     K.frame(out, "A conclusion that fits the title placeholder of the client's master today", "Source: x", 2, 2)
     o = tmp_path / "o.pptx"
@@ -301,3 +301,132 @@ def test_a_model_call_cannot_outlast_the_build_budget():
     from engines.forge import timeline as T
     T.begin(100.0)
     assert 60.0 <= T.call_cap(600) <= 100.0
+
+
+def test_the_templates_own_cover_and_closing_slides_are_kept_with_new_text(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import kit
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    for i, name in enumerate(["Cover", "Body", "Closing"]):
+        s = p.slides.add_slide(p.slide_layouts[0 if i != 1 else 5])
+        s.shapes.title.text = f"Template {name} words here"
+        if i == 0:
+            s.shapes.add_shape(1, Inches(1), Inches(5), Inches(2), Inches(1))      # a decorative shape that must survive
+    t = tmp_path / "m.pptx"
+    p.save(str(t))
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    prs = kit.new_prs()
+    assert len(prs.slides) == 2                                  # cover and closing kept, the body template slide dropped
+    kit.cover(prs, "MADS review", "December 2026")
+    sl = kit.frame(prs, "A body title", "Source: x", 2, 3)
+    kit.finalize(prs)
+    out = tmp_path / "o.pptx"
+    import warnings, zipfile
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")                              # a duplicate zip name would corrupt the file
+        prs.save(str(out))
+    names = zipfile.ZipFile(str(out)).namelist()
+    assert len(names) == len(set(names))
+    q = Presentation(str(out))
+    titles = [s.shapes.title.text for s in q.slides]
+    assert titles[0] == "MADS review" and titles[1] == "A body title" and titles[-1] == "Thank you"
+    assert any(sh.shape_type == 1 for sh in q.slides[0].shapes)
+    assert not any("Template" in x for x in titles)
+
+
+def test_a_smaller_16_9_template_is_scaled_to_the_kit_with_its_slides_kept(tmp_path, monkeypatch):
+    from pptx import Presentation
+    from pptx.util import Inches, Pt
+    from engines.forge import kit, thin
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(10), Inches(5.625)
+    for i in range(3):
+        s = p.slides.add_slide(p.slide_layouts[6])                    # Blank: the design lives in the slides
+        tb = s.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1))
+        tb.text_frame.text = f"Template page number {i} words here"
+        tb.text_frame.paragraphs[0].runs[0].font.size = Pt(20)
+    t = tmp_path / "small169.pptx"
+    p.save(str(t))
+    assert thin.template_ok(t)
+    monkeypatch.setenv("KIT_TEMPLATE", str(t))
+    q = kit.new_prs()
+    assert abs(q.slide_width - Inches(13.333)) < Inches(0.01)
+    sh = [x for x in q.slides[0].shapes if x.has_text_frame][0]
+    assert abs(sh.left - Inches(1.3333)) < Inches(0.02)
+    kit.cover(q, "MADS review", "December 2026")
+    sl = kit.frame(q, "A body title on a slide based template", "Source: x", 2, 3)
+    assert any("A body title" in x.text_frame.text for x in sl.shapes if x.has_text_frame)   # no title placeholder: drawn
+    kit.finalize(q)
+    o = tmp_path / "o.pptx"
+    q.save(str(o))
+    assert len(Presentation(str(o)).slides) == 3                       # cover, body, closing
+
+
+def test_an_attached_slide_based_template_is_used_as_the_file_itself(tmp_path, monkeypatch):
+    """brand.learn turns an attached deck into a slide-less master; the kit must build on the attached file so its own first and last slides stay."""
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import engine as E
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    for l in p.slide_layouts:
+        l.name = "Blank"
+    for i in range(4):
+        s = p.slides.add_slide(p.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(5), Inches(1)).text_frame.text = f"Template words on page {i} here"
+    f = tmp_path / "auc.pptx"
+    p.save(str(f))
+    look, prof = E.brand_from("Build a deck. The attached PowerPoint is just a template: follow its design.", [str(f)])
+    assert prof and prof.get("source_deck") == str(f)
+
+
+def test_the_kit_builds_on_the_attached_deck_not_the_learned_master():
+    from engines.forge import build as B
+    assert B.kit_template("/tmp/learned/master.pptx", {"template_file": "/tmp/attached.pptx"}) == "/tmp/attached.pptx"
+    assert B.kit_template("/tmp/learned/master.pptx", {}) == "/tmp/learned/master.pptx"
+    assert B.kit_template(None, None) is None
+
+
+def test_template_ends_are_cloned_into_any_finished_deck_with_their_pictures(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import template_ends as TE
+    import io
+    from PIL import Image
+    buf = io.BytesIO()
+    Image.new("RGB", (20, 20), (200, 30, 30)).save(buf, "PNG")
+    t = Presentation()
+    t.slide_width, t.slide_height = Inches(13.333), Inches(7.5)
+    for i in range(3):
+        s = t.slides.add_slide(t.slide_layouts[6])
+        s.shapes.add_textbox(Inches(1), Inches(1), Inches(6), Inches(1)).text_frame.text = f"Template words on page {i}"
+        if i in (0, 2):
+            s.shapes.add_picture(io.BytesIO(buf.getvalue()), Inches(10), Inches(1), Inches(1), Inches(1))
+    tp = tmp_path / "t.pptx"
+    t.save(str(tp))
+    d = Presentation()
+    d.slide_width, d.slide_height = Inches(13.333), Inches(7.5)
+    d.slides.add_slide(d.slide_layouts[5]).shapes.title.text = "A body page"
+    dp = tmp_path / "d.pptx"
+    d.save(str(dp))
+    got = TE.apply(dp, tp, "MADS review", "December 2026")
+    assert got == {"cover": True, "closing": True}
+    q = Presentation(str(dp))
+    sl = list(q.slides)
+    assert len(sl) == 3 and sl[1].shapes.title.text == "A body page"
+    assert any(x.shape_type == 13 for x in sl[0].shapes) and any(x.shape_type == 13 for x in sl[-1].shapes)
+    assert "MADS review" in " ".join(x.text_frame.text for x in sl[0].shapes if x.has_text_frame)
+    assert "Template words" not in " ".join(x.text_frame.text for s in sl for x in s.shapes if x.has_text_frame)
+    import zipfile
+    names = zipfile.ZipFile(str(dp)).namelist()
+    assert len(names) == len(set(names))
+
+
+def test_cover_words_are_whole_words_and_short():
+    from engines.forge import template_ends as TE
+    t, s = TE.cover_words(lambda sy, us, mt: "Fund capped professional and partner formats, cap social nights, and concentrate the budget next year\nPrepared for the department in December 2026 with the attendance evidence for the whole year", ["x"], "b")
+    assert len(t.split()) <= 9 and not t.endswith(("c", ","))
+    assert len(s.split()) <= 16

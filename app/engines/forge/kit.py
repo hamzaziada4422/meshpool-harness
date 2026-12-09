@@ -21,10 +21,42 @@ FONT='Calibri'
 
 MASTER=False      # True once new_prs() opened the client's own master: frames and covers then use its layouts and placeholders
 
+def scale_to_kit(p):
+    """A 16:9 template of another size (10 x 5.625 in is common) is scaled to the kit's 13.333 x 7.5: every position, size, font size, margin
+    and table dimension of its slides, layouts and masters is multiplied, so the client's design carries over at the kit's coordinates."""
+    w,h=p.slide_width,p.slide_height
+    if abs(w-Inches(13.333))<Inches(0.05): return False
+    f=Inches(13.333)/w
+    if abs((w/h)-(13.333/7.5))>0.03*(13.333/7.5): return False
+    from lxml import etree as _et
+    A="{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    P="{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    def scale_el(root):
+        for el in root.iter():
+            tag=el.tag
+            if not isinstance(tag,str): continue
+            if tag in (A+"off",A+"chOff"):
+                for a in ("x","y"):
+                    if el.get(a) is not None: el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"ext",A+"chExt") and el.get("cx") is not None:
+                for a in ("cx","cy"): el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"rPr",A+"defRPr",A+"endParaRPr") and el.get("sz"):
+                el.set("sz",str(max(600,int(round(int(el.get("sz"))*f)))))
+            elif tag==A+"bodyPr":
+                for a in ("lIns","tIns","rIns","bIns"):
+                    if el.get(a) is not None: el.set(a,str(int(round(int(el.get(a))*f))))
+            elif tag in (A+"gridCol",) and el.get("w"): el.set("w",str(int(round(int(el.get("w"))*f))))
+            elif tag==A+"tr" and el.get("h"): el.set("h",str(int(round(int(el.get("h"))*f))))
+    parts=[s.part for s in p.slides]+[l.part for l in p.slide_layouts]+[m.part for m in p.slide_masters]
+    for pt in parts: scale_el(pt._element)
+    p.slide_width=Inches(13.333); p.slide_height=Inches(7.5)
+    return True
+
 def new_prs():
     """A blank 13.333 x 7.5 deck, or the client's own master when KIT_TEMPLATE names a file of that size (its slides removed, its
     masters, layouts, theme and logo kept) with the client's palette and font from KIT_THEME."""
     import os, json
+    KEPT.clear()
     t=os.environ.get("KIT_TEMPLATE")
     th=os.environ.get("KIT_THEME")
     if th:
@@ -33,17 +65,103 @@ def new_prs():
     if t and os.path.isfile(t):
         try:
             p=Presentation(t)
+            try: scale_to_kit(p)
+            except Exception as _e: SKIPPED.append("scale "+repr(_e)[:200])
             if abs(p.slide_width-Inches(13.333))<Inches(0.3) and abs(p.slide_height-Inches(7.5))<Inches(0.3):
                 lst=p.slides._sldIdLst
+                _keep_template_ends(p)
                 for sid in list(lst):
+                    if sid in KEPT.get("ids",[]): continue
                     p.part.drop_rel(sid.rId); lst.remove(sid)
                 global MASTER
                 MASTER=True
                 try: strip_template_text(p)
                 except Exception as _e: SKIPPED.append(repr(_e)[:200])
                 return p
-        except Exception as _e: SKIPPED.append(repr(_e)[:200])
+        except Exception as _e:
+            import traceback as _tb, sys as _sys
+            SKIPPED.append(repr(_e)[:200])
+            print("kit: the client template could not be opened, the default design is used: "+_tb.format_exc()[-600:], file=_sys.stderr)
     p=Presentation(); p.slide_width=Inches(13.333); p.slide_height=Inches(7.5); return p
+
+KEPT: dict = {}
+
+
+def _slide_text_shapes(sl):
+    return [sh for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
+
+
+def _keep_template_ends(p):
+    """The template's own first and last slides are the client's cover and closing: they stay as slides (pictures, logo, shapes and all)
+    and only their text is replaced. Every other template slide is dropped. (Hamza, 9 Dec: 'you could have just taken that whole thing and
+    copy-pasted it'.)"""
+    KEPT.clear()
+    slides=list(p.slides)
+    if not slides: return
+    lst=p.slides._sldIdLst
+    ids=[]
+    KEPT["cover"]=slides[0]; ids.append(lst[0])
+    if len(slides)>=2:
+        last=slides[-1]
+        words=sum(len(sh.text_frame.text.split()) for sh in _slide_text_shapes(last))
+        if words<=60 or re.search(r"(?i)closing|thank|end|contact|back", last.slide_layout.name or ""):
+            KEPT["closing"]=last; ids.append(lst[-1])
+    KEPT["ids"]=ids
+    from pptx.opc.packuri import PackURI
+    for j,key in enumerate(("cover","closing")):          # new slides are named slideN+1: a kept slide must not collide with them (duplicate zip entries)
+        sl=KEPT.get(key)
+        if sl is not None: sl.part.partname=PackURI(f"/ppt/slides/slide{9001+j}.xml")
+    for key,sl in (("cover",KEPT.get("cover")),("closing",KEPT.get("closing"))):
+        if sl is not None: sl._element.cSld.set("name","ov_"+key)
+
+def _set_texts(sl, title, subtitle=None):
+    """Replace the words on a kept template slide: title and subtitle in the template's own text shapes, every other text cleared."""
+    sh=_slide_text_shapes(sl)
+    def size(s):
+        sz=[r.font.size.pt for pa in s.text_frame.paragraphs for r in pa.runs if r.font.size]
+        return max(sz) if sz else 0
+    ttl=[s for s in sh if s.is_placeholder and _ph_kind(s) in ("TITLE","CENTER_TITLE")]
+    ttl=ttl[0] if ttl else (max(sh,key=lambda s:(size(s), s.width*s.height)) if sh else None)
+    rest=[s for s in sh if s is not ttl]
+    sub=[s for s in rest if s.is_placeholder and _ph_kind(s)=="SUBTITLE"] or rest[:1]
+    def put(s,t):
+        tf=s.text_frame; r0=None
+        for pa in tf.paragraphs:
+            for r in pa.runs:
+                if r0 is None: r0=r
+                else: r.text=""
+        if r0 is not None:
+            r0.text=str(t)
+            for pa in tf.paragraphs[1:]: pa._p.getparent().remove(pa._p)
+        else: tf.text=str(t)
+    if ttl is not None: put(ttl,title)
+    for s in rest:
+        if subtitle and s is (sub[0] if sub else None): put(s,subtitle)
+        else: put(s,"")
+    for s in list(sl.placeholders):                          # no empty 'Click to add' boxes on the kept slide
+        if s.has_text_frame and not s.text_frame.text.strip() and "PICTURE" not in str(s.placeholder_format.type):
+            s._element.getparent().remove(s._element)
+    return ttl
+
+def finalize(prs):
+    """At save: the kept closing slide, its text replaced, moves to the end of the deck."""
+    cv=KEPT.get("cover")
+    if cv is not None and not KEPT.get("cover_used"):         # nobody drew a cover: the template's own cover must not ship with its words
+        try:
+            lst=prs.slides._sldIdLst
+            for sid in list(lst):
+                if prs.part.related_part(sid.rId) is cv.part:
+                    prs.part.drop_rel(sid.rId); lst.remove(sid); break
+        except Exception as _e: SKIPPED.append(repr(_e)[:200])
+    cl=KEPT.get("closing")
+    if cl is None: return
+    try:
+        _set_texts(cl,"Thank you")
+        lst=prs.slides._sldIdLst
+        for sid in list(lst):
+            if prs.part.related_part(sid.rId) is cl.part:
+                lst.remove(sid); lst.append(sid); break
+    except Exception as _e: SKIPPED.append(repr(_e)[:200])
 
 def strip_template_text(p):
     """The template's own words are not the client's look: a text box on a layout or the master that is not a placeholder (a
@@ -82,7 +200,7 @@ def _enum(cls, v, default):
 
 
 def tb(slide,x,y,w,h,paras,size=14,color=NAVY,bold=False,align=PP_ALIGN.LEFT,anchor=MSO_ANCHOR.TOP,
-       fill=None,bullet=False,space=4,margin=0.05,line=None):
+       fill=None,bullet=False,space=4,margin=0.05,line=None,**_ignored):
     anchor=_enum(MSO_ANCHOR,anchor,MSO_ANCHOR.TOP); align=_enum(PP_ALIGN,align,PP_ALIGN.LEFT)   # 'middle', 'center' as words are fine
     s=slide.shapes.add_textbox(Inches(x),Inches(y),Inches(w),Inches(h))
     if fill is not None:
@@ -163,6 +281,8 @@ def _fill_master_slide(prs, layout, title, subtitle=None):
 def frame(prs,title,source,page,total):
     if MASTER:
         sl=_fill_master_slide(prs,_pick_layout(prs),title)
+        if sl.shapes.title is None:                          # a slide-based template (all layouts Blank): the title is drawn in the template's font and colour
+            tb(sl,0.5,0.28,12.33,1.0,title,size=24,bold=True,anchor=MSO_ANCHOR.MIDDLE)
         tb(sl,0.5,6.88,11.6,0.5,source,size=10,color=GREY,anchor=MSO_ANCHOR.TOP)
         return sl
     sl=prs.slides.add_slide(_blank(prs))
@@ -173,7 +293,12 @@ def frame(prs,title,source,page,total):
 
 def sowhat(sl,text,y=6.12,h=0.68):
     text = re.sub(r"(?i)^\s*so what\s*[:\-]?\s*", "", str(text))      # the bar prints the label itself
-    tb(sl,0.55,y,12.2,h,[[("So what: ",True,ACC),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
+    lab=ACC
+    try:                                                   # the label takes the accent only when it reads on the bar's fill (template palettes can fail it)
+        a,b=sorted((_lum(str(ACC)),_lum(str(LG))),reverse=True)
+        if (a+0.05)/(b+0.05)<4.5: lab=NAVY
+    except Exception as _e: SKIPPED.append(repr(_e)[:200])
+    tb(sl,0.55,y,12.2,h,[[("So what: ",True,lab),(text,True,NAVY)]],size=14,fill=LG,anchor=MSO_ANCHOR.MIDDLE)
 
 def table(sl,x,y,w,colw,rows,rowh=0.4,size=14,hl=None,fmt=None,header=True,align_right_from=None):
     """rows: list of lists of str. hl: set of row indexes highlighted. fmt: {(r,c):dict(fill,bold,color)}"""
@@ -728,6 +853,12 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
 
 def cover(prs, title, subtitle, footer="", logo=None, sections=None):
     if MASTER:
+        cv=KEPT.get("cover")
+        if cv is not None and not KEPT.get("cover_used"):
+            try:
+                _set_texts(cv,title,subtitle); KEPT["cover_used"]=True
+                return cv
+            except Exception as _e: SKIPPED.append(repr(_e)[:200])
         sl=_fill_master_slide(prs,_pick_layout(prs,True),title,subtitle)
         if footer: tb(sl,0.8,6.6,11.6,0.4,footer,size=11,color=GREY)
         return sl

@@ -186,3 +186,120 @@ def test_unreadable_text_on_its_own_fill_is_a_finding(tmp_path):
     f = tmp_path / "c.pptx"
     p.save(str(f))
     assert any("unreadable" in t for _, t in LC.findings(f))
+
+
+def test_the_so_what_label_is_readable_on_a_template_palette(tmp_path):
+    import sys
+    from pathlib import Path
+    from pptx.dml.color import RGBColor
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "engines" / "forge"))
+    import kit as K
+    from engines.forge import layoutcheck as LC
+    old = (K.ACC, K.LG)
+    try:
+        K.ACC, K.LG = RGBColor.from_string("C8963E"), RGBColor.from_string("F1F3F6")
+        prs = K.new_prs()
+        sl = K.frame(prs, "t", "s", 2, 3)
+        K.sowhat(sl, "x")
+        f = tmp_path / "s.pptx"
+        prs.save(str(f))
+        assert not [x for x in LC.findings(f) if "unreadable" in x[1]]
+    finally:
+        K.ACC, K.LG = old
+
+
+def test_overlapping_texts_and_an_empty_filled_box_are_findings(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    for y in (2.0, 2.3):
+        sl.shapes.add_textbox(Inches(1), Inches(y), Inches(5), Inches(0.8)).text_frame.text = "a long enough line of text here"
+    box = sl.shapes.add_shape(1, Inches(7), Inches(3), Inches(4), Inches(2))
+    box.fill.solid(); box.fill.fore_color.rgb = RGBColor(0xDD, 0xDD, 0xDD)
+    f = tmp_path / "o.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in LC.findings(f))
+    assert "overlap" in got and "empty filled box" in got
+
+
+def test_text_on_a_filled_shape_behind_it_is_checked_for_contrast(tmp_path):
+    from pptx import Presentation
+    from pptx.dml.color import RGBColor
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    bg = sl.shapes.add_shape(1, Inches(1), Inches(1), Inches(4), Inches(2))
+    bg.fill.solid(); bg.fill.fore_color.rgb = RGBColor(0x1B, 0x2A, 0x4A)
+    t = sl.shapes.add_textbox(Inches(1.2), Inches(1.2), Inches(3), Inches(1))
+    t.text_frame.text = "dark default text on navy"
+    f = tmp_path / "c.pptx"
+    p.save(str(f))
+    assert any("unreadable" in x for _, x in LC.findings(f))
+
+
+def test_half_an_empty_page_body_is_a_finding(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import layoutcheck as LC
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    sl.shapes.add_textbox(Inches(7.2), Inches(1.5), Inches(5.5), Inches(4.4)).text_frame.text = "Evidence on the right only, nothing on the left half of the page"
+    f = tmp_path / "e.pptx"
+    p.save(str(f))
+    assert any("empty" in t for _, t in LC.findings(f))
+    full = Presentation()
+    full.slide_width, full.slide_height = Inches(13.333), Inches(7.5)
+    full.slides.add_slide(full.slide_layouts[6])
+    s2 = full.slides.add_slide(full.slide_layouts[6])
+    s2.shapes.add_textbox(Inches(0.5), Inches(1.5), Inches(12.2), Inches(4.4)).text_frame.text = "full width"
+    g = tmp_path / "f.pptx"
+    full.save(str(g))
+    assert not any("page body is empty" in t for _, t in LC.findings(g))
+
+
+def test_a_percentage_must_be_a_percentage_in_the_facts_and_outside_sources_are_blocked(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import codedeck as C
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    p.slides.add_slide(p.slide_layouts[6])
+    sl = p.slides.add_slide(p.slide_layouts[6])
+    sl.shapes.add_textbox(Inches(1), Inches(1.5), Inches(11), Inches(3)).text_frame.text = "Move 60% of the budget. Source: whos-in.app, 2026. Industry talk drew 60 people."
+    f = tmp_path / "n.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in C.numbers_unsupported(f, [{"id": "F1", "text": "Industry talk attendance 60"}]))
+    assert "60%" in got and "whos-in.app" in got
+
+
+def test_the_render_check_sees_text_on_text_and_words_broken_in_the_middle(tmp_path, monkeypatch):
+    import shutil
+    import pytest
+    if not shutil.which("soffice"):
+        pytest.skip("LibreOffice is not installed here")
+    monkeypatch.setenv("MH_ALLOW_SYSTEM_SOFFICE", "1")
+    monkeypatch.setenv("MESHPOOL_HOME", str(tmp_path / "home"))
+    from pptx import Presentation
+    from pptx.util import Inches
+    from engines.forge import render_text_check as RT
+    p = Presentation()
+    p.slide_width, p.slide_height = Inches(13.333), Inches(7.5)
+    s = p.slides.add_slide(p.slide_layouts[6])
+    s.shapes.add_textbox(Inches(1), Inches(2.0), Inches(6), Inches(0.5)).text_frame.text = "First block of words printed here today"
+    s.shapes.add_textbox(Inches(1), Inches(2.1), Inches(6), Inches(0.5)).text_frame.text = "Second row of different text laid over it"
+    tb = s.shapes.add_textbox(Inches(9), Inches(1), Inches(0.8), Inches(0.5))
+    tb.text_frame.text = "Participated"
+    tb.text_frame.word_wrap = True
+    f = tmp_path / "r.pptx"
+    p.save(str(f))
+    got = " | ".join(t for _, t in RT.findings(f))
+    assert "overlaps itself" in got
+    assert "broken across two lines" in got or "Participated" in got

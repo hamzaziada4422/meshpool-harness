@@ -123,17 +123,30 @@ def verify_deck(pptx: str, template: str | None) -> dict:
                     body += len(sh.text_frame.text.split())
                 elif sh.shape_type == 6:
                     body += 10
-            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or ""):
+            if i > 1 and body < 12 and not re.search(r"(?i)closing|thank|end|contact|disclaimer", sl.slide_layout.name or "") and sl._element.cSld.get("name") != "ov_closing":
                 out["empty"].append(i)
         if template:
             tp = Presentation(str(template))
             want = {l.name for l in tp.slide_layouts if l.name}
             got = {l.name for l in prs.slide_layouts if l.name}
-            out["template_layouts"] = bool(want and want <= got)
+            out["template_layouts"] = bool(want and want <= got and not want <= {"Title Slide", "Title and Content", "Section Header", "Two Content", "Comparison", "Title Only", "Blank"})
+            if not out["template_layouts"] and want and want <= {"Blank"}:                   # a slide-based template: its pictures (logo, photo) must be in the file
+                import hashlib as _h
+                def _imgs(pr):
+                    s_ = set()
+                    for sl_ in list(pr.slides)[:1] + list(pr.slides)[-1:]:
+                        for sh_ in sl_.shapes:
+                            if sh_.shape_type == 13:
+                                s_.add(_h.md5(sh_.image.blob).hexdigest())
+                    return s_
+                _t = _imgs(tp)
+                out["template_layouts"] = bool(_t and _t & _imgs(prs))
             slides = list(prs.slides)
             if slides:
-                out["cover_on_template"] = slides[0].slide_layout.name in want
-                out["closing_on_template"] = bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
+                _dflt = {"Title Slide", "Title and Content", "Section Header", "Two Content", "Comparison", "Title Only", "Blank",
+                         "Content with Caption", "Picture with Caption", "Title and Vertical Text", "Vertical Title and Text"}
+                out["cover_on_template"] = slides[0]._element.cSld.get("name") == "ov_cover" or (slides[0].slide_layout.name in want and slides[0].slide_layout.name not in _dflt)
+                out["closing_on_template"] = slides[-1]._element.cSld.get("name") == "ov_closing" or bool(re.search(r"(?i)closing|thank|end|contact|back|disclaimer", slides[-1].slide_layout.name or "")) and slides[-1].slide_layout.name in want
     except Exception as e:  # noqa: BLE001 - a check that cannot run says nothing
         swallowed(e, "forge.engine.verify_deck")
     return out
@@ -149,7 +162,7 @@ def ensure_closing(pptx: str, template: str | None) -> bool:
         prs = Presentation(str(pptx))
         sl = list(prs.slides)
         pat = re.compile(r"(?i)closing|thank|^end\b|contact|back ?cover|disclaimer|legal notice")
-        if not sl or pat.search(sl[-1].slide_layout.name or ""):
+        if not sl or pat.search(sl[-1].slide_layout.name or "") or sl[-1]._element.cSld.get("name") == "ov_closing":
             return False
         want = {l.name for l in Presentation(str(template)).slide_layouts}
         lay = [l for l in prs.slide_layouts if pat.search(l.name or "") and l.name in want]
@@ -217,6 +230,8 @@ def brand_from(task: str, files: list[str] | None = None) -> tuple[dict, dict | 
         if asks_for_look(task, decks):                           # learned for this deck only, not saved
             from meshpool_harness import tempdirs          # its logo and master are used by the build that
             prof = B.clean(B.learn(decks, folder=tempdirs.short_lived("forge_look_")))   # follows, then removed
+            if prof is not None:
+                prof["source_deck"] = str(decks[0])                  # the attached file itself: its own first and last slides are the cover and closing
         else:
             prof = B.for_request(task)
     except Exception as e:                                       # noqa: BLE001 - a broken profile never blocks a deck
@@ -1241,6 +1256,12 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
     the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
     hard = [r for r in failing or [] if r in HARD_RULES]
     at_most = bool(re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|max\.?|not more than)\s+\d+", task or ""))
+    rng = re.search(r"(?i)\b(\d+)\s*(?:-|–|—|to)\s*(\d+)\s*(?:slides|pages|slide)\b", task or "") or re.search(r"(?i)\((\d+)\s*(?:-|–|—|to)\s*(\d+)\)", task or "")
+    if rng and int(rng.group(1)) <= made <= int(rng.group(2)):     # a range is met by any count inside it
+        at_most = True
+        wanted = made
+    elif rng and made > int(rng.group(2)):
+        answer = f"Note: the deck has {made} slides, more than the {rng.group(1)} to {rng.group(2)} asked for. " + answer
     short = bool(wanted and made < wanted and not at_most) or ("P16" in (failing or []) and not (at_most and made <= (wanted or made)))
     if not hard:
         if short:                    # a different slide count is a note, never a refusal (restrictions audit, 9 Dec 2026)
@@ -1352,7 +1373,8 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     if cl:
         look = {**look, "brand": {**(look.get("brand") or {}), **cl}}
     if prof and prof.get("template") and Path(str(prof["template"])).is_file():     # the fast path builds on the client's own master even
-        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(prof["template"])}}   # when the look is applied as colours
+        _src = prof.get("source_deck")
+        look = {**look, "brand": {**(look.get("brand") or {}), "template_file": str(_src if _src and Path(str(_src)).is_file() else prof["template"])}}   # when the look is applied as colours
     iset = icon_set_for(task, options, look.get("theme"))
     if iset:                                                    # one icon set for the whole deck
         th = look.get("theme")
@@ -1368,6 +1390,9 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
     # the count asked for is the count (P16): a floor of 3 turned "slides: 2" into a cover, the slide and a closing
     # page nobody asked for (p3 battery, timeline and Mekko); the floor stays only for decks with computed pages
     wanted = 1 if one else max(slides, len(fixed) + 3) if fixed else slides
+    _tsrc = ((look or {}).get("brand") or {}).get("template_file")
+    if _tsrc and prof and not one and wanted >= 6 and Path(str(_tsrc)).is_file():
+        wanted = wanted - 2                      # the template's own cover and closing are added after the build: the writer gets the rest
     brief_text = _brief(task, workdir, files)
     if one:
         brief_text += "\n\nOne slide only: no cover slide and no closing slide."
@@ -1405,13 +1430,62 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
                  "All checks that ran passed." if res.get("not_checked") else "All checks passed."))
     answer += look_notice(look, pptx, bool(prof))
     try:
-        ensure_closing(pptx, (look or {}).get("template"))
-        answer += verified_sentence(verify_deck(pptx, (look or {}).get("template")), (look or {}).get("template"))
-        from engines.forge import layoutcheck as _LC
-        _lf = _LC.findings(pptx)
+        _src_t = ((look or {}).get("brand") or {}).get("template_file")
+        if _src_t and Path(str(_src_t)).is_file() and bool(prof):         # the attached template's own first and last slides, whatever path built the deck
+            from engines.forge import template_ends as _TE
+            from pptx import Presentation as _P3
+            _titles = []
+            for _s in list(_P3(str(pptx)).slides):
+                try:
+                    _titles.append(_s.shapes.title.text if _s.shapes.title is not None else "")
+                except Exception:  # noqa: BLE001
+                    _titles.append("")
+            def _cw(sy, us, mt):
+                _r = client.chat(model=os.environ.get("MH_DECK_WRITER_MODEL") or model or os.environ.get("FORGE_MODEL") or "",
+                                 messages=[{"role": "system", "content": sy}, {"role": "user", "content": us}], max_tokens=mt,
+                                 temperature=0.2, task_id=f"{task_id}-coverwords", role="worker")
+                return _r["choices"][0]["message"].get("content") or ""
+            _ttl, _sub = _TE.cover_words(_cw, [t for t in _titles if t], brief_text)
+            _TE.apply(pptx, _src_t, _ttl, _sub)
+        ensure_closing(pptx, ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template"))
+        try:                                                   # the count in the reply is the file's count after every final step
+            from pptx import Presentation as _P2
+            _n2 = len(_P2(str(pptx)).slides)
+            answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_n2} slide{'s' if _n2 != 1 else ''}", answer, count=1)
+        except Exception as _e2:  # noqa: BLE001
+            swallowed(_e2, "forge.engine.count")
+        _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
+        answer += verified_sentence(verify_deck(pptx, _tpl), _tpl)
+        try:                                                   # a page that is still only a title after the repair passes is cut, and the reply says so
+            from engines.forge import codedeck as _CDK
+            from pptx import Presentation as _P4
+            _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
+            if _bad:
+                _pr = _P4(str(pptx))
+                _lst = _pr.slides._sldIdLst
+                for _n in sorted(_bad, reverse=True):
+                    _sid = list(_lst)[_n - 1]
+                    _pr.part.drop_rel(_sid.rId)
+                    _lst.remove(_sid)
+                _pr.save(str(pptx))
+                _k = len(_pr.slides)
+                answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)
+                answer += f" I removed slide{'s' if len(_bad) > 1 else ''} {', '.join(map(str, _bad))} because {'they' if len(_bad) > 1 else 'it'} had a title and no content."
+        except Exception as _e5:  # noqa: BLE001
+            swallowed(_e5, "forge.engine.cut_empty")
+        from engines.forge import deck_gates as _DG
+        _facts = []
+        try:
+            _fj = json.loads((Path(workdir) / "facts.json").read_text())
+            _facts = _DG.dedupe_facts([f_ for f_ in (_fj if isinstance(_fj, list) else _fj.get("facts", [])) if isinstance(f_, dict)])
+        except Exception as _e7:  # noqa: BLE001
+            swallowed(_e7, "forge.engine.gate_facts")
+        _rng = re.search(r"(\d+)\s*(?:-|–|to)\s*(\d+)\s*slides?", str(words or task), re.I)
+        _lf = _DG.run(pptx, template=_tpl if _tpl and Path(str(_tpl)).is_file() else None, facts=_facts or None,
+                      requested=f"{_rng.group(1)}-{_rng.group(2)}" if _rng else None)
         if _lf:
-            answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])
-                       + (f" (and {len(_lf) - 4} more)" if len(_lf) > 4 else "") + ".")
+            answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
+            answer += " " + _DG.reply_lines(_lf)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.engine.verified")
     answer += figures_sentence(res)
