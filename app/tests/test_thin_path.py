@@ -415,3 +415,10 @@ def test_template_ends_are_cloned_into_any_finished_deck_with_their_pictures(tmp
     import zipfile
     names = zipfile.ZipFile(str(dp)).namelist()
     assert len(names) == len(set(names))
+
+
+def test_cover_words_are_whole_words_and_short():
+    from engines.forge import template_ends as TE
+    t, s = TE.cover_words(lambda sy, us, mt: "Fund capped professional and partner formats, cap social nights, and concentrate the budget next year\nPrepared for the department in December 2026 with the attendance evidence for the whole year", ["x"], "b")
+    assert len(t.split()) <= 9 and not t.endswith(("c", ","))
+    assert len(s.split()) <= 16

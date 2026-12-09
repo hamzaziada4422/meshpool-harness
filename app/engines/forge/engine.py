@@ -1260,6 +1260,8 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
     if rng and int(rng.group(1)) <= made <= int(rng.group(2)):     # a range is met by any count inside it
         at_most = True
         wanted = made
+    elif rng and made > int(rng.group(2)):
+        answer = f"Note: the deck has {made} slides, more than the {rng.group(1)} to {rng.group(2)} asked for. " + answer
     short = bool(wanted and made < wanted and not at_most) or ("P16" in (failing or []) and not (at_most and made <= (wanted or made)))
     if not hard:
         if short:                    # a different slide count is a note, never a refusal (restrictions audit, 9 Dec 2026)
@@ -1451,8 +1453,25 @@ def solve(task: str, *, workdir: str, task_id: str, client=None, files: list[str
             swallowed(_e2, "forge.engine.count")
         _tpl = ((look or {}).get("brand") or {}).get("template_file") or (look or {}).get("template")
         answer += verified_sentence(verify_deck(pptx, _tpl), _tpl)
+        try:                                                   # a page that is still only a title after the repair passes is cut, and the reply says so
+            from engines.forge import codedeck as _CDK
+            from pptx import Presentation as _P4
+            _bad = [n for n in _CDK.empty_pages(Path(str(pptx))) if n < len(_P4(str(pptx)).slides)]
+            if _bad:
+                _pr = _P4(str(pptx))
+                _lst = _pr.slides._sldIdLst
+                for _n in sorted(_bad, reverse=True):
+                    _sid = list(_lst)[_n - 1]
+                    _pr.part.drop_rel(_sid.rId)
+                    _lst.remove(_sid)
+                _pr.save(str(pptx))
+                _k = len(_pr.slides)
+                answer = re.sub(r"(Built [^:]+: )\d+ slides?", lambda m_: f"{m_.group(1)}{_k} slide{'s' if _k != 1 else ''}", answer, count=1)
+                answer += f" I removed slide{'s' if len(_bad) > 1 else ''} {', '.join(map(str, _bad))} because {'they' if len(_bad) > 1 else 'it'} had a title and no content."
+        except Exception as _e5:  # noqa: BLE001
+            swallowed(_e5, "forge.engine.cut_empty")
         from engines.forge import layoutcheck as _LC
-        _lf = _LC.findings(pptx)
+        _lf = sorted(_LC.findings(pptx), key=lambda f_: 0 if re.search(r"no body|empty|unreadable|overlap|on top of", f_[1]) else 1)
         if _lf:
             answer = re.sub(r" (All checks that ran passed\.|All checks passed\.|Checks that did not fully pass: none[^.]*\.)", "", answer)
             answer += (" Layout problems still open in the file: " + "; ".join(f"slide {n}: {t}" for n, t in _lf[:4])

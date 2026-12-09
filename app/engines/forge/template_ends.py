@@ -94,14 +94,17 @@ def apply(pptx, template, title: str, subtitle: str = "") -> dict:
 
 def cover_words(chat, titles: list[str], brief: str) -> tuple[str, str]:
     """A short cover title and subtitle from the deck's own titles (one cheap call); falls back to the first words of the first title."""
-    fallback = ((titles[0] if titles else "Overview")[:70].rstrip(" ,;:-"), "")
+    fallback = (" ".join((titles[0] if titles else "Overview").split()[:9]).rstrip(" ,;:-"), "")
     try:
         got = chat("You write cover slides. Reply with exactly two lines: line 1 the cover title (at most 8 words, no full stop), line 2 the subtitle "
                    "(at most 14 words: audience and date if the brief gives them). No numbers that are not in the brief.",
                    "BRIEF:\n" + brief[:1200] + "\n\nTHE DECK'S SLIDE TITLES:\n" + "\n".join(f"- {t}" for t in titles[:10]), 200)
         lines = [re.sub(r"^\W+|\W+$", "", x) for x in str(got).strip().splitlines() if x.strip()]
         if lines:
-            return lines[0][:90], (lines[1][:120] if len(lines) > 1 else "")
+            def _fit(s, n_words):                                  # whole words only: never cut mid-word
+                w = s.split()
+                return " ".join(w[:n_words]).rstrip(" ,;:-")
+            return _fit(lines[0], 9), (_fit(lines[1], 16) if len(lines) > 1 else "")
     except Exception as e:  # noqa: BLE001
         swallowed(e, "forge.template_ends.words")
     return fallback
