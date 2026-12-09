@@ -83,6 +83,18 @@ over50:f.filter(d=>d>50).length,long:M.long,longms:Math.round(M.longms),cls:+M.s
 SEND = "(function(t){const i=document.querySelector('#input');i.focus();i.value=t;i.dispatchEvent(new Event('input',{bubbles:true}));i.dispatchEvent(new KeyboardEvent('keydown',{key:'Enter',code:'Enter',keyCode:13,which:13,bubbles:true}));return 1})"
 
 
+def webcontent_mb():
+    """Footprint (MB) of the newest WebKit WebContent process: this window's page (macOS only)."""
+    try:
+        pid = subprocess.check_output(["pgrep", "-n", "-f", "WebKit.WebContent"], text=True).split()[0]
+        out = subprocess.check_output(["footprint", "-p", pid], text=True, stderr=subprocess.DEVNULL)
+        import re
+        m = re.search(r"Footprint:\s+([\d.]+)\s*(MB|GB|KB)", out)
+        return round(float(m.group(1)) * {"KB": 1 / 1024, "MB": 1, "GB": 1024}[m.group(2)]) if m else None
+    except Exception:
+        return None
+
+
 def run(w):
     try:
         time.sleep(4)
@@ -93,7 +105,8 @@ def run(w):
             w.evaluate_js(RESET)
             w.evaluate_js(SEND + "('stream long markdown demo')")
             time.sleep(22)
-            print(json.dumps({"round": n, "word_delay": delay, "wk": json.loads(w.evaluate_js(COLLECT))}), flush=True)
+            print(json.dumps({"round": n, "word_delay": delay, "wk": json.loads(w.evaluate_js(COLLECT)),
+                              "webcontent_mb": webcontent_mb()}), flush=True)
     finally:
         w.destroy()
 

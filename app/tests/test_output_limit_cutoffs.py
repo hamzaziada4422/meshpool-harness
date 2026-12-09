@@ -28,3 +28,12 @@ def test_responses_api_incomplete_reply_is_a_length_cut():
 def test_responses_api_content_filter_is_not_called_a_length_cut():
     p = {"status": "incomplete", "incomplete_details": {"reason": "content_filter"}, "output": []}
     assert wire.from_responses(p)["choices"][0]["finish_reason"] != "length"
+
+
+def test_orphaned_libreoffice_is_looked_for_while_the_app_runs(monkeypatch):
+    import threading
+    from meshpool_harness import lo_shared
+    calls, stop = [], threading.Event()
+    monkeypatch.setattr(lo_shared, "reap", lambda: (calls.append(1), len(calls) >= 3 and stop.set()))
+    lo_shared.reap_forever(interval=0.01, stop=stop)
+    assert len(calls) >= 3
