@@ -317,7 +317,9 @@ def picture(sl, path, x, y, w=None, h=None):
     import os
     if path and os.path.isfile(path):
         kw = {k: Inches(v) for k, v in (('width', w), ('height', h)) if v}
-        return sl.shapes.add_picture(path, Inches(x), Inches(y), **kw)
+        pic = sl.shapes.add_picture(path, Inches(x), Inches(y), **kw)
+        pic.name = "ov_Logo"          # the only picture a generated deck may carry (a logo the user supplied)
+        return pic
     return None
 
 
@@ -591,10 +593,19 @@ def icon(sl, meaning, x, y, d=0.5, color=None):
         from engines.forge import render as R
         name = R.icon_concept(meaning)
         dark = any(sh.width and sh.width > 12000000 and sh.height and sh.height > 6000000 for sh in sl.shapes)   # a full-bleed field
-        png = R._icon_png(name, str(color or (WHITE if dark else NAVY)).lstrip('#')) if name else None
-        if not png:
+        if not name:
             return False
-        sl.shapes.add_picture(png, Inches(x), Inches(y), Inches(d), Inches(d))
+        from pptx.enum.dml import MSO_THEME_COLOR as TC
+        want = str(color or (WHITE if dark else NAVY)).lstrip('#').upper()
+        tc = TC.BACKGROUND_1 if want in ("FFFFFF", "FFF") else TC.ACCENT_1       # a native vector shape in a theme colour, never a picture
+        shp = R.draw_icon(sl, name, x, y, d, tc, str(meaning))
+        if shp is None:
+            return False
+        if tc == TC.ACCENT_1 and want not in ("1B2A4A",):
+            try:
+                shp.fill.fore_color.rgb = RGBColor.from_string(want)
+            except Exception:
+                pass
         USAGE["icons"].append({"page": _page_of(sl), "meaning": str(meaning), "icon": name})
         return True
     except Exception:

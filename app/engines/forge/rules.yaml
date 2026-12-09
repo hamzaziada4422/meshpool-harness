@@ -93,7 +93,7 @@ pptx:
     overlap_declare_prefix: "ov_"   # shape names starting with this declare an intended overlap
     allow_panel_containment: true   # a text-free filled panel fully containing other shapes is not an overlap
   images:                       # P9: zero images. Icons and logos are native vector shapes (vector.py), charts and
-    allow_pictures: false       # tables native; any picture part on a slide fails (a client override may allow them)
+    allow_pictures: true        # pictures are allowed (Hamza, 9 Dec 2026); icons and charts are still drawn natively by default
   icons:                        # P9
     max_per_slide: 4
     max_per_slide_by_archetype: {challenge_matrix: 6}
