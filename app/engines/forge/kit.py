@@ -402,7 +402,39 @@ def _tidy_placed(sl, before, box) -> bool:
             c = role(el.get("val", "000000"))
             if c is not None:
                 el.set("val", str(c))
+    _fix_text_contrast(new)
     return True
+
+
+def _lum(hexv: str) -> float:
+    def ch(v):
+        v = int(v, 16) / 255
+        return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+    return 0.2126 * ch(hexv[0:2]) + 0.7152 * ch(hexv[2:4]) + 0.0722 * ch(hexv[4:6])
+
+
+def _fix_text_contrast(shapes) -> None:
+    """Text on a recoloured fill gets white or navy by WCAG contrast ratio against that fill, so no placed component has dark text
+    on navy or light text on light grey, whatever colours the source slide used."""
+    A = "{http://schemas.openxmlformats.org/drawingml/2006/main}"
+    P = "{http://schemas.openxmlformats.org/presentationml/2006/main}"
+    from lxml import etree
+    for sh in shapes:
+        for sp in sh._element.iter(P + "sp"):
+            fill = sp.find(f"{P}spPr/{A}solidFill/{A}srgbClr")
+            tx = sp.find(f"{P}txBody")
+            if fill is None or tx is None:
+                continue
+            bg = _lum(fill.get("val", "FFFFFF"))
+            white = 1.05 / (bg + 0.05)
+            dark = (bg + 0.05) / (_lum(str(NAVY)) + 0.05)
+            want = "FFFFFF" if white >= dark else str(NAVY)
+            for rpr in list(tx.iter(A + "rPr")) + list(tx.iter(A + "endParaRPr")):
+                for old_ in rpr.findall(A + "solidFill"):
+                    rpr.remove(old_)
+                sf = etree.SubElement(rpr, A + "solidFill")
+                etree.SubElement(sf, A + "srgbClr").set("val", want)
+                rpr.insert(0, sf)             # fill precedes latin/ea fonts in a:rPr
 
 
 def library(sl, kind, items, box=(0.6, 1.5, 8.0, 4.5), tries=40):
