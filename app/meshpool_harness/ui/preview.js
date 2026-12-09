@@ -79,11 +79,31 @@ function pvEnsure() {
 }
 // Download: the browser's own download of the file, through the app's checked file route (/raw with dl=1, which sends
 // it as an attachment). Nothing else is opened or started.
-function pvDownload(root, path) {
-  const a = document.createElement("a");
-  a.href = `/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`; a.download = String(path).split("/").pop();
-  a.rel = "noopener"; a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
-  if (typeof toast === "function") toast(`Downloaded ${a.download}`, 3000);   // the browser saves it quietly: say so
+// Download = copy the file into the Downloads folder (the server checks the copy and says where it went), then a
+// toast with "Show". The window's own download was the only way before and macOS sometimes ignored it; it stays as the
+// fallback, and the reason is shown when the server could not save (a privacy block, a full disk).
+async function pvDownload(root, path, abs) {
+  const name = String(path || abs).split(/[\\/]/).pop();
+  const fallback = () => { if (abs) return; const a = document.createElement("a");
+    a.href = `/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, path)}&dl=1`; a.download = name;
+    a.rel = "noopener"; a.hidden = true; document.body.appendChild(a); a.click(); a.remove(); };
+  try {
+    const r = await post("/api/fs/save_downloads", abs ? {abs} : {root, path});
+    if (typeof toast === "function") toast(`Saved ${r.name} to Downloads`, 6000, {label: "Show", fn: () => post("/api/fs/reveal", {abs: r.path, root, path: ""}).catch(() => post("/api/fs/reveal", {abs}).catch(() => {}))});
+  } catch (e) {
+    if (typeof toast === "function") toast(`${e.message || "The file could not be saved."}`, 8000);
+    fallback();
+  }
+}
+// A file a turn made outside the chat's folder (the person asked for it on the Desktop, say): a card that saves it to
+// Downloads or shows it in Finder. It cannot be previewed here; the file is where the reply said.
+function pvExternalCards(add, files) {
+  for (const f of files) {
+    const el = add(`<span class="pvwrap"><span class="pvcard"><span class="pvth"><span class="pvi">${pvIcon(pvExt(f.name))}</span></span><span class="pvcm"><b title="${esc(f.abs)}">${esc(pvShortName(f.name))}</b><small>${esc(f.abs.replace(/[^\\/]*$/, ""))}</small></span></span><button class="pvalt" data-xshow="1">Show</button><button class="pvalt" data-xdl="1">Save to Downloads</button></span>`, "pvcards");
+    const root = typeof curRoot === "function" ? curRoot() : "";
+    $("[data-xshow]", el)?.addEventListener("click", () => post("/api/fs/reveal", {abs: f.abs}).catch(e => toast(e.message)));
+    $("[data-xdl]", el)?.addEventListener("click", () => pvDownload(root, "", f.abs));
+  }
 }
 function pvFree() { PVX.urls.forEach(u => { try { URL.revokeObjectURL(u); } catch (e) {} }); PVX.urls = []; }
 function pvShell(name, type, altLabel) {
@@ -561,13 +581,14 @@ function pvTurnCards(cur, foot, turn) {
   row.innerHTML = shown.map(p => { const ty = pvType(p), thumb = PV_THUMB_RX.test(p), img = /\.(png|jpe?g|gif|webp|svg)$/i.test(p), nm = p.split("/").pop();
     const also = alts.get(p) || [], exts = [ty.ext, ...also.map(pvExt)].filter(Boolean);
     const where = own ? (att.has(p) || att.has(nm) ? "Copy of your file, in this chat" : "In this chat") : "";
-    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
+    return `<span class="pvwrap"><button class="pvcard" data-pv="${esc(p)}" title="${esc(p)}"><span class="pvth${thumb ? " wait" : ""}">${img ? `<img alt="" loading="lazy" src="/raw?t=${encodeURIComponent(MP.token)}&${pvQuery(root, p)}&v=${pvImgVer()}">` : `<span class="pvi ${ty.ext && /^html?$/.test(ty.ext) ? "html" : ""}">${pvIcon(ty.ext)}</span>`}</span><span class="pvcm"><b title="${esc(nm)}">${esc(pvShortName(nm))}</b><small>${esc(ty.label)}${exts.length ? " · " + exts.map(x => "." + esc(x)).join(" and ") : ""}</small>${where ? `<small class="pvwhere">${esc(where)}</small>` : ""}</span></button><button class="iconbtn pvdl" data-pvdl="${esc(p)}" aria-label="Download ${esc(nm)}" data-tip="Download" data-tip-pos="above">${ICON.dl}</button><button class="iconbtn pvshow" data-pvshow="${esc(p)}" aria-label="Show ${esc(nm)} in its folder" data-tip="Show in folder" data-tip-pos="above">${ICON.dir}</button>${also.map(a => `<button class="pvalt" data-pvdl="${esc(a)}" aria-label="Download ${esc(a.split("/").pop())}" data-tip="Download the ${esc(pvExt(a).toUpperCase())}" data-tip-pos="above">${esc(pvExt(a).toUpperCase())}</button>`).join("")}</span>`; }).join("")
     + (paths.length - bigs.size > shown.length ? `<span class="pvmore">+${paths.length - bigs.size - shown.length} more under Artifacts</span>` : "");
   $$(".pvcard", row).forEach(b => {
     // opening is delegated (the click listener below), so a card whose handlers were lost in a rebuild still opens
     if (PV_THUMB_RX.test(b.dataset.pv)) pvThumb(root, b.dataset.pv, $(".pvth", b));
   });
   $$("[data-pvdl]", row).forEach(b => b.onclick = e => { e.stopPropagation(); pvDownload(root, b.dataset.pvdl); });
+  $$("[data-pvshow]", row).forEach(b => b.onclick = e => { e.stopPropagation(); post("/api/fs/reveal", {root, path: b.dataset.pvshow}).catch(err => toast(err.message || "Could not open the folder.")); });
 }
 // A picture the turn made, shown large in the reply when the person asked to see it ("show me the chart here") or when
 // pictures are all the turn made. The file card stays; the picture is capped at the column's width, loads lazily and

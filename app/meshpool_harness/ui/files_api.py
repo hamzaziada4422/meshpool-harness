@@ -9,6 +9,7 @@ GET  /api/fs/read?root=&path=             {kind: text|preview|binary|large, text
 GET  /api/fs/stat?root=&path=             {sha, mtime_ns, size}  to notice a change on disk
 POST /api/fs/save {root, path, text, base_sha, overwrite?}
                                           writes the file; 409 {conflict: true} when it changed on disk since it was read
+POST /api/fs/save_downloads {root, path | abs}  copy the file to Downloads, verified; {ok, path, name, size}
 POST /api/fs/reveal {root, path}          the one explicit "Show in Finder / File Explorer" action (context menus only)
 
 Safety, in order: the root must be a project the user added, a chat's own folder, or the Meshpool home; the path is
@@ -519,7 +520,7 @@ def save(body: dict) -> dict:
 def reveal(body: dict) -> dict:
     """The only way the app asks the operating system to show a file: a person picked "Show in Finder / File
     Explorer" from a context menu. It shows the folder (the file selected where the system can); it never opens the file."""
-    root, p = safe(body.get("root", ""), body.get("path", ""))
+    p = _deliverable(body)
     if not p.exists():
         raise ValueError("That file is gone.")
     from meshpool_harness.ui.desktop import show_in_folder
@@ -530,6 +531,30 @@ def reveal(body: dict) -> dict:
     except OSError as e:
         raise ValueError(f"The file manager did not open ({e.strerror or e}). The file is at: {p}") from e
     return {"ok": True}
+
+
+def _deliverable(body: dict) -> Path:
+    """The file a card means: a path inside the chat's folder, or (abs) a file outside it that a turn reported making."""
+    from meshpool_harness.core import deliver as DL
+    ab = str(body.get("abs") or "")
+    if ab:
+        if not DL.is_delivered(ab):
+            raise ValueError("That file is not one this chat made.")
+        return Path(ab).resolve()
+    return safe(body.get("root", ""), body.get("path", ""))[1]
+
+
+def save_downloads(body: dict) -> dict:
+    """Copy a produced file into the person's Downloads folder, prove the copy and say where it went. A refusal (a
+    macOS privacy block, a full disk, a missing file) is one plain sentence; the page then offers the browser save."""
+    from meshpool_harness.core import deliver as DL
+    p = _deliverable(body)
+    try:
+        r = DL.save_to_downloads(p)
+    except DL.SaveError as e:
+        raise ValueError(str(e)) from e
+    DL.register([{"abs": str(Path(r["path"]).resolve())}])          # so "Show" can reveal the saved copy
+    return {"ok": True, **r}
 
 
 def home_info() -> dict:
@@ -574,4 +599,6 @@ def handle(method: str, u, body: bytes = b""):
             return 409, {"error": str(e), "conflict": True, "current": cur}
     if p == "/api/fs/reveal":
         return 200, reveal(b)
+    if p == "/api/fs/save_downloads":
+        return 200, save_downloads(b)
     return 404, {"error": "Not found."}

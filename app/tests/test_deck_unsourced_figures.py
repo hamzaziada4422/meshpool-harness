@@ -16,6 +16,13 @@ from pptx import Presentation
 
 from engines.forge import grounded as GR
 
+
+@pytest.fixture(autouse=True)
+def _no_file_claim_check(monkeypatch):
+    """These tests are about another check; the reply names a file that is not on disk (core/deliver.py has its own tests)."""
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "0")
+
+
 BRIEF = "Make a 5-slide deck about the home battery market for our sales team. Use defaults."
 FAKE_SOURCE = "Global Home Battery Market Research Report 2034"
 

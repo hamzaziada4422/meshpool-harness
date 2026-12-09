@@ -20,6 +20,13 @@ from meshpool_harness.agent import grader as GR
 from meshpool_harness.ui import agent_api as A
 
 
+@pytest.fixture(autouse=True)
+def _no_file_claim_check(monkeypatch):
+    """These tests are about another check; the reply names a file that is not on disk (core/deliver.py has its own tests)."""
+    monkeypatch.setenv("MH_FILE_CLAIM_CHECK", "0")
+
+
+
 def _st(**kw):
     st = G.freeze(G.new("ship the report", "chat", now=1000.0), now=1000.0)
     st.update(kw)
