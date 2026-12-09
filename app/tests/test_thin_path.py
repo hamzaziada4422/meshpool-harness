@@ -287,3 +287,9 @@ def test_body_pages_use_a_real_content_layout_never_a_hidden_one(tmp_path, monke
     monkeypatch.setenv("KIT_TEMPLATE", str(t))
     q = kit.new_prs()
     assert kit._pick_layout(q).name not in ("HRC_Hidden_Draft", "HRC_Disclaimer", "HRC_Agenda", "HRC_KPI_Strip")
+
+
+def test_a_model_call_cannot_outlast_the_build_budget():
+    from engines.forge import timeline as T
+    T.begin(100.0)
+    assert 60.0 <= T.call_cap(600) <= 100.0
