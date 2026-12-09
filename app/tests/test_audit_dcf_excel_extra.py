@@ -323,3 +323,13 @@ def test_a_high_risk_market_keeps_half_its_country_risk_in_the_terminal_rate():
     assert abs(got["risk_free_terminal"] - (0.0864 + 0.5 * 0.0888)) < 1e-9
     low = engine.to_dcf_inputs(A({"risk_free": 0.05, "terminal_risk_free": 0.04, "country_risk_premium": 0.02}))
     assert abs(low["risk_free_terminal"] - 0.06) < 1e-9
+
+
+def test_source_candidates_fold_into_the_source_note():
+    from engines.valuation.answers import clean_answers
+    out, issues = clean_answers({"beta_unlevered": 1.1, "beta_unlevered_source": "Damodaran Jan 2026 software, page 4 table",
+                                 "beta_unlevered_candidates": [{"value": 1.1, "source": "Damodaran Jan 2026"},
+                                                               {"value": 1.3, "source": "Yahoo, 5y monthly"}],
+                                 "beta_unlevered_choice": "Damodaran is an annual industry study, Yahoo is one noisy regression"})
+    assert "Sources weighed" in out["beta_unlevered_source"] and "Chosen because" in out["beta_unlevered_source"]
+    assert not [i for i in issues if "candidates" in i["key"] or "choice" in i["key"]]

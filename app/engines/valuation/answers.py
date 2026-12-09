@@ -95,8 +95,27 @@ def implied_shares_m(fin):
     return None
 
 
+def _fold_source_choices(a: dict) -> dict:
+    """A figure researched from 2-3 sources: `<key>_candidates` (a list of {value, source, note}) and `<key>_choice` (why the
+    most reliable one was picked) are folded into `<key>_source`, so Inputs shows the alternatives weighed beside the figure.
+    Sources always conflict; the model decides on reliability and says why. Nothing here blocks."""
+    for k in [k for k in a if k.endswith("_candidates")]:
+        base = k[: -len("_candidates")]
+        cands, why = a.pop(k), str(a.pop(base + "_choice", "") or "").strip()
+        parts = []
+        for c in cands if isinstance(cands, list) else []:
+            if isinstance(c, dict) and c.get("source"):
+                parts.append(f"{c.get('value', '?')} ({str(c['source'])[:120]}{'; ' + str(c['note'])[:80] if c.get('note') else ''})")
+        if parts:
+            a[base + "_source"] = (str(a.get(base + "_source") or "").strip() + " | Sources weighed: " + "; ".join(parts[:3])
+                                   + (" | Chosen because: " + why[:240] if why else "")).strip(" |")
+    for k in [k for k in a if k.endswith("_choice")]:
+        a.pop(k)
+    return a
+
+
 def clean_answers(answers: dict | None, fin=None, year_end: dt.date | None = None) -> tuple:
-    a = dict(answers or {})
+    a = _fold_source_choices(dict(answers or {}))
     out, issues = {}, []
 
     def drop(k, why):

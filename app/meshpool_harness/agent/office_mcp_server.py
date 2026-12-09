@@ -1579,6 +1579,7 @@ def _pack_hold(company, ticker, country, sec: bool = False) -> str:
             + ("Then call dcf_from_scanned(company, ticker, country) again; the SEC statements are read for you" if sec
                else "Then call dcf_from_scanned again with the same financials") + " and revenue_build (the reported segments: {\"segments\": [{\"name\", \"revenue_m\" (last actual, adding up to total "
             "revenue), \"volume_growth\", \"price_growth\", \"source\"}, ...]}; one segment: volume, volume_growth, price_growth, source) "
+            "for each key figure (beta, yield, margin, shares, growth) find two or three sources, judge which is the most reliable (primary filing over aggregator, latest period, stated method) and use that one: add <key>_candidates=[{value, source, note}] and <key>_choice=why it is the most reliable; sources always conflict and you decide, "
             "plus answers for what research_pack did not return (its findings are merged for you, so keep the call short and do not retype them), every figure with its source: " + ANSWER_PACK
             + ". Leave out only what you could not find; the model says so on the Summary. Years in financials need revenue, "
             "operating_income, da and capex for every year, not only the last.")
