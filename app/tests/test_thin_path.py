@@ -108,3 +108,13 @@ def test_the_plan_falls_back_to_plain_lines_not_the_slow_pipeline():
     got = thin.plain_plan(lambda sy, us, mt: "GOVERNING: Content events carry the year\n- CLAIM: Academic events drew 2.6 times the audience of social ones | average attendance by type\nCLAIM: Repeats of social events lose their audience | the two board game nights", "brief")
     assert got["governing_thought"].startswith("Content") and len(got["conclusions"]) == 2 and got["conclusions"][0]["numbers"]
     assert thin.plain_plan(lambda *a: "nothing useful", "b") == {}
+
+
+def test_the_fallback_pipeline_gets_a_hard_three_minutes():
+    from engines.forge import timeline as TLN
+    TLN.begin(900)
+    TLN.cap_fallback()
+    assert TLN._T["budget"] <= TLN.elapsed() + 181
+    TLN.begin(60)
+    TLN.cap_fallback()
+    assert TLN._T["budget"] <= 60

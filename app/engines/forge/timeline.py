@@ -42,6 +42,16 @@ def fallback(what: str, why: str) -> None:
         _T.setdefault("fallbacks", []).append({"what": what, "why": str(why)[:300], "at": round(elapsed(), 1) if _T else 0.0})
 
 
+def cap_fallback(seconds: float | None = None) -> None:
+    """The full pipeline that takes over from the fast path gets a hard 3 minutes (MH_DECK_FALLBACK_S) before no new round or stage starts;
+    it ships what it has (B8.2: both old builders stalled for 25-28 minutes)."""
+    if not _T:
+        return
+    sec = seconds if seconds is not None else float(os.environ.get("MH_DECK_FALLBACK_S") or 180)
+    if sec > 0:
+        _T["budget"] = min(_T.get("budget") or 1e12, elapsed() + sec)
+
+
 def elapsed() -> float:
     return time.monotonic() - _T["t0"] if _T else 0.0
 
