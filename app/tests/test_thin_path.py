@@ -73,3 +73,10 @@ def test_a_broken_answer_plan_is_asked_again_once():
         return {} if len(seen) == 1 else {"governing_thought": "g", "conclusions": [{"claim": "c", "numbers": ["n"]}]}
     assert RS.answer_plan(call, "brief")["conclusions"][0]["claim"] == "c" and len(seen) == 2
     assert RS.answer_plan(lambda *a: {}, "brief") == {}
+
+
+def test_the_plan_falls_back_to_plain_lines_not_the_slow_pipeline():
+    from engines.forge import thin
+    got = thin.plain_plan(lambda sy, us, mt: "GOVERNING: Content events carry the year\n- CLAIM: Academic events drew 2.6 times the audience of social ones | average attendance by type\nCLAIM: Repeats of social events lose their audience | the two board game nights", "brief")
+    assert got["governing_thought"].startswith("Content") and len(got["conclusions"]) == 2 and got["conclusions"][0]["numbers"]
+    assert thin.plain_plan(lambda *a: "nothing useful", "b") == {}
