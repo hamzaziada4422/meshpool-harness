@@ -345,8 +345,8 @@ def numbers_unsupported(path: Path, facts: list[dict]) -> list[tuple[int, str]]:
             return any(abs(v - x) <= max(abs(v) * 0.015, 0.5 * 10 ** -dec) for v in vals)
         out = []
         for i, sl in enumerate(Presentation(str(path)).slides, 1):
-            if i == 1:
-                continue
+            if i == 1 and sum(len(sh.text_frame.text.split()) for sh in sl.shapes if sh.has_text_frame) < 40:
+                continue                                          # a cover carries no figures; a first page that is a content page does (ds11: invented budget on slide 1)
             texts = [sh.text_frame.text for sh in sl.shapes if sh.has_text_frame and sh.text_frame.text.strip()]
             for sh in sl.shapes:
                 if getattr(sh, "has_table", False) and sh.has_table:
@@ -697,7 +697,7 @@ def write(chat, model: str, *, brief: str, analysis: str, outline: list[dict], f
         return None
     pptx.write_bytes(best)
     try:
-        best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log)
+        best_issues = _empty_pass(chat, system, user, outline, canon, pptx, script, out_dir, best_issues or [], log, facts)
     except Exception as _e:  # noqa: BLE001
         swallowed(_e, "forge.codedeck.empty_pass")
     return {"pptx": str(pptx), "script": str(out_dir / "deck_best.py"), "issues": best_issues or [], "calls": calls,
@@ -728,7 +728,7 @@ def empty_pages(pptx: Path) -> list[int]:
     return out
 
 
-def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log) -> list:
+def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, out_dir: Path, issues: list, log, facts=None) -> list:
     """Empty pages are repaired by name, whatever else is still open: up to two passes that rewrite only those pages, each with
     its title, its facts and the reason (MADS ds4: 3 of 6 pages shipped title-only after the repair rounds ran out)."""
     best_code = out_dir / "deck_best.py"
@@ -737,7 +737,8 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
     code = best_code.read_text()
     for _pass in range(2):
         bad = empty_pages(pptx)
-        if not bad:
+        inv = [(n, t) for n, t in (numbers_unsupported(pptx, facts) if facts else [])]
+        if not bad and not inv:
             break
         fns = _functions(code)
         fix = {}
@@ -746,6 +747,10 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
             if nm in fns:
                 fix[nm] = ("- this page came out as a title and no content: draw its exhibit and its supporting points from the facts "
                            "(copy numbers from the facts as literals; if a figure is missing say so on the page, never default it to 0)")
+        for n, t in inv:
+            nm = f"slide_{n - 1:02d}" if f"slide_{n - 1:02d}" in fns else f"slide_{n:02d}"
+            if nm in fns:
+                fix[nm] = (fix.get(nm, "") + "\n- " + str(t) + ". Every number on the page must come from the facts: remove invented figures, budgets, targets and benchmarks; an assumption is not a fact.").strip()
         if not fix:
             break
         log(f"code deck: empty pages {bad}: rewriting them (pass {_pass + 1})")
@@ -766,7 +771,8 @@ def _empty_pass(chat, system, user, outline, canon, pptx: Path, script: Path, ou
         code = new
         best_code.write_text(code)
     left = empty_pages(pptx)
-    return [(n, t) for n, t in issues if not re.search(r"title and no body", str(t))] + [(n, "the page has a title and no body") for n in left]
+    inv_left = numbers_unsupported(pptx, facts) if facts else []
+    return ([(n, t) for n, t in issues if not re.search(r"title and no body|in no fact", str(t))] + [(n, "the page has a title and no body") for n in left] + inv_left)
 
 
 def revise(chat, run: Path, request: str, out_pptx: Path, rounds: int = 1, log=print) -> dict | None:

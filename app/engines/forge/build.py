@@ -2847,6 +2847,13 @@ TOPIC_WORDS = {"situation overview": r"overview|situation|the (?:asset|target|co
                "precedent transactions": r"precedent|deals paid"}
 
 
+def kit_template(template, brand) -> str | None:
+    """The file the kit builds on: the attached deck itself (brand.template_file) when there is one, else the learned master.
+    The learned master has none of the deck's slides, so the template's own cover and closing cannot come from it (ds10, ds11)."""
+    tf = (brand or {}).get("template_file") if isinstance(brand, dict) else None
+    return tf or template
+
+
 def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=None, task_id="forge",
           theme=None, density: str | None = None, fixed_pages: list | None = None,
           extra_facts: list | None = None, template: str | None = None, brand: dict | None = None,
@@ -3040,7 +3047,7 @@ def build(brief: str, out_dir: str, slides_wanted: int = 12, client=None, rules=
             except Exception as _pe:  # noqa: BLE001 - no comparison is a thinner deck, never a failed build
                 swallowed(_pe, "forge.build.peers")
     from engines.forge import thin as _THIN
-    _thin_tpl = template or ((brand or {}).get("template_file") if isinstance(brand, dict) else None)
+    _thin_tpl = kit_template(template, brand)
     if _THIN.on(client, insert, start, fixed_pages, revise, _thin_tpl, house_rules, strict):
         _stage("writing the deck (thin path)")
         try:                                   # answer first, then the pages in parallel; any failure falls through to the full pipeline
@@ -3712,7 +3719,7 @@ built by the engine: do not write them.""",
                 + "\n\nWHAT THE MD ALWAYS DEMANDS (every past review, most frequent first):\n" + __import__("engines.forge.md_playbook", fromlist=["load"]).load()
                 + "\nThe reference pages in the notes above are what a 10 looks like: match their density, structure and "
                   "evidence per page. Use each page's planned exhibit (library layout or chart) as written in the outline.")
-        with _THIN.client_master(template or ((brand or {}).get("template_file") if isinstance(brand, dict) else None), theme):
+        with _THIN.client_master(kit_template(template, brand), theme):
             cd = CDK.write(_cd_chat, MODEL, brief=brief, analysis=syn_txt, outline=plan, facts=facts, out_dir=out, skill=lessons_, want_slides=len(plan) + (0 if any(x.get('archetype') == 'cover' for x in plan) else 1),
                            theme=json.dumps(theme or brand or {}) if (theme or brand) else "", review=_cd_review)
         if not cd and os.environ.get("MH_DECK_STRICT") == "1":      # bench runs: a failure is a failure, not a costly structured deck

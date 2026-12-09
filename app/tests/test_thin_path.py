@@ -373,3 +373,10 @@ def test_an_attached_slide_based_template_is_used_as_the_file_itself(tmp_path, m
     p.save(str(f))
     look, prof = E.brand_from("Build a deck. The attached PowerPoint is just a template: follow its design.", [str(f)])
     assert prof and prof.get("source_deck") == str(f)
+
+
+def test_the_kit_builds_on_the_attached_deck_not_the_learned_master():
+    from engines.forge import build as B
+    assert B.kit_template("/tmp/learned/master.pptx", {"template_file": "/tmp/attached.pptx"}) == "/tmp/attached.pptx"
+    assert B.kit_template("/tmp/learned/master.pptx", {}) == "/tmp/learned/master.pptx"
+    assert B.kit_template(None, None) is None

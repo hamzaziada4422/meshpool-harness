@@ -1256,6 +1256,10 @@ def mark_draft(pptx: str, failing: list, made: int, wanted: int, answer: str, ta
     the chat shows a refusal in words and the user's earlier file is untouched. qa.json is kept beside it."""
     hard = [r for r in failing or [] if r in HARD_RULES]
     at_most = bool(re.search(r"(?i)\b(at most|up to|no more than|maximum( of)?|max\.?|not more than)\s+\d+", task or ""))
+    rng = re.search(r"(?i)\b(\d+)\s*(?:-|–|—|to)\s*(\d+)\s*(?:slides|pages|slide)\b", task or "") or re.search(r"(?i)\((\d+)\s*(?:-|–|—|to)\s*(\d+)\)", task or "")
+    if rng and int(rng.group(1)) <= made <= int(rng.group(2)):     # a range is met by any count inside it
+        at_most = True
+        wanted = made
     short = bool(wanted and made < wanted and not at_most) or ("P16" in (failing or []) and not (at_most and made <= (wanted or made)))
     if not hard:
         if short:                    # a different slide count is a note, never a refusal (restrictions audit, 9 Dec 2026)
