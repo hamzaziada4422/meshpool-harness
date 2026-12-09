@@ -325,3 +325,31 @@ def test_deck_fill_inline_spec_end_to_end(tmp_path):
     assert Presentation(str(tmp_path / "t_filled.pptx")).slides[0].shapes.title.text_frame.text == "New title"
     text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), "nope.json")
     assert failed and "JSON file or the JSON itself" in text
+
+
+@needs_packages
+def test_deck_fill_skips_unknown_shape_ids_and_fills_the_rest(tmp_path):
+    from pptx import Presentation
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[5])
+    s.shapes.title.text = "Old"
+    tid = s.shapes.title.shape_id
+    prs.save(tmp_path / "t.pptx")
+    spec = {"slides": [{"slide": 1, "text": {str(tid): "Filled", "999": "ghost"}}, {"slide": 7, "text": {"1": "x"}}]}
+    text, failed = KT.deck_fill(str(tmp_path / "t.pptx"), json.dumps(spec))
+    assert not failed, text
+    assert "NOT FILLED" in text and "slide 1 shape 999" in text and "slide 7" in text and str(tid) in text
+    assert Presentation(str(tmp_path / "t_filled.pptx")).slides[0].shapes.title.text_frame.text == "Filled"
+
+
+def test_run_retries_a_machine_failure_once(tmp_path, monkeypatch):
+    calls = []
+    def fake(script, args, timeout, cwd):
+        calls.append(1)
+        return ("LibreOffice did not create a usable profile", 1) if len(calls) == 1 else ("fine", 0)
+    monkeypatch.setattr(KT, "_run_once", fake)
+    monkeypatch.setattr(KT.time, "sleep", lambda s: None)
+    assert KT._run(tmp_path / "x.py", []) == ("fine", 0) and len(calls) == 2
+    calls.clear()
+    monkeypatch.setattr(KT, "_run_once", lambda *a: (calls.append(1) or ("bad input", 1)))
+    assert KT._run(tmp_path / "x.py", []) == ("bad input", 1) and len(calls) == 1      # an input problem is not retried

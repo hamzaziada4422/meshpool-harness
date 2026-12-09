@@ -16,6 +16,7 @@ import json
 import os
 import shutil
 import subprocess
+import time
 import sys
 import tempfile
 from pathlib import Path
@@ -60,7 +61,24 @@ def _soffice_env() -> dict:
     return env
 
 
+_TRANSIENT = ("usable profile", "could not be started", "Resource temporarily", "Text file busy", "BrokenPipe",
+              "Connection reset", "No such file or directory: '/tmp/", "soffice")
+
+
 def _run(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
+    """Run a kit script; one retry when the failure looks like the machine (a LibreOffice profile that would not start,
+    a busy file) and not the input. A timeout is never retried: the same call would time out again."""
+    text, rc = _run_once(script, args, timeout, cwd)
+    if rc not in (0, 124) and any(m in text for m in _TRANSIENT):
+        time.sleep(1.5)
+        text2, rc2 = _run_once(script, args, timeout, cwd)
+        if rc2 == 0:
+            return text2, rc2
+        text = text + f"\n(retried once; same failure)"
+    return text, rc
+
+
+def _run_once(script: Path, args: list, timeout: int = TIMEOUT, cwd: str | None = None) -> tuple[str, int]:
     cmd = [sys.executable, "-u", str(script), *[str(a) for a in args]]
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, env=_soffice_env(), cwd=cwd)
@@ -168,6 +186,50 @@ def normalize_spec(spec):
     return {"slides": out}
 
 
+def _shape_ids(shapes):
+    for sh in shapes:
+        yield sh.shape_id
+        if getattr(sh, "shapes", None) is not None and sh.shape_type == 6:      # a group
+            yield from _shape_ids(sh.shapes)
+
+
+def _drop_unknown_ids(deck: str, spec_file: str) -> str:
+    """A spec entry for a shape id that is not on its slide would fail the whole fill. Fill what is valid, remove the
+    rest from the spec and say which ids were skipped and which ids the slide has, so the caller can fix and rerun."""
+    try:
+        from pptx import Presentation
+        spec = json.loads(Path(spec_file).read_text(encoding="utf8"))
+        prs = Presentation(deck)
+        skipped = []
+        for sl in spec.get("slides", []):
+            n = int(sl.get("slide", 0))
+            if not 1 <= n <= len(prs.slides):
+                skipped.append(f"slide {n} (the deck has {len(prs.slides)})")
+                sl.clear()
+                continue
+            have = set(_shape_ids(prs.slides[n - 1].shapes))
+            for key in ("text", "table", "chart", "image"):
+                d = sl.get(key)
+                if isinstance(d, dict):
+                    for sid in [k for k in d if str(k).isdigit() and int(k) not in have]:
+                        skipped.append(f"slide {n} shape {sid}")
+                        del d[sid]
+            if isinstance(sl.get("delete"), list):
+                sl["delete"] = [x for x in sl["delete"] if x in have]
+            if skipped and any(f"slide {n} " in x for x in skipped):
+                sl["_valid_ids"] = sorted(have)
+        spec["slides"] = [sl for sl in spec.get("slides", []) if sl]
+        msg = ""
+        if skipped:
+            ids = {sl["slide"]: sl.pop("_valid_ids") for sl in spec["slides"] if "_valid_ids" in sl}
+            msg = ("NOT FILLED, the shape id is not on that slide: " + "; ".join(skipped) + ". Ids that exist: "
+                   + "; ".join(f"slide {k}: {v}" for k, v in ids.items()) + ". Fix those entries and run deck_fill again.")
+        Path(spec_file).write_text(json.dumps(spec), encoding="utf8")
+        return msg
+    except Exception:  # noqa: BLE001 - the check is a help; the fill itself reports real problems
+        return ""
+
+
 def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, bool]:
     """Fill shapes by id from a JSON spec into a copy of `path` (the template or the structure deck)."""
     inline = spec.lstrip().startswith(("{", "["))
@@ -187,7 +249,10 @@ def deck_fill(path: str, spec: str, output: str | None = None) -> tuple[str, boo
                 Path(sp).write_text(json.dumps(normalize_spec(json.loads(spec))), encoding="utf8")
             except ValueError as e:
                 return f"`spec` is not valid JSON: {e}", True
+        dropped = _drop_unknown_ids(path, sp)
         text, rc = _run(DECKKIT, ["fill", path, sp, "-o", out])
+        if rc == 0 and dropped:
+            text += "\n" + dropped
     if rc != 0 and "KeyError" in text:
         text += "\n" + SPEC_HELP
     return _result(f"{text}\nFilled deck written to {out}" if rc == 0 else text, rc)

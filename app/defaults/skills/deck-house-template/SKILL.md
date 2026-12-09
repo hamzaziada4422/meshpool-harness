@@ -18,3 +18,7 @@ Rules:
 - No `Xxxx` text, "Logo" or "Flag" slot may remain.
 - Every number comes from the user's files or a cited source; leave `[__]` for gaps.
 - Plain words, no em dashes, no text typed in capitals.
+
+## If a step fails
+
+Read the message and fix the one thing it names (a wrong shape id comes back with the ids that exist; a missing LibreOffice is a stated limit, not a crash). Retry that step once. If the kit still cannot do it, do not stop and do not hand over a half-filled deck: fall back to `edit_office_file` for the edit, or the deck engine (`create_slides`) for a new deck, then run `deck_check` on the result. Tell the user in one sentence which route made the final file and which check could not run.
