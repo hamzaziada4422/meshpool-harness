@@ -101,3 +101,10 @@ def test_the_thin_path_builds_on_the_clients_master(tmp_path, monkeypatch):
     assert len(out.slides) == 1 and {l.name for l in out.slide_layouts} >= {"Den VC 0"}
     assert str(K.NAVY) == "112233" and str(K.ACC) == "FF8800"
     K.set_theme("1B2A4A", "C8A24A")
+
+
+def test_the_plan_falls_back_to_plain_lines_not_the_slow_pipeline():
+    from engines.forge import thin
+    got = thin.plain_plan(lambda sy, us, mt: "GOVERNING: Content events carry the year\n- CLAIM: Academic events drew 2.6 times the audience of social ones | average attendance by type\nCLAIM: Repeats of social events lose their audience | the two board game nights", "brief")
+    assert got["governing_thought"].startswith("Content") and len(got["conclusions"]) == 2 and got["conclusions"][0]["numbers"]
+    assert thin.plain_plan(lambda *a: "nothing useful", "b") == {}

@@ -61,6 +61,8 @@ def run(client, model: str, brief: str, facts: list, out: Path, task_id: str, as
     """ask_json(system, user, max_tokens) -> dict (one JSON model call). Returns build()'s result dict, or None (then the old path runs)."""
     from engines.forge import codedeck as CDK, research as RS
     plan = RS.answer_plan(ask_json, brief, "deck")
+    if not plan.get("conclusions"):                       # broken JSON twice: ask in plain lines (no JSON to break), not the slow pipeline
+        plan = plain_plan(make_chat(client, model, task_id + "-plan"), brief)
     (out / "answer_plan.json").write_text(json.dumps(plan, indent=1))
     outline = outline_from(plan, brief) if plan.get("conclusions") else []
     if not outline:
@@ -109,3 +111,24 @@ def palette_from(theme: dict | None) -> dict:
     pick = lambda *k: next((str(t[x]).lstrip("#") for x in k if isinstance(t.get(x), str) and len(str(t[x]).lstrip("#")) == 6), None)
     out = {"primary": pick("dk2", "accent1"), "accent": pick("accent2", "accent1"), "font": (f.get("minor") or f.get("major")) if isinstance(f, dict) else None}
     return {k: v for k, v in out.items() if v}
+
+
+def plain_plan(chat, brief: str) -> dict:
+    """The answer plan as plain lines: 'GOVERNING: ...' then 'CLAIM: <conclusion> | <number it needs>' x 3-5. {} when it cannot be read."""
+    try:
+        txt = chat("You plan an executive deck before any slide is written. Reply with plain lines only, no JSON, no markdown.",
+                   f"REQUEST:\n{brief[:3000]}\n\nWrite the answer first. One line 'GOVERNING: <the one-sentence answer>', then 3 to 5 lines "
+                   "'CLAIM: <a full-sentence conclusion that supports it> | <the number or fact it needs>'.", 900)
+    except Exception:  # noqa: BLE001
+        return {}
+    gov, cs = "", []
+    for ln in str(txt).replace("```", "").splitlines():
+        ln = ln.strip().lstrip("-* ")
+        if ln.upper().startswith("GOVERNING:"):
+            gov = ln.split(":", 1)[1].strip()[:300]
+        elif ln.upper().startswith("CLAIM:"):
+            body = ln.split(":", 1)[1].strip()
+            claim, _, num = body.partition("|")
+            if len(claim.strip()) > 10:
+                cs.append({"claim": claim.strip()[:200], "numbers": [num.strip()[:200]] if num.strip() else []})
+    return {"governing_thought": gov, "conclusions": cs[:5]} if cs else {}
