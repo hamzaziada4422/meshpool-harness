@@ -6,6 +6,7 @@
 # Needs: the installed Meshpool app (its python and LibreOffice) and git push rights. Never commits app.log or .venv.
 set -u
 bash "$(dirname "$0")/bench_cleanup.sh" --need-gb 5 2>/dev/null   # free space first when the disk is under 5 GB
+source "$(dirname "$0")/research_lock.sh"; research_lock_take 12   # one run researches at a time (search engines rate-limit one IP)
 ROUND="${1:?round name}"; ONLY="${2:-adsk,orwe}"; TOTAL="${3:-4}"; PER="${4:-2}"; RAW="${5:-}"; MODEL="${6:-}"     # MODEL: the builder model for this run only, e.g. a strong one (the deck bench: Sonnet 7 vs flash 4)
 BRANCH="claude/project-thread-emfadz"
 APP="/Applications/Meshpool.app/Contents/Resources"
