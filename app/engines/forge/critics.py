@@ -570,6 +570,7 @@ CONTENT_BLOCKERS = {"[P13]": "a figure on the page has no source", "[P14]": "the
                     "[restated]": "a figure is stated more than twice on the slide",
                     "[read]": "a client reading it cold would not follow the slide",
                     "[consistency]": "a claim contradicts the figures or another page",
+                    "[layout]": "text sits on text, a body is half empty or a point is said twice on the drawn page",
                     "[synthesis]": "the page restates data instead of arguing, or the deck has no thesis or recommendation"}
 
 

@@ -2420,6 +2420,10 @@ def chart_fact_checks(slides, facts, rules) -> dict[int, list[str]]:
     return out
 
 
+_GATE_RE = re.compile(r"sits on top of|is unreadable on its fill|overlap|empty filled box|table is taller than its frame|no data to draw|"
+                      r"about half of the page body is empty|say the same thing twice|rendered text overlaps|broken across two lines")
+
+
 def _slide_score(msgs) -> tuple[int, int]:
     """A slide's open failures as (content blockers, all): the blockers are what keep a deck from being ready."""
     from engines.forge.critics import CONTENT_BLOCKERS
@@ -3799,6 +3803,7 @@ built by the engine: do not write them.""",
     calls += 1
     gate_tries: dict[int, int] = {}                        # slide -> rework attempts by the quality gate (Q1)
 
+    _gate_deep = [False]                                   # the rendered-text check runs in the close-out rounds only (one more render each)
     def collect(r, res):                                   # every content check, after a render
         fails = _content_failures(res, facts)
         calcs_ok, calcs_bad = verify_calcs(slides, facts, rules)
@@ -3832,6 +3837,19 @@ built by the engine: do not write them.""",
             fails.setdefault(n, []).extend(f"[prose] {m}" for m in msgs)
         for n, msgs in variety_checks(slides).items():
             fails.setdefault(n, []).extend(f"[variety] {m}" for m in msgs)
+        if _gate_deep[0] or os.environ.get("MH_LAYOUT_GATE", "1") == "1":   # the drawn page itself: overprints, half-empty bodies, repeats
+            try:
+                from engines.forge import layoutcheck as _LCg
+                found_ = list(_LCg.findings(pptx))
+                if _gate_deep[0] and os.environ.get("MH_RENDER_TEXT_CHECK", "1") != "0":
+                    from engines.forge import render_text_check as _RTCg
+                    found_ += _RTCg.findings(pptx)
+                for n, m in found_:
+                    if 0 < n <= len(slides) and _GATE_RE.search(m) and slides[n - 1].get("archetype") not in ("agenda", "cover", "closing", "end") \
+                            and not is_fixed(n - 1):
+                        fails.setdefault(n, []).append(f"[layout] {m}")
+            except Exception as _swx:  # noqa: BLE001 - a gate that cannot run adds nothing
+                swallowed(_swx, "forge.build.layout_gate")
         for n, msgs in repeat_checks(slides).items():
             fails.setdefault(n, []).extend(f"[repeat] {m}" for m in msgs)
         for n, msgs in date_checks(slides).items():
@@ -4596,6 +4614,7 @@ slide JSON.
     # helping; a rewrite that leaves a slide with more blockers is undone. MH_BLOCKER_ROUNDS=0 turns it off.
     bl_max = 0 if insert else _cap(max(0, int(os.environ.get("MH_BLOCKER_ROUNDS") or 3)))
     bl_hist = []
+    _gate_deep[0] = True
     for k in range(bl_max):
         fails = collect(r, res)
         open_ = {n: list(v) for n, v in fails.items() if 0 < n <= len(slides) and not is_fixed(n - 1)
