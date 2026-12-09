@@ -4684,6 +4684,8 @@ async function restartApp(bootBefore) {
 /* ================================== boot ================================== */
 (async () => {
   shell();
+  // The window shows once, whole: the shell, the sidebar and the chat that was open arrive together, not in three steps.
+  let booting = null; const reveal = () => $("#app")?.classList.remove("booting"); setTimeout(reveal, 2500);
   document.addEventListener("click", e => {          // the buttons that appear on hover under a message of yours
     const ma = e.target.closest("[data-ma]"); if (!ma || !ma.closest(".msg-user")) return;   // the MCP library's Add button also has data-ma
     const text = userText(ma.closest(".msg-user"));
@@ -4697,7 +4699,7 @@ async function restartApp(bootBefore) {
   new MutationObserver(ms => { if (!S.cur?.ready) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1 && n.id !== "working" && !n.classList.contains("hist")) n.classList.add("enter"); })
     .observe($("#col"), {childList: true});
   try { await Promise.all([loadSettings(), loadProjects(), loadHarnesses(), loadSkills(), loadPj()]); }
-  catch (e) { $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
+  catch (e) { reveal(); $("#col").innerHTML = `<div class="hero"><h1>meshpool could not start</h1><p class="sub">${esc(e.message)}</p></div>`; return; }
   applyProfile();                                      // MH_PROFILE=teams: no Code tab, Auto only, Fast or Best (composer.js)
   await loadThreads();
   await loadPj();
@@ -4712,13 +4714,15 @@ async function restartApp(bootBefore) {
     // 21. a thread waiting for the user's OK opens straight away after a restart
     const waiting = S.threads.find(t => t.state === "waiting" && !t.archived);
     const last = store("last_chat");
-    if (waiting) openThread(waiting.id);
-    else if (last && S.threads.some(t => t.id === last && !t.archived)) openThread(last);
+    if (waiting) booting = openThread(waiting.id);
+    else if (last && S.threads.some(t => t.id === last && !t.archived)) booting = openThread(last);
   }   // set up but onboarding left halfway
   // A panel left open comes back with its chat. With no chat to open there is nothing to show in it, and the sidebar it folded
   // would leave New out of reach: start with the panel shut (it stays remembered for the next chat).
   if (S.panel && !S.cur) { S.panelWas = S.panel; S.panel = null; }
   renderPanel();
+  slideLibEmpty();   // the slide-library card is drawn with the first screen, not pushed in after it
+  Promise.race([Promise.all([booting, S.libP]).catch(() => {}), new Promise(r => setTimeout(r, 1200))]).then(() => requestAnimationFrame(reveal));
   if (MP.desktop) { const ping = () => post("/api/ping").catch(() => {}); ping(); setInterval(ping, 30000); }
   setTimeout(() => checkUpdate(false), 3000); setTimeout(updStatus, 1000);
   window.addEventListener("resize", () => { clearTimeout(S.rzT); S.rzT = setTimeout(fitPanel, 120); });

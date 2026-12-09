@@ -357,7 +357,7 @@ const CARDS = () => [
 function slideLibEmpty() {
   if (S.libEmpty === undefined) {
     S.libEmpty = false;
-    api("/api/slide-library").then(v => { const l = v?.library || {}; S.libBuiltin = !!(l.builtin && l.builtin.slides); S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
+    S.libP = api("/api/slide-library").then(v => { const l = v?.library || {}; S.libBuiltin = !!(l.builtin && l.builtin.slides); S.libEmpty = !(l.exists && (l.slides || l.templates || l.files)); if (S.libEmpty && !S.cur) renderHero(); }, () => {});
   }
   return !!S.libEmpty;
 }

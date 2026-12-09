@@ -29,7 +29,7 @@ const attention = () => { const a = S.acct || {}; return !!(a.chat_unread || a.c
 /* ================================== shell ================================== */
 function shell() {
   $("#root").innerHTML = `
-  <div class="app" id="app">
+  <div class="app booting" id="app">
     <aside class="side" id="side" aria-label="Sidebar">
      <div class="side-in">
       <div class="side-head">

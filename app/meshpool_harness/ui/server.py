@@ -147,8 +147,10 @@ def open_url(port: int) -> str:
 
 # What a reload with only the session cookie gets: no token. Its script sends the cookie with PAGE (kept by the full
 # page in this origin's localStorage) to POST /session and goes on to the one-time address it gets back.
-BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><title>meshpool</title><body style=\"font:15px -apple-system,Segoe UI,"
-             b"sans-serif;color:#0B131F\"><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
+BOOT_PAGE = (b"<!doctype html><meta charset=utf-8><meta name=color-scheme content=\"light dark\"><title>meshpool</title>"
+             b"<style>body{margin:0;padding:24px;background:#FBFBFB;color:#171717;font:14px -apple-system,Segoe UI,sans-serif}"
+             b"@media (prefers-color-scheme:dark){body{background:#141415;color:#EDEDED}}</style>"
+             b"<body><p id=m>Opening meshpool...</p><script nonce=\"__NONCE__\">(async () => {"
              b"let page = \"\"; try { page = localStorage.getItem(\"mp_page\") || \"\"; } catch (e) {}"
              b"try { if (page) { const r = await fetch(\"/session\", {method: \"POST\", cache: \"no-store\", "
              b"headers: {\"Content-Type\": \"application/json\"}, body: JSON.stringify({page})});"

@@ -38,7 +38,7 @@
 .modesw button svg{width:16px;height:16px}
 .modesw button:hover{background:var(--hover);color:var(--ink)}
 .modesw button[aria-selected="true"]{background:var(--sel);color:var(--ink)}
-.modesw .odot{position:absolute;top:3px;right:4px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--side);display:none}
+.modesw .odot{position:absolute;top:2px;right:2px;width:7px;height:7px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 2px var(--side);display:none}
 .modesw .waits .odot{display:block}
 .side-list{flex:1;overflow:auto;padding:8px 12px 12px;min-height:0}
 .nav{display:flex;flex-direction:column;gap:0;margin-bottom:16px}
